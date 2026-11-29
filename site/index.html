@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Slipstream for Android</title>
-<meta name="description" content="Slipstream lets an Android phone connect to a wireless CarPlay screen, so you can use any Android app on your car or motorcycle's display, with touch.">
+<meta name="description" content="Slipstream puts your whole Android phone on your motorcycle or car's dash: any app, with a working touchscreen.">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
 <style>
   :root {
     --bg: #F9F9FF;
@@ -56,15 +57,29 @@
     border-bottom: 1px solid var(--line);
   }
   nav .wrap { display: flex; align-items: center; gap: 20px; height: 56px; }
-  nav .brand { font-weight: 700; color: var(--text); text-decoration: none; margin-right: auto; }
+  nav .brand { font-weight: 700; color: var(--text); text-decoration: none; margin-right: auto; display: flex; align-items: center; gap: 10px; font-size: 18px; }
+  nav .brand img { width: 30px; height: 30px; }
   nav a:not(.brand) { color: var(--muted); text-decoration: none; font-size: 15px; }
   nav a:not(.brand):hover { color: var(--text); }
   @media (max-width: 560px) { nav a.hide-sm { display: none; } }
 
-  header.hero { padding: 72px 0 48px; }
+  header.hero {
+    position: relative; overflow: hidden;
+    padding: 64px 0 56px;
+    background: radial-gradient(120% 90% at 85% 0%, #1873C9 0%, #005FAF 35%, #0B1E3A 100%);
+    color: #FFFFFF;
+  }
+  .hero .wind { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .hero .wrap { position: relative; }
+  .hero .logo { width: 88px; height: 88px; display: block; margin-bottom: 24px; filter: drop-shadow(0 6px 18px rgba(0,0,0,.35)); }
   .hero h1 { font-size: clamp(36px, 6vw, 60px); line-height: 1.05; margin: 0 0 18px; letter-spacing: -0.02em; }
-  .hero h1 span { color: var(--accent); }
-  .hero p.lede { font-size: clamp(18px, 2.2vw, 21px); color: var(--muted); max-width: 640px; margin: 0 0 28px; }
+  .hero h1 span { color: #FF5FA2; }
+  .hero p.lede { font-size: clamp(18px, 2.2vw, 21px); color: #D4E3FF; max-width: 640px; margin: 0 0 28px; }
+  .hero .btn.primary { background: #FF5FA2; color: #3F001A; }
+  .hero .btn.secondary { border-color: rgba(255,255,255,.5); color: #FFFFFF; }
+  .hero .shot { background: repeating-linear-gradient(135deg, rgba(255,255,255,.08) 0 14px, rgba(255,255,255,.03) 14px 28px); border-color: rgba(255,255,255,.3); color: #D4E3FF; }
+  .hero .shot strong { color: #FFFFFF; }
+  .hero .shot code { background: rgba(0,0,0,.25); }
   .buttons { display: flex; flex-wrap: wrap; gap: 12px; }
   .btn {
     display: inline-block; padding: 12px 24px; border-radius: 999px;
@@ -88,6 +103,9 @@
 
   section { padding: 56px 0; border-top: 1px solid var(--line); }
   h2 { font-size: clamp(28px, 4vw, 38px); margin: 0 0 12px; letter-spacing: -0.01em; }
+  h2::after { content: ""; display: block; width: 56px; height: 4px; border-radius: 2px; margin-top: 10px; background: linear-gradient(90deg, var(--accent), var(--tertiary)); }
+  .feature h3, .extra h3 { color: var(--accent); }
+  .compare th:nth-child(3) { background: var(--accent-soft); color: var(--on-accent-soft); }
   h3 { font-size: 20px; margin: 0 0 8px; }
   .sub { color: var(--muted); margin: 0 0 32px; max-width: 680px; }
 
@@ -165,7 +183,7 @@
 
 <nav>
   <div class="wrap">
-    <a class="brand" href="#">Slipstream</a>
+    <a class="brand" href="#"><img src="logo.svg" alt="">Slipstream</a>
     <a class="hide-sm" href="#why">Features</a>
     <a href="#install">Install</a>
     <a href="#faq">Q&amp;A</a>
@@ -174,9 +192,17 @@
 </nav>
 
 <header class="hero">
+  <svg class="wind" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <g fill="none" stroke="#FF5FA2" stroke-linecap="round">
+      <path stroke-width="5" stroke-opacity="0.35" d="M-50,470 C250,470 380,380 640,370 C900,360 1000,420 1260,340"/>
+      <path stroke-width="4" stroke-opacity="0.25" d="M-50,400 C250,400 380,310 640,300 C900,290 1000,350 1260,270"/>
+      <path stroke-width="3" stroke-opacity="0.15" d="M100,330 C300,330 420,260 640,250 C760,245 840,255 960,240"/>
+    </g>
+  </svg>
   <div class="wrap">
-    <h1>Use your Android phone with <span>CarPlay</span>.</h1>
-    <p class="lede">Slipstream lets an Android phone connect to a wireless CarPlay screen, like a car stereo or a motorcycle dash. You can run any Android app on that screen and control it by touch.</p>
+    <img class="logo" src="logo.svg" alt="Slipstream logo">
+    <h1>Your whole Android phone,<br>on your <span>dash</span>.</h1>
+    <p class="lede">Slipstream puts your Android phone on the screen in your motorcycle or car. You can run any Android app there, and the touchscreen works.</p>
     <div class="buttons">
       <a class="btn primary" href="#install">Install</a>
       <a class="btn secondary" href="https://github.com/cfraz89/slipstream/releases">Download APK</a>
@@ -189,15 +215,15 @@
 <section id="why">
   <div class="wrap">
     <h2>Features</h2>
-    <p class="sub">I made Slipstream to get off-road navigation with GPX routes on my CFMOTO 1000MT-X. Its dash only works with iPhones, and CarPlay only allows a small set of apps. Slipstream fixes both problems.</p>
+    <p class="sub">I made Slipstream to get off-road navigation with GPX routes on my CFMOTO 1000MT-X. Its dash only works with iPhones, and even then only allows a small set of apps. Slipstream fixes both problems.</p>
 
     <div class="features">
       <article class="feature">
-        <!-- Replace with: <img class="photo" src="images/carplay.jpg" alt="..."> -->
-        <div class="shot"><strong>Photo: the dash connected over CarPlay</strong><code>images/carplay.jpg</code></div>
+        <!-- Replace with: <img class="photo" src="images/connected.jpg" alt="..."> -->
+        <div class="shot"><strong>Photo: the dash connected to the phone</strong><code>images/connected.jpg</code></div>
         <div class="body">
-          <h3>Uses CarPlay instead of CarbitLink</h3>
-          <p>Slipstream connects to the dash using wireless CarPlay, the same way an iPhone does. It doesn't use CarbitLink screen mirroring. The picture is sharper and smoother, and it connects automatically when you turn on the bike.</p>
+          <h3>A native connection, not CarbitLink</h3>
+          <p>Slipstream connects to the dash wirelessly, the same way an iPhone does. It doesn't use CarbitLink screen mirroring. The picture is sharper and smoother, and it connects automatically when you turn on the bike.</p>
         </div>
       </article>
       <article class="feature">
@@ -213,7 +239,7 @@
         <div class="shot"><strong>Photo: phone and dash showing different apps</strong><code>images/second-screen.jpg</code></div>
         <div class="body">
           <h3>Full Android on a second screen</h3>
-          <p>In Slipstream mode, the dash works as a separate screen with its own home screen. You can run any app on it, not just apps made for CarPlay or Android Auto. Your phone can show something different at the same time, or stay in your pocket.</p>
+          <p>In Slipstream mode, the dash works as a separate screen with its own home screen. You can run any app on it, not just apps made for cars. Your phone can show something different at the same time, or stay in your pocket.</p>
         </div>
       </article>
     </div>
@@ -247,7 +273,7 @@
       <table class="compare">
         <thead><tr><th></th><th>CarbitLink</th><th>Slipstream</th></tr></thead>
         <tbody>
-          <tr><td>Connection</td><td>Copies the phone's screen</td><td>Wireless CarPlay</td></tr>
+          <tr><td>Connection</td><td>Copies the phone's screen</td><td>Connects wirelessly, like an iPhone</td></tr>
           <tr><td>Touchscreen</td><td>No</td><td>Yes, and the dash's buttons</td></tr>
           <tr><td>Apps</td><td>Any app, shown at the phone's size</td><td>Any app, sized for the dash</td></tr>
           <tr><td>Phone screen</td><td>Must stay on, showing the same thing</td><td>Free to use, or off</td></tr>
@@ -276,7 +302,7 @@
     <h2>Install</h2>
     <p class="sub">Setup takes about ten minutes and you only need to do it once. The top of Slipstream's screen lists anything you still need to set up.</p>
 
-    <div class="note"><strong>Tested on:</strong> Pixel 8 and Pixel 10 phones, with a CFMOTO 1000MT-X. Other Android phones and wireless CarPlay screens may work but haven't been tested. Please let me know how it goes on yours.</div>
+    <div class="note"><strong>Tested on:</strong> Pixel 8 and Pixel 10 phones, with a CFMOTO 1000MT-X. Other Android phones and other bikes or cars may work but haven't been tested. Please let me know how it goes on yours.</div>
     <br>
 
     <ol class="steps">
@@ -401,7 +427,7 @@
 
     <details>
       <summary>How is this different from CarbitLink?</summary>
-      <div><p>CarbitLink copies your phone's screen to the dash. Slipstream connects using CarPlay instead, like an iPhone. That means a better picture, a working touchscreen, and a separate screen sized for the dash.</p></div>
+      <div><p>CarbitLink copies your phone's screen to the dash. Slipstream connects the same way an iPhone does instead. That means a better picture, a working touchscreen, and a separate screen sized for the dash.</p></div>
     </details>
 
     <details>
