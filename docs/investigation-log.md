@@ -27,13 +27,13 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
 
   **It declares where the video goes.** `params[3..6]`: origin `(0, 223)`, size `(800, 1056)`,
   twice. That matches `/info`'s `displayPanels.initialVideoStreams.originYPixels = 224` under an
-  800x1280 panel - a 224 px instrument strip above a 1056-tall video area. carjack sends only
+  800x1280 panel - a 224 px instrument strip above a 1056-tall video area. slipstream sends only
   `params[1] = (800, 1280)`; catplay's decode path has the view params commented out.
 
   **It stops sending when nothing changes** - the original question. Frames arrive in bursts a
   millisecond or two apart, separated by idle gaps of 0.504 s, 0.986 s, 0.984 s and **4.044 s**,
   with `KeepAliveWithBody` in between. 376 B to 63 KB per frame, median 11 KB: VBR, no filler,
-  1.66 Mbit/s while active and nothing while idle. carjack renders on a fixed 30 fps timer *by
+  1.66 Mbit/s while active and nothing while idle. slipstream renders on a fixed 30 fps timer *by
   design* (`src/compositor.rs:6`) and pads every frame to the CBR target, so it sends a flat
   3.0 Mbit/s whether the screen moves or not.
 
@@ -72,7 +72,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
   frame produces in every local dump - and carries **none** of waydroid's startup output
   (`Starting waydroid session`, `Android with user 0 is ready`), which a fresh launch prints
   through the same inherited stdio. Waydroid was found afterwards `RUNNING` with
-  `Wayland display: wayland-1`, a socket belonging to a carjack that had already exited: the stale
+  `Wayland display: wayland-1`, a socket belonging to a slipstream that had already exited: the stale
   session of [[black-feed-stale-waydroid]], which paints nothing and takes ~18 s to paint even when
   started clean. Not proven for that run, but it is the reading the evidence supports.
 
@@ -122,10 +122,10 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
   `as_nanos` is used everywhere else anyway. 69 crate tests pass; `media_pll::test_drift_effect`
   fails on the base branch too (`DISABLE_PLL = true`).
 
-  carjack keeps `respect_timestamps: true` and both manifests point at the new branch. **Untested on
+  slipstream keeps `respect_timestamps: true` and both manifests point at the new branch. **Untested on
   the bike.**
 
-- **2026-08-05 (code walk + `logs/cfmoto.log`): root cause is the AirPlay `/setup` identity - carjack
+- **2026-08-05 (code walk + `logs/cfmoto.log`): root cause is the AirPlay `/setup` identity - slipstream
   sends a fake identity that matches nothing. Fixed on a catplay fork branch, untested on the bike.**
   The refused screen SETUP is not the problem - the bytes are fine and the bike once *answered* a
   like SETUP (`cfmoto_16`). The thing our stack sends that a real iPhone never does is the `/setup`
@@ -137,7 +137,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
   ```
 
   These are hardcoded literals in catplay's `do_initial_setup` (the `AirPlayTransmitterBootstrap`
-  never carried them), and carjack never overrode them. catplay documents `deviceID` as the
+  never carried them), and slipstream never overrode them. catplay documents `deviceID` as the
   device's **Bluetooth MAC address** - the exact field a head unit uses to tie the WiFi session
   back to the device it authenticated over Bluetooth (same rule as `_carplay-ctrl`'s `id`, and the
   reason `cfmoto_16` answered a SETUP then still refused: the head unit is lenient until the stream
@@ -146,10 +146,10 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
   an identity matching nothing, dropped at the moment the screen stream begins.
 
   Fix (both repos): catplay now plumbs `device_id` + `mac_address` through `AirPlayTransmitterBootstrap`
-  into the `/setup`; carjack supplies the adapter BT MAC (`device_id`, same as the `_carplay-ctrl`
+  into the `/setup`; slipstream supplies the adapter BT MAC (`device_id`, same as the `_carplay-ctrl`
   id and the `0x4300` transport identifier) and the announced/associated WiFi MAC (`mac_address`,
   same as `0x4300` group 1). The fork's `master` was synced to `catplay-labs/catplay` master, then
-  branched `fix/airplay-device-identity`; Cargo.toml + `libcarjack/Cargo.toml` point at it.
+  branched `fix/airplay-device-identity`; Cargo.toml + `libslipstream/Cargo.toml` point at it.
   Builds, `just test-lib` green. **Untested against the bike** - that is the next step.
 
 - **2026-08-05 (`logs/cfmoto.log`, `catplay_carplay=info`): the car answers every AirPlay request
@@ -191,15 +191,15 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
   remaining suspect (plist contents vs. the car reconfiguring its AP when a session moves to
   streaming).
 
-- **2026-08-03 22:53 (`cfmoto.pcapng` + `/tmp/carjack.btsnoop` + the journal): the bike does no
+- **2026-08-03 22:53 (`cfmoto.pcapng` + `/tmp/slipstream.btsnoop` + the journal): the bike does no
   Bonjour at all, and the WiFi association survived the whole run.** The first bike test of the
   invite path, and it answers the question cleanly in the negative.
 
-  carjack advertised `_carplay-ctrl._tcp` correctly - `id=4C:79:6E:DA:29:4B`, the adapter's
+  slipstream advertised `_carplay-ctrl._tcp` correctly - `id=4C:79:6E:DA:29:4B`, the adapter's
   Bluetooth address, announced once a second from t=17.0 to the end of capture at t=69.8, across
   two complete iAP2 sessions - and no invite ever came. The bike's entire IP presence in 70 s is
   three packets: DHCP offer, DHCP ack, and one ARP (`Who has 192.168.69.57? Tell 192.168.69.58`)
-  at t=22.07, which carjack answered in 17 µs and which was followed by nothing. Not one mDNS
+  at t=22.07, which slipstream answered in 17 µs and which was followed by nothing. Not one mDNS
   query, not one announcement, no TCP in either direction. It does not browse for a phone and does
   not publish `_airplay._tcp` either. The bench measurement stands (that unit invites in 69 ms once
   the `id` is the Bluetooth address); it simply does not generalise to this one.
@@ -211,13 +211,13 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
   `iphone-cfmoto.pklg`, that message is **byte-identical** to the one the working iPhone receives -
   and in that capture the phone's iAP2 traffic ends 3 s after the second copy (the whole iAP2 span
   is 426.0…437.4 s), which is the handoff. So the repeats are the bike waiting to be connected to,
-  and the iPhone connects out. carjack, having had its direct-connect path removed the commit
+  and the iPhone connects out. slipstream, having had its direct-connect path removed the commit
   before, sat waiting for an invite that this unit has no mechanism to send.
 
   Two side findings, both worth more than the primary one:
 
   - **The association did not die.** `associated` at 22:53:41, still up when the capture stopped
-    56 s later, `Connection to AP … lost` only at 22:54:45 after carjack had exited. No deauth
+    56 s later, `Connection to AP … lost` only at 22:54:45 after slipstream had exited. No deauth
     cycling whatsoever. The ~11 s locally-generated deauth loop of the 21:02 run did not
     reproduce, and the difference in this run is that avahi is emitting mDNS every second - which
     is exactly the traffic mac80211's connection-loss detection wants to see. Not proven, but it
@@ -228,9 +228,9 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     connection and never answers `/info`" - is withdrawn.
 
   Changed: the invite stays preferred and the advertisement stays unconditional, but when `0x4301`
-  names a receiver the wait is 3 s and carjack then connects there. `WifiCredentials` now also
+  names a receiver the wait is 3 s and slipstream then connects there. `WifiCredentials` now also
   carries the pairing id from `WIFI_CONFIG_UUID` (`0x0004`), which was being parsed by nothing -
-  though reading catplay showed it buys nothing yet: `HomekitStorageFile::memory()` gives carjack a
+  though reading catplay showed it buys nothing yet: `HomekitStorageFile::memory()` gives slipstream a
   new identity and an empty pairing table per connection, so `PairingHelperTx`'s `/pair-verify`
   fast path can never fire and a pairing id can only *fail* pair-setup on a mismatch. Untested on the bike.
 
@@ -239,20 +239,20 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
   `start_setup_task()` alone - `start_pair_task()` and `start_auth_setup_task()` are commented out
   on the two lines below it (`carplay_tx/transmitter.rs`). So `/pair-setup` and `/pair-verify` are
   never issued, the control channel stays `AirPlayStreamEncryption::Unconfigured`, and the
-  `HomekitStorageRef` carjack passes in is neither read nor written. Confirmed on the bench rather
+  `HomekitStorageRef` slipstream passes in is neither read nor written. Confirmed on the bench rather
   than assumed: two full sessions to RECORD, and the storage file was unchanged on disk and still
   reported `0 accessory pairing(s) known` at the start of the second. Both units accept an
   unencrypted control channel.
 
   Persistence was implemented regardless (`init_homekit_storage` →
-  `~/.local/share/carjack/homekit.bin`; identity verified stable across four runs including two car
+  `~/.local/share/slipstream/homekit.bin`; identity verified stable across four runs including two car
   sessions), and `connect_airplay` now passes a pairing id only when storage already knows it -
   unknown, an id can only make `/pair-setup` assert an identity match, which risks a session on a
   guess about what the field means and wins nothing. So this is groundwork, not a fix: nothing seen
   so far needs HomeKit, and it should not be read as a lead until a unit refuses an unencrypted
   control channel.
 
-- **2026-08-03 21:02 (`cfmoto.log` + `/tmp/carjack.btsnoop` + the journal): the deauth is
+- **2026-08-03 21:02 (`cfmoto.log` + `/tmp/slipstream.btsnoop` + the journal): the deauth is
   *locally* generated, and the car is fine throughout. This supersedes the 2026-07-31 entry
   below, which read the same event as coming from the AP.**
   - No WiFi pcap for this run; the evidence is the kernel/NM/wpa_supplicant journal plus the
@@ -285,7 +285,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     the btsnoop shows the bike doing SDP + PBAP (`Get final "telecom/pb.vcf"`, answered `Not
     Found`) at **21:02:43** - half a minute after the WiFi began cycling. The car stayed up and
     stayed connected over Bluetooth; only the WiFi association failed. So the "a head unit walks
-    away a couple of seconds after carjack stops making progress, taking Bluetooth with it"
+    away a couple of seconds after slipstream stops making progress, taking Bluetooth with it"
     pattern does not describe this failure.
   - **It is not `assert_modes`.** The session never reached it - `/info` went unanswered. Every
     earlier capture's 20-45 ms `assert_modes` → deauth correlation was coincidence: the modes
@@ -311,7 +311,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     1. **`0x4300`'s contents.** Same shape (two groups, each `{0: 0x01, 1: string}`), different
        strings:
 
-       | group | iPhone | carjack |
+       | group | iPhone | slipstream |
        |---|---|---|
        | 0 | `"00008130001C29C40206001C"` (24 chars, no colons) | `"4C:79:6E:DA:29:4B"` (BT MAC) |
        | 1 | `"ac:df:a1:b3:87:9d"` (its **Bluetooth** MAC, lowercase) | `"FE:E8:AC:31:AD:C9"` (the **WiFi** MAC) |
@@ -327,9 +327,9 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
        the bench unit in `iphone-first-pair.pklg`, right after that unit's flat `0x5703` - so the
        messages are legitimate iPhone behaviour, just not what this bike is shown.)
 
-    Not differences: `DeviceInformationUpdate` differs only by name ("Tamagotchi" vs "carjack"),
+    Not differences: `DeviceInformationUpdate` differs only by name ("Tamagotchi" vs "slipstream"),
     and the ordering is otherwise identical. Timing does differ - the iPhone leaves 3.6 s between
-    `DeviceInformationUpdate` and `0x4300`, carjack 37 ms.
+    `DeviceInformationUpdate` and `0x4300`, slipstream 37 ms.
   - Removed as a result of this run's log: the rtnetlink DAD watcher. Across every session that
     ever logged it, `wait_for_link_local` returned 660-810 µs after `IP6_READY` - it never waited
     for anything, so `IP6_READY` alone is the gate and the `rtnetlink` dependency is gone.
@@ -398,7 +398,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     iPhone too - at 434.414 and 437.427, the same 3.0 s gap - which the phone just bare-acks. The
     repeat is normal.
 
-- **2026-07-31: what carjack tells the bike about itself in `0x4300` does not match the iPhone.
+- **2026-07-31: what slipstream tells the bike about itself in `0x4300` does not match the iPhone.
   Three differences, from `iphone-cfmoto.pklg`.**
   - **Why this is the thread to pull:** `0x4300`
     (`RequestAccessoryWiFiConfigurationInformation`) is where the device tells the accessory *which
@@ -411,14 +411,14 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     already uses a 24-character identifier and a lowercase MAC. The fault was entirely in the
     values `DeviceIdentity` was built from. Decoded side by side:
 
-    | field | iPhone | carjack (before) |
+    | field | iPhone | slipstream (before) |
     | --- | --- | --- |
     | group 0 identifier | `00008130001C29C40206001C` - 24-char UDID | `4C:79:6E:DA:29:4B` - the **Bluetooth MAC**, 17 chars |
     | group 1 identifier | `ac:df:a1:b3:87:9d` - **lowercase** | `FE:B2:9F:ED:EA:72` - **uppercase** |
     | that address | `ac:df:a1` - a real Apple OUI | locally administered, **NetworkManager-randomised** |
 
   - **The third one is a latent bug in its own right.** `get_wifi_mac` read the device's *current*
-    address, but NM randomises per connection profile and carjack builds a **new in-memory profile
+    address, but NM randomises per connection profile and slipstream builds a **new in-memory profile
     every session** - so the address announced over Bluetooth before associating is not reliably
     the address that then associates. On this machine the permanent address is `4c:79:6e:da:29:47`
     while the device was carrying `fe:b2:9f:ed:ea:72` during the car runs and `1a:00:63:87:7a:49`
@@ -433,14 +433,14 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     `DeviceLanguageUpdate` and `NowPlayingUpdate` after the WiFi config. That is not in
     `iphone-cfmoto.pklg` - its iAP2 traffic ends at the second `4301` and its bare ack, 29 frames
     total. Whichever capture that came from, it is not this one.
-  - **Not changed, but still a divergence:** carjack sends `0xEA00`
+  - **Not changed, but still a divergence:** slipstream sends `0xEA00`
     (`StartExternalAccessoryProtocolSession`, `com.apple.carplay`); the iPhone sends none. It is
     3.5 s upstream of the deauth so it is not the trigger, but it is a state the bike never sees
     from a real phone.
 
 - **2026-07-31: the session does not die at SETUP - the WiFi association does. `cfmoto_15` +
   `cfmoto_2.log`, desktop mode against the bike.**
-  - **The SETUP-timing fix works.** carjack sends screen SETUP **12 ms** after the modes response
+  - **The SETUP-timing fix works.** slipstream sends screen SETUP **12 ms** after the modes response
     (frame 563, 16:06:07.9075), so nothing sits between `assert_modes` and `setup_screen` any more.
     The AirPlay exchange is the same shape as `cfmoto_12` right up to the point it stops:
 
@@ -465,7 +465,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
 
     `Unhandled alg` is `iwl_mvm_rx_crypto` reporting an RX frame whose hardware-decrypt status it
     cannot classify (`0x700` = the security-encryption-error bits). mac80211 drops the association
-    1.85 s later. carjack does not notice for another 9 s, when `setup_screen` finally gives up
+    1.85 s later. slipstream does not notice for another 9 s, when `setup_screen` finally gives up
     ("Request/channel timeout" at 06:06:18.9).
   - **This has happened on every bike run, including the one that "worked".** Checking the journal
     against each capture, every session ends in a reason-2 `PREV_AUTH_NOT_VALID` deauth at the
@@ -482,10 +482,10 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     hair. **The security association between the laptop and the head unit's AP breaks the instant
     CarPlay video is meant to start**, and it has been under every capture since. The SETUP-timing
     work fixed a real bug; it was not this one.
-  - **carjack was riding a stale association.** The log says `Already connected to CFMOTO-999700;
+  - **slipstream was riding a stale association.** The log says `Already connected to CFMOTO-999700;
     reusing the live connection`, because an on-disk NM profile
     (`CFMOTO-999700-8da53b88-....nmconnection`, mtime 2026-07-28 00:09, predating the in-memory
-    change, `autoconnect: yes`) auto-activated at **16:05:23** - 39 s before carjack even started
+    change, `autoconnect: yes`) auto-activated at **16:05:23** - 39 s before slipstream even started
     its session. Two consequences: the association was 46 s old rather than fresh (`cfmoto_12`, the
     run that got furthest, is the only one that freshly associated), and the
     `AddAndActivateConnection2` / `persist = "memory"` path has never actually run against the car.
@@ -507,12 +507,12 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     idle - the head unit's own AP is unstable at exactly that moment, which reads more like it
     restarting its AP/WPA state when the screen session starts than like anything local.
   - **Hardware note:** the card is a **CNVi** part (Intel 500-series, AX201), so Bluetooth and WiFi
-    are the same silicon on the same antennas - and carjack holds a continuously busy BT ACL
+    are the same silicon on the same antennas - and slipstream holds a continuously busy BT ACL
     (iAP2 + HFP + A2DP + AVRCP, active mode, multi-slot, no sniff) across the whole session. No
     SCO/eSCO is ever set up (checked - the capture has no `Setup Synchronous Connection`), so it is
     ACL airtime only, but it is constant. `bt_coex_active=0` is the test for that, held back
     because turning coex off can degrade the Bluetooth link, which is the fragile half.
-  - **Worth fixing in carjack regardless:** the radio died at 07.92 and the first sign in the log is
+  - **Worth fixing in slipstream regardless:** the radio died at 07.92 and the first sign in the log is
     a generic `Request/channel timeout` 11 s later. Watching NM's device state and logging "the
     car's WiFi link dropped" would have made this a 30-second diagnosis.
 
@@ -521,7 +521,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     human gate; `--source app` to skip the portal consent dialog, since the bug was below the video
     layer). The logs alone were enough - no capture needed.
   - **Fault 1 - the SDP record was per-session.** Fixed by `IapHost` (see the `bench_4` entry).
-  - **Fault 2 - carjack committed to the first channel offered**, which is always its own accessory
+  - **Fault 2 - slipstream committed to the first channel offered**, which is always its own accessory
     channel, which is always silent. Fixed by accepting all matching requests and racing
     `Iap2::start` across them. Every successful run since completes on `profile=device`.
   - **Fault 3 - and the one that had been masking everything:** the recovery path called
@@ -543,25 +543,25 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     attempt with `IDLE_AFTER_FAILURE`.
   - **Untested:** the bike, and desktop mode.
 
-- **Why carjack "can't connect to any profile" when the laptop initiates (2026-07-28): it is not
+- **Why slipstream "can't connect to any profile" when the laptop initiates (2026-07-28): it is not
   profiles, it is Page Timeout. Two changes.**
   - **The question:** why does it only work when the bike starts the connection?
   - **The measurement**, across every bike capture:
 
     | capture | our pages | Page Timeouts (`status=0x04`) | bike-initiated | `FF 55` on |
     | --- | --- | --- | --- | --- |
-    | `cfmoto_11` | 2 | **0** | 1 | dlci `0x04` - carjack's own outbound ch 2 |
-    | `cfmoto_12` | 4 | **4** | 2 | dlci `0x05` - carjack's own outbound ch 2 |
+    | `cfmoto_11` | 2 | **0** | 1 | dlci `0x04` - slipstream's own outbound ch 2 |
+    | `cfmoto_12` | 4 | **4** | 2 | dlci `0x05` - slipstream's own outbound ch 2 |
     | `cfmoto_13` | 3 | **3** | 2 | none |
     | `cfmoto_14` | 3 | **2** | 1 | dlci `0x02` - the bike's inbound ch 1 |
 
     **9 of 12 outbound pages were never answered.** Page Timeout is a baseband
     outcome - the bike's controller did not respond - so SDP, profile resolution and RFCOMM were
-    never reached. Every "carjack can't connect to the profile" reading of this was wrong.
+    never reached. Every "slipstream can't connect to the profile" reading of this was wrong.
   - **The converse proves the stack is fine:** `cfmoto_11` had **zero** page timeouts, and iAP2 then
-    ran over dlci `0x04` - carjack's *own outbound* channel to the bike's accessory service. Laptop
+    ran over dlci `0x04` - slipstream's *own outbound* channel to the bike's accessory service. Laptop
     page, laptop-opened iAP channel, complete session. When the page lands, everything above works.
-  - **Also settles an earlier claim:** the bike has never rejected carjack on the accessory profile.
+  - **Also settles an earlier claim:** the bike has never rejected slipstream on the accessory profile.
     There is not one `Rcvd DM` in any capture, and `cfmoto_12` shows
     `Sent SABM Channel=2` -> `Rcvd UA` -> the bike sending `FF 55` on that channel. The outbound
     path is real and works; it arrives via `auto_connect: Some(true)`, not `connect_profile` (which
@@ -585,7 +585,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
 - **The "stuck waiting for iAP2 switch" investigation (2026-07-28). I proposed a livelock and was
   wrong about the mechanism; the HCI layer refuted it. Recording both, because the refutation is
   the useful part.**
-  - **The hypothesis:** carjack disconnects and pages out in the same millisecond, wins its own
+  - **The hypothesis:** slipstream disconnects and pages out in the same millisecond, wins its own
     race, and ends up on a channel the bike will never drive - because "the bike only drives iAP2
     on a connection it originated" (`cfmoto_6`: "zero ch1 bytes"). The log seemed to fit: session 1
     had `Attempting to connect accessory` at 14:07:59.790, `Got connect request` 14:08:01.564, and
@@ -594,7 +594,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     `Sent Create Connection` 00:09:08.087 -> `Connect Complete status=0x00` 00:09:08.373. **Our own
     page created that ACL.** The bike then sent `Rcvd SABM Channel=1` at 00:09:09.818 on it, `FF 55`
     248ms later, and the full handshake plus AirPlay to RECORD followed. So the head unit is perfectly
-    willing to speak iAP2 over a carjack-originated ACL, and the `cfmoto_6` conclusion is at best
+    willing to speak iAP2 over a slipstream-originated ACL, and the `cfmoto_6` conclusion is at best
     too strong.
   - **The reasoning error, worth naming:** `Accessory connection r=Ok(())` was read as "our page
     succeeded". It is not. `connect_accessory` resolves Ok just as readily when the head unit connected
@@ -622,12 +622,12 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
   - **Still unexplained, and now the open question:** what distinguishes session 1's channel from
     session 2's. Both arrived as inbound RFCOMM requests from the configured unit; session 1's
     carried no `FF 55` at all, session 2's carried it in 248ms. The Bluetooth link was already up
-    before carjack launched in session 1, so the switch may have been sent before anything was
+    before slipstream launched in session 1, so the switch may have been sent before anything was
     listening - but that is a hypothesis, not a finding, and session 1's channel opened before the
     capture started so it cannot be checked from `cfmoto_14`. **Next run: capture from before
-    carjack starts.**
+    slipstream starts.**
 
-- **`cfmoto_14.pcapng` + `cfmoto.log` (2026-07-27): the first run with carjack's own logs
+- **`cfmoto_14.pcapng` + `cfmoto.log` (2026-07-27): the first run with slipstream's own logs
   alongside a capture, and they answer nearly everything. Three separate faults, three fixes.**
   - **Get the logs. Two of these were invisible in the captures.** Both previous diagnoses were
     made blind, and one was wrong. `cfmoto.log` settled all of it in about a minute.
@@ -651,8 +651,8 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     `cfmoto_13` (never), `cfmoto_14` s1 (4.9s) and s2 (296ms) all lost the head unit within ~2s of the
     assertion. **Fixed:** `wait_for_first_keyframe` moved back to where it was first designed to
     go - after `setup_screen`, before `record`. Nothing may sit between `assert_modes` and SETUP.
-  - **Fault 3: carjack streamed to the wrong head unit.** The log is unambiguous: targeting
-    `CFMOTO-G2Y70E` (B6:5D:B5:04:8E:FC), the bike's link failed at 14:09:29.838, carjack went back
+  - **Fault 3: slipstream streamed to the wrong head unit.** The log is unambiguous: targeting
+    `CFMOTO-G2Y70E` (B6:5D:B5:04:8E:FC), the bike's link failed at 14:09:29.838, slipstream went back
     to `Waiting for iAP2 connection requests`, and **58 seconds later** something else paged it -
     `14:10:30.467 Accessory identified: AUTO BOX`, followed by a complete handshake, that unit's
     own credentials (`ssid=carplay_wifi_6840`) and a NetworkManager switch onto its AP.
@@ -674,7 +674,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     loses the watchdog race by ~100ms. **That inference was wrong.** There is a gratuitous ARP
     announcement at t=64.343 immediately next to it, which is what NetworkManager sends when it
     reconfigures an address - so that NS burst is a link flap flushing the neighbour cache, not
-    carjack having video to send. The only solid fact in `cfmoto_12` is that the first frame hit
+    slipstream having video to send. The only solid fact in `cfmoto_12` is that the first frame hit
     the socket at t=78.133, ~16s after RECORD.
   - **Measured, so it stops being a guess.** `tests/encode_startup.rs` (new) drives the real
     `run_session` sequence - compositor start, `reconfigure`, encoder spawn - and times the first
@@ -689,15 +689,15 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     released**. The car sent RFCOMM DISC at t=23.252 (reason `0x13`), 2.3s later. One SYN to port
     7000 in the whole 181s capture - no retry.
   - **So the watchdog is not specifically about RECORD.** `cfmoto_12`: 2.0s after RECORD.
-    `cfmoto_13`: 2.3s after `assert_modes`. The head unit gives up ~2s after carjack stops making
+    `cfmoto_13`: 2.3s after `assert_modes`. The head unit gives up ~2s after slipstream stops making
     progress, whatever the last step was.
   - **But this run never spoke iAP2 to the bike.** The only RFCOMM DLCIs present are `0x00`
     (control) and `0x1a` (HFP). **Zero `FF 55`, zero `FF 5A`, no DLCI `0x05`** - where
     `cfmoto_12` has the complete handshake. HFP comes up with `b6:5d:b5:04:8e:fc` (the bike) and
     nothing else does. This is the signature of the documented "aggressive reconnect" state, and
     the same shape as `cfmoto_6` (channel opened, no `FF 55`): **power-cycle the head unit.**
-  - **And the config points somewhere else.** `.env` has `CARJACK.BLUETOOTH.DEVICE=CAR-BT_AB17`
-    with the `CFMOTO-G2Y70E` line commented out, plus `CARJACK.SOURCE=desktop`. carjack connects
+  - **And the config points somewhere else.** `.env` has `SLIPSTREAM.BLUETOOTH.DEVICE=CAR-BT_AB17`
+    with the `CFMOTO-G2Y70E` line commented out, plus `SLIPSTREAM.SOURCE=desktop`. slipstream connects
     to exactly the configured device and there is no fallback, so if that run targeted the bench
     unit it would never have started iAP2 with the bike - the HFP traffic here is just BlueZ's
     normal bonded-device behaviour. **Confirm what was configured before reading anything else
@@ -706,10 +706,10 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     is the hardest thing to debug from a capture - this one logged nothing at all), and its
     timeout error names the likely culprit per source mode. The two timing tests above are new.
   - **Still unknown:** why the video source produced nothing in this run. The capture cannot say,
-    and carjack's console output was not kept (`just test-run` does not save a log). Needs a rerun
+    and slipstream's console output was not kept (`just test-run` does not save a log). Needs a rerun
     on a power-cycled unit with the console output captured.
 
-- **`cfmoto_12.pcapng` (2026-07-27): the furthest carjack has ever got - AirPlay connects, pairs
+- **`cfmoto_12.pcapng` (2026-07-27): the furthest slipstream has ever got - AirPlay connects, pairs
   and reaches RECORD - and then the bike tears the whole session down two seconds later because
   we sent it no video. We lose the car's no-video watchdog by about 100 ms. Fixed by holding
   RECORD until the encoder has produced a keyframe.**
@@ -727,7 +727,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     exchanges five 40-byte round trips (43511 ↔ 54534), both data sockets open
     (`52680→44195` at t=61.974, `39598→35907` at t=62.006), and **RECORD is answered 200 OK at
     t=62.011**.
-  - **Then carjack sends nothing, and the car leaves.** Not one byte is ever written to the
+  - **Then slipstream sends nothing, and the car leaves.** Not one byte is ever written to the
     screen socket. From t=62.05 to t=64.11 there is no traffic on the wire at all - no data, no
     ARP, no neighbour solicitation. At **t=63.992 the accessory sends RFCOMM DISC**, tears down
     HFP/AVDTP/A2DP, and the ACL drops at t=64.314 with reason `0x13` (remote user terminated).
@@ -735,7 +735,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     DHCP Discovers at t=66.05 and t=70.82 get no offer, and the head unit only comes back at t=75.9
     (re-association, DHCP ACK, and the car re-paging us over Bluetooth).
   - **The timing is the whole story.** RECORD answered at t=62.011; car gives up at t=63.992
-    (1.98 s later); carjack's first video frame is ready at t=64.118 (2.11 s later). The first
+    (1.98 s later); slipstream's first video frame is ready at t=64.118 (2.11 s later). The first
     frame's arrival is dated by the neighbour solicitation at t=64.118 - the first moment we had
     anything to send - and there is no NS or data between t=61.72 and then. The single 1428-byte
     segment that finally appears at t=78.133 is that same frame's queued retransmit going out
@@ -870,10 +870,10 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
         16.348  DHCP ACK           IPv4 up (us .152, car .94)
         16.471  ARP announce       NetworkManager marks the connection ACTIVATED
         16.576  NS from ::         DAD starts on our new fe80::d819:2e6:a304:3de0 (TENTATIVE)
-        16.587  Sent DISC Ch=2     carjack tears the iAP2 RFCOMM channel down   <- 11 ms later
+        16.587  Sent DISC Ch=2     slipstream tears the iAP2 RFCOMM channel down   <- 11 ms later
         17.584  MLD from fe80::…   DAD done, the address is finally usable
 
-    `connect_to_car_wifi` returns as soon as **IPv4** finishes — NM does not wait for IPv6. carjack
+    `connect_to_car_wifi` returns as soon as **IPv4** finishes — NM does not wait for IPv6. slipstream
     then connects straight to the car's **link-local** address, but our own link-local is still
     tentative for another ~1s, and the kernel will not select a tentative address as a source for a
     link-local destination. `connect()` fails immediately with `EADDRNOTAVAIL`, which is why there
@@ -914,8 +914,8 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
        `GetDeviceByIpIface` + `Device.ActiveConnection`.
   - Tests: four unit tests over the flag/address parsing (`IFA_FLAGS` beating the header byte,
     tentative/dadfailed rejection, IPv4 and global-scope v6 ignored) plus an `#[ignore]`d live check
-    (`CARJACK_TEST_IFACE=… cargo test --bin carjack -- --ignored`) that runs the real netlink dump, and
-    another (`CARJACK_TEST_SSID=…`) that checks the reuse path against live NetworkManager - both
+    (`SLIPSTREAM_TEST_IFACE=… cargo test --bin slipstream -- --ignored`) that runs the real netlink dump, and
+    another (`SLIPSTREAM_TEST_SSID=…`) that checks the reuse path against live NetworkManager - both
     read-only, neither activates or tears down a connection.
 - **`cfmoto_10.pcapng` (2026-07-26, BT + WiFi in one capture): the link layer is FIXED and the
   whole iAP2 handshake is now clean. What is left is a standoff on WiFi — the car waits for us
@@ -935,7 +935,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     `ctrl-int/1/connect` invite. We send it nothing either - **zero packets to its address or
     to port 7000 in the entire capture**. `wait_for_carplay_ctrl_probe` burns its full 15 s.
   - **And the fallback aimed at the wrong host.** `guess_gateway()` rewrites the last octet to
-    `.1`, but this unit is its own DHCP server and gateway at `.85`. carjack ARPs
+    `.1`, but this unit is its own DHCP server and gateway at `.85`. slipstream ARPs
     `192.168.55.1` three times (t=112.1, 113.2, 114.2), never gets a reply, never emits a SYN,
     and tears down RFCOMM at t=114.15.
   - **Fixed by using the address the car already gave us.** `0x4301` carries the AirPlay
@@ -955,7 +955,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     the car rejects the connection, that is the first thing to look at.
 - **`cfmoto_9.pcapng` + `cfmoto_wifi_9.pcapng` (2026-07-26): the packet-length fix landed, but
   the link still deadlocks — our keepalives were also *consuming a sequence number*, which
-  acknowledgements must not do. WiFi confirms carjack gets all the way to waiting for an
+  acknowledgements must not do. WiFi confirms slipstream gets all the way to waiting for an
   invite that the car will never send while Bluetooth is stuck.**
   - The length fix is confirmed on the wire: keepalives are now `ff5a 0009 …`, 9 bytes,
     correctly declared (frame 644). But the symptom is unchanged — the car's cumulative ack
@@ -990,7 +990,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
   the accessory's framing.**
   - How far it gets, all in ~0.7 s: SYN → identification → `AA00`/`AA06`/`AA01` → **32-byte
     `AA02` challenge answered with a real 64-byte signature** (frame 621 — the cert-driven
-    length is right) → `AA05` → `0x4E09` ("carjack") → **`0x4300`** → and at t=29.825 the car
+    length is right) → `AA05` → `0x4E09` ("slipstream") → **`0x4300`** → and at t=29.825 the car
     answers **`0x4301` with the actual credentials**: SSID `CFMOTO-999700`, passphrase
     `12345678`, channel 157, IPv6 `fe80::9083:8eff:…`. So the dialect work is confirmed
     end-to-end on real hardware.
@@ -1028,7 +1028,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     32-byte challenge** (`4040002a aa02 0024 0000 …`, frame 390).
   - **The car link-ACKs it (frame 392) and then says nothing.** No `AA03` at all — not even the
     empty one the bike sends. At t=18.7 the *car* starts re-sending `FF 55 02 00 EE 10` once a
-    second through the end of the capture, i.e. it gave up and tried to restart iAP2; carjack
+    second through the end of the capture, i.e. it gave up and tried to restart iAP2; slipstream
     sends nothing further. **So the 32→20 retry could never fire: it triggers on an empty
     `AuthenticationResponse`, and this unit's failure mode is silence.**
   - **The certificates say outright which digest each unit wants**, so there is no need to guess:
@@ -1039,7 +1039,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     | key | RSA-1024 | ECC |
     | issuer CN | "Apple iPod Accessories Certification Authority" | "Apple Accessories Certification Authority - 00000002" |
     | coprocessor | **2.0C → 20-byte SHA-1** | **3.0 → 32-byte SHA-256** |
-  - **Fixed** in `libcarjack/src/carplay_session.rs`: `challenge_len_for_certificate()` scans the
+  - **Fixed** in `libslipstream/src/carplay_session.rs`: `challenge_len_for_certificate()` scans the
     `AuthenticationCertificate` blob for the ansi-X9-62 EC OID prefix `2a 86 48 ce 3d` — present
     → 32 bytes, absent (or no certificate readable at all) → 20.
   - **The 32↔20 retry is now deleted rather than kept as insurance.** It can't help anything
@@ -1049,7 +1049,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     aggressive-reconnect sulk. What **is** kept is the empty-response *check*: it logs an
     `error!` naming the length we sent and withholds `AuthenticationSucceeded`, which is what
     turned this class of failure from invisible ("Authentication complete") into diagnosable.
-  - Two `libcarjack` unit tests pin the discriminator against the real certificate prefixes from
+  - Two `libslipstream` unit tests pin the discriminator against the real certificate prefixes from
     both captures. `cargo test` alone doesn't reach them (root package only) so there is a new
     **`just test-lib`** recipe alongside `just test-proto`.
   - The rest of the new dialect code checks out against this capture: the bench unit's
@@ -1093,7 +1093,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     - `generate_challenge()` → 32 bytes; an empty/missing `AuthenticationResponse` now logs an
       `error!` and does **not** send `AuthenticationSucceeded`.
     - **TWO WiFi-config dialects are supported, because the two head units disagree.** This was
-      nearly a silent regression: `carjack.log` (2026-07-17) shows the **AUTO BOX answering our
+      nearly a silent regression: `slipstream.log` (2026-07-17) shows the **AUTO BOX answering our
       old 0x5702 with a 0x5703** whose parameters are **flat** — `0x0001` =
       `carplay_wifi_9900\0`, `0x0002` = `12345678\0`, `0x0003` = `[02]`, `0x0004` = `[24]`.
       So `0x5702`/`0x5703` were **not** wrong, they're that unit's dialect; the bike simply
@@ -1135,7 +1135,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
       `iphone-cfmoto.pklg` (0x4E09 and 0x4300 match the iPhone **byte-for-byte**; the car's real
       0x4301 parses to the right SSID/passphrase/channel/port/MAC). Run with `just test-proto` —
       a new recipe, because `just test` runs plain `cargo test` (root package only) and
-      `--workspace` can't link libcarjack/cuda-dmabuf outside the toolbox.
+      `--workspace` can't link libslipstream/cuda-dmabuf outside the toolbox.
 - **Session-ID fix confirmed working — on the STANDALONE TEST HEAD UNIT ("AUTO BOX"), not the bike**
   (`just test-run`, 2026-07-26). With the control session addressed correctly, that unit answers
   `StartIdentification` and the whole chain runs: `IdentificationInformation` (15 params, SSID
@@ -1152,11 +1152,11 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
   **who paged whom**:
   | | `cfmoto_5` (iAP2 worked) | `cfmoto_6` (no iAP2) |
   |---|---|---|
-  | carjack `Create Connection` | t=28.23 → **Page Timeout (0x04)**, handle `0xffff` | t=13.16 → **success**, handle `0x0100` |
+  | slipstream `Create Connection` | t=28.23 → **Page Timeout (0x04)**, handle `0xffff` | t=13.16 → **success**, handle `0x0100` |
   | car `Connect Request` (inbound) | **yes**, t=28.57 → handle `0x0200` | never |
-  | ACL that carried ch1 | **`0x0200` — the car's** | `0x0100` — carjack's |
+  | ACL that carried ch1 | **`0x0200` — the car's** | `0x0100` — slipstream's |
   | Result on ch1 | car sends `FF 55` 302 ms after SABM | car **DISC**s 411 ms after SABM, silent |
-  - So: **this head unit only speaks iAP2 over an ACL link it originated.** carjack's outbound page
+  - So: **this head unit only speaks iAP2 over an ACL link it originated.** slipstream's outbound page
     happened to time out in `cfmoto_5`, which forced the car to page us — and that is the only reason
     iAP2 ran. This is the same conclusion `iphonemycarcarplay.pklg` already gave (both
     iPhone-*initiated* sessions produced no `FF 55`; only the car-initiated one did); it just hadn't
@@ -1180,7 +1180,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     arrives so a still-pending page can't land a second connection.
   - **Plus: drop the ACL on a silent link.** Connection acquisition is now a loop. If a link comes
     up but `Iap2::start` fails — the car DISC'd ch 1 without `FF 55`, or the switch command never
-    arrived (`perform_switch` bounds this at 12 s × 3, and returns immediately on EOF) — carjack
+    arrived (`perform_switch` bounds this at 12 s × 3, and returns immediately on EOF) — slipstream
     calls `device.disconnect()` and goes back to waiting. Rationale: while *we* hold the ACL the
     car won't page us, and being paged is exactly what such a head unit is waiting to do. The loop
     deliberately does **not** re-dial, so every attempt after the first is purely passive.
@@ -1197,21 +1197,21 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     will show who issues it.
 - **iAP2 STARTS on the bike (when the car initiates); it dies at the first control message — wrong session ID**
   (`cfmoto_5.pcapng`, 2026-07-26, vs `iphone-cfmoto.pklg`). The passive/car-initiated change worked:
-  the car opens RFCOMM ch 1 inbound (t=30.72), sends `FF 55 02 00 EE 10`, carjack echoes, and the
-  **Link SYN handshake completes** (car SYN → carjack SYN+ACK → car ACK). Two identical attempts in
+  the car opens RFCOMM ch 1 inbound (t=30.72), sends `FF 55 02 00 EE 10`, slipstream echoes, and the
+  **Link SYN handshake completes** (car SYN → slipstream SYN+ACK → car ACK). Two identical attempts in
   the capture (t≈31 and t≈112), both failing the same way.
   - The car's SYN payload is `01 01 1000 03e8 01f4 0f 00 | 02 00 02` — the trailing triple declares
     **exactly one session: id=2, type=0 (Control), version=2**. No EA session is declared.
-  - carjack then sends `StartIdentification` on **session ID 1**:
+  - slipstream then sends `StartIdentification` on **session ID 1**:
     `ff5a 0029 40 9e 59 **01** 46 | 4040 001f 1d00 …`
     The iPhone sends it on **session ID 2**: `ff5a 0010 40 40 74 **02** a1 | 4040 0006 1d00`.
     Every iPhone control packet in the whole reference capture uses session `02`; bare link ACKs use
     session `00`.
-  - The car **link-layer ACKs** carjack's packet (`ff5a 0009 40 59 9e 00`) — the retransmit layer is
-    happy — then **discards the payload and never replies**, because session 1 doesn't exist. carjack
+  - The car **link-layer ACKs** slipstream's packet (`ff5a 0009 40 59 9e 00`) — the retransmit layer is
+    happy — then **discards the payload and never replies**, because session 1 doesn't exist. slipstream
     sits silent for 44 s and DISCs ch1 at t=75.3. That silence is the whole failure.
   - **Both bugs fixed 2026-07-26 (built clean, not yet re-tested against the bike):**
-    1. `libcarjack/src/carplay_session.rs` hardcodes session id `1` at every send site
+    1. `libslipstream/src/carplay_session.rs` hardcodes session id `1` at every send site
        (`:106` keep-alive, `:124` `do_identification`, `:180` `send_ctrl`). It must use the id the
        accessory declared in its SYN (`table.find_type(SessionType::Control)`), and bare link ACKs /
        keep-alives should use session `0`, like the iPhone.
@@ -1222,7 +1222,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
        control messages on session 2 would be misrouted to `handle_ea` by `dispatch_packet`
        (`carplay_session.rs:148-164`). Drop the hardcoded entries; trust the accessory's table.
   - **Minor mismatch (fix while there):** `ControlMessage::start_identification()`
-    (`iap2-proto/src/ops/control.rs:381`) attaches three parameters (`DISPLAY_NAME "CarJack"`,
+    (`iap2-proto/src/ops/control.rs:381`) attaches three parameters (`DISPLAY_NAME "Slipstream"`,
     `VERSION`, `FEATURES`). Per spec and per the reference capture, `StartIdentification` (0x1D00)
     carries **no parameters** — the iPhone's is 6 bytes total. Not proven fatal (the car never got
     far enough to complain), but it should be empty.
@@ -1231,15 +1231,15 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     `RequestAuthenticationCertificate` (0xAA00) → serial/cert/challenge/response → 0xAA05 →
     then the car sends `WirelessCarPlayUpdate`-ish 0x4300 messages with SSID `CFMOTO-999700` etc.
 - **(Superseded) iAP2 never starts on the bike — identity/CoD filter suspected** (from `mycar.pcapng`,
-  2026-07-21, carjack↔head unit, vs `bluetoothd-hci-latest.pklg` iPhone reference):
-  - carjack's whole capture has **zero `FF 5A` (iAP2) and zero `FF 55` (switch)** bytes. The iPhone
-    ref has 61 and 12. carjack fails *before* iAP2 — earlier than the RTSP/AirPlay theory below.
-  - The bike **fully sets up HFP (RFCOMM ch 13, AT commands) and A2DP/AVRCP** with carjack, but on
+  2026-07-21, slipstream↔head unit, vs `bluetoothd-hci-latest.pklg` iPhone reference):
+  - slipstream's whole capture has **zero `FF 5A` (iAP2) and zero `FF 55` (switch)** bytes. The iPhone
+    ref has 61 and 12. slipstream fails *before* iAP2 — earlier than the RTSP/AirPlay theory below.
+  - The bike **fully sets up HFP (RFCOMM ch 13, AT commands) and A2DP/AVRCP** with slipstream, but on
     the iAP RFCOMM channel it opens, exchanges credits, sits idle, and sends **DISC ~117 ms later**
     without ever sending `FF 55 02 00 EE 10`. Generic BT profiles work; the Apple/CarPlay path is
     refused → classic device-fingerprint gate.
   - In the iPhone ref: iPhone *opens* ch 1 (Sent SABM, "Serial Port"), car then sends `FF 55` (~580
-    ms after credits) and iPhone **echoes the same 6 bytes** → iAP2 begins. carjack never gets there.
+    ms after credits) and iPhone **echoes the same 6 bytes** → iAP2 begins. slipstream never gets there.
   - **Class of Device: RULED OUT.** `/etc/bluetooth/main.conf` already sets `Class = 0x7a020c`;
     bluetoothd live-advertises `0x007c020c` = Phone/Smartphone (iPhone-shaped) and the bike still
     refused. bluetoothd owns the class, so the sidecar's raw `SET_DEV_CLASS` is redundant/fighting
@@ -1248,17 +1248,17 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
   - Ruled out: Apple vendor DID (0x004c) spoofed correctly in EIR; both iAP2 UUIDs (`…cafe`/`…caff`)
     present (iPhone has both).
   - **RFCOMM role/direction: FIXED, but not sufficient** (from `mycar_2.pcapng`/`mycar_3.pcapng`,
-    2026-07-24, in `~/Documents/carjack/`):
-    - `mycar_2` = old behavior: car connects IN, only HFP (ch13); carjack never opens iAP.
-    - `mycar_3` = after the connect-out fix: carjack now **connects OUT** to the car's iAP service —
+    2026-07-24, in `~/Documents/slipstream/`):
+    - `mycar_2` = old behavior: car connects IN, only HFP (ch13); slipstream never opens iAP.
+    - `mycar_3` = after the connect-out fix: slipstream now **connects OUT** to the car's iAP service —
       correct target: car advertises it as **"RFCOMM-SPP", UUID `…caff`, RFCOMM ch 2** (both sides
       also share the CarPlay vendor UUIDs `03b80e5a…` and `00005005…0002ee000001`). Mux + PN + SABM
       ch2 + MSC + credits all succeed.
     - **New blocker:** the car then sends **DISC ~26 ms after credits** (9 ms after its own credit
       grant), with **zero iAP bytes from either side** — no `FF 55`. Then it falls back to HFP-only
       for the rest of the session; no iAP retry.
-  - **Ruled out this round:** car never SDP-queries carjack (not an SDP-record rejection); CoD/
-    vendor/UUIDs all match. carjack sends **no iAP bytes at all** — its iAP2 stack waits to *receive*
+  - **Ruled out this round:** car never SDP-queries slipstream (not an SDP-record rejection); CoD/
+    vendor/UUIDs all match. slipstream sends **no iAP bytes at all** — its iAP2 stack waits to *receive*
     rather than sending a Link SYN / `FF 55` on connect. The reference `.pklg` is a **different head
     unit** (the old bench test rig), where the car spoke first after 580 ms — the bike behaves
     differently, so we can't assume its first-speaker/timing from that capture.
@@ -1271,19 +1271,19 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     | iAP ch1 | car opens, held 107 s | car opens, **DISC 62 ms** | car opens, **`FF 55` after 6 s** |
     | Result | no iAP2 | no iAP2 | **iAP2 + auth OK** |
     - **The car opens the iAP channel INBOUND (ch 1) and sends `FF 55 02 00 EE 10` FIRST; the iPhone
-      echoes it 191 ms later.** So carjack's `perform_switch` (wait-then-echo) is **already correct** —
+      echoes it 191 ms later.** So slipstream's `perform_switch` (wait-then-echo) is **already correct** —
       it just has to be listening on the car's *inbound* connection.
     - **The iPhone's own outbound dial to the car's ch 2 was DISC'd by the car** (session A: Sent SABM
-      ch2 @281.789 → car DISC @282.204) — *exactly* what happened to carjack in `mycar_3`. **The
+      ch2 @281.789 → car DISC @282.204) — *exactly* what happened to slipstream in `mycar_3`. **The
       connect-out change was wrong**; it reproduced a failure the iPhone also hits. Revert to passive.
     - **The successful session is the one the CAR initiated end-to-end.** Both iPhone-initiated
-      sessions failed to produce `FF 55`. → carjack must **stop dialing** (drop the 40× `connect_profile`
+      sessions failed to produce `FF 55`. → slipstream must **stop dialing** (drop the 40× `connect_profile`
       retry loop) and wait, matching catplay's phone-side model (register profiles, `AutoConnect=true`,
       handle `NewConnection`).
     - A fast car-side DISC of ch1 is **not** proof of rejection: the iPhone got a 62 ms DISC in session
-      B. carjack's 139 ms drop in `mycar.pcapng` is the same benign pattern.
-  - **HFP identity: carjack answers `ERROR` where the iPhone identifies itself** (car asks over HFP):
-    | Command | iPhone | carjack |
+      B. slipstream's 139 ms drop in `mycar.pcapng` is the same benign pattern.
+  - **HFP identity: slipstream answers `ERROR` where the iPhone identifies itself** (car asks over HFP):
+    | Command | iPhone | slipstream |
     |---|---|---|
     | `AT+CGMI` | `+CGMI: "APPLE INC."` | **ERROR** |
     | `AT+CGMM` | `+CGMM: IPHONE16,1` | **ERROR** |
@@ -1294,19 +1294,19 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
     Caveat on causality: in session A the iPhone answered `CGMI`/`CGMM` correctly and *still* got no
     `FF 55` in that session — so correct identity is plausibly **necessary but not sufficient**; the
     car-initiated connection looks like the actual trigger. Note these AT commands are answered by the
-    host HFP-AG (oFono / PipeWire-WirePlumber), **not** by carjack's own code — see open question below.
-  - **Side observations (not yet the cause):** carjack's LE Pairing Request to the car goes
-    unanswered (BLE pairing stalls); carjack advertises a kitchen-sink UUID set (MAP/PBAP/OBEX-OPP/
+    host HFP-AG (oFono / PipeWire-WirePlumber), **not** by slipstream's own code — see open question below.
+  - **Side observations (not yet the cause):** slipstream's LE Pairing Request to the car goes
+    unanswered (BLE pairing stalls); slipstream advertises a kitchen-sink UUID set (MAP/PBAP/OBEX-OPP/
     IrMC/Ranging/LE-audio, both HF roles) an iPhone doesn't.
   - **Open question:** who answers HFP AT commands on the host — oFono, or PipeWire/WirePlumber's
-    bluez5 HFP-AG? Determines how to make the make/model answers iPhone-like (config vs. carjack
+    bluez5 HFP-AG? Determines how to make the make/model answers iPhone-like (config vs. slipstream
     owning the HFP-AG profile itself, which requires disabling the system one first). Not yet checked.
 - **(Older, WiFi/video layer — only relevant once iAP2 succeeds)** RTSP role fixed: `airplay.rs` now
   acts as RTSP client (ANNOUNCE+SDP → SETUP → PLAY → interleaved RTP); encoder emits RTP via
   `rtph264pay` not raw AVC.
 
-- **`mycar_4.pcapng` (2026-07-25): carjack was connecting to the WRONG DEVICE.** Capture has zero
-  RFCOMM/SDP/BR-EDR ACL - only BLE. carjack issued `Create Connection` over and over to
+- **`mycar_4.pcapng` (2026-07-25): slipstream was connecting to the WRONG DEVICE.** Capture has zero
+  RFCOMM/SDP/BR-EDR ACL - only BLE. slipstream issued `Create Connection` over and over to
   `aa:bb:cc:dd:ee:02` (and `aa:bb:cc:dd:ee:03`), each returning **Page Timeout (0x04)** after ~5.1 s,
   while the bike (`aa:bb:cc:dd:ee:ff`, RSSI −59, class `0x240408`, advertising both
   `ec884348-…` and `…deca-caff`) sat discovered and ignored. Those targets are BLE-only random
@@ -1317,11 +1317,11 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
   3. `pair_available_accessory` scans `adapter.device_addresses()` (every device BlueZ has ever
      seen, including LE-scan junk), bypassing the BR/EDR+CarPlay-UUID discovery filter;
   4. `try_prepare_accessory` returns `true` unconditionally → committed to the first junk device.
-  **Why the bike didn't just connect *to* us:** it has no bond with carjack - `aa:bb:cc:dd:ee:ff`
+  **Why the bike didn't just connect *to* us:** it has no bond with slipstream - `aa:bb:cc:dd:ee:ff`
   isn't in BlueZ's device list at all. Head units only page devices they're already bonded to (the
-  car-initiated session C in the iPhone capture was to an already-bonded iPhone). So carjack must
+  car-initiated session C in the iPhone capture was to an already-bonded iPhone). So slipstream must
   land the first outbound connection + bond; only then does the inbound path become available.
-  carjack was also in near-continuous inquiry+page (t=13→43 s) which starves page scan.
+  slipstream was also in near-continuous inquiry+page (t=13→43 s) which starves page scan.
   **The identity filter alone is NOT enough:** the stale bonded entries *look* right. The old bench
   test rig (`aa:bb:cc:dd:ee:02`, powered off) still reports class `0x00240418`, a cached
   RSSI of -61, **and** both `ec884348-…` and `…deca-caff`. Worse, `bluer::discover_devices` replays
@@ -1331,7 +1331,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
   filter, reachability probe, live-sighting-only detection, RSSI ranking) are all gone - the target
   head unit is now **configured**, not guessed:
   - `[bluetooth] device` in `config.toml`, accepting a **MAC** (`AA:BB:CC:DD:EE:FF`) or an
-    **advertised name**. Env `CARJACK.BLUETOOTH.DEVICE`, flag `--bt-device`,
+    **advertised name**. Env `SLIPSTREAM.BLUETOOTH.DEVICE`, flag `--bt-device`,
     normal precedence (flag > env > file). `Config::bluetooth_device()` returns `None` when
     unset/blank and `main` errors out at startup with a message naming all three ways to set it.
   - `wireless::find_target_device` replaces `pair_available_accessory` + `is_candidate_accessory` +
@@ -1347,7 +1347,7 @@ Captures referenced by name are inventoried in [captures.md](captures.md).
   (A live discovery *event* is a valid presence signal - that device emitted zero across a 15 s scan -
   but with an explicit target none of that inference is needed.)
   Note: the old commented `.env` line had a typo'd name - it would never have
-  matched. `.env` now sets `CARJACK.BLUETOOTH.DEVICE` to the correct name, with the MAC
+  matched. `.env` now sets `SLIPSTREAM.BLUETOOTH.DEVICE` to the correct name, with the MAC
   as a commented alternative.
 
 

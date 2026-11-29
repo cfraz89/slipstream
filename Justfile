@@ -2,7 +2,7 @@ set dotenv-load
 
 # Is the targetedd unit reachable? 
 [script('bash')]
-reachable device=env('CARJACK.BLUETOOTH.DEVICE', ''):
+reachable device=env('SLIPSTREAM.BLUETOOTH.DEVICE', ''):
     set -uo pipefail
     if [ -z "{{device}}" ]; then echo "no head unit configured" >&2; exit 2; fi
     echo "Scanning for {{device}} ..." >&2
@@ -13,13 +13,13 @@ reachable device=env('CARJACK.BLUETOOTH.DEVICE', ''):
         exit 1
     fi
 
-# Hand the hands-free gateway UUID over to carjack, and keep the bluez monitor running on a
-# headless seat - see carjack-linux/wireplumber/.
+# Hand the hands-free gateway UUID over to slipstream, and keep the bluez monitor running on a
+# headless seat - see slipstream-linux/wireplumber/.
 [script]
 install-hfp-config:
     dir="${XDG_CONFIG_HOME:-$HOME/.config}/wireplumber/wireplumber.conf.d"
     mkdir -p "$dir"
-    for conf in carjack-linux/wireplumber/*.conf; do
+    for conf in slipstream-linux/wireplumber/*.conf; do
         install -m644 "$conf" "$dir/$(basename "$conf")"
         echo "Installed $dir/$(basename "$conf")"
     done
@@ -32,7 +32,7 @@ toolbox_build := if env('TOOLBOX_PATH', '') != '' { '' } else if env('TOOLBOX_BU
 cuda := "false"
 cuda_features := if cuda == 'true' { '--features cuda' } else { '' }
 
-#run carjack
+#run slipstream
 run *flags: (build flags)
     waydroid session stop
     cargo run {{cuda_features}} {{flags}}
@@ -63,74 +63,74 @@ test-run timeout="60" *flags: (build flags)
     waydroid session stop || true
     timeout --foreground --kill-after=5s "{{timeout}}s" cargo run {{cuda_features}} {{flags}} < /dev/null || true
 
-#build carjack
+#build slipstream
 [default]
 build +flags="":
     {{toolbox_build}}cargo build {{cuda_features}} {{flags}}
 
 #run cargo install
 install +flags="": (build flags)
-    {{toolbox_build}}cargo install --path carjack-linux {{cuda_features}} {{flags}}
+    {{toolbox_build}}cargo install --path slipstream-linux {{cuda_features}} {{flags}}
 
 # Install locally as a systemd *user* service, running as whoever invokes this.
 [script]
-install-carjack-service: build
-    sudo install -Dm755 target/debug/carjack /usr/local/bin/carjack
-    sudo install -Dm644 carjack-linux/carjack.service /usr/lib/systemd/user/carjack.service
+install-slipstream-service: build
+    sudo install -Dm755 target/debug/slipstream /usr/local/bin/slipstream
+    sudo install -Dm644 slipstream-linux/slipstream.service /usr/lib/systemd/user/slipstream.service
     # The shipped unit names the deb's /usr/bin path; repoint it at the one we just wrote.
-    printf '[Service]\nExecStart=\nExecStart=/usr/local/bin/carjack\n' \
-        | install -Dm644 /dev/stdin "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/carjack.service.d/local-path.conf"
-    # The polkit rule names a user; on a dev box that is you, not "carjack".
-    sed "s/\"carjack\"/\"$USER\"/" carjack-linux/carjack-polkit.rules \
-        | sudo install -Dm644 /dev/stdin /etc/polkit-1/rules.d/49-carjack.rules
+    printf '[Service]\nExecStart=\nExecStart=/usr/local/bin/slipstream\n' \
+        | install -Dm644 /dev/stdin "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/slipstream.service.d/local-path.conf"
+    # The polkit rule names a user; on a dev box that is you, not "slipstream".
+    sed "s/\"slipstream\"/\"$USER\"/" slipstream-linux/slipstream-polkit.rules \
+        | sudo install -Dm644 /dev/stdin /etc/polkit-1/rules.d/49-slipstream.rules
     systemctl --user daemon-reload
-    systemctl --user enable --now carjack.service
-    systemctl --user status carjack.service --no-pager
+    systemctl --user enable --now slipstream.service
+    systemctl --user status slipstream.service --no-pager
 
-#Build an arm64 deb of carjack
+#Build an arm64 deb of slipstream
 deb:
-    podman build -t carjack-deb-builder -f carjack-linux/Containerfile.deb .
+    podman build -t slipstream-deb-builder -f slipstream-linux/Containerfile.deb .
     podman run --rm --security-opt label=disable \
         -v {{justfile_directory()}}:/src \
         -v {{home_directory()}}/.cargo/registry:/usr/local/cargo/registry \
         -v {{home_directory()}}/.cargo/git:/usr/local/cargo/git \
-        carjack-deb-builder cargo deb --offline -p carjack -- {{cuda_features}}
+        slipstream-deb-builder cargo deb --offline -p slipstream -- {{cuda_features}}
 
 # Run cargo tests
 test +flags="":
     {{toolbox_build}}cargo test {{cuda_features}} {{flags}}
 
-# The carjack binary's own unit tests. 
+# The slipstream binary's own unit tests. 
 test-bin +flags="":
-    {{toolbox_build}}cargo test --bin carjack {{cuda_features}} {{flags}} < /dev/null
+    {{toolbox_build}}cargo test --bin slipstream {{cuda_features}} {{flags}} < /dev/null
 
 # The iAP2 protocol unit tests (message encode/decode against bytes captured from a working
 # iPhone session).
 test-proto +flags="":
     cargo test -p iap2-proto {{flags}} < /dev/null
 
-# The libcarjack unit tests (iAP2 session logic, against bytes captured from real head units).
+# The libslipstream unit tests (iAP2 session logic, against bytes captured from real head units).
 test-lib +flags="":
-    {{toolbox_build}}cargo test -p libcarjack --lib {{flags}} < /dev/null
+    {{toolbox_build}}cargo test -p libslipstream --lib {{flags}} < /dev/null
 
-# Gradle tasks for the Android apps, in a container (carjack-android/Containerfile) with the SDK,
+# Gradle tasks for the Android apps, in a container (slipstream-android/Containerfile) with the SDK,
 # NDK and Rust: no Android tree needed.
 [private]
 [script('bash')]
 _gradle +tasks:
     set -euo pipefail
-    python3 carjack-android/check-builds.py
-    podman build -q -t localhost/carjack-android-build carjack-android >/dev/null
+    python3 slipstream-android/check-builds.py
+    podman build -q -t localhost/slipstream-android-build slipstream-android >/dev/null
     keys=~/.config/slipstream
     mkdir -p ~/.gradle ~/.cargo
     podman run --rm --userns=keep-id --security-opt label=disable \
-        -v {{justfile_directory()}}:/src -w /src/carjack-android \
+        -v {{justfile_directory()}}:/src -w /src/slipstream-android \
         -v ~/.gradle:/gradle -e GRADLE_USER_HOME=/gradle -v ~/.cargo:/cargo -e CARGO_HOME=/cargo \
         $([ -d $keys ] && echo "-v $keys:/keys:ro -e SLIPSTREAM_KEYS=/keys") -e SENTRY_DSN \
-        localhost/carjack-android-build gradle --no-daemon -q {{tasks}}
+        localhost/slipstream-android-build gradle --no-daemon -q {{tasks}}
     # Symbols for Sentry's native crash reports, where sentry-cli is set up (~/.sentryclirc).
     if command -v sentry-cli >/dev/null && [ -f ~/.sentryclirc ]; then
-        sentry-cli debug-files upload target/gradle-cargo/aarch64-linux-android/release/libcarjack_android.so \
+        sentry-cli debug-files upload target/gradle-cargo/aarch64-linux-android/release/libslipstream_android.so \
             || echo "Symbols not uploaded to Sentry" >&2
     fi
 
@@ -151,15 +151,15 @@ motopod: (_gradle ":motopod:motopodApk")
 
 # Slipstream released: tags HEAD slipstream-v<versionName> and pushes the tag, and GitHub Actions
 # (.github/workflows/slipstream-release.yml) builds, signs and publishes it, where Obtainium picks
-# it up. Bump versionCode and versionName in carjack-android/gradle/slipstream/build.gradle.kts
+# it up. Bump versionCode and versionName in slipstream-android/gradle/slipstream/build.gradle.kts
 # first; commit and push. A version with a hyphen (0.7.0-beta1) is a pre-release.
 [script('bash')]
 slipstream-release:
     set -euo pipefail
-    [ -z "$(git status --porcelain)" ] || { echo "carjack has uncommitted changes" >&2; exit 1; }
+    [ -z "$(git status --porcelain)" ] || { echo "slipstream has uncommitted changes" >&2; exit 1; }
     commit=$(git rev-parse HEAD)
     git branch -r --contains "$commit" | grep -q . || { echo "HEAD isn't pushed" >&2; exit 1; }
-    version=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' carjack-android/gradle/slipstream/build.gradle.kts)
+    version=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' slipstream-android/gradle/slipstream/build.gradle.kts)
     tag=slipstream-v$version
     if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
         echo "$tag is already released: bump the version" >&2
@@ -167,7 +167,7 @@ slipstream-release:
     fi
     git tag "$tag" "$commit"
     git push -q origin "$tag"
-    echo "Pushed $tag: https://github.com/cfraz89/carjack/actions"
+    echo "Pushed $tag: https://github.com/cfraz89/slipstream/actions"
 
 install-cuda-dmabuf-deps:
     {{toolbox_build}}sudo dnf install -y libEGL-devel libgbm-devel gstreamer1-plugins-bad-free-devel

@@ -3,7 +3,7 @@ name: webcam
 description: Capture a still from this machine's webcam with fswebcam. Use to see what a head unit's screen is actually displaying - whether the accessory shows the CarPlay picture, a black screen, or its own UI - and for anything else that needs eyes on the physical hardware rather than on a log.
 ---
 
-carjack's logs cannot tell a decoded stream from an ignored one: a head unit ACKs the setup, feeds
+slipstream's logs cannot tell a decoded stream from an ignored one: a head unit ACKs the setup, feeds
 back at 30 fps and shows black either way. The webcam is the only way to close that loop from here.
 
 ## Capture

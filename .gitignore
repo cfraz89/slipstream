@@ -1,8 +1,8 @@
 /target
-/carjack-android/.gradle
-/carjack-android/.kotlin
+/slipstream-android/.gradle
+/slipstream-android/.kotlin
 # From motopod's `just platform-sdk`.
-/carjack-android/platform
+/slipstream-android/platform
 /armbian/build
 /armbian/cache
 /armbian/output

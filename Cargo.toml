@@ -1,14 +1,14 @@
 [workspace]
 resolver = "3"
 members = [
-    "carjack-linux",
-    "carjack-android",
+    "slipstream-linux",
+    "slipstream-android",
     "iap2-proto",
-    "libcarjack",
+    "libslipstream",
     "cuda-dmabuf",
 ]
 # A bare `cargo build`/`cargo run` is the Linux app; the Android core builds with the apps (`just slipstream`, `just motopod`).
-default-members = ["carjack-linux"]
+default-members = ["slipstream-linux"]
 
 [workspace.package]
 edition = "2024"

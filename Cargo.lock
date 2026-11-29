@@ -580,81 +580,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "carjack"
-version = "0.1.0"
-dependencies = [
- "ashpd",
- "async-trait",
- "backon",
- "bluer",
- "bytes",
- "catplay_carplay",
- "catplay_hap",
- "catplay_util",
- "chrono",
- "clap",
- "color-eyre",
- "config",
- "cuda-dmabuf",
- "deku",
- "enclose",
- "eyre",
- "futures",
- "gstreamer",
- "gstreamer-allocators",
- "gstreamer-app",
- "gstreamer-video",
- "iap2-proto",
- "libc",
- "libcarjack",
- "mac_address",
- "netlink-packet-route",
- "nix 0.31.3",
- "nm-automata",
- "quick-xml",
- "reis",
- "ring",
- "rtnetlink",
- "serde",
- "serde_json",
- "smithay",
- "tap",
- "thiserror 2.0.19",
- "tokio",
- "tokio-stream",
- "tokio-util",
- "toml",
- "topcoat",
- "tracing",
- "tracing-subscriber",
- "usb-gadget",
- "uuid",
- "wayland-client",
- "wayland-protocols",
- "xdg",
- "zbus",
-]
-
-[[package]]
-name = "carjack-android"
-version = "0.1.0"
-dependencies = [
- "backon",
- "catplay_carplay",
- "eyre",
- "iap2-proto",
- "jni",
- "libc",
- "libcarjack",
- "openssl",
- "tokio",
- "tokio-util",
- "tracing",
- "tracing-subscriber",
- "uuid",
-]
-
-[[package]]
 name = "catplay_async"
 version = "0.1.0"
 source = "git+https://github.com/cfraz89/catplay.git?branch=master#2615e14b69230d04205e8de126b6d64346787cc0"
@@ -2769,29 +2694,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
 
 [[package]]
-name = "libcarjack"
-version = "0.1.0"
-dependencies = [
- "btuuid",
- "bytes",
- "catplay_carplay",
- "catplay_hap",
- "catplay_util",
- "chrono",
- "deku",
- "eyre",
- "iap2-proto",
- "quick-xml",
- "serde",
- "tap",
- "tokio",
- "tokio-util",
- "tracing",
- "usb",
- "uuid",
-]
-
-[[package]]
 name = "libdbus-sys"
 version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2819,6 +2721,29 @@ dependencies = [
  "cmake",
  "log",
  "pkg-config",
+]
+
+[[package]]
+name = "libslipstream"
+version = "0.1.0"
+dependencies = [
+ "btuuid",
+ "bytes",
+ "catplay_carplay",
+ "catplay_hap",
+ "catplay_util",
+ "chrono",
+ "deku",
+ "eyre",
+ "iap2-proto",
+ "quick-xml",
+ "serde",
+ "tap",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "usb",
+ "uuid",
 ]
 
 [[package]]
@@ -4009,6 +3934,81 @@ name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
+
+[[package]]
+name = "slipstream"
+version = "0.1.0"
+dependencies = [
+ "ashpd",
+ "async-trait",
+ "backon",
+ "bluer",
+ "bytes",
+ "catplay_carplay",
+ "catplay_hap",
+ "catplay_util",
+ "chrono",
+ "clap",
+ "color-eyre",
+ "config",
+ "cuda-dmabuf",
+ "deku",
+ "enclose",
+ "eyre",
+ "futures",
+ "gstreamer",
+ "gstreamer-allocators",
+ "gstreamer-app",
+ "gstreamer-video",
+ "iap2-proto",
+ "libc",
+ "libslipstream",
+ "mac_address",
+ "netlink-packet-route",
+ "nix 0.31.3",
+ "nm-automata",
+ "quick-xml",
+ "reis",
+ "ring",
+ "rtnetlink",
+ "serde",
+ "serde_json",
+ "smithay",
+ "tap",
+ "thiserror 2.0.19",
+ "tokio",
+ "tokio-stream",
+ "tokio-util",
+ "toml",
+ "topcoat",
+ "tracing",
+ "tracing-subscriber",
+ "usb-gadget",
+ "uuid",
+ "wayland-client",
+ "wayland-protocols",
+ "xdg",
+ "zbus",
+]
+
+[[package]]
+name = "slipstream-android"
+version = "0.1.0"
+dependencies = [
+ "backon",
+ "catplay_carplay",
+ "eyre",
+ "iap2-proto",
+ "jni",
+ "libc",
+ "libslipstream",
+ "openssl",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+]
 
 [[package]]
 name = "smallvec"

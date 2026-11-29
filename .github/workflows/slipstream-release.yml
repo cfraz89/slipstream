@@ -1,4 +1,4 @@
-# Slipstream built in carjack-android/Containerfile, signed with the release key and published as a
+# Slipstream built in slipstream-android/Containerfile, signed with the release key and published as a
 # GitHub release, where Obtainium picks it up. Started by pushing a slipstream-v<versionName> tag:
 # `just slipstream-release`. A version with a hyphen (0.7.0-beta1) is a pre-release. Run by hand,
 # it only builds, the APK kept as the run's artifact.
@@ -26,7 +26,7 @@ jobs:
       - name: Check the tag matches the version
         id: version
         run: |
-          version=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' carjack-android/gradle/slipstream/build.gradle.kts)
+          version=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' slipstream-android/gradle/slipstream/build.gradle.kts)
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "slipstream-v$version" ]; then
             echo "$GITHUB_REF_NAME doesn't match versionName $version" >&2
             exit 1
@@ -34,7 +34,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Check the builds
-        run: python3 carjack-android/check-builds.py
+        run: python3 slipstream-android/check-builds.py
 
       # The runner's own SDKs, unused: the image brings its own, and needs the room.
       - name: Free disk space
@@ -45,9 +45,9 @@ jobs:
       - name: Build image
         uses: docker/build-push-action@v6
         with:
-          context: carjack-android
-          file: carjack-android/Containerfile
-          tags: carjack-android-build
+          context: slipstream-android
+          file: slipstream-android/Containerfile
+          tags: slipstream-android-build
           load: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -59,7 +59,7 @@ jobs:
             ~/.gradle/wrapper
             ~/.cargo/registry
             ~/.cargo/git
-          key: slipstream-${{ hashFiles('Cargo.lock', 'carjack-android/**/*.kts', 'carjack-android/gradle.properties') }}
+          key: slipstream-${{ hashFiles('Cargo.lock', 'slipstream-android/**/*.kts', 'slipstream-android/gradle.properties') }}
           restore-keys: slipstream-
 
       - name: Release key
@@ -79,16 +79,16 @@ jobs:
         run: |
           mkdir -p ~/.gradle ~/.cargo
           docker run --rm --user $(id -u):$(id -g) -e HOME=/tmp \
-            -v $PWD:/src -w /src/carjack-android \
+            -v $PWD:/src -w /src/slipstream-android \
             -v ~/.gradle:/gradle -e GRADLE_USER_HOME=/gradle -v ~/.cargo:/cargo -e CARGO_HOME=/cargo \
             -v $RUNNER_TEMP/keys:/keys:ro -e SLIPSTREAM_KEYS=/keys -e SENTRY_DSN \
-            carjack-android-build gradle --no-daemon -q :slipstream:assembleRelease
+            slipstream-android-build gradle --no-daemon -q :slipstream:assembleRelease
           cp target/gradle/slipstream/outputs/apk/release/slipstream-release.apk \
             target/Slipstream-${{ steps.version.outputs.version }}.apk
 
       - name: Check the signature
         run: |
-          docker run --rm -v $PWD:/src -w /src carjack-android-build \
+          docker run --rm -v $PWD:/src -w /src slipstream-android-build \
             /opt/android-sdk/build-tools/36.0.0/apksigner verify --print-certs \
             target/Slipstream-${{ steps.version.outputs.version }}.apk > certs.txt
           grep "CN=Slipstream" certs.txt >/dev/null || { echo "Not signed with the release key" >&2; exit 1; }
@@ -99,12 +99,12 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_URL: https://de.sentry.io/
           SENTRY_ORG: cfraz89
-          SENTRY_PROJECT: carjack-android
+          SENTRY_PROJECT: slipstream-android
         run: |
           if [ -z "$SENTRY_AUTH_TOKEN" ]; then echo "No SENTRY_AUTH_TOKEN: symbols not uploaded"; exit 0; fi
           curl -sL https://sentry.io/get-cli/ | INSTALL_DIR=$RUNNER_TEMP sh
           $RUNNER_TEMP/sentry-cli debug-files upload \
-            target/gradle-cargo/aarch64-linux-android/release/libcarjack_android.so
+            target/gradle-cargo/aarch64-linux-android/release/libslipstream_android.so
 
       - name: Keep the APK
         if: github.ref_type != 'tag'
@@ -124,9 +124,9 @@ jobs:
           last=$(git tag -l 'slipstream-v*' --sort=-creatordate | grep -vx "$tag" | head -1)
           notes=""
           if [ -n "$last" ]; then
-            notes=$(git log --format='- %s' $last..$tag -- carjack-android libcarjack)
+            notes=$(git log --format='- %s' $last..$tag -- slipstream-android libslipstream)
           fi
-          notes="${notes:-First release}"$'\n\n'"$(cat carjack-android/known-to-work.md)"
+          notes="${notes:-First release}"$'\n\n'"$(cat slipstream-android/known-to-work.md)"
           prerelease=""
           case "$VERSION" in *-*) prerelease=--prerelease ;; esac
           gh release create "$tag" target/Slipstream-$VERSION.apk --verify-tag \

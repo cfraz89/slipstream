@@ -167,7 +167,7 @@ pub enum ControlMessageId {
     #[deku(id = "0x5701")]
     WiFiInformation,
     // Two dialects of the same exchange are in the wild, differing in *both* opcode and payload
-    // shape, so carjack speaks whichever the accessory declares in `MESSAGES_RECEIVED_FROM_DEVICE`:
+    // shape, so slipstream speaks whichever the accessory declares in `MESSAGES_RECEIVED_FROM_DEVICE`:
     //   - 0x5702/0x5703, parameters flat (SSID=1, passphrase=2).
     //   - 0x4300/0x4301, parameters nested in groups. Some accessories accept only this one.
     #[deku(id = "0x5702")]

@@ -1,6 +1,6 @@
 //! Zero-copy(-ish) dmabuf -> NVENC bridge for NVIDIA.
 //!
-//! carjack's compositor renders into a **block-linear** dmabuf on the NVIDIA GPU. `glupload`
+//! slipstream's compositor renders into a **block-linear** dmabuf on the NVIDIA GPU. `glupload`
 //! can't import that (NVIDIA EGL won't hand its own tiled buffer back as a GL texture), but
 //! CUDA's EGL interop can. This crate imports the dmabuf via
 //! `eglCreateImageKHR` + `cuGraphicsEGLRegisterImage`, de-tiles it with a GPU-side
@@ -24,7 +24,7 @@ use gstreamer_video as gst_video;
 
 mod ffi;
 
-/// A single-plane dmabuf to import (carjack fills this from the compositor's smithay `Dmabuf`,
+/// A single-plane dmabuf to import (slipstream fills this from the compositor's smithay `Dmabuf`,
 /// keeping smithay out of this crate). The `fd` is borrowed for the duration of [`CudaImporter::import`]
 /// and never closed here — the caller retains ownership.
 pub struct DmabufPlane {
@@ -53,7 +53,7 @@ pub struct CudaImporter {
 
 unsafe impl Send for CudaImporter {}
 // SAFETY: `import` uses per-call CUDA context push/pop, so it's safe to call through a shared
-// reference. carjack shares one importer across encode sessions (behind an `Arc`) but only ever
+// reference. slipstream shares one importer across encode sessions (behind an `Arc`) but only ever
 // drives it from one encode task at a time - sessions don't overlap.
 unsafe impl Sync for CudaImporter {}
 
