@@ -41,11 +41,6 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import io.github.cfraz89.slipstream.aa.AndroidAuto
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -223,36 +218,7 @@ class SettingsActivity : ComponentActivity() {
 
     @Composable
     private fun Header() {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Image(painterResource(R.drawable.ic_sl_app), null, Modifier.size(56.dp))
-            Spacer(Modifier.width(16.dp))
-            // Yellowtail (Apache 2.0, res/font): a fast script, shaded pink into blue like a trail.
-            val colors = MaterialTheme.colorScheme
-            Text(
-                "Slipstream",
-                style = TextStyle(
-                    fontFamily = FontFamily(Font(R.font.yellowtail)),
-                    fontSize = 40.sp,
-                    brush = Brush.horizontalGradient(listOf(colors.tertiary, colors.primary)),
-                ),
-            )
-            Spacer(Modifier.weight(1f))
-            Switch(
-                checked = SlipstreamMode.isListening(this@SettingsActivity),
-                onCheckedChange = { on ->
-                    SlipstreamMode.setListening(this@SettingsActivity, on)
-                    if (on) {
-                        SlipstreamMode.listen(this@SettingsActivity)
-                    } else {
-                        stopService(Intent(this@SettingsActivity, SlipstreamService::class.java))
-                    }
-                    revision++
-                },
-            )
-        }
+        TopBar("Settings", ::finish)
     }
 
     /** What the head unit gets; a change takes effect mid-session. */

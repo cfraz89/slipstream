@@ -74,8 +74,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.Image
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -585,9 +592,8 @@ class PhoneRemoteActivity : ComponentActivity() {
 
     @Composable
     private fun Header(shared: Shared, modifier: Modifier) {
-        val logo = remember { getDrawable(R.mipmap.ic_sl_launcher) }
         Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-            DrawableImage(logo, Modifier.shared(shared, LOGO).size(44.dp).clip(CircleShape))
+            Image(painterResource(R.drawable.ic_sl_app), null, Modifier.shared(shared, LOGO).size(44.dp))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Title(shared)
@@ -604,9 +610,14 @@ class PhoneRemoteActivity : ComponentActivity() {
 
     @Composable
     private fun Title(shared: Shared) {
+        // Yellowtail (Apache 2.0, res/font): a fast script, shaded pink into blue like a trail.
         Text(
             "Slipstream",
-            style = hudText(24.sp, FontWeight.SemiBold, onSurface),
+            style = TextStyle(
+                fontFamily = FontFamily(Font(R.font.yellowtail)),
+                fontSize = 32.sp,
+                brush = Brush.horizontalGradient(listOf(tertiary, primary)),
+            ),
             maxLines = 1,
             modifier = Modifier.shared(shared, TITLE),
         )
@@ -633,7 +644,13 @@ class PhoneRemoteActivity : ComponentActivity() {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 if (maxWidth > maxHeight) {
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                        Pulse(wait, shared, Modifier.weight(1f).fillMaxHeight())
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Pulse(wait, shared, Modifier.weight(1f).fillMaxWidth())
+                            EnabledSwitch()
+                        }
                         Spacer(Modifier.width(24.dp))
                         Column(
                             Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
@@ -650,6 +667,7 @@ class PhoneRemoteActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Pulse(wait, shared, Modifier.fillMaxWidth().height(PULSE))
+                        EnabledSwitch()
                         Spacer(Modifier.height(24.dp))
                         Waiting(wait, shared)
                     }
@@ -674,7 +692,7 @@ class PhoneRemoteActivity : ComponentActivity() {
             modifier = Modifier.shared(shared, STATUS),
         )
         val hint = when {
-            wait == Wait.OFF -> "It won't connect to the head unit until it's turned on"
+            wait == Wait.OFF -> "It won't connect to the head unit until it's enabled"
             wait == Wait.WAITING && issues.isEmpty() -> "Turn on the head unit and accept CarPlay"
             else -> null
         }
@@ -682,19 +700,13 @@ class PhoneRemoteActivity : ComponentActivity() {
             Spacer(Modifier.height(8.dp))
             Text(hint, style = hudCaption().copy(color = onSurfaceVariant), textAlign = TextAlign.Center)
         }
-        when (wait) {
-            Wait.OFF -> Pill("Turn on") {
-                SlipstreamMode.setListening(this@PhoneRemoteActivity, true)
-                SlipstreamMode.listen(this@PhoneRemoteActivity)
-                listening = true
-            }
-            Wait.FAILED -> Pill("Retry") {
+        if (wait == Wait.FAILED) {
+            Pill("Retry") {
                 startService(
                     Intent(this@PhoneRemoteActivity, SlipstreamService::class.java)
                         .setAction(SlipstreamService.ACTION_RETRY),
                 )
             }
-            else -> {}
         }
         if (issues.isNotEmpty()) {
             Spacer(Modifier.height(24.dp))
@@ -713,6 +725,34 @@ class PhoneRemoteActivity : ComponentActivity() {
                     Pill("Settings", ::openSettings)
                 }
             }
+        }
+    }
+
+    /** Whether Slipstream listens for the head unit at all. */
+    @Composable
+    private fun EnabledSwitch() {
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Enabled", style = hudText(17.sp, FontWeight.Medium, onSurface))
+            Spacer(Modifier.width(16.dp))
+            Switch(
+                checked = listening,
+                onCheckedChange = { on ->
+                    SlipstreamMode.setListening(this@PhoneRemoteActivity, on)
+                    if (on) {
+                        SlipstreamMode.listen(this@PhoneRemoteActivity)
+                    } else {
+                        stopService(Intent(this@PhoneRemoteActivity, SlipstreamService::class.java))
+                    }
+                    listening = on
+                },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = onPrimaryContainer,
+                    checkedTrackColor = primaryContainer,
+                    uncheckedThumbColor = onSurfaceVariant,
+                    uncheckedTrackColor = neutral,
+                    uncheckedBorderColor = onSurfaceVariant,
+                ),
+            )
         }
     }
 
@@ -735,7 +775,6 @@ class PhoneRemoteActivity : ComponentActivity() {
     /** Rings spreading from the logo: slow while listening, quick while connecting, gone otherwise. */
     @Composable
     private fun Pulse(wait: Wait, shared: Shared, modifier: Modifier) {
-        val logo = remember { getDrawable(R.mipmap.ic_sl_launcher) }
         val speed by animateFloatAsState(
             when (wait) {
                 Wait.WAITING -> 1f
@@ -778,10 +817,9 @@ class PhoneRemoteActivity : ComponentActivity() {
                     )
                 }
             }
-            DrawableImage(
-                logo,
-                Modifier.shared(shared, LOGO).size(PULSE_LOGO).clip(CircleShape)
-                    .alpha(if (wait == Wait.OFF) 0.5f else 1f),
+            Image(
+                painterResource(R.drawable.ic_sl_app), null,
+                Modifier.shared(shared, LOGO).size(PULSE_LOGO).alpha(if (wait == Wait.OFF) 0.5f else 1f),
             )
         }
     }

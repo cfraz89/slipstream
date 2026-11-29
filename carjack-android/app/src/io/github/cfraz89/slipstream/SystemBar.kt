@@ -216,11 +216,10 @@ object SystemBar {
         val gap = height * 0.4f
         var right = width - margin
         if (Part.TEMPERATURE in parts) {
-            status.temperature?.let {
-                val w = text.measureText(it)
-                canvas.drawText(it, right - w, baseline, text)
-                right -= w + gap
-            }
+            val temp = status.temperature ?: "-"
+            val w = text.measureText(temp)
+            canvas.drawText(temp, right - w, baseline, text)
+            right -= w + gap
         }
 
         if (Part.BATTERY in parts && status.battery != null) {
