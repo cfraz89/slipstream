@@ -7,27 +7,35 @@
 <meta name="description" content="Slipstream lets an Android phone connect to a wireless CarPlay screen, so you can use any Android app on your car or motorcycle's display, with touch.">
 <style>
   :root {
-    --bg: #f6f7f9;
-    --surface: #ffffff;
-    --surface-2: #eef0f4;
-    --text: #12151b;
-    --muted: #5a6270;
-    --line: #dde1e8;
-    --accent: #e8590c;
-    --accent-soft: #fff0e6;
-    --code-bg: #eef0f4;
+    --bg: #F9F9FF;
+    --surface: #EDEDF4;
+    --surface-2: #E1E2E8;
+    --text: #1A1C20;
+    --muted: #43474E;
+    --line: #C3C6CF;
+    --accent: #005FAF;
+    --on-accent: #FFFFFF;
+    --accent-soft: #D4E3FF;
+    --on-accent-soft: #001C3A;
+    --tertiary: #B90063;
+    --on-tertiary: #FFFFFF;
+    --code-bg: #E7E8EE;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg: #0d0f13;
-      --surface: #161a21;
-      --surface-2: #1e232c;
-      --text: #e9ecf1;
-      --muted: #9aa3b2;
-      --line: #2a303b;
-      --accent: #ff7a2e;
-      --accent-soft: #2a1a10;
-      --code-bg: #1e232c;
+      --bg: #111318;
+      --surface: #1E2025;
+      --surface-2: #33353A;
+      --text: #E2E2E9;
+      --muted: #C3C6CF;
+      --line: #43474E;
+      --accent: #A5C8FF;
+      --on-accent: #00315F;
+      --accent-soft: #004786;
+      --on-accent-soft: #D4E3FF;
+      --tertiary: #FFB1C8;
+      --on-tertiary: #650032;
+      --code-bg: #282A2F;
     }
   }
   * { box-sizing: border-box; }
@@ -59,11 +67,11 @@
   .hero p.lede { font-size: clamp(18px, 2.2vw, 21px); color: var(--muted); max-width: 640px; margin: 0 0 28px; }
   .buttons { display: flex; flex-wrap: wrap; gap: 12px; }
   .btn {
-    display: inline-block; padding: 12px 22px; border-radius: 10px;
+    display: inline-block; padding: 12px 24px; border-radius: 999px;
     font-weight: 600; text-decoration: none; font-size: 16px;
   }
-  .btn.primary { background: var(--accent); color: #fff; }
-  .btn.secondary { border: 1px solid var(--line); color: var(--text); background: var(--surface); }
+  .btn.primary { background: var(--accent); color: var(--on-accent); }
+  .btn.secondary { border: 1px solid var(--line); color: var(--accent); background: transparent; }
 
   .shot {
     display: flex; align-items: center; justify-content: center; flex-direction: column;
@@ -113,7 +121,7 @@
   ol.steps > li::before {
     content: counter(step); position: absolute; left: 0; top: 0;
     width: 36px; height: 36px; border-radius: 50%;
-    background: var(--accent); color: #fff; font-weight: 700;
+    background: var(--tertiary); color: var(--on-tertiary); font-weight: 700;
     display: flex; align-items: center; justify-content: center;
   }
   ol.steps > li::after {
@@ -132,11 +140,11 @@
   }
 
   .note {
-    background: var(--accent-soft); border-left: 4px solid var(--accent);
-    padding: 12px 16px; border-radius: 0 10px 10px 0; margin: 12px 0; font-size: 15px;
+    background: var(--accent-soft); color: var(--on-accent-soft);
+    padding: 14px 18px; border-radius: 16px; margin: 12px 0; font-size: 15px;
   }
   code { background: var(--code-bg); padding: 2px 6px; border-radius: 5px; font-size: 0.9em; }
-  .prelim { display: inline-block; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); margin-bottom: 8px; }
+  .prelim { display: inline-block; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--tertiary); margin-bottom: 8px; }
 
   details {
     background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
