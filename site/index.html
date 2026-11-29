@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slipstream for Android</title>
+<meta name="description" content="Slipstream lets an Android phone connect to a wireless CarPlay screen, so you can use any Android app on your car or motorcycle's display, with touch.">
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --surface-2: #eef0f4;
+    --text: #12151b;
+    --muted: #5a6270;
+    --line: #dde1e8;
+    --accent: #e8590c;
+    --accent-soft: #fff0e6;
+    --code-bg: #eef0f4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0d0f13;
+      --surface: #161a21;
+      --surface-2: #1e232c;
+      --text: #e9ecf1;
+      --muted: #9aa3b2;
+      --line: #2a303b;
+      --accent: #ff7a2e;
+      --accent-soft: #2a1a10;
+      --code-bg: #1e232c;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  a { color: var(--accent); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 16px; }
+
+  nav {
+    position: sticky; top: 0; z-index: 10;
+    background: color-mix(in srgb, var(--bg) 85%, transparent);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+  nav .wrap { display: flex; align-items: center; gap: 20px; height: 56px; }
+  nav .brand { font-weight: 700; color: var(--text); text-decoration: none; margin-right: auto; }
+  nav a:not(.brand) { color: var(--muted); text-decoration: none; font-size: 15px; }
+  nav a:not(.brand):hover { color: var(--text); }
+  @media (max-width: 560px) { nav a.hide-sm { display: none; } }
+
+  header.hero { padding: 72px 0 48px; }
+  .hero h1 { font-size: clamp(36px, 6vw, 60px); line-height: 1.05; margin: 0 0 18px; letter-spacing: -0.02em; }
+  .hero h1 span { color: var(--accent); }
+  .hero p.lede { font-size: clamp(18px, 2.2vw, 21px); color: var(--muted); max-width: 640px; margin: 0 0 28px; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn {
+    display: inline-block; padding: 12px 22px; border-radius: 10px;
+    font-weight: 600; text-decoration: none; font-size: 16px;
+  }
+  .btn.primary { background: var(--accent); color: #fff; }
+  .btn.secondary { border: 1px solid var(--line); color: var(--text); background: var(--surface); }
+
+  .shot {
+    display: flex; align-items: center; justify-content: center; flex-direction: column;
+    gap: 6px; text-align: center;
+    background: repeating-linear-gradient(135deg, var(--surface-2) 0 14px, var(--surface) 14px 28px);
+    border: 2px dashed var(--line); border-radius: 14px;
+    color: var(--muted); font-size: 14px; padding: 16px;
+    aspect-ratio: 16 / 9; width: 100%;
+  }
+  .shot strong { color: var(--text); font-size: 15px; }
+  .shot code { font-size: 12px; }
+  img.photo { width: 100%; border-radius: 14px; display: block; }
+  .hero .shot { margin-top: 44px; aspect-ratio: 21 / 9; }
+
+  section { padding: 56px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: clamp(28px, 4vw, 38px); margin: 0 0 12px; letter-spacing: -0.01em; }
+  h3 { font-size: 20px; margin: 0 0 8px; }
+  .sub { color: var(--muted); margin: 0 0 32px; max-width: 680px; }
+
+  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 20px; }
+  .feature {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .feature .shot { border-radius: 0; border-width: 0 0 2px 0; }
+  .feature .body { padding: 20px 22px 24px; }
+  .feature p { margin: 0; color: var(--muted); }
+
+  .extras { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 28px; }
+  .extra { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .extra h3 { font-size: 16px; margin-bottom: 4px; }
+  .extra p { margin: 0; color: var(--muted); font-size: 15px; }
+
+  .compare { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
+  .compare th, .compare td { padding: 12px 16px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 15px; }
+  .compare tr:last-child td { border-bottom: 0; }
+  .compare th { background: var(--surface-2); font-size: 14px; }
+  .compare td:nth-child(3) { color: var(--text); font-weight: 500; }
+  .compare td:nth-child(2) { color: var(--muted); }
+  .table-scroll { overflow-x: auto; }
+
+  ol.steps { list-style: none; counter-reset: step; padding: 0; margin: 0; }
+  ol.steps > li {
+    counter-increment: step; position: relative;
+    padding: 0 0 32px 56px;
+  }
+  ol.steps > li::before {
+    content: counter(step); position: absolute; left: 0; top: 0;
+    width: 36px; height: 36px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+  }
+  ol.steps > li::after {
+    content: ""; position: absolute; left: 17px; top: 42px; bottom: 6px;
+    width: 2px; background: var(--line);
+  }
+  ol.steps > li:last-child::after { display: none; }
+  ol.steps h3 { padding-top: 4px; }
+  ol.steps ol, ol.steps ul { padding-left: 20px; margin: 8px 0; }
+  ol.steps li li { margin-bottom: 4px; }
+  .step-grid { display: grid; grid-template-columns: 1fr 260px; gap: 24px; align-items: start; }
+  .step-grid .shot { aspect-ratio: 9 / 16; max-width: 260px; }
+  @media (max-width: 720px) {
+    .step-grid { grid-template-columns: 1fr; }
+    .step-grid .shot { max-width: 200px; }
+  }
+
+  .note {
+    background: var(--accent-soft); border-left: 4px solid var(--accent);
+    padding: 12px 16px; border-radius: 0 10px 10px 0; margin: 12px 0; font-size: 15px;
+  }
+  code { background: var(--code-bg); padding: 2px 6px; border-radius: 5px; font-size: 0.9em; }
+  .prelim { display: inline-block; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); margin-bottom: 8px; }
+
+  details {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+    margin-bottom: 10px; padding: 0 18px;
+  }
+  summary { cursor: pointer; font-weight: 600; padding: 16px 0; list-style: none; position: relative; padding-right: 28px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; position: absolute; right: 0; top: 13px; font-size: 22px; color: var(--muted); }
+  details[open] summary::after { content: "–"; }
+  details > div { padding: 0 0 16px; color: var(--muted); }
+  details > div p { margin: 0 0 10px; }
+
+  footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--muted); font-size: 14px; }
+  footer p { margin: 0 0 8px; }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#">Slipstream</a>
+    <a class="hide-sm" href="#why">Features</a>
+    <a href="#install">Install</a>
+    <a href="#faq">Q&amp;A</a>
+    <a class="hide-sm" href="https://github.com/cfraz89/slipstream">GitHub</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>Use your Android phone with <span>CarPlay</span>.</h1>
+    <p class="lede">Slipstream lets an Android phone connect to a wireless CarPlay screen, like a car stereo or a motorcycle dash. You can run any Android app on that screen and control it by touch.</p>
+    <div class="buttons">
+      <a class="btn primary" href="#install">Install</a>
+      <a class="btn secondary" href="https://github.com/cfraz89/slipstream/releases">Download APK</a>
+    </div>
+    <!-- Replace with: <img class="photo" src="images/hero.jpg" alt="Slipstream running on a motorcycle dash"> -->
+    <div class="shot"><strong>Photo: Slipstream on the dash</strong><code>images/hero.jpg</code></div>
+  </div>
+</header>
+
+<section id="why">
+  <div class="wrap">
+    <h2>Features</h2>
+    <p class="sub">I made Slipstream to get off-road navigation with GPX routes on my CFMOTO 1000MT-X. Its dash only works with iPhones, and CarPlay only allows a small set of apps. Slipstream fixes both problems.</p>
+
+    <div class="features">
+      <article class="feature">
+        <!-- Replace with: <img class="photo" src="images/carplay.jpg" alt="..."> -->
+        <div class="shot"><strong>Photo: the dash connected over CarPlay</strong><code>images/carplay.jpg</code></div>
+        <div class="body">
+          <h3>Uses CarPlay instead of CarbitLink</h3>
+          <p>Slipstream connects to the dash using wireless CarPlay, the same way an iPhone does. It doesn't use CarbitLink screen mirroring. The picture is sharper and smoother, and it connects automatically when you turn on the bike.</p>
+        </div>
+      </article>
+      <article class="feature">
+        <!-- Replace with: <img class="photo" src="images/touch.jpg" alt="..."> -->
+        <div class="shot"><strong>Photo: tapping the dash's screen</strong><code>images/touch.jpg</code></div>
+        <div class="body">
+          <h3>The touchscreen works</h3>
+          <p>You can tap, swipe and scroll on the dash to control your apps. The dash's buttons work too, and you can change what each one does.</p>
+        </div>
+      </article>
+      <article class="feature">
+        <!-- Replace with: <img class="photo" src="images/second-screen.jpg" alt="..."> -->
+        <div class="shot"><strong>Photo: phone and dash showing different apps</strong><code>images/second-screen.jpg</code></div>
+        <div class="body">
+          <h3>Full Android on a second screen</h3>
+          <p>In Slipstream mode, the dash works as a separate screen with its own home screen. You can run any app on it, not just apps made for CarPlay or Android Auto. Your phone can show something different at the same time, or stay in your pocket.</p>
+        </div>
+      </article>
+    </div>
+
+    <div class="extras">
+      <div class="extra">
+        <h3>Home screen for the dash</h3>
+        <p>Large app icons, what's playing, the weather, and a status bar with signal, battery and temperature.</p>
+      </div>
+      <div class="extra">
+        <h3>Phone remote</h3>
+        <p>While connected, your phone shows back and home buttons and an app list for the dash.</p>
+      </div>
+      <div class="extra">
+        <h3>Android Auto as well</h3>
+        <p>You can switch to Android Auto in the app at any time, even while connected.</p>
+      </div>
+      <div class="extra">
+        <h3>No root needed</h3>
+        <p>Works on a normal phone using Shizuku. Free and open source.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="wrap">
+    <h2>Compared with CarbitLink</h2>
+    <p class="sub">&nbsp;</p>
+    <div class="table-scroll">
+      <table class="compare">
+        <thead><tr><th></th><th>CarbitLink</th><th>Slipstream</th></tr></thead>
+        <tbody>
+          <tr><td>Connection</td><td>Copies the phone's screen</td><td>Wireless CarPlay</td></tr>
+          <tr><td>Touchscreen</td><td>No</td><td>Yes, and the dash's buttons</td></tr>
+          <tr><td>Apps</td><td>Any app, shown at the phone's size</td><td>Any app, sized for the dash</td></tr>
+          <tr><td>Phone screen</td><td>Must stay on, showing the same thing</td><td>Free to use, or off</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="gallery">
+  <div class="wrap">
+    <h2>Photos</h2>
+    <p class="sub">&nbsp;</p>
+    <div class="features">
+      <!-- Replace each with: <img class="photo" src="images/gallery-N.jpg" alt="..."> -->
+      <div class="shot"><strong>Photo: off-road navigation with a GPX route</strong><code>images/gallery-1.jpg</code></div>
+      <div class="shot"><strong>Photo: the Slipstream home screen</strong><code>images/gallery-2.jpg</code></div>
+      <div class="shot"><strong>Photo: music playing</strong><code>images/gallery-3.jpg</code></div>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <span class="prelim">Preliminary</span>
+    <h2>Install</h2>
+    <p class="sub">Setup takes about ten minutes and you only need to do it once. The top of Slipstream's screen lists anything you still need to set up.</p>
+
+    <div class="note"><strong>Tested on:</strong> Pixel 8 and Pixel 10 phones, with a CFMOTO 1000MT-X. Other Android phones and wireless CarPlay screens may work but haven't been tested. Please let me know how it goes on yours.</div>
+    <br>
+
+    <ol class="steps">
+      <li>
+        <div class="step-grid">
+          <div>
+            <h3>Install Obtainium</h3>
+            <p>Obtainium installs apps from GitHub and keeps them updated. It's the easiest way to get Slipstream updates.</p>
+            <ol>
+              <li>Download the latest APK from <a href="https://github.com/ImranR98/Obtainium/releases">Obtainium's releases page</a> and open it.</li>
+              <li>If Android asks, allow your browser to install apps.</li>
+            </ol>
+          </div>
+          <!-- Replace with: <img class="photo" src="images/step-obtainium.png" alt="..."> -->
+          <div class="shot"><strong>Screenshot: Obtainium</strong><code>images/step-obtainium.png</code></div>
+        </div>
+      </li>
+      <li>
+        <div class="step-grid">
+          <div>
+            <h3>Install Slipstream</h3>
+            <ol>
+              <li>In Obtainium, tap <strong>Add app</strong>.</li>
+              <li>Enter <code>https://github.com/cfraz89/slipstream</code> as the source URL.</li>
+              <li>Tap <strong>Add</strong>, then <strong>Install</strong>.</li>
+            </ol>
+            <p>Obtainium will let you know when there's an update. You can also download the APK yourself from the <a href="https://github.com/cfraz89/slipstream/releases">releases page</a>.</p>
+          </div>
+          <!-- Replace with: <img class="photo" src="images/step-add-app.png" alt="..."> -->
+          <div class="shot"><strong>Screenshot: adding Slipstream in Obtainium</strong><code>images/step-add-app.png</code></div>
+        </div>
+      </li>
+      <li>
+        <div class="step-grid">
+          <div>
+            <h3>Install and start Shizuku</h3>
+            <p>Shizuku gives Slipstream extra permissions that normal apps don't get. Slipstream needs them to create the second screen, send touches to it, and connect to the dash's Wi-Fi. Shizuku is free, open source and doesn't need root.</p>
+            <ol>
+              <li>Open Slipstream and tap <strong>Install</strong> next to <em>Shizuku not installed</em>. This opens Shizuku in the Play Store.</li>
+              <li>Connect your phone to Wi-Fi. Shizuku needs it to start.</li>
+              <li>Open Shizuku and follow the steps under <strong>Start via Wireless debugging</strong>. If it asks, turn on <em>Wireless debugging</em> in Developer options.</li>
+              <li>Go back to Slipstream. The Shizuku step will be gone once Shizuku is running.</li>
+            </ol>
+            <div class="note">Shizuku stops when your phone restarts. After a restart, open Shizuku and tap <strong>Start</strong> again while on Wi-Fi. Slipstream will remind you if it isn't running.</div>
+          </div>
+          <!-- Replace with: <img class="photo" src="images/step-shizuku.png" alt="..."> -->
+          <div class="shot"><strong>Screenshot: Shizuku running</strong><code>images/step-shizuku.png</code></div>
+        </div>
+      </li>
+      <li>
+        <div class="step-grid">
+          <div>
+            <h3>Allow Slipstream to use Shizuku</h3>
+            <ol>
+              <li>In Slipstream, tap <strong>Allow</strong> next to <em>Shizuku not allowed</em>.</li>
+              <li>When Shizuku asks, choose <strong>Allow all the time</strong>.</li>
+            </ol>
+            <p>Slipstream then sets up its other permissions and turns on Bluetooth for you.</p>
+            <p>If you use a VPN or Tailscale, you'll need to exclude Slipstream from it (usually called split tunneling). Otherwise the picture won't reach the dash.</p>
+          </div>
+          <!-- Replace with: <img class="photo" src="images/step-allow.png" alt="..."> -->
+          <div class="shot"><strong>Screenshot: Shizuku's permission prompt</strong><code>images/step-allow.png</code></div>
+        </div>
+      </li>
+      <li>
+        <div class="step-grid">
+          <div>
+            <h3>Pair with the dash</h3>
+            <p>Once setup is finished, Slipstream shows a <strong>Pair your head unit</strong> box.</p>
+            <ol>
+              <li>On the dash, add a new phone, the same way you would add an iPhone.</li>
+              <li>In Slipstream, tap <strong>Make visible</strong> so the dash can find your phone.</li>
+              <li>Pick your phone on the dash. Check the code is the same on both screens, then confirm.</li>
+            </ol>
+            <p>You only need to pair once. After that, Slipstream connects automatically whenever you turn on the bike.</p>
+          </div>
+          <!-- Replace with: <img class="photo" src="images/step-pair.png" alt="..."> -->
+          <div class="shot"><strong>Screenshot: the Pair your head unit box</strong><code>images/step-pair.png</code></div>
+        </div>
+      </li>
+      <li>
+        <div class="step-grid">
+          <div>
+            <h3>Choose a mode</h3>
+            <p>At the top of Slipstream's screen, choose what to show on the dash:</p>
+            <ul>
+              <li><strong>Slipstream mode</strong> shows all your apps, with Slipstream's home screen. Shizuku must be running.</li>
+              <li><strong>Android Auto</strong> shows Google's car interface, which only works with some apps. You need to start Android Auto's head unit server after every restart or Android Auto update. In Android Auto's settings, tap <strong>Version</strong> ten times, then tap <strong>⋮ → Start head unit server</strong>.</li>
+            </ul>
+            <p>In the same screen you can choose which app opens when you connect, and change the screen size, status bar and button settings.</p>
+          </div>
+          <!-- Replace with: <img class="photo" src="images/step-modes.png" alt="..."> -->
+          <div class="shot"><strong>Screenshot: Slipstream's main screen</strong><code>images/step-modes.png</code></div>
+        </div>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <h2>Q&amp;A</h2>
+    <p class="sub">&nbsp;</p>
+
+    <details>
+      <summary>Does my phone need to be rooted?</summary>
+      <div><p>No. Slipstream works on a normal phone. It uses Shizuku for the things that would otherwise need root.</p></div>
+    </details>
+
+    <details>
+      <summary>Which phones and dashes does it work with?</summary>
+      <div>
+        <p>It's been tested on the Pixel 8 and Pixel 10, with the CFMOTO 1000MT-X. Other Android phones and other <em>wireless</em> CarPlay screens may work but haven't been tested.</p>
+        <p>If you try it on something else, please <a href="https://github.com/cfraz89/slipstream/issues">open an issue</a> and let me know whether it worked.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>Does it work with wired CarPlay?</summary>
+      <div><p>Not at the moment. Slipstream only supports wireless CarPlay. It connects over Bluetooth first, then sends the picture over the dash's Wi-Fi.</p></div>
+    </details>
+
+    <details>
+      <summary>How is this different from CarbitLink?</summary>
+      <div><p>CarbitLink copies your phone's screen to the dash. Slipstream connects using CarPlay instead, like an iPhone. That means a better picture, a working touchscreen, and a separate screen sized for the dash.</p></div>
+    </details>
+
+    <details>
+      <summary>Can I use my phone while it's connected?</summary>
+      <div><p>Yes. In Slipstream mode the dash is a separate screen, so your phone can show something else. While connected, your phone also shows back and home buttons and an app list for the dash.</p></div>
+    </details>
+
+    <details>
+      <summary>What's the difference between Slipstream mode and Android Auto?</summary>
+      <div>
+        <p><strong>Slipstream mode</strong> lets you use any app on your phone, with Slipstream's home screen. Shizuku must be running.</p>
+        <p><strong>Android Auto</strong> is Google's car interface, and only some apps work with it. Android Auto's head unit server must be running, but Shizuku doesn't need to be once setup is done. You can switch between the two at any time.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>Why do I have to start Shizuku again after restarting my phone?</summary>
+      <div><p>Shizuku starts using wireless debugging, which Android turns off when the phone restarts. Open Shizuku and tap Start. You need to be on Wi-Fi to start it, but not after that.</p></div>
+    </details>
+
+    <details>
+      <summary>The dash connects, but the picture never shows up.</summary>
+      <div>
+        <p>This is usually caused by a VPN. Exclude Slipstream in your VPN's split tunneling settings (in Tailscale, this is called <em>App-based split tunneling</em>), or turn the VPN off while riding.</p>
+        <p>If that's not it, open Slipstream and check the list of setup problems at the top.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary>Can I use the bike's buttons?</summary>
+      <div><p>Yes. You can choose what each button does for a single press, double press and long press, or create your own button layout.</p></div>
+    </details>
+
+    <details>
+      <summary>Is this made by Apple, or does it use Apple's code?</summary>
+      <div><p>No. Slipstream was built from scratch by recording what iPhones and dashes send to each other and working out how it works. No Apple code, SDKs or documents were used. It isn't affiliated with or endorsed by Apple.</p></div>
+    </details>
+
+    <details>
+      <summary>Does it cost anything?</summary>
+      <div><p>No. Slipstream is free and open source. The app is released under the AGPL v3, and the source code is on <a href="https://github.com/cfraz89/slipstream">GitHub</a>.</p></div>
+    </details>
+
+    <details>
+      <summary>Where do I report a problem?</summary>
+      <div><p>Open an issue on <a href="https://github.com/cfraz89/slipstream/issues">GitHub</a>. Please include your phone model, your bike or car, and what went wrong.</p></div>
+    </details>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p><a href="https://github.com/cfraz89/slipstream">Slipstream on GitHub</a> · <a href="https://github.com/cfraz89/slipstream/releases">Releases</a></p>
+    <p>Slipstream isn't affiliated with or endorsed by Apple. CarPlay and AirPlay are trademarks of Apple Inc. Android and Android Auto are trademarks of Google LLC.</p>
+  </div>
+</footer>
+
+</body>
+</html>
