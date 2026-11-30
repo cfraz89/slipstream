@@ -32,6 +32,9 @@ class VirtualDevices(private val context: Context) {
         const val MAC = "02:73:6c:00:00:01"
         /** `VirtualDeviceParams.LOCK_STATE_ALWAYS_UNLOCKED`. */
         const val LOCK_STATE_ALWAYS_UNLOCKED = 1
+        /** `VirtualDeviceParams.POLICY_TYPE_RECENTS` and `DEVICE_POLICY_CUSTOM`. */
+        const val POLICY_TYPE_RECENTS = 2
+        const val DEVICE_POLICY_CUSTOM = 1
         /** `UserHandle.PER_USER_RANGE`. */
         const val PER_USER_RANGE = 100000
         const val POLL_ATTEMPTS = 20
@@ -76,6 +79,9 @@ class VirtualDevices(private val context: Context) {
         val builderClass = Class.forName("android.companion.virtual.VirtualDeviceParams\$Builder")
         val builder = builderClass.getConstructor().newInstance()
         builderClass.getMethod("setLockState", Int::class.javaPrimitiveType).invoke(builder, LOCK_STATE_ALWAYS_UNLOCKED)
+        // Its tasks kept out of the phone's Recents, where tapping one would pull it onto the phone.
+        builderClass.getMethod("setDevicePolicy", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+            .invoke(builder, POLICY_TYPE_RECENTS, DEVICE_POLICY_CUSTOM)
         val params = builderClass.getMethod("build").invoke(builder)
         val paramsClass = Class.forName("android.companion.virtual.VirtualDeviceParams")
         val device = managerClass.getMethod("createVirtualDevice", Int::class.javaPrimitiveType, paramsClass)

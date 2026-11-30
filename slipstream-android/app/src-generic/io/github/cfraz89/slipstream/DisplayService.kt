@@ -42,7 +42,8 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             (1 shl 6) or // SUPPORTS_TOUCH
             (1 shl 8) or // DESTROY_CONTENT_ON_REMOVAL
             (1 shl 10) or // TRUSTED
-            (1 shl 14) // OWN_FOCUS: its own input focus, apart from the phone's
+            (1 shl 14) or // OWN_FOCUS: its own input focus, apart from the phone's
+            (1 shl 16) // STEAL_TOP_FOCUS_DISABLED: launches here don't make its task the phone's current one in Recents
 
         /** Where the system log goes: Downloads, so it can be sent on without adb or a shell app. */
         const val SYSTEM_LOG = "/sdcard/Download/slipstream-system.log"
