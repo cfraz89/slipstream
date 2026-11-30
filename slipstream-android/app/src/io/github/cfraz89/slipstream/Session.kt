@@ -41,6 +41,7 @@ class Session(
     private var bar = 0
     private var stream: ScreenStream? = null
     @Volatile private var touch: Touch? = null
+    @Volatile private var headUnit: HeadUnit? = null
     /** Video got as far as starting. */
     @Volatile var streamed = false
         private set
@@ -85,8 +86,15 @@ class Session(
         } catch (e: SecurityException) {
             null
         }
-        Profiles.connected(context, socket.remoteDevice.address, bluetoothName)
-        Mappings.identified(context, HeadUnit(bluetoothName, name, model, manufacturer, vehicle))
+        val unit = HeadUnit(bluetoothName, name, model, manufacturer, vehicle)
+        headUnit = unit
+        Mappings.identified(context, unit)
+    }
+
+    /** After another profile's selected mid-session: its mappings, for this unit, and its layout. */
+    fun profileChanged() {
+        headUnit?.let { Mappings.identified(context, it) }
+        layoutChanged()
     }
 
     override fun joinWifi(ssid: String, passphrase: String?, bssid: String?) {

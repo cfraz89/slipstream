@@ -18,7 +18,9 @@ import androidx.compose.ui.unit.dp
 import io.github.cfraz89.slipstream.ui.R
 
 /** Every app with a launcher icon, by name, for the head unit to open on connect. */
-class AppPickerActivity : ComponentActivity() {
+class AppPickerActivity : ComponentActivity(), ProfileEditor {
+    override val editingProfile: String? get() = intent.getStringExtra(Profiles.EXTRA_PROFILE)
+
     companion object {
         const val EXTRA_PACKAGE = "package"
     }

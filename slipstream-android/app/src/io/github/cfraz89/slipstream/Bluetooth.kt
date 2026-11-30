@@ -1,6 +1,7 @@
 package io.github.cfraz89.slipstream
 
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
@@ -39,8 +40,20 @@ class Bluetooth(
 
         private const val RELISTEN_DELAY_MS = 2000L
         const val DISCOVERY_INTERVAL_MS = 15000L
-        private const val PROBE_WAIT_MS = 15000L
+        private const val PROBE_WAIT_MS = 10000L
+        /** The device classes head units report. */
+        private val CAR_CLASSES = setOf(
+            BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO,
+            BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE,
+        )
         private const val PROBE_RETRY_MS = 60000L
+
+        /**
+         * Where Slipstream can't page (a phone): a screen's asking for nearby unpaired head units, to
+         * offer pairing with. Scanning is kept to while it's showing, since it costs battery and
+         * interrupts Bluetooth audio.
+         */
+        @Volatile var scanWanted = false
 
         fun hostsIap(uuids: Array<out Parcelable>?): Boolean =
             uuids?.any { it is ParcelUuid && it.uuid == IAP_ACCESSORY } == true
@@ -63,6 +76,20 @@ class Bluetooth(
     private val probed = HashMap<String, Long>()
     /** Discovery holds off until then, while a probe is out. */
     private var probeUntil = 0L
+    /**
+     * Unpaired devices a scan found, to ask for their services once it ends, one at a time: the
+     * stack defers SDP behind a running inquiry, and stopping the inquiry for the first device
+     * found would leave the rest unseen.
+     */
+    private val toProbe = ArrayDeque<BluetoothDevice>()
+    /** The device asked for its services, until it answers or [PROBE_WAIT_MS] passes. */
+    private var probing: BluetoothDevice? = null
+    private val probeTimeout = Runnable {
+        probing?.let { Log.i(TAG, "No services from ${it.address} in time") }
+        probing = null
+        probeUntil = 0
+        probeNext()
+    }
     @Volatile private var running = false
     private val dialled = ConcurrentHashMap.newKeySet<BluetoothSocket>()
     /** Open listening sockets, closed to stop their threads. */
@@ -74,6 +101,7 @@ class Bluetooth(
         val filter = IntentFilter().apply {
             addAction(BluetoothDevice.ACTION_PAIRING_REQUEST)
             addAction(BluetoothDevice.ACTION_FOUND)
+            addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
             addAction(BluetoothDevice.ACTION_UUID)
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
@@ -177,44 +205,52 @@ class Bluetooth(
         if (!adapter.isEnabled) return null
         // Of several paired units, the one whose link came up last is the one that's here.
         lastLinked?.let { return it }
-        return adapter.bondedDevices.firstOrNull { isTarget(it) }
+        val bonded = adapter.bondedDevices
+        return bonded.firstOrNull { inProfile(it) } ?: bonded.firstOrNull { isTarget(it) }
     }
 
-    /** The selected profile's device, or blank where it takes whichever connects. */
-    private fun target(): String {
-        val target = Variant.setting(context, Profiles.TARGET, "").trim()
-        return if (target.equals("auto", ignoreCase = true) || target == Profiles.ANY) "" else target
-    }
+    private fun inProfile(device: BluetoothDevice) = Profiles.profileOf(context, device.address) != null
 
-    /** Any profile's head unit, which selects that profile once it connects. */
-    private fun isNamedTarget(device: BluetoothDevice): Boolean =
-        Profiles.targets(context).any { it.equals(device.address, ignoreCase = true) || it == device.name }
-
-    private fun isTarget(device: BluetoothDevice): Boolean =
-        isNamedTarget(device) || (target().isEmpty() && hostsIap(device.uuids))
+    /** A head unit: one a profile has, or any that hosts iAP, which the default profile takes. */
+    private fun isTarget(device: BluetoothDevice): Boolean = inProfile(device) || hostsIap(device.uuids)
 
     /** Look for an unbonded unit to pair with. */
     fun discover() {
-        if (adapter.isEnabled && !adapter.isDiscovering &&
+        if (adapter.isEnabled && !adapter.isDiscovering && probing == null && toProbe.isEmpty() &&
             SystemClock.elapsedRealtime() >= probeUntil
         ) {
+            Log.i(TAG, "Scanning for head units")
             adapter.startDiscovery()
         }
     }
 
+    fun stopDiscovery() {
+        if (adapter.isDiscovering) adapter.cancelDiscovery()
+        toProbe.clear()
+    }
+
     /**
-     * Ask one device for its services. The stack defers SDP behind a running inquiry and drops it
-     * when the next one starts, so discovery stops for the duration.
+     * A device the scan found, to ask for its services once the scan ends: an audio/video one,
+     * as head units are, ahead of the rest. One asked recently is left out.
      */
-    private fun probe(device: BluetoothDevice) {
-        val now = SystemClock.elapsedRealtime()
+    private fun queueProbe(device: BluetoothDevice, audioVideo: Boolean) {
         val last = probed[device.address]
-        if (now < probeUntil || (last != null && now - last < PROBE_RETRY_MS)) return
+        if (last != null && SystemClock.elapsedRealtime() - last < PROBE_RETRY_MS) return
+        if (toProbe.any { it.address == device.address } || probing?.address == device.address) return
+        if (audioVideo) toProbe.addFirst(device) else toProbe.addLast(device)
+    }
+
+    /** The next device found asked for its services; a new scan waits until the last has answered. */
+    private fun probeNext() {
+        if (probing != null || adapter.isDiscovering) return
+        val device = toProbe.removeFirstOrNull() ?: return
+        val now = SystemClock.elapsedRealtime()
         probed[device.address] = now
         probeUntil = now + PROBE_WAIT_MS
+        probing = device
         Log.i(TAG, "Asking ${device.address} (${device.name}) for its services")
-        adapter.cancelDiscovery()
-        device.fetchUuidsWithSdp()
+        handler.postDelayed(probeTimeout, PROBE_WAIT_MS)
+        if (!device.fetchUuidsWithSdp()) probeTimeout.run()
     }
 
     /**
@@ -222,7 +258,11 @@ class Bluetooth(
      * and a second bond started alongside theirs fails both.
      */
     private fun pair(device: BluetoothDevice) {
-        if (!Variant.canPage()) return
+        if (!Variant.canPage()) {
+            Log.i(TAG, "Found head unit ${device.address} (${device.name}); offering to pair")
+            Variant.carPlayFound(device)
+            return
+        }
         Log.i(TAG, "Found head unit ${device.address} (${device.name}); pairing")
         adapter.cancelDiscovery()
         device.createBond()
@@ -316,18 +356,35 @@ class Bluetooth(
                     ) {
                         abortBroadcast()
                     }
+                // Classic devices only: a head unit's iAP is over RFCOMM, and SDP on an LE-only
+                // device runs GATT discovery instead.
                 BluetoothDevice.ACTION_FOUND -> {
                     if (device == null || device.bondState != BluetoothDevice.BOND_NONE ||
-                        device.type == BluetoothDevice.DEVICE_TYPE_LE
+                        (device.type != BluetoothDevice.DEVICE_TYPE_CLASSIC && device.type != BluetoothDevice.DEVICE_TYPE_DUAL)
                     ) {
                         return
                     }
-                    if (isNamedTarget(device)) {
-                        pair(device)
-                    } else if (target().isEmpty()) {
-                        probe(device)
+                    // What the unit put in its inquiry response (EIR), which the stack keeps as the
+                    // device's UUIDs: iAP there needs no SDP. Many units put nothing there.
+                    val eir = device.uuids
+                    val cls = intent.getParcelableExtra(BluetoothDevice.EXTRA_CLASS, BluetoothClass::class.java)
+                    Log.i(
+                        TAG,
+                        "Found ${device.address} (${device.name}), class ${cls?.deviceClass?.let { "0x%04x".format(it) }}, " +
+                            "EIR services ${eir?.contentToString() ?: "none"}",
+                    )
+                    when {
+                        inProfile(device) || hostsIap(eir) -> pair(device)
+                        cls?.deviceClass in CAR_CLASSES -> {
+                            // Likely a head unit: asked now, the scan cut short for it, rather than
+                            // after the scan with everything else.
+                            queueProbe(device, true)
+                            adapter.cancelDiscovery()
+                        }
+                        else -> queueProbe(device, cls?.majorDeviceClass == BluetoothClass.Device.Major.AUDIO_VIDEO)
                     }
                 }
+                BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> probeNext()
                 BluetoothDevice.ACTION_UUID -> {
                     if (device == null) return
                     val uuids = intent.getParcelableArrayExtra(BluetoothDevice.EXTRA_UUID)
@@ -336,10 +393,15 @@ class Bluetooth(
                         "Services of ${device.address}: " +
                             (uuids?.contentToString() ?: "none"),
                     )
-                    probeUntil = 0
+                    if (device.address == probing?.address) {
+                        handler.removeCallbacks(probeTimeout)
+                        probing = null
+                        probeUntil = 0
+                    }
                     if (device.bondState == BluetoothDevice.BOND_NONE && hostsIap(uuids)) {
                         pair(device)
                     }
+                    probeNext()
                 }
             }
         }

@@ -81,6 +81,8 @@ class SlipstreamService : Service() {
     /** Where we can't page, a unit already linked at start gets only the dial grace. */
     private var offerWait = if (Variant.canPage()) OFFER_WAIT_MS else UNIT_DIAL_GRACE_MS
     private var waitingSince = 0L
+    /** When the last scan for an unpaired head unit started, for [Bluetooth.scanWanted]; 0 when not scanning. */
+    private var lastScan = 0L
     /** Bluetooth cycles left before only dialling; refilled by a session. */
     private var cyclesLeft = MAX_CYCLES
     /** The head unit given up on, for Retry. */
@@ -94,7 +96,7 @@ class SlipstreamService : Service() {
     override fun onCreate() {
         super.onCreate()
         Variant.prepare(this)
-        Profiles.settle(this)
+        Profiles.migrate(this)
         createChannel(this)
         stopAction = action("Turn off", ACTION_STOP, 0)
         retryAction = action("Retry", ACTION_RETRY, 1)
@@ -219,7 +221,17 @@ class SlipstreamService : Service() {
             if (!Variant.canPage()) {
                 // Nothing to do until the head unit links: its link coming up is the cue. A unit given
                 // up on is left alone until it relinks or the user retries.
-                if (unit != null && bluetooth.isLinked(unit) && gaveUpOn == null) renewLink(unit)
+                val linked = unit != null && bluetooth.isLinked(unit)
+                if (linked && gaveUpOn == null) renewLink(unit!!)
+                if (!linked && Bluetooth.scanWanted) {
+                    if (now() - lastScan >= Bluetooth.DISCOVERY_INTERVAL_MS) {
+                        bluetooth.discover()
+                        lastScan = now()
+                    }
+                } else if (lastScan != 0L) {
+                    bluetooth.stopDiscovery()
+                    lastScan = 0
+                }
                 return
             }
             if (unit == null) {
@@ -290,10 +302,14 @@ class SlipstreamService : Service() {
         sessionStarted = now()
         offerWait = OFFER_WAIT_MS
         val unit = socket.remoteDevice
+        bluetooth.stopDiscovery()
+        lastScan = 0
         status("Connecting to ${name(unit)}")
+        Profiles.connecting(this, unit.address, name(unit))
         val started = Session(this, handler, socket, wifi, { status(it) }) { ended ->
             if (session !== ended) return@Session
             session = null
+            Profiles.disconnected(this)
             waitingSince = now()
             if (disconnecting) {
                 disconnecting = false
@@ -314,6 +330,7 @@ class SlipstreamService : Service() {
             Log.e(TAG, "Could not start a session", e)
             Bluetooth.closeQuietly(socket)
             session = null
+            Profiles.disconnected(this)
         }
     }
 
@@ -369,6 +386,7 @@ class SlipstreamService : Service() {
             // Cleared first, so the session's end isn't taken for a dropped one and relinked.
             val stopping = session
             session = null
+            if (stopping != null) Profiles.disconnected(this)
             stopping?.stop()
             bluetooth.stop()
             wifi.leave()

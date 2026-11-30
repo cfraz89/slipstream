@@ -110,7 +110,7 @@ object LogBundle {
         for ((key, value) in Profiles.global(context).all) {
             append("  ").append(key).append(" = ").append(value).append('\n')
         }
-        append("Profile ").append(Profiles.selected(context).name).append(":\n")
+        append("Profile ").append(Profiles.current(context).name).append(":\n")
         for ((key, value) in Variant.prefs(context).all) {
             append("  ").append(key).append(" = ").append(value).append('\n')
         }

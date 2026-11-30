@@ -124,7 +124,8 @@ object Mappings {
         ),
     )
 
-    @Volatile private var cached: Mapping? = null
+    /** With the profile it's for: settings reads the profile it's editing, the session its own. */
+    @Volatile private var cached: Pair<String, Mapping>? = null
 
     /** From the session, as the unit identifies itself: remembered, and its mapping picked. */
     fun identified(context: Context, unit: HeadUnit) {
@@ -157,7 +158,11 @@ object Mappings {
     }
 
     /** The mapping in force: cheap, for every key. */
-    fun active(context: Context): Mapping = cached ?: resolve(context).also { cached = it }
+    fun active(context: Context): Mapping {
+        val profile = Profiles.currentId(context)
+        cached?.let { (id, mapping) -> if (id == profile) return mapping }
+        return resolve(context).also { cached = profile to it }
+    }
 
     /** The built-ins for the last unit's model, its automatic one first; none for an unknown unit. */
     fun forUnit(context: Context): List<Mapping> {

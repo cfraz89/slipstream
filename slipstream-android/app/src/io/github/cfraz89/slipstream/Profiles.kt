@@ -3,6 +3,8 @@ package io.github.cfraz89.slipstream
 import android.Manifest
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.util.Log
@@ -21,36 +23,99 @@ enum class ProfileIcon(val res: Int, val title: String) {
 /** A set of settings, under a name. */
 data class Profile(val id: String, val name: String, val icon: ProfileIcon = ProfileIcon.SCREEN)
 
+/** A head unit in the profile it uses, by address; its name as last seen, for showing. */
+data class ProfileDevice(val address: String, val name: String, val profile: String)
+
+/** A screen editing one profile's settings, which [Profiles.prefs] reads through it. */
+interface ProfileEditor {
+    val editingProfile: String?
+}
+
 /**
- * The profiles, each with settings of its own, one of them selected: what [Variant.prefs] reads.
+ * The profiles, each with settings of its own. Each head unit belongs to at most one profile, and
+ * one without uses the default. Whose settings [Variant.prefs] reads: a [ProfileEditor]'s profile,
+ * through it; else the session's, which starts as its head unit's and the phone remote can change;
+ * else, with no session, the default's.
+ *
  * What isn't a profile's - the session's status, the phone's own Bluetooth address, the custom
- * switchgear mappings - stays in [global]. There's always one, from install on.
+ * switchgear mappings, which head unit has which profile - stays in [global]. There's always one
+ * profile, from install on.
  */
 object Profiles {
+    /** On an intent from a [ProfileEditor] to a screen that edits the same profile. */
+    const val EXTRA_PROFILE = "io.github.cfraz89.slipstream.PROFILE"
+
     private const val TAG = "slipstream"
     private const val GLOBAL = Variant.PREFS
     // Named for vehicles, as they first were; kept so settings already stored still read.
     private const val KEY_PROFILES = "vehicles"
+    /** Unread; kept in [GLOBAL_KEYS] so installs that stored it don't move it into a profile. */
     private const val KEY_SELECTED = "vehicle"
-    /**
-     * The device a profile's sessions are with: an address or a name; blank to take the first to
-     * connect ([AUTO_SET]), or [ANY] for whichever connects, each time.
-     */
-    const val TARGET = "target"
-    const val AUTO_SET = ""
-    const val ANY = "any"
+    private const val KEY_DEVICES = "profile_devices"
+    private const val KEY_DEFAULT = "default_profile"
+    private const val KEY_MIGRATED = "profile_devices_migrated"
+    /** The session's profile, written for screens to watch for changes; [activeId] is what's read. */
+    const val KEY_ACTIVE = "active_profile"
+    /** Each profile's one device, before head units had profiles: an address, a name, "any" or blank. */
+    private const val LEGACY_TARGET = "target"
+    private val ADDRESS = Regex("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")
 
     /** Keys in [GLOBAL] that stay there; any other moves to the first profile when profiles arrive. */
     private val GLOBAL_KEYS = setOf(
-        KEY_PROFILES, KEY_SELECTED, "status", "retryable", "linked", "bluetooth_address",
-        "aa_server_found", "crash_reports", "profiles_custom", "listening",
+        KEY_PROFILES, KEY_SELECTED, KEY_DEVICES, KEY_DEFAULT, KEY_MIGRATED, KEY_ACTIVE, "status", "retryable",
+        "linked", "bluetooth_address", "aa_server_found", "crash_reports", "profiles_custom", "listening",
     )
 
     fun global(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(GLOBAL, Context.MODE_PRIVATE)
 
-    /** The selected profile's settings. */
-    fun prefs(context: Context): SharedPreferences = prefsOf(context, selected(context).id)
+    /** The session's profile, by id; null between sessions. */
+    @Volatile private var activeId: String? = null
+
+    /** The settings [context] reads: see [Profiles]. */
+    fun prefs(context: Context): SharedPreferences = prefsOf(context, currentId(context))
+
+    /** Whose settings [context] reads, cheaply, for every key. */
+    fun currentId(context: Context): String = editorOf(context) ?: activeId ?: default(context).id
+
+    /** [intent] with [EXTRA_PROFILE] set to the profile [context] is editing, if any. */
+    fun editing(context: Context, intent: Intent): Intent =
+        editorOf(context)?.let { intent.putExtra(EXTRA_PROFILE, it) } ?: intent
+
+    fun current(context: Context): Profile {
+        val id = currentId(context)
+        return all(context).firstOrNull { it.id == id } ?: default(context)
+    }
+
+    /** The session's profile, or null between sessions. */
+    fun active(context: Context): Profile? = activeId?.let { id -> all(context).firstOrNull { it.id == id } }
+
+    /** The profile [context]'s screen is editing, where it's one that does. */
+    private fun editorOf(context: Context): String? {
+        var c: Context? = context
+        while (c != null) {
+            if (c is ProfileEditor) return c.editingProfile
+            c = (c as? ContextWrapper)?.baseContext
+        }
+        return null
+    }
+
+    /** Mid-session, from the phone remote: [id]'s settings for the rest of it, its head unit staying where it is. */
+    fun activate(context: Context, id: String) {
+        if (activeId == null || id == activeId) return
+        activeId = id
+        Log.i(TAG, "Profile for this session: ${all(context).firstOrNull { it.id == id }?.name}")
+        Mappings.invalidate()
+        Session.current?.profileChanged()
+        global(context).edit().putString(KEY_ACTIVE, id).apply()
+    }
+
+    /** At a session's end. */
+    fun disconnected(context: Context) {
+        activeId = null
+        Mappings.invalidate()
+        global(context).edit().remove(KEY_ACTIVE).apply()
+    }
 
     private fun prefsOf(context: Context, id: String): SharedPreferences =
         context.applicationContext.getSharedPreferences("${GLOBAL}_vehicle_$id", Context.MODE_PRIVATE)
@@ -77,25 +142,11 @@ object Profiles {
     /** "Profile 2" for the second, say: what a new one's offered as. */
     fun defaultName(index: Int) = "Profile ${index + 1}"
 
-    fun selected(context: Context): Profile {
-        val all = all(context)
-        val id = global(context).getString(KEY_SELECTED, null)
-        return all.firstOrNull { it.id == id } ?: all.first()
-    }
-
-    fun select(context: Context, id: String) {
-        if (id == selected(context).id) return
-        global(context).edit().putString(KEY_SELECTED, id).apply()
-        Log.i(TAG, "Profile: ${all(context).firstOrNull { it.id == id }?.name}")
-        Mappings.invalidate()
-    }
-
-    /** A new profile with default settings; selected. */
+    /** A new profile with default settings. */
     fun add(context: Context, name: String, icon: ProfileIcon): Profile {
         val all = all(context)
         val profile = Profile(UUID.randomUUID().toString(), name.trim().ifEmpty { defaultName(all.size) }, icon)
         write(context, all + profile)
-        select(context, profile.id)
         return profile
     }
 
@@ -103,73 +154,140 @@ object Profiles {
         write(context, all(context).map { if (it.id == id) it.copy(name = name.trim().ifEmpty { it.name }, icon = icon) else it })
     }
 
-    /** All but the last one. */
+    /** All but the last one. Their head units go back to the default, and a session on one of them to its head unit's. */
     fun remove(context: Context, ids: Set<String>) {
         val rest = all(context).filter { it.id !in ids }
         if (rest.isEmpty()) return
-        val wasSelected = selected(context).id in ids
         write(context, rest)
+        writeDevices(context, devices(context).filter { it.profile !in ids })
+        if (global(context).getString(KEY_DEFAULT, null) in ids) global(context).edit().remove(KEY_DEFAULT).apply()
         for (id in ids) prefsOf(context, id).edit().clear().apply()
-        if (wasSelected) {
-            global(context).edit().putString(KEY_SELECTED, rest.first().id).apply()
-            Mappings.invalidate()
+        if (activeId in ids) activate(context, default(context).id)
+    }
+
+    /** The profile for head units without one of their own: the first, until another's chosen. */
+    fun default(context: Context): Profile {
+        val all = all(context)
+        val id = global(context).getString(KEY_DEFAULT, null)
+        return all.firstOrNull { it.id == id } ?: all.first()
+    }
+
+    fun setDefault(context: Context, id: String) {
+        global(context).edit().putString(KEY_DEFAULT, id).apply()
+    }
+
+    @Synchronized
+    fun devices(context: Context): List<ProfileDevice> {
+        val json = global(context).getString(KEY_DEVICES, null) ?: return emptyList()
+        return try {
+            val o = JSONObject(json)
+            o.keys().asSequence().map { address ->
+                val d = o.getJSONObject(address)
+                ProfileDevice(address, d.optString("name").ifEmpty { address }, d.getString("profile"))
+            }.toList()
+        } catch (e: Exception) {
+            Log.w(TAG, "Head units' profiles unreadable", e)
+            emptyList()
         }
     }
 
-    /** [id]'s device setting: an address or name, [AUTO_SET] or [ANY]. */
-    fun targetSetting(context: Context, id: String): String =
-        prefsOf(context, id).getString(TARGET, null)?.trim()?.let { if (it.equals("auto", ignoreCase = true)) AUTO_SET else it }
-            ?: AUTO_SET
+    fun devicesOf(context: Context, id: String): List<ProfileDevice> = devices(context).filter { it.profile == id }
 
-    /** [id]'s device, or null where it takes whichever connects. */
-    fun target(context: Context, id: String): String? = targetSetting(context, id).takeIf(::isSpecific)
+    /** The profile [address] belongs to, or null where it has none and uses the default. */
+    fun profileOf(context: Context, address: String): Profile? {
+        val device = devices(context).firstOrNull { it.address.equals(address, ignoreCase = true) } ?: return null
+        return all(context).firstOrNull { it.id == device.profile }
+    }
 
-    /** Each profile's device, where it has one. */
-    fun targets(context: Context): List<String> = all(context).mapNotNull { target(context, it.id) }
+    /** [address] into [id], out of whichever profile it was in. */
+    fun assign(context: Context, address: String, name: String, id: String) {
+        val rest = devices(context).filterNot { it.address.equals(address, ignoreCase = true) }
+        writeDevices(context, rest + ProfileDevice(address.uppercase(), name, id))
+    }
 
-    private fun isSpecific(target: String) = target != AUTO_SET && target != ANY
-
-    /**
-     * From a session, as the device connects: the profile it belongs to is selected, and a selected
-     * profile set to [AUTO_SET] takes this one.
-     */
-    fun connected(context: Context, address: String, bluetoothName: String?) {
-        all(context).firstOrNull { p ->
-            val target = target(context, p.id) ?: return@firstOrNull false
-            target.equals(address, ignoreCase = true) || target == bluetoothName
-        }?.let { select(context, it.id) }
-        val profile = selected(context)
-        if (targetSetting(context, profile.id) == AUTO_SET) {
-            prefsOf(context, profile.id).edit().putString(TARGET, address).apply()
-        }
+    /** [address] out of its profile, to the default. */
+    fun unassign(context: Context, address: String) {
+        writeDevices(context, devices(context).filterNot { it.address.equals(address, ignoreCase = true) })
     }
 
     /**
-     * A profile set to [AUTO_SET] that has connected - set up before connecting set its device -
-     * set to the paired device of the name it last connected with.
+     * As a head unit connects, before the session reads any setting: its profile, the session's
+     * from then on. One connecting for the first time joins the default.
      */
-    fun settle(context: Context) {
+    fun connecting(context: Context, address: String, name: String?): Profile {
+        migrate(context)
+        val known = profileOf(context, address)
+        val profile = known ?: default(context)
+        val stored = devices(context).firstOrNull { it.address.equals(address, ignoreCase = true) }?.name
+        if (known == null || (name != null && name != stored)) assign(context, address, name ?: address, profile.id)
+        Log.i(TAG, "${name ?: address} connecting with profile ${profile.name}" + if (known == null) " (new head unit)" else "")
+        activeId = profile.id
+        Mappings.invalidate()
+        global(context).edit().putString(KEY_ACTIVE, profile.id).apply()
+        return profile
+    }
+
+    /**
+     * Each profile's device setting from before head units had profiles, kept where it can be:
+     * a device two profiles named stays with the first, as it did, and an "any" profile becomes the
+     * default. Waits for Bluetooth, to look names up among the paired devices.
+     */
+    fun migrate(context: Context) {
+        val global = global(context)
+        if (global.getBoolean(KEY_MIGRATED, false)) return
         if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return
         if (!adapter.isEnabled) return
+        val bonded = adapter.bondedDevices
+        val devices = devices(context).toMutableList()
+        var default: String? = null
         for (profile in all(context)) {
-            if (targetSetting(context, profile.id) != AUTO_SET) continue
             val prefs = prefsOf(context, profile.id)
-            val unitName = try {
-                prefs.getString("unit", null)?.let { JSONObject(it).optString("bluetooth").takeIf(String::isNotEmpty) }
-            } catch (e: Exception) {
-                null
-            } ?: continue
-            val device = adapter.bondedDevices.firstOrNull { it.name == unitName } ?: continue
-            prefs.edit().putString(TARGET, device.address).apply()
-            Log.i(TAG, "Profile ${profile.name} set to $unitName")
+            val target = prefs.getString(LEGACY_TARGET, null)?.trim().orEmpty()
+            val found: Pair<String, String>? = when {
+                target.equals("any", ignoreCase = true) -> {
+                    if (default == null) default = profile.id
+                    null
+                }
+                target.isEmpty() || target.equals("auto", ignoreCase = true) ->
+                    lastUnitName(prefs)?.let { name -> bonded.firstOrNull { it.name == name } }
+                        ?.let { it.address to (it.name ?: it.address) }
+                else ->
+                    bonded.firstOrNull { it.address.equals(target, ignoreCase = true) || it.name == target }
+                        ?.let { it.address to (it.name ?: it.address) }
+                        ?: target.takeIf { ADDRESS.matches(it) }?.let { it to it }
+            }
+            if (found != null && devices.none { it.address.equals(found.first, ignoreCase = true) }) {
+                devices += ProfileDevice(found.first.uppercase(), found.second, profile.id)
+                Log.i(TAG, "Profile ${profile.name} has ${found.second}")
+            }
+            prefs.edit().remove(LEGACY_TARGET).apply()
         }
+        writeDevices(context, devices)
+        global.edit().apply {
+            default?.let { putString(KEY_DEFAULT, it) }
+            putBoolean(KEY_MIGRATED, true)
+        }.apply()
+    }
+
+    /** The Bluetooth name of the head unit [prefs]' profile last connected to. */
+    private fun lastUnitName(prefs: SharedPreferences): String? = try {
+        prefs.getString("unit", null)?.let { JSONObject(it).optString("bluetooth").takeIf(String::isNotEmpty) }
+    } catch (e: Exception) {
+        null
     }
 
     private fun write(context: Context, profiles: List<Profile>) {
         val array = JSONArray()
         for (p in profiles) array.put(json(p))
         global(context).edit().putString(KEY_PROFILES, array.toString()).apply()
+    }
+
+    @Synchronized
+    private fun writeDevices(context: Context, devices: List<ProfileDevice>) {
+        val o = JSONObject()
+        for (d in devices) o.put(d.address, JSONObject().put("name", d.name).put("profile", d.profile))
+        global(context).edit().putString(KEY_DEVICES, o.toString()).commit()
     }
 
     private fun json(p: Profile) = JSONObject().put("id", p.id).put("name", p.name).put("icon", p.icon.name)
@@ -195,7 +313,6 @@ object Profiles {
         global.edit().apply {
             moving.keys.forEach(::remove)
             putString(KEY_PROFILES, JSONArray().put(json(profile)).toString())
-            putString(KEY_SELECTED, profile.id)
         }.commit()
         return profile
     }

@@ -13,7 +13,10 @@ import androidx.compose.runtime.setValue
  * The board's settings, opened on the head unit itself: those of Slipstream's that apply where the
  * board is the phone. The system bar already has back and home, so there's no bar of slipstream's own.
  */
-class SettingsActivity : ComponentActivity() {
+class SettingsActivity : ComponentActivity(), ProfileEditor {
+    /** The board has no profile picker: its settings are the default profile's. */
+    override val editingProfile: String get() = Profiles.default(this).id
+
     /** Bumped to read everything afresh from settings. */
     private var revision by mutableIntStateOf(0)
 
@@ -27,7 +30,7 @@ class SettingsActivity : ComponentActivity() {
                         TopBar("Motopod") { finish() }
                         Heading("Connection")
                         SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
-                            DeviceRow { revision++ }
+                            HeadUnitsRow { revision++ }
                             OnConnectRow()
                             ScaleRow { revision++ }
                         }

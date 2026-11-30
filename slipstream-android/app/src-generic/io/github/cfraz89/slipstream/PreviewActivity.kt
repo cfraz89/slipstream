@@ -28,7 +28,9 @@ import java.util.concurrent.Executors
  * closes once the app on it has gone: Slipstream's launcher is asked to leave on back. Not during
  * a session, which has the display.
  */
-class PreviewActivity : ComponentActivity() {
+class PreviewActivity : ComponentActivity(), ProfileEditor {
+    override val editingProfile: String? get() = intent.getStringExtra(Profiles.EXTRA_PROFILE)
+
     private companion object {
         const val WATCH_MS = 500L
     }

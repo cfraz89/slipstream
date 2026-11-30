@@ -13,7 +13,9 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
 import android.os.Bundle
 import android.os.Handler
+import android.bluetooth.BluetoothDevice
 import android.os.Looper
+import android.util.Log
 import android.util.Rational
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -103,6 +105,8 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.window.Dialog
+import io.github.cfraz89.slipstream.ui.R as UiR
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
@@ -128,13 +132,23 @@ import java.util.concurrent.Executors
  * the phone awake while it's showing, so it can be opened ahead of the head unit; the head unit
  * carries on with the phone locked and its screen off all the same.
  */
-class PhoneRemoteActivity : ComponentActivity() {
+class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
+    /** A preview shows the profile settings opened it from; the remote itself, the session's. */
+    override val editingProfile: String? get() = if (preview) intent.getStringExtra(Profiles.EXTRA_PROFILE) else null
+
     companion object {
         /** A session is up, its display on the head unit. */
         var connected by mutableStateOf(false)
         /** Where things are up to, as the service says, and whether it's given up until a retry. */
         var status by mutableStateOf(SlipstreamService.WAITING)
         var retryable by mutableStateOf(false)
+        /** An unpaired head unit a scan found nearby, offered to pair with. */
+        var discovered by mutableStateOf<BluetoothDevice?>(null)
+        /**
+         * A head unit pairing, until the pairing ends either way: started from here, or by the head
+         * unit itself, which some do once a service lookup has reached them.
+         */
+        var pairing by mutableStateOf<BluetoothDevice?>(null)
 
         private const val HEAD_UNIT_MS = 2_000L
         private const val ACTION_BACK = "io.github.cfraz89.slipstream.remote.BACK"
@@ -149,7 +163,9 @@ class PhoneRemoteActivity : ComponentActivity() {
 
         /** The phone remote as a session would show it, its controls going nowhere; the remote itself during one. */
         fun preview(context: Context) {
-            context.startActivity(Intent(context, PhoneRemoteActivity::class.java).putExtra(EXTRA_PREVIEW, true))
+            context.startActivity(
+                Profiles.editing(context, Intent(context, PhoneRemoteActivity::class.java).putExtra(EXTRA_PREVIEW, true)),
+            )
         }
 
         /** At a session's end; waiting for one, it stays. */
@@ -177,6 +193,10 @@ class PhoneRemoteActivity : ComponentActivity() {
     /** Every app, from the cache so the drawer opens at once. */
     private var allApps by mutableStateOf(appsCache.orEmpty())
     private var drawerOpen by mutableStateOf(false)
+    /** The session's profile, shown and picked in the header. */
+    private var profile by mutableStateOf<Profile?>(null)
+    private var profiles by mutableStateOf(emptyList<Profile>())
+    private var pickingProfile by mutableStateOf(false)
     /** Opened from settings without a session: no picture-in-picture, settings or status. */
     private var preview = false
 
@@ -219,6 +239,7 @@ class PhoneRemoteActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (!preview) Bluetooth.scanWanted = true
         main.post(pollHeadUnit)
     }
 
@@ -226,13 +247,20 @@ class PhoneRemoteActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         SlipstreamMode.listen(this)
-        controls = RemoteControl.shown(this)
+        refreshProfile()
         background.execute { refreshLauncher() }
         background.execute {
             val apps = AppRepository.launchableApps(this)
             appsCache = apps
             main.post { allApps = apps }
         }
+    }
+
+    /** The profile and its controls afresh. */
+    private fun refreshProfile() {
+        profile = Profiles.current(this)
+        profiles = Profiles.all(this)
+        controls = RemoteControl.shown(this)
     }
 
     /** The head unit launcher's grid and recents afresh. Off the main thread. */
@@ -254,7 +282,7 @@ class PhoneRemoteActivity : ComponentActivity() {
 
     /** [entry] onto the head unit's display, brought over where it's running on the phone. */
     private fun open(entry: AppEntry) {
-        if (AppRepository.bringOver?.invoke(entry.component) != true) return
+        if (preview || AppRepository.bringOver?.invoke(entry.component) != true) return
         background.execute {
             RecentsStore.record(this, entry.component)
             refreshLauncher()
@@ -263,6 +291,10 @@ class PhoneRemoteActivity : ComponentActivity() {
 
     override fun onStop() {
         main.removeCallbacks(pollHeadUnit)
+        if (!preview) {
+            Bluetooth.scanWanted = false
+            discovered = null
+        }
         super.onStop()
     }
 
@@ -309,6 +341,7 @@ class PhoneRemoteActivity : ComponentActivity() {
      * back and home, the remote's own buttons, as they are.
      */
     private fun send(code: Int, down: Boolean) {
+        if (preview) return
         background.execute {
             if (code == KeyEvent.KEYCODE_BACK || code == KEYCODE_HOME) {
                 Variant.navigate(this, code, down)
@@ -359,6 +392,7 @@ class PhoneRemoteActivity : ComponentActivity() {
                     headUnitPackage = top
                     listening = on
                     issues = found
+                    if (pairing?.bondState != BluetoothDevice.BOND_BONDING) pairing = null
                 }
             }
             main.postDelayed(this, HEAD_UNIT_MS)
@@ -597,14 +631,85 @@ class PhoneRemoteActivity : ComponentActivity() {
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Title(shared)
-                Text(
-                    "Connected",
-                    style = hudCaption().copy(color = onSurfaceVariant),
-                    maxLines = 1,
-                    modifier = Modifier.shared(shared, STATUS),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Connected",
+                        style = hudCaption().copy(color = onSurfaceVariant),
+                        maxLines = 1,
+                        modifier = Modifier.shared(shared, STATUS),
+                    )
+                    ProfileChip()
+                }
             }
             if (!preview) SettingsButton()
+        }
+        LaunchedEffect(connected) { refreshProfile() }
+        if (pickingProfile) ProfilePicker()
+    }
+
+    /** The session's profile; tapped, the others to switch to for the rest of the session. */
+    @Composable
+    private fun ProfileChip() {
+        val shown = profile ?: return
+        val canPick = !preview && profiles.size > 1
+        Spacer(Modifier.width(10.dp))
+        Row(
+            Modifier
+                .then(if (canPick) Modifier.tappable(RoundedCornerShape(12.dp)) { pickingProfile = true } else Modifier)
+                .background(neutral, RoundedCornerShape(12.dp))
+                .padding(start = 8.dp, end = if (canPick) 4.dp else 10.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(shown.icon.res), null, tint = onSurface, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                shown.name,
+                style = hudCaption().copy(color = onSurface),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 140.dp),
+            )
+            if (canPick) {
+                Icon(painterResource(UiR.drawable.ic_sl_expand), "Change profile", tint = onSurface, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+
+    @Composable
+    private fun ProfilePicker() {
+        Dialog(onDismissRequest = { pickingProfile = false }) {
+            Column(
+                Modifier
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(sheet)
+                    .padding(vertical = 16.dp),
+            ) {
+                Text(
+                    "Profile for this session",
+                    style = hudText(20.sp, FontWeight.SemiBold, onSurface),
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
+                )
+                for (p in profiles) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .tappable(RoundedCornerShape(0.dp)) {
+                                Profiles.activate(this@PhoneRemoteActivity, p.id)
+                                pickingProfile = false
+                                refreshProfile()
+                            }
+                            .padding(horizontal = 24.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(painterResource(p.icon.res), null, tint = onSurface, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(16.dp))
+                        Text(p.name, style = hudText(18.sp, FontWeight.Medium, onSurface), modifier = Modifier.weight(1f))
+                        if (p.id == profile?.id) {
+                            Icon(painterResource(UiR.drawable.ic_sl_check), "In use", tint = primary, modifier = Modifier.size(22.dp))
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -700,6 +805,20 @@ class PhoneRemoteActivity : ComponentActivity() {
             Spacer(Modifier.height(8.dp))
             Text(hint, style = hudCaption().copy(color = onSurfaceVariant), textAlign = TextAlign.Center)
         }
+        val found = discovered?.takeIf { it.bondState == BluetoothDevice.BOND_NONE }
+        val bonding = pairing
+        when {
+            wait != Wait.WAITING -> {}
+            bonding != null -> Notice("Pairing with ${deviceName(bonding)}. Check the code matches on both screens, then confirm.")
+            found != null -> Notice("CarPlay device discovered: ${deviceName(found)}. Tap to pair.") {
+                try {
+                    if (found.createBond()) pairing = found
+                } catch (e: SecurityException) {
+                    Log.w("slipstream", "Can't pair with ${found.address}: ${e.message}")
+                }
+                discovered = null
+            }
+        }
         if (wait == Wait.FAILED) {
             Pill("Retry") {
                 startService(
@@ -725,6 +844,30 @@ class PhoneRemoteActivity : ComponentActivity() {
                     Pill("Settings", ::openSettings)
                 }
             }
+        }
+    }
+
+    private fun deviceName(device: BluetoothDevice): String = try {
+        device.name ?: device.address
+    } catch (e: SecurityException) {
+        device.address
+    }
+
+    /** A highlighted box about pairing, the whole box tappable where there's [onTap]. */
+    @Composable
+    private fun Notice(text: String, onTap: (() -> Unit)? = null) {
+        Spacer(Modifier.height(24.dp))
+        Row(
+            Modifier.widthIn(max = 420.dp).fillMaxWidth()
+                .then(if (onTap != null) Modifier.tappable(RoundedCornerShape(20.dp), onClick = onTap) else Modifier)
+                .clip(RoundedCornerShape(20.dp))
+                .background(primaryContainer)
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(UiR.drawable.ic_sl_bluetooth), null, tint = onPrimaryContainer, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(text, style = hudText(16.sp, FontWeight.Medium, onPrimaryContainer))
         }
     }
 

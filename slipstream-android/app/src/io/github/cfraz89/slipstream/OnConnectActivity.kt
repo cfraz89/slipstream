@@ -44,7 +44,9 @@ import io.github.cfraz89.slipstream.ui.R
  * What the head unit opens on connect, picked like a wallpaper: a large thumbnail per choice, the last
  * picture that choice put on the head unit, or its icon until it has been shown there.
  */
-class OnConnectActivity : ComponentActivity() {
+class OnConnectActivity : ComponentActivity(), ProfileEditor {
+    override val editingProfile: String? get() = intent.getStringExtra(Profiles.EXTRA_PROFILE)
+
     private companion object {
         /** The head unit's picture, which the thumbnails keep the shape of. */
         const val ASPECT = 800f / 1056f
@@ -114,7 +116,7 @@ class OnConnectActivity : ComponentActivity() {
                 .background(if (selected) colors.primaryContainer else colors.surfaceContainer)
                 .clickable {
                     if (choice == null || Choices.isApp(choice)) {
-                        pickApp.launch(Intent(context, AppPickerActivity::class.java))
+                        pickApp.launch(Profiles.editing(context, Intent(context, AppPickerActivity::class.java)))
                     } else {
                         Choices.choose(context, choice)
                         revision++

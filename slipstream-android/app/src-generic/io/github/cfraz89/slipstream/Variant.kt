@@ -124,11 +124,17 @@ object Variant {
     /** The user answers the system's dialog. */
     fun confirmPairing(device: BluetoothDevice, intent: Intent): Boolean {
         Log.i(TAG, "Pairing request from ${device.address}; the user confirms it")
+        PhoneRemoteActivity.pairing = device
         return false
     }
 
     /** No paging for apps: Slipstream dials the head unit's iAP service instead. */
     fun canPage() = false
+
+    /** An unpaired head unit nearby, from a scan: the phone remote offers to pair with it. */
+    fun carPlayFound(device: BluetoothDevice) {
+        PhoneRemoteActivity.discovered = device
+    }
 
     /**
      * Apps can neither see the link nor page a device, so it is taken as up and left to the

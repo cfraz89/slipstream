@@ -132,6 +132,9 @@ object Variant {
 
     fun canPage() = true
 
+    /** Unused: where it can page, [Bluetooth] pairs a found head unit itself. */
+    fun carPlayFound(device: BluetoothDevice) {}
+
     fun isConnected(device: BluetoothDevice) = device.isConnected
 
     /** Page the head unit; false where this build can't. */
