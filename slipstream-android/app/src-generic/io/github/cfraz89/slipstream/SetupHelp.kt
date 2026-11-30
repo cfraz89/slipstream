@@ -59,17 +59,6 @@ object SetupHelp {
         ),
     )
 
-    val modes = Help(
-        "Modes",
-        "What the head unit gets when it connects. A change takes effect straight away, mid-session too.",
-        listOf(
-            "Android Auto: Google's car-centric infotainment UI. Only some apps support it. Needs " +
-                "Android Auto's head unit server running.",
-            "Slipstream mode: projects all your apps, the same as on your phone, with a custom " +
-                "launcher. Needs Shizuku running.",
-        ),
-    )
-
     val allowShizuku = Help(
         "Let Slipstream use Shizuku",
         "Shizuku asks before an app may use it.",

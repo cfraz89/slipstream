@@ -36,9 +36,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -175,7 +175,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
 
     @Composable
     private fun Screen() {
-        val open = editing?.let { id -> Profiles.all(this).firstOrNull { it.id == id } }
+        val open = editing?.takeIf { id -> Profiles.all(this).any { it.id == id } }
         if (open == null) ProfileList() else ProfileScreen(open)
         when (dialog) {
             Dialog.LOGS -> SendLogsDialog()
@@ -208,14 +208,16 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         } }
     }
 
-    /** [profile]'s settings; a change to the session's profile takes effect mid-session. */
+    /** Profile [id]'s settings; a change to the session's profile takes effect mid-session. */
     @Composable
-    private fun ProfileScreen(profile: Profile) {
+    private fun ProfileScreen(id: String) {
         BackHandler { editing = null }
         val scroll = rememberScrollState()
+        fun read() = Profiles.all(this).firstOrNull { it.id == id }
         // Outside the key, so typing the name doesn't rebuild the screen under the text field.
-        var title by remember(profile.id) { mutableStateOf(profile.name) }
-        key(revision, profile.id) { Page(scroll) {
+        var title by remember(id) { mutableStateOf(read()?.name.orEmpty()) }
+        // Read afresh with each rebuild: an icon or name just saved shows, and isn't saved over.
+        key(revision, id) { read()?.let { profile -> Page(scroll) {
             TopBar(title.ifBlank { profile.name }) { editing = null }
             Heading("Profile")
             ProfileIdentity(
@@ -246,41 +248,37 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                 Heading("Android Auto")
                 AndroidAutoCard()
             }
-        } }
+        } } }
     }
 
     /** What the head unit gets; a change takes effect mid-session. */
     @Composable
     private fun ModeCard() {
         val slipstream = SlipstreamMode.isOn(this)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Heading("Mode")
-            Icon(
-                painterResource(R.drawable.ic_sl_info),
-                contentDescription = "About the modes",
-                tint = MaterialTheme.colorScheme.tertiary,
-                // Level with the heading's text, which sits low in its padding.
-                modifier = Modifier
-                    .padding(top = 12.dp)
-                    .clip(CircleShape)
-                    .clickable { help = SetupHelp.modes }
-                    .padding(4.dp)
-                    .size(18.dp),
-            )
-        }
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            listOf("Slipstream", "Android Auto").forEachIndexed { index, label ->
-                SegmentedButton(
-                    selected = slipstream == (index == 0),
-                    onClick = {
-                        SlipstreamMode.setOn(this@SettingsActivity, index == 0, "settings")
-                        revision++
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(index, 2),
-                ) { Text(label) }
+        Heading("Mode")
+        SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
+            listOf(
+                Triple(true, "Slipstream", "Dual screen. A custom UI on the head unit, and the phone becomes a remote. Runs apps the same as the phone."),
+                Triple(false, "Android Auto", "Simplified car-centric UI. Only some apps are supported."),
+            ).forEach { (on, title, description) ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .selectable(slipstream == on, role = Role.RadioButton) {
+                            SlipstreamMode.setOn(this@SettingsActivity, on, "settings")
+                            revision++
+                        }
+                        .padding(start = 8.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    RadioButton(selected = slipstream == on, onClick = null, modifier = Modifier.padding(12.dp))
+                    Column(Modifier.padding(top = 10.dp)) {
+                        Text(title, style = MaterialTheme.typography.bodyLarge)
+                        Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(16.dp))
     }
 
     /** Nothing left to set up. */
