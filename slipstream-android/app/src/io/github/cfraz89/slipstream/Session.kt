@@ -19,6 +19,8 @@ class Session(
     private val wifi: AccessoryWifi,
     /** Where the session is up to, for the notification. */
     private val status: (String) -> Unit,
+    /** Whether video is streaming to the head unit. */
+    private val streaming: (Boolean) -> Unit,
     private val listener: (Session) -> Unit,
 ) : Native.Callbacks {
     companion object {
@@ -119,7 +121,14 @@ class Session(
         viewHeight: Int, hevc: Boolean,
     ) {
         streamed = true
-        status("Streaming at ${width}x$height")
+        Log.i(TAG, "Streaming at ${width}x$height")
+        val unit = try {
+            socket.remoteDevice.name
+        } catch (e: SecurityException) {
+            null
+        } ?: socket.remoteDevice.address
+        status("Connected to $unit")
+        streaming(true)
         val v = Video(width, height, fps, viewX, viewY, viewWidth, viewHeight, hevc)
         handler.post {
             video = v
@@ -206,6 +215,7 @@ class Session(
 
     override fun ended(error: String?) {
         Log.i(TAG, "Session ended" + if (error == null) "" else ": $error")
+        streaming(false)
         status("Session ended" + (if (error == null) "" else " ($error)") + "; waiting for the head unit")
         handler.post {
             if (current === this) current = null

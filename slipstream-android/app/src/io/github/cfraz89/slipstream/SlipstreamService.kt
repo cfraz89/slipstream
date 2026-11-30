@@ -9,6 +9,7 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothSocket
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
@@ -160,6 +161,19 @@ class SlipstreamService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
         return Notification.Action.Builder(null, title, intent).build()
+    }
+
+    /**
+     * While streaming, the notification asks to be a Live Update: top of the shade, and a chip in
+     * the status bar that opens the remote.
+     */
+    private fun promote(on: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return
+        synchronized(notification) {
+            notification.setRequestPromotedOngoing(on)
+            getSystemService(NotificationManager::class.java)
+                .notify(NOTIFICATION_ID, notification.build())
+        }
     }
 
     /** Where things are up to, in the notification; [retryable] offers Retry where it has given up. */
@@ -319,7 +333,7 @@ class SlipstreamService : Service() {
         holdScanning()
         status("Connecting to ${name(unit)}")
         Profiles.connecting(this, unit.address, name(unit))
-        val started = Session(this, handler, socket, wifi, { status(it) }) { ended ->
+        val started = Session(this, handler, socket, wifi, { status(it) }, ::promote) { ended ->
             if (session !== ended) return@Session
             session = null
             Profiles.disconnected(this)
