@@ -50,6 +50,7 @@ class SlipstreamService : Service() {
         /** At most this many relinks after sessions in any window this long. */
         private const val MAX_RELINKS = 3
         private const val RELINK_WINDOW_MS = 30_000L
+        private const val SCAN_QUIET_MS = 30_000L
 
         fun createChannel(context: Context) {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
@@ -83,6 +84,17 @@ class SlipstreamService : Service() {
     private var waitingSince = 0L
     /** When the last scan for an unpaired head unit started, for [Bluetooth.scanWanted]; 0 when not scanning. */
     private var lastScan = 0L
+    /**
+     * No scan until then: a unit reconnecting after a session, a renewed link or a retry does it
+     * through the gaps a scan leaves, and slowly.
+     */
+    private var scanQuietUntil = 0L
+
+    private fun holdScanning() {
+        scanQuietUntil = now() + SCAN_QUIET_MS
+        bluetooth.stopDiscovery()
+        lastScan = 0
+    }
     /** Bluetooth cycles left before only dialling; refilled by a session. */
     private var cyclesLeft = MAX_CYCLES
     /** The head unit given up on, for Retry. */
@@ -209,6 +221,7 @@ class SlipstreamService : Service() {
         status("Trying ${name(unit)} again")
         waitingSince = now()
         pendingRelink?.let(handler::removeCallbacks)
+        holdScanning()
         bluetooth.relink(unit)
     }
 
@@ -223,7 +236,7 @@ class SlipstreamService : Service() {
                 // up on is left alone until it relinks or the user retries.
                 val linked = unit != null && bluetooth.isLinked(unit)
                 if (linked && gaveUpOn == null) renewLink(unit!!)
-                if (!linked && Bluetooth.scanWanted) {
+                if (!linked && Bluetooth.scanWanted && now() >= scanQuietUntil) {
                     if (now() - lastScan >= Bluetooth.DISCOVERY_INTERVAL_MS) {
                         bluetooth.discover()
                         lastScan = now()
@@ -264,6 +277,7 @@ class SlipstreamService : Service() {
         if (now() - waitingSince < offerWait) return
         waitingSince = now()
         if (blocked(unit)) return
+        holdScanning()
         if (cyclesLeft > 0) status("Renewing the link to ${name(unit)}")
         if (cyclesLeft > 0 && Variant.cycleBluetooth()) {
             cyclesLeft--
@@ -302,8 +316,7 @@ class SlipstreamService : Service() {
         sessionStarted = now()
         offerWait = OFFER_WAIT_MS
         val unit = socket.remoteDevice
-        bluetooth.stopDiscovery()
-        lastScan = 0
+        holdScanning()
         status("Connecting to ${name(unit)}")
         Profiles.connecting(this, unit.address, name(unit))
         val started = Session(this, handler, socket, wifi, { status(it) }) { ended ->
@@ -311,6 +324,7 @@ class SlipstreamService : Service() {
             session = null
             Profiles.disconnected(this)
             waitingSince = now()
+            holdScanning()
             if (disconnecting) {
                 disconnecting = false
                 disconnected = unit

@@ -39,6 +39,7 @@ class Bluetooth(
         val CARPLAY_DEVICE: UUID = UUID.fromString("2d8d2466-e14d-451c-88bc-7301abea291a")
 
         private const val RELISTEN_DELAY_MS = 2000L
+        private const val RELISTEN_OFF_MS = 100L
         const val DISCOVERY_INTERVAL_MS = 15000L
         private const val PROBE_WAIT_MS = 10000L
         /** The device classes head units report. */
@@ -190,7 +191,9 @@ class Bluetooth(
                     Log.w(TAG, "$name listener ended: ${e.message}")
                 }
                 try {
-                    Thread.sleep(RELISTEN_DELAY_MS)
+                    // Bluetooth cycled to renew a link: a unit relinks within a second of it coming
+                    // back and looks for our record straight away, and doesn't dial in if it's missing.
+                    Thread.sleep(if (adapter.isEnabled) RELISTEN_DELAY_MS else RELISTEN_OFF_MS)
                 } catch (e: InterruptedException) {
                     return@Thread
                 }
@@ -307,6 +310,8 @@ class Bluetooth(
 
     private fun setLinked(device: BluetoothDevice?) {
         lastLinked = device
+        // A scan slows the unit's service lookup and iAP channel on the link just up.
+        if (device != null) stopDiscovery()
         Variant.onLinked(context, device != null)
     }
 
