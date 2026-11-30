@@ -15,14 +15,12 @@
 
     <style name="SlipstreamTheme.Home" />
 
-    <!-- Drawer and settings: translucent over home. They draw the blurred wallpaper behind
-         themselves (Blur), which is there at once; SurfaceFlinger's cross-window blur arrives
-         only once the window has settled, and not at all on some displays. -->
+    <!-- The drawer: translucent over home. It draws the blurred wallpaper behind itself (Blur),
+         which is there at once; SurfaceFlinger's cross-window blur arrives only once the window
+         has settled, and not at all on some displays. -->
     <style name="SlipstreamTheme.Panel">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:backgroundDimEnabled">false</item>
     </style>
-
-    <style name="SlipstreamTheme.Panel.Full" />
 </resources>

@@ -241,6 +241,8 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             if (SlipstreamMode.isOn(this@SettingsActivity)) {
                 Heading("Slipstream mode")
                 SlipstreamModeCard()
+                Heading("Launcher")
+                LauncherCard(this@SettingsActivity) { revision++ }
                 Heading("System bar")
                 HeadingNote("A bar along the bottom of the head unit's screen")
                 SystemBarCard()
@@ -485,6 +487,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                 SystemBar.setOn(context, !on)
                 changed()
             }
+            if (on) BarSizeRow { revision++ }
             for (part in SystemBar.Part.entries) {
                 val shown = part.shown(context)
                 val icon = when (part) {

@@ -32,9 +32,10 @@ import io.github.cfraz89.slipstream.ui.R
 // The settings both builds' screens have: each a row showing its current value, opening its
 // choices. [onChange] tells the screen to read its settings afresh.
 
-/** Display scales offered, by name, and the densities they set; 0 is automatic. */
-private val SIZES = listOf("Default", "Smaller", "Larger", "Largest")
-private val DENSITIES = intArrayOf(0, 160, 240, 280)
+/** Display scales offered, as percentages of the automatic density. */
+private val SCALES = listOf(75, 90, 100, 115, 130, 150, 175)
+/** System bar heights offered, as percentages of its usual height. */
+private val BAR_SIZES = listOf(75, 100, 125, 150, 200)
 
 /** Each paired device that hosts CarPlay, as name and address. */
 fun pairedDevices(context: Context): List<Pair<String, String>> {
@@ -134,22 +135,39 @@ fun OnConnectRow() {
     ) { context.startActivity(Profiles.editing(context, Intent(context, OnConnectActivity::class.java))) }
 }
 
+/** The head unit display's scale; an older absolute density shows as Custom until one's picked. */
 @Composable
 fun ScaleRow(onChange: () -> Unit) {
     val context = LocalContext.current
-    val density = Variant.setting(context, "density", "")
-    val index = (1 until DENSITIES.size).firstOrNull { DENSITIES[it].toString() == density } ?: 0
-    var choosing by remember { mutableStateOf(false) }
-    ListRow(Leading.Glyph(R.drawable.ic_sl_text_size), "Scale", SIZES[index], trailing = { Chevron() }) {
-        choosing = true
+    val custom = Variant.setting(context, ScreenStream.KEY_SCALE, "").isEmpty() &&
+        Variant.setting(context, ScreenStream.KEY_DENSITY, "").isNotEmpty()
+    PercentRow(R.drawable.ic_sl_text_size, "Scale", "Scale on the head unit", ScreenStream.KEY_SCALE, SCALES, if (custom) "Custom" else null) {
+        Variant.prefs(context).edit().remove(ScreenStream.KEY_DENSITY).apply()
+        onChange()
     }
+}
+
+/** The system bar's height. */
+@Composable
+fun BarSizeRow(onChange: () -> Unit) {
+    PercentRow(R.drawable.ic_sl_screen, "Height", "System bar height", SystemBar.KEY_SIZE, BAR_SIZES, null) {
+        Session.current?.systemBarChanged()
+        onChange()
+    }
+}
+
+/** A percentage setting under [key], 100 unless set, picked from [options]; [shown] in place of the value. */
+@Composable
+private fun PercentRow(icon: Int, title: String, dialogTitle: String, key: String, options: List<Int>, shown: String?, onPicked: () -> Unit) {
+    val context = LocalContext.current
+    val value = Variant.setting(context, key, "100").toIntOrNull() ?: 100
+    var choosing by remember { mutableStateOf(false) }
+    ListRow(Leading.Glyph(icon), title, shown ?: "$value%", trailing = { Chevron() }) { choosing = true }
     if (choosing) {
-        ChoiceDialog("Scale on the head unit", SIZES, index, { choosing = false }) {
-            Variant.prefs(context).edit()
-                .putString("density", if (DENSITIES[it] == 0) "" else DENSITIES[it].toString())
-                .apply()
+        ChoiceDialog(dialogTitle, options.map { "$it%" }, if (shown != null) -1 else options.indexOf(value), { choosing = false }) {
+            Variant.prefs(context).edit().putString(key, options[it].toString()).apply()
             choosing = false
-            onChange()
+            onPicked()
         }
     }
 }

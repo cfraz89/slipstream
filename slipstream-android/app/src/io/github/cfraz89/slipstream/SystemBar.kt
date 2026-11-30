@@ -29,6 +29,8 @@ object SystemBar {
     /** Of the view's height: about 48dp on a 7" unit. */
     private const val HEIGHT_FRACTION = 1 / 14f
     private const val MIN_HEIGHT = 40
+    /** The bar's height as a percentage of its usual, a profile's setting. */
+    const val KEY_SIZE = "system_bar_size"
 
     /** No button pressed, for [render]. */
     const val NONE = 0
@@ -66,7 +68,8 @@ object SystemBar {
      */
     fun height(context: Context, viewHeight: Int): Int {
         if (!Variant.showsAndroid(context) || !isOn(context) || parts(context).isEmpty()) return 0
-        return maxOf(MIN_HEIGHT, (viewHeight * HEIGHT_FRACTION).roundToInt())
+        val size = Variant.setting(context, KEY_SIZE, "100").toIntOrNull() ?: 100
+        return maxOf(MIN_HEIGHT, (viewHeight * HEIGHT_FRACTION * size / 100).roundToInt())
     }
 
     /**

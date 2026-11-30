@@ -28,7 +28,8 @@ object Wallpapers {
     @JvmStatic
     var phoneFramed: ((Int, Int) -> Bitmap?)? = null
 
-    fun choice(context: Context): String = Prefs.get(context).getString(KEY, PHONE) ?: PHONE
+    /** The profile's choice; the photo itself is one for every profile. */
+    fun choice(context: Context): String = Prefs.string(context, KEY, PHONE)
 
     /** The last wallpaper loaded, by what it was loaded for; dropped when the phone's changes. */
     private var cache: Pair<String, Drawable>? = null
@@ -55,7 +56,7 @@ object Wallpapers {
         "${choice(context)} ${File(context.filesDir, PHOTO_FILE).lastModified()}"
 
     fun choose(context: Context, value: String) {
-        Prefs.get(context).edit().putString(KEY, value).apply()
+        Prefs.profile(context).edit().putString(KEY, value).apply()
     }
 
     /** Copies the picked photo in, since the picker's grant doesn't outlive the activity. Blocks. */

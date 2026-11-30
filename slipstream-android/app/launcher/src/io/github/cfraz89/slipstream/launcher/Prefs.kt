@@ -42,11 +42,19 @@ object Prefs {
     @JvmStatic
     var profile: (Context) -> SharedPreferences = ::get
 
-    fun columns(context: Context): Int = get(context).getInt(KEY_COLUMNS, DEFAULT_COLUMNS)
+    fun columns(context: Context): Int = int(context, KEY_COLUMNS, DEFAULT_COLUMNS)
 
-    fun rows(context: Context): Int = get(context).getInt(KEY_ROWS, DEFAULT_ROWS)
+    fun rows(context: Context): Int = int(context, KEY_ROWS, DEFAULT_ROWS)
 
-    fun recentCount(context: Context): Int = get(context).getInt(KEY_RECENTS, DEFAULT_RECENTS)
+    fun recentCount(context: Context): Int = int(context, KEY_RECENTS, DEFAULT_RECENTS)
+
+    /** The profile's value, else the one set before these were a profile's, else [fallback]. */
+    private fun int(context: Context, key: String, fallback: Int) =
+        profile(context).getInt(key, get(context).getInt(key, fallback))
+
+    /** Likewise, for a string. */
+    fun string(context: Context, key: String, fallback: String): String =
+        profile(context).getString(key, null) ?: get(context).getString(key, null) ?: fallback
 
     fun slotCount(context: Context): Int = columns(context) * rows(context)
 
@@ -60,6 +68,6 @@ object Prefs {
         put(context, KEY_RECENTS, value.coerceIn(MIN_RECENTS, MAX_RECENTS))
 
     private fun put(context: Context, key: String, value: Int) {
-        get(context).edit().putInt(key, value).apply()
+        profile(context).edit().putInt(key, value).apply()
     }
 }

@@ -456,10 +456,7 @@ class HomeActivity : ComponentActivity() {
         )
     }
 
-    /**
-     * All Apps, a divider, then the recents. Settings sits at the far end, mirroring the way the
-     * tablet taskbar keeps its buttons away from the icon group.
-     */
+    /** All Apps in the middle, then a divider and the recents. */
     @Composable
     private fun Taskbar() {
         val margin = dimensionResource(R.dimen.taskbar_margin)
@@ -470,9 +467,10 @@ class HomeActivity : ComponentActivity() {
                 .height(dimensionResource(R.dimen.taskbar_height)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // As wide as the recents' side, so the apps button sits in the middle.
+            Spacer(Modifier.weight(1f))
             Row(
                 Modifier
-                    .padding(start = dimensionResource(R.dimen.taskbar_side_padding))
                     .height(dimensionResource(R.dimen.taskbar_button_size))
                     .tappable(CardShape) {
                         startActivity(Intent(this@HomeActivity, AllAppsActivity::class.java))
@@ -492,18 +490,18 @@ class HomeActivity : ComponentActivity() {
                         .copy(letterSpacing = 0.12.em),
                 )
             }
-            if (recents.isNotEmpty()) {
-                Box(
-                    Modifier
-                        .padding(horizontal = dimensionResource(R.dimen.divider_margin))
-                        .size(
-                            dimensionResource(R.dimen.divider_width),
-                            dimensionResource(R.dimen.divider_height),
-                        )
-                        .background(Palette.divider, RoundedCornerShape(1.dp)),
-                )
-            }
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                if (recents.isNotEmpty()) {
+                    Box(
+                        Modifier
+                            .padding(horizontal = dimensionResource(R.dimen.divider_margin))
+                            .size(
+                                dimensionResource(R.dimen.divider_width),
+                                dimensionResource(R.dimen.divider_height),
+                            )
+                            .background(Palette.divider, RoundedCornerShape(1.dp)),
+                    )
+                }
                 recents.forEach { entry ->
                     DrawableImage(
                         entry.icon,
@@ -515,18 +513,6 @@ class HomeActivity : ComponentActivity() {
                     )
                 }
             }
-            // Icon only: the gear reads on its own, and a label would eat taskbar width.
-            Image(
-                painterResource(R.drawable.settings_24),
-                contentDescription = stringResource(R.string.settings),
-                modifier = Modifier
-                    .padding(end = dimensionResource(R.dimen.taskbar_side_padding))
-                    .size(dimensionResource(R.dimen.taskbar_button_size))
-                    .tappable(CircleShape) {
-                        startActivity(Intent(this@HomeActivity, SettingsActivity::class.java))
-                    }
-                    .padding(dimensionResource(R.dimen.icon_button_padding)),
-            )
         }
     }
 }

@@ -60,10 +60,19 @@ class ScreenStream(
         const val SAMPLE_BUFFERS = 60
         const val KEPT_SAMPLES = 6
 
-        /** The display's density for a view this size: the `density` setting, else [SMALLEST_WIDTH_DP]. */
+        /** The profile's scale, a percentage of the automatic density. */
+        const val KEY_SCALE = "scale"
+        /** An absolute density, set before scales were percentages; [KEY_SCALE] takes over once set. */
+        const val KEY_DENSITY = "density"
+
+        /**
+         * The display's density for a view this size: [SMALLEST_WIDTH_DP]'s, scaled by the
+         * profile's [KEY_SCALE]; else an older [KEY_DENSITY].
+         */
         fun density(context: Context, viewWidth: Int, viewHeight: Int): Int {
-            val fallback = maxOf(120, minOf(viewWidth, viewHeight) * 160 / SMALLEST_WIDTH_DP)
-            return Variant.setting(context, "density", fallback.toString()).toIntOrNull() ?: fallback
+            val automatic = maxOf(120, minOf(viewWidth, viewHeight) * 160 / SMALLEST_WIDTH_DP)
+            Variant.setting(context, KEY_SCALE, "").toIntOrNull()?.let { return automatic * it / 100 }
+            return Variant.setting(context, KEY_DENSITY, "").toIntOrNull() ?: automatic
         }
 
         /**
