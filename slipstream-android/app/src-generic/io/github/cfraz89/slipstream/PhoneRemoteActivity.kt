@@ -499,7 +499,7 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         if (launcher) {
                             Launcher(Modifier.weight(2f).fillMaxHeight())
-                            Spacer(Modifier.width(24.dp))
+                            Spacer(Modifier.width(MODULE_GAP))
                             Remote(Modifier.weight(1f).fillMaxHeight(), RemoteLayout.SIDE)
                         } else {
                             Remote(Modifier.weight(1f).fillMaxHeight(), RemoteLayout.WIDE)
@@ -518,8 +518,8 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 ) {
                     if (launcher) {
                         Header(shared, Modifier.fillMaxWidth().padding(bottom = 16.dp))
-                        Launcher(Modifier.weight(1f, fill = false).fillMaxWidth().padding(bottom = 16.dp))
-                        Remote(Modifier.fillMaxWidth().padding(bottom = 16.dp), RemoteLayout.ROW)
+                        Launcher(Modifier.weight(1f, fill = false).fillMaxWidth().padding(bottom = MODULE_GAP))
+                        Remote(Modifier.fillMaxWidth().padding(bottom = MODULE_GAP), RemoteLayout.ROW)
                         DisconnectButton()
                     } else {
                         Header(shared, Modifier.fillMaxWidth())
@@ -896,7 +896,7 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             Column(
                 modifier,
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                verticalArrangement = Arrangement.spacedBy(MODULE_GAP, Alignment.CenterVertically),
             ) {
                 if (RemoteControl.MEDIA in controls) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -911,8 +911,7 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 if (RemoteControl.DPAD in controls) {
                     Box(Modifier.weight(1f, fill = false).widthIn(max = 220.dp).aspectRatio(1f)) { DPad() }
                 }
-                // As wide as the media row: 44 + 56 + 44 + 2 × 12.
-                if (RemoteControl.NAV in controls) NavButtons(72.dp, 24.dp)
+                if (RemoteControl.NAV in controls) NavButtons(72.dp, 12.dp)
             }
             return
         }
@@ -933,10 +932,10 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             if (layout == RemoteLayout.WIDE) {
                 Row(
                     modifier,
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = Arrangement.spacedBy(MODULE_GAP, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (RemoteControl.NAV in controls) NavButtons(96.dp, 24.dp)
+                    if (RemoteControl.NAV in controls) NavButtons(96.dp, 10.dp)
                     if (RemoteControl.DPAD in controls) {
                         Box(Modifier.weight(1f, fill = false).widthIn(max = 220.dp).aspectRatio(1f)) { DPad() }
                     }
@@ -946,18 +945,17 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             }
             Row(
                 modifier,
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = Arrangement.spacedBy(MODULE_GAP, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (RemoteControl.DPAD in controls) Box(Modifier.size(COMPACT_DPAD)) { DPad() }
                 if (RemoteControl.MEDIA in controls || RemoteControl.NAV in controls) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(MODULE_GAP),
                     ) {
                         if (RemoteControl.MEDIA in controls) media()
-                        // As wide as the media row: 44 + 52 + 44 + 2 × 10.
-                        if (RemoteControl.NAV in controls) NavButtons(68.dp, 24.dp)
+                        if (RemoteControl.NAV in controls) NavButtons(68.dp, 10.dp)
                     }
                 }
             }
@@ -966,7 +964,7 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         Column(
             modifier,
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(MODULE_GAP, Alignment.CenterVertically),
         ) {
             if (RemoteControl.MEDIA in controls) {
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -983,8 +981,7 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     DPad()
                 }
             }
-            // As wide as the media row: 64 + 80 + 64 + 2 × 20.
-            if (RemoteControl.NAV in controls) NavButtons(108.dp, 32.dp)
+            if (RemoteControl.NAV in controls) NavButtons(108.dp, 20.dp)
         }
     }
 
@@ -1091,6 +1088,9 @@ private val APP_CELL = 80.dp
 private val APP_ICON = 48.dp
 /** The launcher's taskbar, and the d-pad beside it. */
 private val TASKBAR = 64.dp
+
+/** Between the remote's modules: the launcher, the media keys, the d-pad, back and home. */
+private val MODULE_GAP = 16.dp
 private val COMPACT_DPAD = 168.dp
 
 /** The waiting screen's pulse, the logo in its middle, and how long a ring takes to spread at the slow pace. */
