@@ -61,17 +61,13 @@ object AppRepository {
     }
 
     fun launch(context: Context, component: ComponentName): Boolean {
-        if (context.display?.displayId != Display.DEFAULT_DISPLAY && bringOver?.invoke(component) == true) {
-            RecentsStore.record(context, component)
-            return true
-        }
+        if (context.display?.displayId != Display.DEFAULT_DISPLAY && bringOver?.invoke(component) == true) return true
         val intent = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setComponent(component)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         return try {
             context.startActivity(intent)
-            RecentsStore.record(context, component)
             true
         } catch (e: Exception) {
             Log.w(TAG, "could not launch $component", e)

@@ -100,13 +100,6 @@
             android:clearTaskOnLaunch="true"
             android:showWhenLocked="true"
             android:configChanges="keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode" />
-        <!-- The launcher keeps a task of its own (taskAffinity): sharing the app's, the app's
-             icon would bring the launcher forward rather than the app. -->
-        <activity
-            android:name="io.github.cfraz89.slipstream.launcher.AllAppsActivity"
-            android:exported="false"
-            android:theme="@style/SlipstreamTheme.Panel"
-            android:launchMode="singleTop" />
 
         <service
             android:name=".SlipstreamService"

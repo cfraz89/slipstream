@@ -26,7 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
-/** The head unit launcher's grid, taskbar and wallpaper, for the profile; [onChange] reads afresh. */
+/** The head unit launcher's grid and wallpaper, for the profile; [onChange] reads afresh. */
 @Composable
 fun LauncherCard(context: Context, onChange: () -> Unit) {
     SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
@@ -36,10 +36,6 @@ fun LauncherCard(context: Context, onChange: () -> Unit) {
         }
         Stepper("Rows", Prefs.MIN_ROWS, Prefs.MAX_ROWS, Prefs.rows(context)) {
             Prefs.setRows(context, it)
-            onChange()
-        }
-        Stepper("Recent apps in taskbar", Prefs.MIN_RECENTS, Prefs.MAX_RECENTS, Prefs.recentCount(context)) {
-            Prefs.setRecentCount(context, it)
             onChange()
         }
         WallpaperRow(context, onChange)

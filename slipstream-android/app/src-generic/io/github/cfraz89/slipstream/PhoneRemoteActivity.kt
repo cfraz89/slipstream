@@ -117,7 +117,6 @@ import io.github.cfraz89.slipstream.launcher.AppEntry
 import io.github.cfraz89.slipstream.launcher.AppRepository
 import io.github.cfraz89.slipstream.launcher.LauncherTheme
 import io.github.cfraz89.slipstream.launcher.Prefs
-import io.github.cfraz89.slipstream.launcher.RecentsStore
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import io.github.cfraz89.slipstream.launcher.hudCaption
 import io.github.cfraz89.slipstream.launcher.hudText
@@ -185,7 +184,6 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private var slots by mutableStateOf(emptyList<AppEntry?>())
     private var columns by mutableStateOf(Prefs.DEFAULT_COLUMNS)
     /** Its taskbar's recent apps. */
-    private var recents by mutableStateOf(emptyList<AppEntry>())
     /** Every app, from the cache so the drawer opens at once. */
     private var allApps by mutableStateOf(appsCache.orEmpty())
     private var drawerOpen by mutableStateOf(false)
@@ -250,17 +248,15 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         controls = RemoteControl.shown(this)
     }
 
-    /** The head unit launcher's grid and recents afresh. Off the main thread. */
+    /** The head unit launcher's grid afresh. Off the main thread. */
     private fun refreshLauncher() {
         val width = Prefs.columns(this)
         val entries = (0 until Prefs.slotCount(this)).map { index ->
             ShortcutStore.get(this, index)?.let { AppRepository.entryFor(this, it) }
         }
-        val recent = RecentsStore.visible(this, Prefs.recentCount(this))
         main.post {
             columns = width
             slots = entries
-            recents = recent
         }
     }
 
@@ -269,11 +265,8 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
     /** [entry] onto the head unit's display, brought over where it's running on the phone. */
     private fun open(entry: AppEntry) {
-        if (preview || AppRepository.bringOver?.invoke(entry.component) != true) return
-        background.execute {
-            RecentsStore.record(this, entry.component)
-            refreshLauncher()
-        }
+        if (preview) return
+        AppRepository.bringOver?.invoke(entry.component)
     }
 
     override fun onStop() {
@@ -420,18 +413,6 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 Icon(painterResource(R.drawable.ic_sl_apps), null, tint = onSurface, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(10.dp))
                 Text("All apps", style = hudText(16.sp, FontWeight.SemiBold, onSurface))
-            }
-            if (recents.isNotEmpty()) Spacer(Modifier.width(4.dp))
-            for (entry in recents) {
-                Box(
-                    Modifier.size(48.dp).tappable(CircleShape) {
-                        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                        open(entry)
-                    },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    DrawableImage(entry.icon, Modifier.size(36.dp))
-                }
             }
         }
     }

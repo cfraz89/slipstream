@@ -14,8 +14,23 @@ import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,19 +88,34 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** The home screen: status, what's playing, a grid of shortcut slots, and the taskbar. */
+/**
+ * The home screen: status and the apps button, what's playing, and a grid of shortcut slots; and
+ * over it, every app, which doubles as the slot picker.
+ */
 class HomeActivity : ComponentActivity() {
 
     private companion object {
         /** Started with this, it leaves on back, as Slipstream's preview of the head unit wants. */
         const val EXTRA_EXIT_ON_BACK = "io.github.cfraz89.slipstream.EXIT_ON_BACK"
-        const val STATE_PENDING_SLOT = "pending_slot"
+        const val STATE_DRAWER = "drawer"
         const val WEATHER_REFRESH_MS = 15 * 60 * 1000L
         const val PARTS_REFRESH_MS = 2_000L
+        const val BROWSING = -1
+        const val DRAWER_MS = 280
+        /** Opening, the drawer comes down from this size to its own, as if landing on the screen. */
+        const val DRAWER_START_SCALE = 1.12f
     }
 
-    /** Slot awaiting a result from the picker; -1 when the picker is not open. */
-    private var pendingSlot = -1
+    /**
+     * The open drawer: [BROWSING], or the slot it's picking an app for; null when closed. Kept
+     * apart from [drawerShown], which holds the last value while the drawer animates away.
+     */
+    private var drawer by mutableStateOf<Int?>(null)
+    private var drawerShown by mutableIntStateOf(BROWSING)
+    private var apps by mutableStateOf(emptyList<AppEntry>())
+
+    /** While the drawer's open, back closes it. */
+    private val closeDrawer = OnBackInvokedCallback { closeDrawer() }
 
     /** Home is the root of the stack, so back has nowhere to go. */
     private val swallowBack = OnBackInvokedCallback { }
@@ -108,25 +138,14 @@ class HomeActivity : ComponentActivity() {
     private var parts by mutableStateOf(HomePart.entries.toSet())
     private var columns by mutableIntStateOf(Prefs.DEFAULT_COLUMNS)
     private var slots by mutableStateOf<List<AppEntry?>>(emptyList())
-    private var recents by mutableStateOf<List<AppEntry>>(emptyList())
     /** The slot whose long-press menu is open, with its app's label. */
     private var slotMenu by mutableStateOf<Pair<Int, String>?>(null)
-
-    private val pick = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        val slot = pendingSlot
-        pendingSlot = -1
-        val flat = it.data?.getStringExtra(AllAppsActivity.EXTRA_COMPONENT)
-        if (it.resultCode == RESULT_OK && slot >= 0 && flat != null) {
-            ComponentName.unflattenFromString(flat)?.let { c -> ShortcutStore.set(this, slot, c) }
-            refreshGrid()
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setDecorFitsSystemWindows(false)
-        pendingSlot = savedInstanceState?.getInt(STATE_PENDING_SLOT, -1) ?: -1
         nowPlaying = NowPlaying(this)
+        savedInstanceState?.takeIf { it.containsKey(STATE_DRAWER) }?.let { openDrawer(it.getInt(STATE_DRAWER)) }
 
         // On the phone, back leaves it like any app.
         if (!SystemBars.onPhone(this)) {
@@ -146,6 +165,7 @@ class HomeActivity : ComponentActivity() {
         WallpaperManager.getInstance(this).removeOnColorsChangedListener(wallpaperChanged)
         onBackInvokedDispatcher.unregisterOnBackInvokedCallback(swallowBack)
         onBackInvokedDispatcher.unregisterOnBackInvokedCallback(leavePreview)
+        onBackInvokedDispatcher.unregisterOnBackInvokedCallback(closeDrawer)
         super.onDestroy()
     }
 
@@ -176,7 +196,7 @@ class HomeActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putInt(STATE_PENDING_SLOT, pendingSlot)
+        drawer?.let { outState.putInt(STATE_DRAWER, it) }
     }
 
     /** Declared in the manifest, so rebuild rather than being recreated. */
@@ -196,7 +216,7 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    /** The slots and the taskbar's recents; a slot whose app has gone becomes addable again. */
+    /** The slots; a slot whose app has gone becomes addable again. */
     private fun refreshGrid() {
         columns = Prefs.columns(this)
         slots = (0 until Prefs.slotCount(this)).map { index ->
@@ -205,7 +225,6 @@ class HomeActivity : ComponentActivity() {
             if (stored != null && entry == null) ShortcutStore.clear(this, index)
             entry
         }
-        recents = RecentsStore.visible(this, Prefs.recentCount(this))
     }
 
     /**
@@ -232,13 +251,8 @@ class HomeActivity : ComponentActivity() {
         }, "slipstream-wallpaper").start()
     }
 
-    /** Shown, and its blurred copy cut for the panels. */
     private fun showWallpaper(drawable: Drawable) {
         shownWallpaper = drawable
-        Blur.setWallpaper(
-            drawable, wallpaperSize.width, wallpaperSize.height, wallpaperAt,
-            resources.getDimension(R.dimen.blur_radius),
-        )
     }
 
     private val wallpaperChanged = WallpaperManager.OnColorsChangedListener { _, _ ->
@@ -248,16 +262,64 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    private fun pickFor(index: Int) {
-        pendingSlot = index
-        pick.launch(
-            Intent(this, AllAppsActivity::class.java).putExtra(AllAppsActivity.EXTRA_PICK_MODE, true),
-        )
+    private fun pickFor(index: Int) = openDrawer(index)
+
+    /** Every app, to launch ([BROWSING]) or to put in [slot]; read afresh off the main thread. */
+    private fun openDrawer(slot: Int) {
+        if (drawer == null) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, closeDrawer)
+        }
+        drawer = slot
+        drawerShown = slot
+        Thread({
+            val all = AppRepository.launchableApps(this)
+            runOnUiThread { if (!isDestroyed) apps = all }
+        }, "slipstream-apps").start()
+    }
+
+    private fun closeDrawer() {
+        if (drawer == null) return
+        drawer = null
+        onBackInvokedDispatcher.unregisterOnBackInvokedCallback(closeDrawer)
+    }
+
+    /** Picking, into the slot; else launched, the drawer closing once it's away. */
+    private fun choose(entry: AppEntry) {
+        val slot = drawer ?: return
+        if (slot >= 0) {
+            ShortcutStore.set(this, slot, entry.component)
+            refreshGrid()
+            closeDrawer()
+        } else if (AppRepository.launch(this, entry.component)) {
+            closeDrawer()
+        }
     }
 
     @Composable
     private fun Home() {
+        val open = drawer != null
+        // Home itself blurred while the drawer's over it: live, unlike a blurred copy of what was there.
+        val blur by animateDpAsState(if (open) 24.dp else 0.dp, tween(DRAWER_MS), label = "blur")
         Box(Modifier.fillMaxSize().background(Palette.background)) {
+            Box(Modifier.fillMaxSize().then(if (blur > 0.dp) Modifier.blur(blur) else Modifier)) {
+                HomeContent()
+            }
+            AnimatedVisibility(
+                open,
+                enter = fadeIn(tween(DRAWER_MS)) +
+                    scaleIn(tween(DRAWER_MS, easing = FastOutSlowInEasing), initialScale = DRAWER_START_SCALE),
+                exit = fadeOut(tween(DRAWER_MS)) +
+                    scaleOut(tween(DRAWER_MS, easing = FastOutSlowInEasing), targetScale = DRAWER_START_SCALE),
+            ) {
+                Drawer()
+            }
+            slotMenu?.let { (index, label) -> SlotMenu(index, label) }
+        }
+    }
+
+    @Composable
+    private fun HomeContent() {
+        Box(Modifier.fillMaxSize()) {
             DrawableImage(
                 shownWallpaper,
                 Modifier
@@ -283,12 +345,101 @@ class HomeActivity : ComponentActivity() {
                 ),
             )
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
-                if (HomePart.CLOCK in parts || HomePart.WEATHER in parts) Status()
+                Status()
                 if (HomePart.MEDIA in parts) NowPlayingPanel(nowPlaying)
                 Grid(Modifier.weight(1f))
-                Taskbar()
             }
-            slotMenu?.let { (index, label) -> SlotMenu(index, label) }
+        }
+    }
+
+    /**
+     * Every app over home, landing from the camera as it opens; the title closes it, as no scrim
+     * shows to tap. Picking a slot's app, it says so.
+     */
+    @Composable
+    private fun Drawer() {
+        val corner = dimensionResource(R.dimen.sheet_corner_radius)
+        val shape = RoundedCornerShape(corner)
+        Column(
+            Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .padding(dimensionResource(R.dimen.sheet_top_gap))
+                .clip(shape)
+                .background(Palette.sheet),
+        ) {
+            Text(
+                stringResource(if (drawerShown >= 0) R.string.pick_an_app else R.string.all_apps),
+                style = TextStyle(
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = sp(R.dimen.screen_title_size),
+                    color = Palette.text,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .tappable(RoundedCornerShape(0.dp)) { closeDrawer() }
+                    .padding(
+                        horizontal = dimensionResource(R.dimen.grid_padding),
+                        vertical = dimensionResource(R.dimen.shortcut_padding),
+                    ),
+            )
+            val pad = dimensionResource(R.dimen.shortcut_padding)
+            // Adaptive, so the column count follows the head unit rather than being pinned.
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(dimensionResource(R.dimen.app_cell_width)),
+                contentPadding = PaddingValues(pad),
+                modifier = Modifier.weight(1f),
+            ) {
+                items(apps, key = { it.component.flattenToString() }) { entry -> DrawerApp(entry) }
+            }
+        }
+    }
+
+    @Composable
+    private fun DrawerApp(entry: AppEntry) {
+        Column(
+            Modifier
+                .tappable(CardShape) { choose(entry) }
+                .padding(dimensionResource(R.dimen.app_cell_padding)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            DrawableImage(entry.icon, Modifier.size(dimensionResource(R.dimen.app_icon_size)))
+            Spacer(Modifier.height(dimensionResource(R.dimen.shortcut_label_top)))
+            Text(
+                entry.label,
+                color = Palette.text,
+                fontSize = sp(R.dimen.app_label_size),
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+
+    /** All Apps, at the end of the status row. */
+    @Composable
+    private fun AppsButton() {
+        Row(
+            Modifier
+                .padding(start = dimensionResource(R.dimen.status_padding))
+                .height(dimensionResource(R.dimen.taskbar_button_size))
+                .tappable(CardShape) { openDrawer(BROWSING) }
+                .padding(horizontal = dimensionResource(R.dimen.taskbar_button_padding)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                painterResource(R.drawable.ic_apps),
+                contentDescription = null,
+                modifier = Modifier.size(dimensionResource(R.dimen.taskbar_apps_icon_size)),
+            )
+            Spacer(Modifier.width(dimensionResource(R.dimen.taskbar_button_label_gap)))
+            Text(
+                stringResource(R.string.apps).uppercase(),
+                style = hudText(sp(R.dimen.taskbar_button_label_size), FontWeight.SemiBold)
+                    .copy(letterSpacing = 0.12.em),
+            )
         }
     }
 
@@ -365,6 +516,7 @@ class HomeActivity : ComponentActivity() {
                     }
                 }
             }
+            AppsButton()
         }
     }
 
@@ -456,65 +608,6 @@ class HomeActivity : ComponentActivity() {
         )
     }
 
-    /** All Apps in the middle, then a divider and the recents. */
-    @Composable
-    private fun Taskbar() {
-        val margin = dimensionResource(R.dimen.taskbar_margin)
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = margin, end = margin, bottom = margin)
-                .height(dimensionResource(R.dimen.taskbar_height)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // As wide as the recents' side, so the apps button sits in the middle.
-            Spacer(Modifier.weight(1f))
-            Row(
-                Modifier
-                    .height(dimensionResource(R.dimen.taskbar_button_size))
-                    .tappable(CardShape) {
-                        startActivity(Intent(this@HomeActivity, AllAppsActivity::class.java))
-                    }
-                    .padding(horizontal = dimensionResource(R.dimen.taskbar_button_padding)),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Image(
-                    painterResource(R.drawable.ic_apps),
-                    contentDescription = null,
-                    modifier = Modifier.size(dimensionResource(R.dimen.taskbar_apps_icon_size)),
-                )
-                Spacer(Modifier.width(dimensionResource(R.dimen.taskbar_button_label_gap)))
-                Text(
-                    stringResource(R.string.apps).uppercase(),
-                    style = hudText(sp(R.dimen.taskbar_button_label_size), FontWeight.SemiBold)
-                        .copy(letterSpacing = 0.12.em),
-                )
-            }
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                if (recents.isNotEmpty()) {
-                    Box(
-                        Modifier
-                            .padding(horizontal = dimensionResource(R.dimen.divider_margin))
-                            .size(
-                                dimensionResource(R.dimen.divider_width),
-                                dimensionResource(R.dimen.divider_height),
-                            )
-                            .background(Palette.divider, RoundedCornerShape(1.dp)),
-                    )
-                }
-                recents.forEach { entry ->
-                    DrawableImage(
-                        entry.icon,
-                        Modifier
-                            .padding(end = dimensionResource(R.dimen.taskbar_item_spacing))
-                            .size(dimensionResource(R.dimen.taskbar_icon_size))
-                            .tappable(CardShape) { AppRepository.launch(this@HomeActivity, entry.component) }
-                            .padding(dimensionResource(R.dimen.taskbar_icon_padding)),
-                    )
-                }
-            }
-        }
-    }
 }
 
 /** The time, ticking over on the minute. */
