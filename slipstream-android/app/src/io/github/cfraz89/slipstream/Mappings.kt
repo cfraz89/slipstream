@@ -38,6 +38,24 @@ enum class Action(val title: String) {
 }
 
 /**
+ * Where a unit's inputs physically sit, for drawing a mapping: the d-pad's four arrows and middle,
+ * and any buttons beside it.
+ */
+data class Pad(
+    val up: Input,
+    val down: Input,
+    val left: Input,
+    val right: Input,
+    val centre: Input,
+    val buttons: List<Input>,
+) {
+    companion object {
+        /** Each input where its name says. */
+        val STANDARD = Pad(Input.UP, Input.DOWN, Input.LEFT, Input.RIGHT, Input.SELECT, listOf(Input.BACK, Input.HOME, Input.VOICE))
+    }
+}
+
+/**
  * Inputs mapped to actions, and to others on a double or long press; see [Presses]. Media keys
  * aren't mapped; they always pass through.
  */
@@ -50,6 +68,7 @@ data class Mapping(
     val description: String = "",
     val doublePress: Map<Input, Action> = emptyMap(),
     val longPress: Map<Input, Action> = emptyMap(),
+    val pad: Pad = Pad.STANDARD,
 ) {
     fun action(input: Input) = actions[input] ?: Action.NONE
 }
@@ -94,6 +113,9 @@ object Mappings {
      */
     private fun cfmoto(unit: HeadUnit) = unit.model.equals("FA85", ignoreCase = true)
 
+    /** The 1000MT-X's d-pad as it reaches CarPlay: left sends back, right select, the middle voice. */
+    private val cfmotoPad = Pad(Input.UP, Input.DOWN, Input.BACK, Input.SELECT, Input.VOICE, emptyList())
+
     /** A unit's first match is its automatic one. */
     private val builtIns = listOf(
         BuiltIn(
@@ -107,6 +129,7 @@ object Mappings {
                 true, "Arrows move; the middle button selects, double press for back, hold for home",
                 doublePress = mapOf(Input.VOICE to Action.BACK),
                 longPress = mapOf(Input.VOICE to Action.HOME),
+                pad = cfmotoPad,
             ),
             ::cfmoto,
         ),
@@ -119,6 +142,7 @@ object Mappings {
                     Input.VOICE to Action.VOICE,
                 ),
                 true, "Up and down step through items, left is back, right selects",
+                pad = cfmotoPad,
             ),
             ::cfmoto,
         ),
@@ -205,6 +229,7 @@ object Mappings {
                     o.getString("id"), o.getString("name"), readActions(o.getJSONObject("actions")), false, "Custom",
                     doublePress = o.optJSONObject("double")?.let(::readActions).orEmpty(),
                     longPress = o.optJSONObject("long")?.let(::readActions).orEmpty(),
+                    pad = o.optJSONArray("pad")?.let { runCatching { readPad(it) }.getOrNull() } ?: Pad.STANDARD,
                 )
             }
         } catch (e: Exception) {
@@ -237,6 +262,7 @@ object Mappings {
                     put("actions", writeActions(m.actions))
                     put("double", writeActions(m.doublePress))
                     put("long", writeActions(m.longPress))
+                    put("pad", writePad(m.pad))
                 },
             )
         }
@@ -247,6 +273,17 @@ object Mappings {
     private fun readActions(map: JSONObject): Map<Input, Action> = Input.entries.mapNotNull { input ->
         map.optStringOrNull(input.name)?.let { a -> runCatching { input to Action.valueOf(a) }.getOrNull() }
     }.toMap()
+
+    /** Up, down, left, right, the middle, then the buttons beside the pad. */
+    private fun writePad(pad: Pad) = JSONArray(
+        (listOf(pad.up, pad.down, pad.left, pad.right, pad.centre) + pad.buttons).map { it.name },
+    )
+
+    private fun readPad(array: JSONArray): Pad? {
+        val inputs = (0 until array.length()).map { Input.valueOf(array.getString(it)) }
+        if (inputs.size < 5) return null
+        return Pad(inputs[0], inputs[1], inputs[2], inputs[3], inputs[4], inputs.drop(5))
+    }
 
     private fun writeActions(actions: Map<Input, Action>) =
         JSONObject().apply { actions.forEach { (input, action) -> put(input.name, action.name) } }

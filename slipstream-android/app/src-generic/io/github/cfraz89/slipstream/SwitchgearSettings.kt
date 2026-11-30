@@ -1,7 +1,20 @@
 package io.github.cfraz89.slipstream
 
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -95,7 +108,7 @@ private fun SwitchgearScreen(context: Context, onClose: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
             )
             val automatic = Mappings.automatic(context)
-            val auto = Mapping("", "Automatic", automatic.actions, true)
+            val auto = automatic.copy(id = "", name = "Automatic", description = "Picks the mapping for the head unit. Now: ${automatic.name}")
             val matches = (listOf(auto) + Mappings.all(context)).filter {
                 query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) ||
                     it.description.contains(query.trim(), ignoreCase = true)
@@ -148,18 +161,86 @@ private fun MappingRow(
     onEdit: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
+    var showing by remember { mutableStateOf(false) }
     ListRow(
         Leading.Glyph(glyph ?: if (Action.NEXT in mapping.actions.values) R.drawable.ic_sl_dial else R.drawable.ic_sl_dpad),
         mapping.name,
         mapping.description.ifEmpty { null },
         trailing = {
-            Row {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onEdit != null) PlainButton("Edit", onEdit)
+                IconButton(onClick = { showing = true }) {
+                    Icon(painterResource(UiR.drawable.ic_sl_info), "What each button does")
+                }
                 if (selected) Icon(painterResource(UiR.drawable.ic_sl_check), "Chosen", tint = MaterialTheme.colorScheme.primary)
             }
         },
         onClick = onClick,
     )
+    if (showing) MappingDiagram(mapping) { showing = false }
+}
+
+/** [mapping] drawn on the unit's d-pad, each button with what it does; the buttons beside it below. */
+@Composable
+private fun MappingDiagram(mapping: Mapping, onClose: () -> Unit) {
+    val pad = mapping.pad
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(mapping.name) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Spacer(Modifier.size(PAD_KEY)); PadKey(mapping, pad.up); Spacer(Modifier.size(PAD_KEY))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PadKey(mapping, pad.left); PadKey(mapping, pad.centre, round = true); PadKey(mapping, pad.right)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Spacer(Modifier.size(PAD_KEY)); PadKey(mapping, pad.down); Spacer(Modifier.size(PAD_KEY))
+                    }
+                }
+                if (pad.buttons.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (input in pad.buttons) PadKey(mapping, input, label = input.title)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+    )
+}
+
+private val PAD_KEY = 76.dp
+
+/** One button: its action, then its double-press and hold actions where it has them. */
+@Composable
+private fun PadKey(mapping: Mapping, input: Input, round: Boolean = false, label: String? = null) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier
+            .size(PAD_KEY)
+            .clip(if (round) CircleShape else RoundedCornerShape(16.dp))
+            .background(colors.surfaceContainerHighest)
+            .padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        if (label != null) Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+        Text(
+            mapping.action(input).title,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+        )
+        mapping.doublePress[input]?.let {
+            Text("2× ${it.title}", style = MaterialTheme.typography.labelSmall, color = colors.primary, textAlign = TextAlign.Center, maxLines = 1)
+        }
+        mapping.longPress[input]?.let {
+            Text("Hold: ${it.title}", style = MaterialTheme.typography.labelSmall, color = colors.primary, textAlign = TextAlign.Center, maxLines = 1)
+        }
+    }
 }
 
 /** Which of a mapping's presses an action is picked for. */
