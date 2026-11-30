@@ -1090,7 +1090,7 @@ private val APP_ICON = 48.dp
 private val TASKBAR = 64.dp
 
 /** Between the remote's modules: the launcher, the media keys, the d-pad, back and home. */
-private val MODULE_GAP = 16.dp
+private val MODULE_GAP = 32.dp
 private val COMPACT_DPAD = 168.dp
 
 /** The waiting screen's pulse, the logo in its middle, and how long a ring takes to spread at the slow pace. */
