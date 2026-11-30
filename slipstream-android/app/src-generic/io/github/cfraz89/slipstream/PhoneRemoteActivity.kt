@@ -911,8 +911,8 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 if (RemoteControl.DPAD in controls) {
                     Box(Modifier.weight(1f, fill = false).widthIn(max = 220.dp).aspectRatio(1f)) { DPad() }
                 }
-                // As big as play/pause, and as wide as the media row: 44 + 56 + 44 + 2 × 12.
-                if (RemoteControl.NAV in controls) NavButtons(56.dp, 56.dp)
+                // As wide as the media row: 44 + 56 + 44 + 2 × 12.
+                if (RemoteControl.NAV in controls) NavButtons(72.dp, 24.dp)
             }
             return
         }
@@ -936,7 +936,7 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (RemoteControl.NAV in controls) NavButtons(84.dp, 24.dp)
+                    if (RemoteControl.NAV in controls) NavButtons(96.dp, 24.dp)
                     if (RemoteControl.DPAD in controls) {
                         Box(Modifier.weight(1f, fill = false).widthIn(max = 220.dp).aspectRatio(1f)) { DPad() }
                     }
@@ -956,8 +956,8 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                         verticalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
                         if (RemoteControl.MEDIA in controls) media()
-                        // As big as play/pause, and as wide as the media row: 44 + 52 + 44 + 2 × 10.
-                        if (RemoteControl.NAV in controls) NavButtons(52.dp, 56.dp)
+                        // As wide as the media row: 44 + 52 + 44 + 2 × 10.
+                        if (RemoteControl.NAV in controls) NavButtons(68.dp, 24.dp)
                     }
                 }
             }
@@ -983,8 +983,8 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     DPad()
                 }
             }
-            // As big as play/pause, and as wide as the media row: 64 + 80 + 64 + 2 × 20.
-            if (RemoteControl.NAV in controls) NavButtons(80.dp, 88.dp)
+            // As wide as the media row: 64 + 80 + 64 + 2 × 20.
+            if (RemoteControl.NAV in controls) NavButtons(108.dp, 32.dp)
         }
     }
 
