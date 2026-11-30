@@ -116,14 +116,7 @@ fun ProfileIdentity(
         ) {
             Checkbox(checked = isDefault, onCheckedChange = null, enabled = !isDefault, modifier = Modifier.padding(12.dp))
             Spacer(Modifier.width(4.dp))
-            Column {
-                Text("Default profile", style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    "Used by head units without a profile of their own",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                )
-            }
+            Text("Default", style = MaterialTheme.typography.bodyLarge)
         }
     }
     if (Profiles.all(context).size > 1) {
@@ -135,7 +128,6 @@ fun ProfileIdentity(
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text("Delete ${profile.name}?") },
-            text = { Text("Its head units will use the default profile.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirming = false

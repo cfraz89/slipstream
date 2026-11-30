@@ -81,6 +81,7 @@ class HomeActivity : ComponentActivity() {
         const val EXTRA_EXIT_ON_BACK = "io.github.cfraz89.slipstream.EXIT_ON_BACK"
         const val STATE_PENDING_SLOT = "pending_slot"
         const val WEATHER_REFRESH_MS = 15 * 60 * 1000L
+        const val PARTS_REFRESH_MS = 2_000L
     }
 
     /** Slot awaiting a result from the picker; -1 when the picker is not open. */
@@ -104,6 +105,7 @@ class HomeActivity : ComponentActivity() {
     private var loadedWallpaper: String? = null
     private var wallpaperGeneration = 0
     private var weather by mutableStateOf<Weather.Now?>(null)
+    private var parts by mutableStateOf(HomePart.entries.toSet())
     private var columns by mutableIntStateOf(Prefs.DEFAULT_COLUMNS)
     private var slots by mutableStateOf<List<AppEntry?>>(emptyList())
     private var recents by mutableStateOf<List<AppEntry>>(emptyList())
@@ -153,13 +155,23 @@ class HomeActivity : ComponentActivity() {
         loadWallpaper()
         refreshGrid()
         refreshWeather.run()
+        refreshParts.run()
         nowPlaying.start()
     }
 
     override fun onPause() {
         nowPlaying.stop()
         handler.removeCallbacks(refreshWeather)
+        handler.removeCallbacks(refreshParts)
         super.onPause()
+    }
+
+    /** What to show, read again every little while: it can change in the profile mid-session. */
+    private val refreshParts = object : Runnable {
+        override fun run() {
+            parts = HomePart.entries.filter { it.shown(this@HomeActivity) }.toSet()
+            handler.postDelayed(this, PARTS_REFRESH_MS)
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -271,8 +283,8 @@ class HomeActivity : ComponentActivity() {
                 ),
             )
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
-                Status()
-                NowPlayingPanel(nowPlaying)
+                if (HomePart.CLOCK in parts || HomePart.WEATHER in parts) Status()
+                if (HomePart.MEDIA in parts) NowPlayingPanel(nowPlaying)
                 Grid(Modifier.weight(1f))
                 Taskbar()
             }
@@ -304,7 +316,8 @@ class HomeActivity : ComponentActivity() {
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
+            if (HomePart.CLOCK !in parts) Spacer(Modifier.weight(1f))
+            if (HomePart.CLOCK in parts) Column(Modifier.weight(1f)) {
                 // One line, scaled to fit rather than wrapped.
                 BasicText(
                     time,
@@ -326,7 +339,7 @@ class HomeActivity : ComponentActivity() {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Column(horizontalAlignment = Alignment.End) {
+            if (HomePart.WEATHER in parts) Column(horizontalAlignment = Alignment.End) {
                 weather?.let { now ->
                     Row(
                         Modifier.height(dimensionResource(R.dimen.status_clock_height)),

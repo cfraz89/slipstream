@@ -3,6 +3,19 @@ package io.github.cfraz89.slipstream.launcher
 import android.content.Context
 import android.content.SharedPreferences
 
+/** What the home screen shows above the apps, each a profile's setting. */
+enum class HomePart(private val pref: String, val title: String) {
+    CLOCK("home_clock", "Clock"),
+    WEATHER("home_weather", "Weather"),
+    MEDIA("home_media", "Media");
+
+    fun shown(context: Context) = Prefs.profile(context).getBoolean(pref, true)
+
+    fun setShown(context: Context, on: Boolean) {
+        Prefs.profile(context).edit().putBoolean(pref, on).apply()
+    }
+}
+
 /** Every user-adjustable number, with its bounds. */
 object Prefs {
     private const val FILE = "slipstream_launcher"
@@ -24,6 +37,10 @@ object Prefs {
 
     fun get(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    /** The settings of the profile in use, which the app supplies; the launcher's own until it does. */
+    @JvmStatic
+    var profile: (Context) -> SharedPreferences = ::get
 
     fun columns(context: Context): Int = get(context).getInt(KEY_COLUMNS, DEFAULT_COLUMNS)
 

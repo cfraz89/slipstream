@@ -50,9 +50,9 @@ fun pairedDevices(context: Context): List<Pair<String, String>> {
     return devices
 }
 
-/** [id]'s head units, a line each; for the default, that it takes the rest. */
+/** [id]'s head units, a line each; for the default, that it's the default. */
 fun headUnitsSummary(context: Context, id: String): String {
-    if (Profiles.default(context).id == id) return "Default: any head unit without a profile"
+    if (Profiles.default(context).id == id) return "Default"
     return Profiles.devicesOf(context, id).joinToString("\n") { it.name }.ifEmpty { "No head units" }
 }
 

@@ -43,6 +43,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import io.github.cfraz89.slipstream.aa.AndroidAuto
+import io.github.cfraz89.slipstream.launcher.HomePart
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -138,7 +139,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     /** Whether a unit's link is up, for the Bluetooth shortcut. */
     private val prefsChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         // And the session's profile, which a connecting head unit or the phone remote changes.
-        if (key == "linked" || key == Profiles.KEY_ACTIVE || key == "vehicles" || key == "listening") {
+        if (key == "linked" || key == Profiles.KEY_ACTIVE || key == "listening") {
             runOnUiThread { revision++ }
         }
     }
@@ -454,6 +455,18 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
             OnConnectRow()
             ScaleRow { revision++ }
+            for (part in HomePart.entries) {
+                val shown = part.shown(context)
+                val icon = when (part) {
+                    HomePart.CLOCK -> R.drawable.ic_sl_clock
+                    HomePart.WEATHER -> io.github.cfraz89.slipstream.launcher.R.drawable.ic_weather_partly
+                    HomePart.MEDIA -> R.drawable.ic_sl_music
+                }
+                ListRow(Leading.Glyph(icon), part.title, trailing = { RowSwitch(shown) }) {
+                    part.setShown(context, !shown)
+                    revision++
+                }
+            }
         }
         Row(Modifier.padding(start = 16.dp, top = 12.dp)) {
             FilledButton("Preview Display") { startActivity(Profiles.editing(context, Intent(context, PreviewActivity::class.java))) }
