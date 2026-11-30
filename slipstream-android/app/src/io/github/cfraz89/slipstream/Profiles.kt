@@ -132,8 +132,19 @@ object Profiles {
     private fun prefsOf(context: Context, id: String): SharedPreferences =
         context.applicationContext.getSharedPreferences("${GLOBAL}_vehicle_$id", Context.MODE_PRIVATE)
 
+    /** Every profile, the default named [DEFAULT_NAME] with the screen icon whatever's stored for it. */
     @Synchronized
     fun all(context: Context): List<Profile> {
+        val stored = stored(context)
+        val defaultId = global(context).getString(KEY_DEFAULT, null)?.takeIf { id -> stored.any { it.id == id } }
+            ?: stored.first().id
+        return stored.map { if (it.id == defaultId) it.copy(name = DEFAULT_NAME, icon = ProfileIcon.SCREEN) else it }
+    }
+
+    const val DEFAULT_NAME = "Default"
+
+    @Synchronized
+    private fun stored(context: Context): List<Profile> {
         val json = global(context).getString(KEY_PROFILES, null) ?: return listOf(firstProfile(context))
         return try {
             val array = JSONArray(json)
@@ -156,25 +167,26 @@ object Profiles {
 
     /** A new profile with default settings. */
     fun add(context: Context, name: String, icon: ProfileIcon): Profile {
-        val all = all(context)
-        val profile = Profile(UUID.randomUUID().toString(), name.trim().ifEmpty { defaultName(all.size) }, icon)
-        write(context, all + profile)
+        val stored = stored(context)
+        val profile = Profile(UUID.randomUUID().toString(), name.trim().ifEmpty { defaultName(stored.size) }, icon)
+        write(context, stored + profile)
         return profile
     }
 
+    /** Not the default's, which keeps its name and icon. */
     fun update(context: Context, id: String, name: String, icon: ProfileIcon) {
-        write(context, all(context).map { if (it.id == id) it.copy(name = name.trim().ifEmpty { it.name }, icon = icon) else it })
+        if (id == default(context).id) return
+        write(context, stored(context).map { if (it.id == id) it.copy(name = name.trim().ifEmpty { it.name }, icon = icon) else it })
     }
 
-    /** All but the last one. Their head units go back to the default, and a session on one of them to its head unit's. */
+    /** Never the default. Their head units go back to it, and a session on one of them to it. */
     fun remove(context: Context, ids: Set<String>) {
-        val rest = all(context).filter { it.id !in ids }
-        if (rest.isEmpty()) return
-        write(context, rest)
-        writeDevices(context, devices(context).filter { it.profile !in ids })
-        if (global(context).getString(KEY_DEFAULT, null) in ids) global(context).edit().remove(KEY_DEFAULT).apply()
-        for (id in ids) prefsOf(context, id).edit().clear().apply()
-        if (activeId in ids) activate(context, default(context).id)
+        val gone = ids - default(context).id
+        if (gone.isEmpty()) return
+        write(context, stored(context).filter { it.id !in gone })
+        writeDevices(context, devices(context).filter { it.profile !in gone })
+        for (id in gone) prefsOf(context, id).edit().clear().apply()
+        if (activeId in gone) activate(context, default(context).id)
     }
 
     /** The profile for head units without one of their own: the first, until another's chosen. */
@@ -182,12 +194,6 @@ object Profiles {
         val all = all(context)
         val id = global(context).getString(KEY_DEFAULT, null)
         return all.firstOrNull { it.id == id } ?: all.first()
-    }
-
-    /** [id] the default; head units it had go without a profile, which comes to the same. */
-    fun setDefault(context: Context, id: String) {
-        global(context).edit().putString(KEY_DEFAULT, id).commit()
-        writeDevices(context, devices(context))
     }
 
     /** Head units with a profile of their own: never the default, which has none. */

@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -54,9 +52,9 @@ fun ProfilesSection(context: Context, onOpen: (String) -> Unit) {
 }
 
 /**
- * [profile]'s name and icon, whether it's the default, and deleting it. The name is saved as it's
- * typed, [onRenamed] telling the screen; [onChange] has the screen read afresh, and [onDeleted]
- * leave it.
+ * [profile]'s name and icon, and deleting it; not for the default, which keeps its own. The name
+ * is saved as it's typed, [onRenamed] telling the screen; [onChange] has the screen read afresh,
+ * and [onDeleted] leave it.
  */
 @Composable
 fun ProfileIdentity(
@@ -68,7 +66,6 @@ fun ProfileIdentity(
 ) {
     var name by remember(profile.id) { mutableStateOf(profile.name) }
     var confirming by remember { mutableStateOf(false) }
-    val isDefault = Profiles.default(context).id == profile.id
     val colors = MaterialTheme.colorScheme
     SectionCard(colors.surfaceContainer) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -102,26 +99,17 @@ fun ProfileIdentity(
                 }
             }
         }
-        // There's always a default: another profile ticked takes it over, so it can't be unticked here.
         Row(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 64.dp)
-                .toggleable(isDefault, enabled = !isDefault) {
-                    Profiles.setDefault(context, profile.id)
-                    onChange()
-                }
-                .padding(horizontal = 4.dp),
+                .heightIn(min = 56.dp)
+                .clickable { confirming = true }
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Checkbox(checked = isDefault, onCheckedChange = null, enabled = !isDefault, modifier = Modifier.padding(12.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("Default", style = MaterialTheme.typography.bodyLarge)
-        }
-    }
-    if (Profiles.all(context).size > 1) {
-        Row(Modifier.padding(start = 8.dp, top = 4.dp)) {
-            PlainButton("Delete profile") { confirming = true }
+            Icon(painterResource(UiR.drawable.ic_sl_delete), null, tint = colors.tertiary)
+            Spacer(Modifier.width(12.dp))
+            Text("Delete profile", style = MaterialTheme.typography.bodyLarge, color = colors.tertiary)
         }
     }
     if (confirming) {

@@ -218,16 +218,19 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         var title by remember(id) { mutableStateOf(read()?.name.orEmpty()) }
         // Read afresh with each rebuild: an icon or name just saved shows, and isn't saved over.
         key(revision, id) { read()?.let { profile -> Page(scroll) {
-            TopBar(title.ifBlank { profile.name }) { editing = null }
-            Heading("Profile")
-            ProfileIdentity(
-                this@SettingsActivity, profile,
-                onRenamed = { title = it },
-                onChange = { revision++ },
-                onDeleted = { editing = null },
-            )
+            val isDefault = Profiles.default(this@SettingsActivity).id == profile.id
+            TopBar(if (isDefault) profile.name else title.ifBlank { profile.name }) { editing = null }
+            if (!isDefault) {
+                Heading("Profile")
+                ProfileIdentity(
+                    this@SettingsActivity, profile,
+                    onRenamed = { title = it },
+                    onChange = { revision++ },
+                    onDeleted = { editing = null },
+                )
+            }
             ModeCard()
-            if (Profiles.default(this@SettingsActivity).id != profile.id) {
+            if (!isDefault) {
                 Heading("Connection")
                 HeadingNote("The head units that use this profile")
                 SettingsCard()
