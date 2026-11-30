@@ -81,6 +81,8 @@ pub struct AirPlayConnection {
     pub view: Option<VideoView>,
     /// Whether an iPhone would send this accessory HEVC - see [`expects_hevc`].
     pub hevc_expected: bool,
+    /// The panel's pixels per inch, from the physical width it declares; None where it doesn't.
+    pub dpi: Option<f32>,
 }
 
 /// HomeKit pairings for the whole process, so an accessory that has met us before can take
@@ -155,10 +157,13 @@ pub async fn connect_airplay(
         .ok_or_else(|| eyre!("accessory declared no display in /info"))?;
     let max_fps = disp.max_fps.unwrap_or(0);
     let disp_uuid = disp.uuid.clone();
+    let dpi = (disp.width_physical > 0 && disp.width_pixels > 0).then(|| disp.dpi());
     tracing::info!(
-        "Accessory display: {}x{} @ {max_fps} fps, uuid={disp_uuid}",
+        "Accessory display: {}x{} ({}x{} mm) @ {max_fps} fps, uuid={disp_uuid}",
         disp.width_pixels,
-        disp.height_pixels
+        disp.height_pixels,
+        disp.width_physical,
+        disp.height_physical
     );
 
     // The accessory scales the stream across its whole panel, so it is sized to the panel; a
@@ -195,6 +200,7 @@ pub async fn connect_airplay(
         max_fps,
         view,
         hevc_expected,
+        dpi,
     })
 }
 
@@ -246,6 +252,7 @@ pub async fn run_video_stream(
         max_fps,
         view,
         hevc_expected: _,
+        dpi: _,
     } = conn;
 
     // Claim the main screen BEFORE setting up the screen stream: without that ordering the head

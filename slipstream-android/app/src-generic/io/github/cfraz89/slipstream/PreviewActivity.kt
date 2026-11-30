@@ -78,7 +78,7 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
         override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
             val out = Surface(texture)
             output = out
-            val bar = SystemBar.height(this@PreviewActivity, width, height)
+            val bar = SystemBar.height(this@PreviewActivity, height, 0f)
             val displayHeight = height - bar
             val parts = SystemBar.parts(this@PreviewActivity)
             val status = SystemBar.status(this@PreviewActivity)

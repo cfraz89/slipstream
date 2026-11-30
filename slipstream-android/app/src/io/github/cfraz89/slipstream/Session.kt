@@ -10,6 +10,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import kotlin.math.roundToInt
 
 /** One CarPlay connection: the core's callbacks, answered with the platform's pieces. */
 class Session(
@@ -34,7 +35,7 @@ class Session(
     /** What [startVideo] was given, to build the stream again from. */
     private class Video(
         val width: Int, val height: Int, val fps: Int, val viewX: Int, val viewY: Int,
-        val viewWidth: Int, val viewHeight: Int, val hevc: Boolean,
+        val viewWidth: Int, val viewHeight: Int, val hevc: Boolean, val dpi: Float,
     )
 
     @Volatile private var handle = 0L
@@ -118,10 +119,10 @@ class Session(
 
     override fun startVideo(
         width: Int, height: Int, fps: Int, viewX: Int, viewY: Int, viewWidth: Int,
-        viewHeight: Int, hevc: Boolean,
+        viewHeight: Int, hevc: Boolean, dpi: Float,
     ) {
         streamed = true
-        Log.i(TAG, "Streaming at ${width}x$height")
+        Log.i(TAG, "Streaming at ${width}x$height, ${dpi.roundToInt()} dpi")
         val unit = try {
             socket.remoteDevice.name
         } catch (e: SecurityException) {
@@ -129,7 +130,7 @@ class Session(
         } ?: socket.remoteDevice.address
         status("Connected to $unit")
         streaming(true)
-        val v = Video(width, height, fps, viewX, viewY, viewWidth, viewHeight, hevc)
+        val v = Video(width, height, fps, viewX, viewY, viewWidth, viewHeight, hevc, dpi)
         handler.post {
             video = v
             current = this
@@ -139,7 +140,7 @@ class Session(
 
     private fun open(v: Video) {
         // The system bar, where wanted, takes the bottom of the view from the display.
-        bar = SystemBar.height(context, v.viewWidth, v.viewHeight)
+        bar = SystemBar.height(context, v.viewHeight, v.dpi)
         val displayHeight = v.viewHeight - bar
         touch = touchFor(v, displayHeight)
         val s = ScreenStream(context, handle) { stop() }
@@ -174,7 +175,7 @@ class Session(
     fun layoutChanged() {
         handler.post {
             val v = video ?: return@post
-            if (SystemBar.height(context, v.viewWidth, v.viewHeight) == bar) {
+            if (SystemBar.height(context, v.viewHeight, v.dpi) == bar) {
                 touch = touchFor(v, v.viewHeight - bar)
                 stream?.redrawBar()
                 stream?.reopen()
@@ -190,7 +191,7 @@ class Session(
     fun systemBarChanged() {
         handler.post {
             val v = video ?: return@post
-            if (SystemBar.height(context, v.viewWidth, v.viewHeight) == bar) {
+            if (SystemBar.height(context, v.viewHeight, v.dpi) == bar) {
                 touch = touchFor(v, v.viewHeight - bar)
                 stream?.redrawBar()
                 return@post

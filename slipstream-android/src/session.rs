@@ -42,6 +42,8 @@ pub struct VideoConfig {
     /// The part of the panel left to us; the whole of it when the accessory reserves nothing.
     pub view: (u32, u32, u32, u32),
     pub codec: VideoCodec,
+    /// The panel's pixels per inch; 0 where the accessory doesn't say.
+    pub dpi: f32,
 }
 
 /// Where the app's WiFi join landed.
@@ -293,6 +295,7 @@ pub async fn run(
         fps: if conn.max_fps == 0 { 30 } else { conn.max_fps },
         view,
         codec,
+        dpi: conn.dpi.unwrap_or(0.0),
     };
     tracing::info!(?video, "Streaming to the accessory");
 

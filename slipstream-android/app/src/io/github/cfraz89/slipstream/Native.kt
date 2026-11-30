@@ -21,9 +21,10 @@ object Native {
 
         fun joinWifi(ssid: String, passphrase: String?, bssid: String?)
 
+        /** [dpi]: the panel's pixels per inch, 0 where the unit doesn't declare its size. */
         fun startVideo(
             width: Int, height: Int, fps: Int, viewX: Int, viewY: Int, viewWidth: Int,
-            viewHeight: Int, hevc: Boolean,
+            viewHeight: Int, hevc: Boolean, dpi: Float,
         )
 
         fun requestKeyframe()

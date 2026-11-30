@@ -104,7 +104,7 @@ impl Platform for JavaPlatform {
         let (vx, vy, vw, vh) = video.view;
         self.call(
             "startVideo",
-            "(IIIIIIIZ)V",
+            "(IIIIIIIZF)V",
             &[
                 JValue::Int(video.width as jint),
                 JValue::Int(video.height as jint),
@@ -114,6 +114,7 @@ impl Platform for JavaPlatform {
                 JValue::Int(vw as jint),
                 JValue::Int(vh as jint),
                 JValue::Bool(video.codec.is_hevc() as jboolean),
+                JValue::Float(video.dpi),
             ],
         );
     }

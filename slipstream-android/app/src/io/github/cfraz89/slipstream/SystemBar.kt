@@ -26,8 +26,10 @@ import kotlin.math.roundToInt
 object SystemBar {
     private const val TAG = "SlipstreamBar"
     const val KEYCODE_BACK = 4
-    /** In the head unit display's own dp, so the bar keeps its size against the UI, scale and all. */
-    private const val HEIGHT_DP = 36
+    /** On the panel itself, where the unit declares its size: the bike's bar, about 12 mm. */
+    private const val HEIGHT_MM = 12f
+    /** Of the view's height, where it doesn't. */
+    private const val HEIGHT_FRACTION = 1 / 14f
     private const val MIN_HEIGHT = 32
     /** The bar's height as a percentage of its usual, a profile's setting. */
     const val KEY_SIZE = "system_bar_size"
@@ -63,14 +65,15 @@ object SystemBar {
     fun parts(context: Context) = Part.entries.filter { it.shown(context) }.toSet()
 
     /**
-     * The bar's height in panel pixels; 0 where it's off or shows nothing, or where the display
-     * isn't Android's own.
+     * The bar's height in panel pixels, [HEIGHT_MM] tall at the panel's [dpi] (0 where unknown)
+     * and the profile's [KEY_SIZE]; 0 where it's off or shows nothing, or where the display isn't
+     * Android's own.
      */
-    fun height(context: Context, viewWidth: Int, viewHeight: Int): Int {
+    fun height(context: Context, viewHeight: Int, dpi: Float): Int {
         if (!Variant.showsAndroid(context) || !isOn(context) || parts(context).isEmpty()) return 0
         val size = Variant.setting(context, KEY_SIZE, "100").toIntOrNull() ?: 100
-        val density = ScreenStream.density(context, viewWidth, viewHeight)
-        return maxOf(MIN_HEIGHT, (HEIGHT_DP * density / 160f * size / 100).roundToInt())
+        val usual = if (dpi > 0) HEIGHT_MM / 25.4f * dpi else viewHeight * HEIGHT_FRACTION
+        return maxOf(MIN_HEIGHT, (usual * size / 100).roundToInt())
     }
 
     /**
