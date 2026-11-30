@@ -1,6 +1,15 @@
 package io.github.cfraz89.slipstream
 
 import android.content.Context
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -188,21 +197,11 @@ private fun MappingDiagram(mapping: Mapping, onClose: () -> Unit) {
         onDismissRequest = onClose,
         title = { Text(mapping.name) },
         text = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Spacer(Modifier.size(PAD_KEY)); PadKey(mapping, pad.up); Spacer(Modifier.size(PAD_KEY))
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        PadKey(mapping, pad.left); PadKey(mapping, pad.centre, round = true); PadKey(mapping, pad.right)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Spacer(Modifier.size(PAD_KEY)); PadKey(mapping, pad.down); Spacer(Modifier.size(PAD_KEY))
-                    }
-                }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                PadDrawing(mapping, pad)
                 if (pad.buttons.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (input in pad.buttons) PadKey(mapping, input, label = input.title)
+                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        for (input in pad.buttons) SideButton(mapping, input)
                     }
                 }
             }
@@ -211,25 +210,72 @@ private fun MappingDiagram(mapping: Mapping, onClose: () -> Unit) {
     )
 }
 
-private val PAD_KEY = 76.dp
+/** The d-pad's ring, its middle button, and the room either side for the arrows' labels. */
+private val PAD_RING = 72.dp
+private val PAD_CENTRE = 34.dp
+private val PAD_LABEL = 68.dp
+private val LINE = 2.5.dp
 
-/** One button: its action, then its double-press and hold actions where it has them. */
+/**
+ * The d-pad in line art - a ring with a chevron on each side round a middle button - each arrow's
+ * action beside it, the middle's inside it.
+ */
 @Composable
-private fun PadKey(mapping: Mapping, input: Input, round: Boolean = false, label: String? = null) {
+private fun PadDrawing(mapping: Mapping, pad: Pad) {
+    val line = MaterialTheme.colorScheme.onSurface
+    Box(Modifier.size(PAD_RING * 2 + PAD_LABEL * 2 + 8.dp, PAD_RING * 2 + 112.dp)) {
+        Canvas(Modifier.align(Alignment.Center).size(PAD_RING * 2)) {
+            val stroke = Stroke(LINE.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val ring = PAD_RING.toPx() - stroke.width / 2
+            val middle = PAD_CENTRE.toPx()
+            drawCircle(line, ring, center, style = stroke)
+            drawCircle(line, middle, center, style = stroke)
+            // An up chevron midway between the middle and the ring, turned for each arrow.
+            val at = center.y - (ring + middle) / 2
+            val half = 7.dp.toPx()
+            val chevron = Path().apply {
+                moveTo(center.x - half, at + half / 2)
+                lineTo(center.x, at - half / 2)
+                lineTo(center.x + half, at + half / 2)
+            }
+            for (turn in listOf(0f, 90f, 180f, 270f)) {
+                rotate(turn, center) { drawPath(chevron, line, style = stroke) }
+            }
+        }
+        PadLabel(mapping, pad.up, Modifier.align(Alignment.TopCenter).width(PAD_RING * 2))
+        PadLabel(mapping, pad.down, Modifier.align(Alignment.BottomCenter).width(PAD_RING * 2))
+        PadLabel(mapping, pad.left, Modifier.align(Alignment.CenterStart).width(PAD_LABEL))
+        PadLabel(mapping, pad.right, Modifier.align(Alignment.CenterEnd).width(PAD_LABEL))
+        PadLabel(mapping, pad.centre, Modifier.align(Alignment.Center).width(PAD_CENTRE * 2 - 8.dp))
+    }
+}
+
+/** A button beside the pad, outlined with its icon, its name and what it does under it. */
+@Composable
+private fun SideButton(mapping: Mapping, input: Input) {
     val colors = MaterialTheme.colorScheme
-    Column(
-        Modifier
-            .size(PAD_KEY)
-            .clip(if (round) CircleShape else RoundedCornerShape(16.dp))
-            .background(colors.surfaceContainerHighest)
-            .padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        if (label != null) Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+    Column(Modifier.width(PAD_LABEL), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(52.dp).border(LINE, colors.onSurface, CircleShape), contentAlignment = Alignment.Center) {
+            when (input) {
+                Input.BACK -> Icon(painterResource(UiR.drawable.ic_sl_nav_back), null)
+                Input.HOME -> Icon(painterResource(UiR.drawable.ic_sl_nav_home), null)
+                Input.VOICE -> Icon(painterResource(UiR.drawable.ic_sl_mic), null)
+                else -> Text(input.title, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        Text(input.title, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+        PadLabel(mapping, input, Modifier.fillMaxWidth())
+    }
+}
+
+/** [input]'s action, then its double-press and hold actions where it has them. */
+@Composable
+private fun PadLabel(mapping: Mapping, input: Input, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             mapping.action(input).title,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
             maxLines = 2,

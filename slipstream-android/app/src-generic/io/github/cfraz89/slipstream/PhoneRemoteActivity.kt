@@ -191,6 +191,8 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private var profile by mutableStateOf<Profile?>(null)
     private var profiles by mutableStateOf(emptyList<Profile>())
     private var pickingProfile by mutableStateOf(false)
+    /** The head unit's name, for the header; null between sessions. */
+    private var unitName by mutableStateOf<String?>(null)
     /** Opened from settings without a session: no picture-in-picture, settings or status. */
     private var preview = false
 
@@ -243,6 +245,7 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
     /** The profile and its controls afresh. */
     private fun refreshProfile() {
+        unitName = Profiles.activeUnitName()
         profile = Profiles.current(this)
         profiles = Profiles.all(this)
         controls = RemoteControl.shown(this)
@@ -537,15 +540,20 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 Box(Modifier.weight(1f)) { Title(shared) }
                 if (!preview) SettingsButton()
             }
-            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(
+                Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(
-                    "Connected",
+                    unitName?.let { "Connected to $it" } ?: "Connected",
                     style = hudCaption().copy(color = onSurfaceVariant),
+                    textAlign = TextAlign.Center,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.shared(shared, STATUS),
                 )
-                Spacer(Modifier.width(12.dp))
-                ProfileSelector(Modifier.weight(1f, fill = false))
+                ProfileSelector(Modifier)
             }
         }
         LaunchedEffect(connected) { refreshProfile() }
@@ -903,7 +911,8 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 if (RemoteControl.DPAD in controls) {
                     Box(Modifier.weight(1f, fill = false).widthIn(max = 220.dp).aspectRatio(1f)) { DPad() }
                 }
-                if (RemoteControl.NAV in controls) NavButtons(60.dp, 20.dp)
+                // As big as play/pause, and as wide as the media row: 44 + 56 + 44 + 2 × 12.
+                if (RemoteControl.NAV in controls) NavButtons(56.dp, 56.dp)
             }
             return
         }
@@ -927,7 +936,7 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (RemoteControl.NAV in controls) NavButtons(72.dp, 24.dp)
+                    if (RemoteControl.NAV in controls) NavButtons(84.dp, 24.dp)
                     if (RemoteControl.DPAD in controls) {
                         Box(Modifier.weight(1f, fill = false).widthIn(max = 220.dp).aspectRatio(1f)) { DPad() }
                     }
@@ -947,7 +956,8 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                         verticalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
                         if (RemoteControl.MEDIA in controls) media()
-                        if (RemoteControl.NAV in controls) NavButtons(56.dp, 24.dp)
+                        // As big as play/pause, and as wide as the media row: 44 + 52 + 44 + 2 × 10.
+                        if (RemoteControl.NAV in controls) NavButtons(52.dp, 56.dp)
                     }
                 }
             }
@@ -973,7 +983,8 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     DPad()
                 }
             }
-            if (RemoteControl.NAV in controls) NavButtons(72.dp, 32.dp)
+            // As big as play/pause, and as wide as the media row: 64 + 80 + 64 + 2 × 20.
+            if (RemoteControl.NAV in controls) NavButtons(80.dp, 88.dp)
         }
     }
 

@@ -353,8 +353,8 @@ class HomeActivity : ComponentActivity() {
     }
 
     /**
-     * Every app over home, landing from the camera as it opens; the title closes it, as no scrim
-     * shows to tap. Picking a slot's app, it says so.
+     * Every app over home, landing from the camera as it opens; closed by its button or back.
+     * Picking a slot's app, it says so.
      */
     @Composable
     private fun Drawer() {
@@ -368,22 +368,34 @@ class HomeActivity : ComponentActivity() {
                 .clip(shape)
                 .background(Palette.sheet),
         ) {
-            Text(
-                stringResource(if (drawerShown >= 0) R.string.pick_an_app else R.string.all_apps),
-                style = TextStyle(
-                    fontFamily = FontFamily.SansSerif,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = sp(R.dimen.screen_title_size),
-                    color = Palette.text,
+            Row(
+                Modifier.fillMaxWidth().padding(
+                    start = dimensionResource(R.dimen.status_padding),
+                    end = dimensionResource(R.dimen.shortcut_padding),
+                    top = dimensionResource(R.dimen.shortcut_padding),
                 ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .tappable(RoundedCornerShape(0.dp)) { closeDrawer() }
-                    .padding(
-                        horizontal = dimensionResource(R.dimen.grid_padding),
-                        vertical = dimensionResource(R.dimen.shortcut_padding),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(if (drawerShown >= 0) R.string.pick_an_app else R.string.all_apps),
+                    style = TextStyle(
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = sp(R.dimen.screen_title_size),
+                        color = Palette.text,
                     ),
-            )
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    painterResource(io.github.cfraz89.slipstream.ui.R.drawable.ic_sl_close),
+                    contentDescription = stringResource(R.string.close),
+                    tint = Palette.text,
+                    modifier = Modifier
+                        .size(dimensionResource(R.dimen.taskbar_button_size))
+                        .tappable(CircleShape) { closeDrawer() }
+                        .padding(dimensionResource(R.dimen.icon_button_padding)),
+                )
+            }
             val pad = dimensionResource(R.dimen.shortcut_padding)
             // Adaptive, so the column count follows the head unit rather than being pinned.
             LazyVerticalGrid(
