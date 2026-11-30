@@ -26,9 +26,9 @@ import kotlin.math.roundToInt
 object SystemBar {
     private const val TAG = "SlipstreamBar"
     const val KEYCODE_BACK = 4
-    /** Of the view's height: about 48dp on a 7" unit. */
-    private const val HEIGHT_FRACTION = 1 / 14f
-    private const val MIN_HEIGHT = 40
+    /** In the head unit display's own dp, so the bar keeps its size against the UI, scale and all. */
+    private const val HEIGHT_DP = 36
+    private const val MIN_HEIGHT = 32
     /** The bar's height as a percentage of its usual, a profile's setting. */
     const val KEY_SIZE = "system_bar_size"
 
@@ -66,10 +66,11 @@ object SystemBar {
      * The bar's height in panel pixels; 0 where it's off or shows nothing, or where the display
      * isn't Android's own.
      */
-    fun height(context: Context, viewHeight: Int): Int {
+    fun height(context: Context, viewWidth: Int, viewHeight: Int): Int {
         if (!Variant.showsAndroid(context) || !isOn(context) || parts(context).isEmpty()) return 0
         val size = Variant.setting(context, KEY_SIZE, "100").toIntOrNull() ?: 100
-        return maxOf(MIN_HEIGHT, (viewHeight * HEIGHT_FRACTION * size / 100).roundToInt())
+        val density = ScreenStream.density(context, viewWidth, viewHeight)
+        return maxOf(MIN_HEIGHT, (HEIGHT_DP * density / 160f * size / 100).roundToInt())
     }
 
     /**

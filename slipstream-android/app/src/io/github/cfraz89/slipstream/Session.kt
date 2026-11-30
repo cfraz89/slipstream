@@ -139,7 +139,7 @@ class Session(
 
     private fun open(v: Video) {
         // The system bar, where wanted, takes the bottom of the view from the display.
-        bar = SystemBar.height(context, v.viewHeight)
+        bar = SystemBar.height(context, v.viewWidth, v.viewHeight)
         val displayHeight = v.viewHeight - bar
         touch = touchFor(v, displayHeight)
         val s = ScreenStream(context, handle) { stop() }
@@ -174,7 +174,7 @@ class Session(
     fun layoutChanged() {
         handler.post {
             val v = video ?: return@post
-            if (SystemBar.height(context, v.viewHeight) == bar) {
+            if (SystemBar.height(context, v.viewWidth, v.viewHeight) == bar) {
                 touch = touchFor(v, v.viewHeight - bar)
                 stream?.redrawBar()
                 stream?.reopen()
@@ -190,7 +190,7 @@ class Session(
     fun systemBarChanged() {
         handler.post {
             val v = video ?: return@post
-            if (SystemBar.height(context, v.viewHeight) == bar) {
+            if (SystemBar.height(context, v.viewWidth, v.viewHeight) == bar) {
                 touch = touchFor(v, v.viewHeight - bar)
                 stream?.redrawBar()
                 return@post
