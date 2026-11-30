@@ -502,8 +502,8 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                             Remote(Modifier.weight(1f).fillMaxHeight(), RemoteLayout.WIDE)
                         }
                         Spacer(Modifier.width(24.dp))
-                        BoxWithConstraints(Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
-                            EndSwipe(minOf(maxHeight, END_TRACK), vertical = true)
+                        Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.BottomCenter) {
+                            DisconnectButton()
                         }
                     }
                 }
@@ -517,11 +517,11 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                         Header(shared, Modifier.fillMaxWidth().padding(bottom = 16.dp))
                         Launcher(Modifier.weight(1f, fill = false).fillMaxWidth().padding(bottom = 16.dp))
                         Remote(Modifier.fillMaxWidth().padding(bottom = 16.dp), RemoteLayout.ROW)
-                        EndSwipe()
+                        DisconnectButton()
                     } else {
                         Header(shared, Modifier.fillMaxWidth())
                         Remote(Modifier.weight(1f).fillMaxWidth().padding(vertical = 24.dp), RemoteLayout.COLUMN)
-                        EndSwipe()
+                        DisconnectButton()
                     }
                 }
             }
@@ -1058,71 +1058,19 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /**
-     * Disconnects: a dot dragged the length of its track, from its start, which a pocket won't.
-     * Left to right, or [vertical], bottom to top.
-     */
+    /** Ends the session. */
     @Composable
-    private fun EndSwipe(track: Dp = END_TRACK, vertical: Boolean = false) {
-        var progress by remember { mutableStateOf(0f) }
-        val travel = track - DOT - DOT_INSET * 2
-        val thickness = DOT + DOT_INSET * 2
+    private fun DisconnectButton() {
         Box(
             Modifier
-                .size(if (vertical) thickness else track, if (vertical) track else thickness)
+                .height(52.dp)
+                .widthIn(min = 160.dp)
+                .tappable(CircleShape, onClick = ::end)
                 .border(2.dp, tertiary.copy(alpha = 0.6f), CircleShape)
-                .pointerInput(travel, vertical) {
-                    awaitEachGesture {
-                        val start = awaitFirstDown().position
-                        val reach = (thickness + TRACK_SLOP).toPx()
-                        if (if (vertical) start.y < size.height - reach else start.x > reach) return@awaitEachGesture
-                        while (true) {
-                            val change = awaitPointerEvent().changes.firstOrNull() ?: break
-                            change.consume()
-                            val moved = if (vertical) start.y - change.position.y else change.position.x - start.x
-                            progress = (moved / travel.toPx()).coerceIn(0f, 1f)
-                            if (progress == 1f) {
-                                end()
-                                break
-                            }
-                            if (!change.pressed) break
-                        }
-                        progress = 0f
-                    }
-                },
-            contentAlignment = if (vertical) Alignment.BottomCenter else Alignment.CenterStart,
+                .padding(horizontal = 24.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier.fillMaxSize()
-                    .padding(start = if (vertical) 0.dp else thickness, bottom = if (vertical) thickness else 0.dp)
-                    .alpha(1f - progress),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "SWIPE TO DISCONNECT",
-                    style = hudCaption().copy(color = onSurfaceVariant),
-                    maxLines = 1,
-                    modifier = if (vertical) Modifier.readingUp() else Modifier,
-                )
-            }
-            Box(
-                Modifier
-                    .padding(start = if (vertical) 0.dp else DOT_INSET, bottom = if (vertical) DOT_INSET else 0.dp)
-                    .offset(x = if (vertical) 0.dp else travel * progress, y = if (vertical) -travel * progress else 0.dp)
-                    .size(DOT)
-                    .background(tertiary, CircleShape),
-            )
-        }
-    }
-
-    /** Turned a quarter anticlockwise, laid out at its turned size: read bottom to top. */
-    private fun Modifier.readingUp(): Modifier = layout { measurable, constraints ->
-        val placeable = measurable.measure(
-            Constraints(maxWidth = constraints.maxHeight, maxHeight = constraints.maxWidth),
-        )
-        layout(placeable.height, placeable.width) {
-            val shift = (placeable.width - placeable.height) / 2
-            placeable.placeWithLayer(-shift, shift) { rotationZ = -90f }
+            Text("DISCONNECT", style = hudText(16.sp, FontWeight.SemiBold, tertiary), maxLines = 1)
         }
     }
 }
@@ -1133,14 +1081,6 @@ private val APP_ICON = 48.dp
 /** The launcher's taskbar, and the d-pad beside it. */
 private val TASKBAR = 64.dp
 private val COMPACT_DPAD = 168.dp
-
-/** The end swipe's dot, and its inset in the track. */
-private val DOT = 40.dp
-private val DOT_INSET = 8.dp
-/** How far outside the track a swipe may start. */
-private val TRACK_SLOP = 24.dp
-/** The end swipe's track length, at most. */
-private val END_TRACK = 280.dp
 
 /** The waiting screen's pulse, the logo in its middle, and how long a ring takes to spread at the slow pace. */
 private val PULSE = 280.dp
