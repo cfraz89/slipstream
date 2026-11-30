@@ -77,7 +77,6 @@
             android:taskAffinity=".remote"
             android:autoRemoveFromRecents="true"
             android:screenOrientation="sensor"
-            android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

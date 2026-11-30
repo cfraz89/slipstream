@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The status bar's cut of the app icon: the display's outline and two wind lines in one
-     colour, filling the frame; the system tints it. -->
+<!-- The status bar's cut of the app icon: the ring and wind in one colour, filling the frame, the
+     lines heavier to hold up at 24dp; the system tints it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="9"
-        android:pathData="M20,20 h68 a12,12 0,0 1,12 12 v44 a12,12 0,0 1,-12 12 h-68 a12,12 0,0 1,-12 -12 v-44 a12,12 0,0 1,12 -12 z" />
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="9" android:strokeLineCap="round"
-        android:pathData="M26,68 C40,68 44,58 56,57 C68,56 72,62 84,54" />
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="8" android:strokeLineCap="round"
-        android:pathData="M26,48 C40,48 44,38 56,37 C68,36 72,42 84,34" />
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="1.38" android:scaleY="1.38">
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="6" android:strokeLineCap="round"
+            android:pathData="M85.8,66.4 A34,34 0 1 1 85.8,41.6" />
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="6" android:strokeLineCap="round"
+            android:pathData="M30,54 C33.91,51.95 37.66,50 42,50 C46.34,50 50.09,51.95 54,54 C57.91,56.05 61.66,58 66,58 C70.34,58 74.09,56.05 78,54" />
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="5" android:strokeLineCap="round"
+            android:pathData="M37,39 C39.77,37.21 42.42,35.5 45.5,35.5 C48.58,35.5 51.23,37.21 54,39 C56.77,40.79 59.42,42.5 62.5,42.5 C65.58,42.5 68.23,40.79 71,39" />
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="5" android:strokeLineCap="round"
+            android:pathData="M37,69 C39.77,67.21 42.42,65.5 45.5,65.5 C48.58,65.5 51.23,67.21 54,69 C56.77,70.79 59.42,72.5 62.5,72.5 C65.58,72.5 68.23,70.79 71,69" />
+    </group>
 </vector>

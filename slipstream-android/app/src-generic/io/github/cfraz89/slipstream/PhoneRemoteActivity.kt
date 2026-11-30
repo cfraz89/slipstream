@@ -1,7 +1,6 @@
 package io.github.cfraz89.slipstream
 
 import android.app.PendingIntent
-import android.app.PictureInPictureParams
 import android.app.RemoteAction
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -152,8 +151,6 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         var pairing by mutableStateOf<BluetoothDevice?>(null)
 
         private const val HEAD_UNIT_MS = 2_000L
-        private const val ACTION_BACK = "io.github.cfraz89.slipstream.remote.BACK"
-        private const val ACTION_HOME = "io.github.cfraz89.slipstream.remote.HOME"
         private const val KEYCODE_HOME = 3
 
         private const val EXTRA_PREVIEW = "io.github.cfraz89.slipstream.remote.PREVIEW"
@@ -183,8 +180,6 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private val main = Handler(Looper.getMainLooper())
     private val background = Executors.newSingleThreadExecutor()
 
-    private var headUnitPackage by mutableStateOf<String?>(null)
-    private var pip by mutableStateOf(false)
     private var controls by mutableStateOf(emptySet<RemoteControl>())
     /** The head unit launcher's grid: its slots in order, null where empty, and its width. */
     private var slots by mutableStateOf(emptyList<AppEntry?>())
@@ -226,15 +221,6 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         preview = intent.getBooleanExtra(EXTRA_PREVIEW, false) && !connected
         window.setDecorFitsSystemWindows(false)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        setPictureInPictureParams(pipParams())
-        registerReceiver(
-            pipAction,
-            IntentFilter().apply {
-                addAction(ACTION_BACK)
-                addAction(ACTION_HOME)
-            },
-            RECEIVER_NOT_EXPORTED,
-        )
         setContent { PhoneRemote() }
     }
 
@@ -248,7 +234,6 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     override fun onResume() {
         super.onResume()
         SlipstreamMode.listen(this)
-        setPictureInPictureParams(pipParams())
         refreshProfile()
         background.execute { refreshLauncher() }
         background.execute {
@@ -302,40 +287,8 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
     override fun onDestroy() {
         if (current.get() === this) current = WeakReference(null)
-        unregisterReceiver(pipAction)
         background.shutdown()
         super.onDestroy()
-    }
-
-    /**
-     * Leaving shrinks it to a picture-in-picture window rather than closing it, with back and
-     * home as the window's actions; expanding it brings the remote back.
-     */
-    private fun pipParams(): PictureInPictureParams = PictureInPictureParams.Builder()
-        .setAspectRatio(Rational(1, 1))
-        .setAutoEnterEnabled(connected && !preview)
-        .setActions(
-            listOf(
-                pipAction(ACTION_BACK, R.drawable.ic_sl_nav_back, "Back"),
-                pipAction(ACTION_HOME, R.drawable.ic_sl_nav_home, "Home"),
-            ),
-        )
-        .build()
-
-    private fun pipAction(action: String, icon: Int, title: String) = RemoteAction(
-        Icon.createWithResource(this, icon).setTint(android.graphics.Color.WHITE),
-        title,
-        title,
-        PendingIntent.getBroadcast(this, 0, Intent(action).setPackage(packageName), PendingIntent.FLAG_IMMUTABLE),
-    )
-
-    private val pipAction = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            when (intent.action) {
-                ACTION_BACK -> press(KeyEvent.KEYCODE_BACK)
-                ACTION_HOME -> press(KEYCODE_HOME)
-            }
-        }
     }
 
     /**
@@ -358,18 +311,6 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         send(code, false)
     }
 
-    override fun onPictureInPictureModeChanged(inPip: Boolean, newConfig: Configuration) {
-        super.onPictureInPictureModeChanged(inPip, newConfig)
-        pip = inPip
-    }
-
-    /** Out of the way as a picture-in-picture window, the phone's own screen showing beneath. */
-    private fun shrink(): Boolean = try {
-        enterPictureInPictureMode(pipParams())
-    } catch (e: IllegalStateException) {
-        false
-    }
-
     /** The head unit disconnected, and this screen closed; see [SlipstreamService.ACTION_DISCONNECT]. */
     private fun end() {
         if (preview) {
@@ -380,18 +321,13 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         finish()
     }
 
-    /**
-     * What's on the head unit in Slipstream mode, for the picture-in-picture window; and, waiting,
-     * whether Slipstream's on and what's left to set up.
-     */
+    /** Waiting: whether Slipstream's on and what's left to set up. */
     private val pollHeadUnit = object : Runnable {
         override fun run() {
             background.execute {
-                val top = ShizukuDisplay.topPackage()
                 val on = SlipstreamMode.isListening(this@PhoneRemoteActivity)
                 val found = SetupIssue.of(this@PhoneRemoteActivity)
                 main.post {
-                    headUnitPackage = top
                     listening = on
                     issues = found
                     if (pairing?.bondState != BluetoothDevice.BOND_BONDING) pairing = null
@@ -401,28 +337,13 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    private fun appIcon(pkg: String?): Drawable? = when (pkg) {
-        null, packageName -> getDrawable(R.mipmap.ic_sl_launcher)
-        else -> try {
-            packageManager.getApplicationIcon(pkg)
-        } catch (e: PackageManager.NameNotFoundException) {
-            null
-        }
-    }
-
     @OptIn(ExperimentalSharedTransitionApi::class)
     @Composable
     private fun PhoneRemote() = LauncherTheme {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            if (pip) {
-                Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
-                    val pkg = headUnitPackage
-                    DrawableImage(remember(pkg) { appIcon(pkg) }, Modifier.fillMaxSize(0.7f))
-                }
-            } else {
+            run {
                 LaunchedEffect(connected) {
                     if (connected) shownRemote = true
-                    setPictureInPictureParams(pipParams())
                 }
                 SharedTransitionLayout {
                     AnimatedContent(
@@ -969,17 +890,16 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** The profiles, on top of the remote in its task, back returning to it; no picture-in-picture meanwhile. */
+    /** The profiles, on top of the remote in its task, back returning to it. */
     private fun openSettings() {
-        setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build())
         startActivity(Intent(this, SettingsActivity::class.java))
     }
 
     /**
-     * The chosen controls. [RemoteLayout.COLUMN]: media keys above, the d-pad, back and home
-     * below; [RemoteLayout.SIDE] the same, smaller, beside the launcher; [RemoteLayout.ROW], under
-     * the launcher, the d-pad and the media keys side by side, back and home below;
-     * [RemoteLayout.WIDE], landscape, back and home, the d-pad and the media keys side by side.
+     * The chosen controls, the media keys always in a row. [RemoteLayout.COLUMN]: media keys
+     * above, the d-pad, back and home below; [RemoteLayout.SIDE] the same, smaller, beside the
+     * launcher; [RemoteLayout.ROW], under the launcher, the d-pad beside the media keys over back
+     * and home; [RemoteLayout.WIDE], landscape, back and home, the d-pad and the media keys side by side.
      */
     @Composable
     private fun Remote(modifier: Modifier, layout: RemoteLayout) {
@@ -1008,9 +928,9 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
         if (layout == RemoteLayout.ROW || layout == RemoteLayout.WIDE) {
             val media: @Composable () -> Unit = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     KeyButton(KeyEvent.KEYCODE_MEDIA_PREVIOUS, R.drawable.ic_sl_skip_previous, "Previous track", 44.dp)
                     KeyButton(
@@ -1034,22 +954,21 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 }
                 return
             }
-            Column(
+            Row(
                 modifier,
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (RemoteControl.DPAD in controls || RemoteControl.MEDIA in controls) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
+                if (RemoteControl.DPAD in controls) Box(Modifier.size(COMPACT_DPAD)) { DPad() }
+                if (RemoteControl.MEDIA in controls || RemoteControl.NAV in controls) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
-                        if (RemoteControl.DPAD in controls) Box(Modifier.size(COMPACT_DPAD)) { DPad() }
                         if (RemoteControl.MEDIA in controls) media()
+                        if (RemoteControl.NAV in controls) NavButtons(56.dp, 24.dp)
                     }
                 }
-                if (RemoteControl.NAV in controls) NavButtons(64.dp, 32.dp)
             }
             return
         }
