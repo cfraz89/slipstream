@@ -256,8 +256,10 @@ object Variant {
     /** How long the phone remote waits, once the display's gone, for a mode change to bring one back. */
     private const val REMOTE_LINGER_MS = 500L
 
+    /** Not again where it's up: the display reopening mid-session would close settings open over it. */
     private fun showRemote(context: Context) {
         PhoneRemoteActivity.connected = true
+        if (PhoneRemoteActivity.open) return
         if (ShizukuDisplay.available()) {
             ShizukuDisplay.launchOnPhone(PHONE_REMOTE)
         } else {

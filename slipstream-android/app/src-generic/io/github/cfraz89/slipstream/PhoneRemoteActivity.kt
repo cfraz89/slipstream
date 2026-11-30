@@ -166,6 +166,9 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
 
         /** At a session's end; waiting for one, it stays. */
+        /** Whether the remote's up, under whatever's on top of it in its task. */
+        val open get() = current.get()?.isFinishing == false
+
         fun close() {
             current.get()?.let { it.runOnUiThread { if (it.shownRemote) it.finish() } }
         }
