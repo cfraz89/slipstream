@@ -258,8 +258,8 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         Heading("Mode")
         SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
             listOf(
-                Triple(true, "Slipstream", "Dual screen. A custom UI on the head unit, and the phone becomes a remote. Runs apps the same as the phone."),
-                Triple(false, "Android Auto", "Simplified car-centric UI. Only some apps are supported."),
+                Triple(true, "Slipstream", "Dual screen UI. Custom UI on head unit, phone becomes remote. Runs apps the same as phone."),
+                Triple(false, "Android Auto", "Simplified car-centric UI, restricted app support"),
             ).forEach { (on, title, description) ->
                 Row(
                     Modifier
