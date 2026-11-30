@@ -86,21 +86,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             }
         }
 
-        /**
-         * The phone's focus moved to [displayId], as a tap on a display without a focus of its own
-         * would: the keyboard only opens on the focused display, and this one's focus is its own.
-         */
-        fun focusHere(displayId: Int) {
-            try {
-                val atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)
-                atm.javaClass.getMethod("focusTopTask", Int::class.javaPrimitiveType).invoke(atm, displayId)
-            } catch (e: ReflectiveOperationException) {
-                Log.w(TAG, "Couldn't focus display $displayId", e)
-            } catch (e: RuntimeException) {
-                Log.w(TAG, "Couldn't focus display $displayId", e)
-            }
-        }
-
         /** Onto [displayId], asynchronously, through the hidden InputManagerGlobal. */
         fun inject(event: InputEvent, displayId: Int) {
             InputEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType)
@@ -243,7 +228,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         val id = displayId ?: return
         val event = fingers.event(action, pointer, x, y) ?: return
         try {
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) focusHere(id)
             inject(event, id)
         } catch (e: ReflectiveOperationException) {
             Log.w(TAG, "Could not inject a touch", e)
