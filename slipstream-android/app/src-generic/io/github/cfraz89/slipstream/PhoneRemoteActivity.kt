@@ -69,6 +69,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -247,6 +248,7 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     override fun onResume() {
         super.onResume()
         SlipstreamMode.listen(this)
+        setPictureInPictureParams(pipParams())
         refreshProfile()
         background.execute { refreshLauncher() }
         background.execute {
@@ -626,52 +628,52 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
     @Composable
     private fun Header(shared: Shared, modifier: Modifier) {
-        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.ic_sl_app), null, Modifier.shared(shared, LOGO).size(44.dp))
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Title(shared)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Connected",
-                        style = hudCaption().copy(color = onSurfaceVariant),
-                        maxLines = 1,
-                        modifier = Modifier.shared(shared, STATUS),
-                    )
-                    ProfileChip()
-                }
+        Column(modifier) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.ic_sl_app), null, Modifier.shared(shared, LOGO).size(44.dp))
+                Spacer(Modifier.width(14.dp))
+                Box(Modifier.weight(1f)) { Title(shared) }
+                if (!preview) SettingsButton()
             }
-            if (!preview) SettingsButton()
+            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Connected",
+                    style = hudCaption().copy(color = onSurfaceVariant),
+                    maxLines = 1,
+                    modifier = Modifier.shared(shared, STATUS),
+                )
+                Spacer(Modifier.width(12.dp))
+                ProfileSelector(Modifier.weight(1f, fill = false))
+            }
         }
         LaunchedEffect(connected) { refreshProfile() }
         if (pickingProfile) ProfilePicker()
     }
 
-    /** The session's profile; tapped, the others to switch to for the rest of the session. */
+    /** The session's profile, as a drop-down: tapped, the profiles to switch to. */
     @Composable
-    private fun ProfileChip() {
+    private fun ProfileSelector(modifier: Modifier) {
         val shown = profile ?: return
-        val canPick = !preview && profiles.size > 1
-        Spacer(Modifier.width(10.dp))
+        val shape = RoundedCornerShape(12.dp)
         Row(
-            Modifier
-                .then(if (canPick) Modifier.tappable(RoundedCornerShape(12.dp)) { pickingProfile = true } else Modifier)
-                .background(neutral, RoundedCornerShape(12.dp))
-                .padding(start = 8.dp, end = if (canPick) 4.dp else 10.dp, top = 2.dp, bottom = 2.dp),
+            modifier
+                .heightIn(min = 44.dp)
+                .then(if (preview) Modifier else Modifier.tappable(shape) { pickingProfile = true })
+                .border(1.dp, onSurfaceVariant, shape)
+                .padding(start = 12.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(painterResource(shown.icon.res), null, tint = onSurface, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+            Icon(painterResource(shown.icon.res), null, tint = onSurface, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
             Text(
                 shown.name,
-                style = hudCaption().copy(color = onSurface),
+                style = hudText(16.sp, FontWeight.Medium, onSurface),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 140.dp),
+                modifier = Modifier.weight(1f, fill = false),
             )
-            if (canPick) {
-                Icon(painterResource(UiR.drawable.ic_sl_expand), "Change profile", tint = onSurface, modifier = Modifier.size(18.dp))
-            }
+            Spacer(Modifier.width(6.dp))
+            Icon(painterResource(UiR.drawable.ic_sl_expand), "Change profile", tint = onSurface, modifier = Modifier.size(22.dp))
         }
     }
 
@@ -685,7 +687,7 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     .padding(vertical = 16.dp),
             ) {
                 Text(
-                    "Profile for this session",
+                    Profiles.activeUnitName()?.let { "Profile for $it" } ?: "Profile",
                     style = hudText(20.sp, FontWeight.SemiBold, onSurface),
                     modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
                 )
@@ -841,7 +843,7 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     }
                 }
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                    Pill("Settings", ::openSettings)
+                    Pill("Set up", ::openSettings)
                 }
             }
         }
@@ -967,9 +969,10 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
+    /** The profiles, on top of the remote in its task, back returning to it; no picture-in-picture meanwhile. */
     private fun openSettings() {
-        if (connected) shrink()
-        startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build())
+        startActivity(Intent(this, SettingsActivity::class.java))
     }
 
     /**
@@ -1151,7 +1154,7 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             Modifier.size(48.dp).tappable(CircleShape, onClick = ::openSettings).background(neutral),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.settings_24), "Slipstream settings", tint = onSurface, modifier = Modifier.size(24.dp))
+            Icon(painterResource(UiR.drawable.ic_sl_profiles), "Profiles", tint = onSurface, modifier = Modifier.size(24.dp))
         }
     }
 

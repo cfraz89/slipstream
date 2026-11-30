@@ -1,21 +1,21 @@
 package io.github.cfraz89.slipstream
 
 import android.content.Context
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -32,147 +32,118 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.cfraz89.slipstream.ui.R as UiR
 
-/** A profile open for its name and icon: [profile] null for a new one. */
-private class EditingProfile(val profile: Profile?)
-
-/**
- * Each profile with its head units, a tap opening its settings, [onOpen]; a long press picks some
- * to rename or delete; and a new one to add, named first. [onChange] has the screen read afresh.
- */
+/** Each profile with its head units, a tap opening it, [onOpen]; and a new one to add, opened. */
 @Composable
-fun ProfilesSection(context: Context, onOpen: (String) -> Unit, onChange: () -> Unit) {
-    var editing by remember { mutableStateOf<EditingProfile?>(null) }
-    var picked by remember { mutableStateOf(emptySet<String>()) }
-    var confirming by remember { mutableStateOf(false) }
-    val all = Profiles.all(context)
-    val active = Profiles.active(context)?.id
-    if (picked.isEmpty()) {
-        Heading("Profiles")
-        HeadingNote("Settings for each head unit. Pick one to change it")
-    } else {
-        BackHandler { picked = emptySet() }
-        Row(Modifier.heightIn(min = 56.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { picked = emptySet() }) {
-                Icon(painterResource(UiR.drawable.ic_sl_close), "Cancel")
-            }
-            Spacer(Modifier.width(8.dp))
-            Text("${picked.size} selected", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            if (picked.size == 1) {
-                IconButton(onClick = { editing = EditingProfile(all.first { it.id in picked }) }) {
-                    Icon(painterResource(UiR.drawable.ic_sl_edit), "Rename")
-                }
-            }
-            // At least one has to stay.
-            IconButton(onClick = { confirming = true }, enabled = picked.size < all.size) {
-                Icon(painterResource(UiR.drawable.ic_sl_delete), "Delete")
-            }
-        }
-    }
+fun ProfilesSection(context: Context, onOpen: (String) -> Unit) {
+    Heading("Profiles")
+    HeadingNote("Settings for each head unit. Pick one to change it")
     SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
-        for (profile in all) {
-            fun toggle() {
-                picked = if (profile.id in picked) picked - profile.id else picked + profile.id
-            }
+        for (profile in Profiles.all(context)) {
             ListRow(
                 Leading.Glyph(profile.icon.res),
                 profile.name,
                 headUnitsSummary(context, profile.id),
-                trailing = {
-                    if (profile.id == active) {
-                        Text("In use", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-                    } else if (picked.isEmpty()) {
-                        Chevron()
-                    }
-                },
+                trailing = { Chevron() },
                 supportingIcon = UiR.drawable.ic_sl_bluetooth,
-                selected = profile.id in picked,
-                onLongClick = { toggle() },
-            ) {
-                if (picked.isNotEmpty()) toggle() else onOpen(profile.id)
-            }
+            ) { onOpen(profile.id) }
         }
     }
-    if (picked.isEmpty()) {
-        Row(Modifier.padding(start = 16.dp, top = 12.dp)) {
-            FilledButton("Add profile") { editing = EditingProfile(null) }
-        }
-    }
-    run {
-        editing?.let { e ->
-            ProfileDialog(
-                e.profile,
-                Profiles.defaultName(all.size),
-                onDone = { name, icon ->
-                    editing = null
-                    picked = emptySet()
-                    if (e.profile == null) {
-                        onOpen(Profiles.add(context, name, icon).id)
-                    } else {
-                        Profiles.update(context, e.profile.id, name, icon)
-                        onChange()
-                    }
-                },
-                onDismiss = { editing = null },
-            )
-        }
-        if (confirming) {
-            val names = all.filter { it.id in picked }.map { it.name }
-            AlertDialog(
-                onDismissRequest = { confirming = false },
-                title = { Text(if (names.size == 1) "Delete ${names[0]}?" else "Delete ${names.size} profiles?") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        Profiles.remove(context, picked)
-                        picked = emptySet()
-                        confirming = false
-                        onChange()
-                    }) { Text("Delete") }
-                },
-                dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } },
-            )
-        }
+    Row(Modifier.padding(start = 16.dp, top = 12.dp)) {
+        FilledButton("Add profile") { onOpen(Profiles.add(context, "", ProfileIcon.SCREEN).id) }
     }
 }
 
-/** A profile's name and icon: [profile]'s to edit, or a new one's, offered [defaultName]. */
+/**
+ * [profile]'s name and icon, whether it's the default, and deleting it. The name is saved as it's
+ * typed, [onRenamed] telling the screen; [onChange] has the screen read afresh, and [onDeleted]
+ * leave it.
+ */
 @Composable
-private fun ProfileDialog(
-    profile: Profile?,
-    defaultName: String,
-    onDone: (String, ProfileIcon) -> Unit,
-    onDismiss: () -> Unit,
+fun ProfileIdentity(
+    context: Context,
+    profile: Profile,
+    onRenamed: (String) -> Unit,
+    onChange: () -> Unit,
+    onDeleted: () -> Unit,
 ) {
-    var name by remember { mutableStateOf(profile?.name ?: defaultName) }
-    var icon by remember { mutableStateOf(profile?.icon ?: ProfileIcon.SCREEN) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (profile == null) "New profile" else "Edit profile") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    for (choice in ProfileIcon.entries) {
-                        val chosen = choice == icon
-                        Column(
-                            Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(
-                                    if (chosen) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                )
-                                .clickable { icon = choice }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Icon(painterResource(choice.res), null)
-                            Text(choice.title, style = MaterialTheme.typography.labelMedium)
-                        }
+    var name by remember(profile.id) { mutableStateOf(profile.name) }
+    var confirming by remember { mutableStateOf(false) }
+    val isDefault = Profiles.default(context).id == profile.id
+    val colors = MaterialTheme.colorScheme
+    SectionCard(colors.surfaceContainer) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            OutlinedTextField(
+                name,
+                {
+                    name = it
+                    Profiles.update(context, profile.id, it, profile.icon)
+                    onRenamed(it)
+                },
+                Modifier.fillMaxWidth(),
+                label = { Text("Name") },
+                singleLine = true,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (choice in ProfileIcon.entries) {
+                    Column(
+                        Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (choice == profile.icon) colors.secondaryContainer else colors.surfaceContainerHigh)
+                            .clickable {
+                                Profiles.update(context, profile.id, name, choice)
+                                onChange()
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(painterResource(choice.res), null)
+                        Text(choice.title, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onDone(name, icon) }) { Text(if (profile == null) "Add" else "Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+        }
+        // There's always a default: another profile ticked takes it over, so it can't be unticked here.
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .toggleable(isDefault, enabled = !isDefault) {
+                    Profiles.setDefault(context, profile.id)
+                    onChange()
+                }
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = isDefault, onCheckedChange = null, enabled = !isDefault, modifier = Modifier.padding(12.dp))
+            Spacer(Modifier.width(4.dp))
+            Column {
+                Text("Default profile", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Used by head units without a profile of their own",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    if (Profiles.all(context).size > 1) {
+        Row(Modifier.padding(start = 8.dp, top = 4.dp)) {
+            PlainButton("Delete profile") { confirming = true }
+        }
+    }
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text("Delete ${profile.name}?") },
+            text = { Text("Its head units will use the default profile.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirming = false
+                    Profiles.remove(context, setOf(profile.id))
+                    onDeleted()
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } },
+        )
+    }
 }

@@ -100,11 +100,22 @@ object Profiles {
         return null
     }
 
-    /** Mid-session, from the phone remote: [id]'s settings for the rest of it, its head unit staying where it is. */
+    /** The session's head unit, by address, and its name. */
+    @Volatile private var activeUnit: Pair<String, String>? = null
+
+    /** The session's head unit's name, or null between sessions. */
+    fun activeUnitName(): String? = activeUnit?.second
+
+    /**
+     * Mid-session, from the phone remote: [id]'s settings from then on, and the head unit's
+     * profile for its sessions to come.
+     */
     fun activate(context: Context, id: String) {
-        if (activeId == null || id == activeId) return
+        if (activeId == null) return
+        activeUnit?.let { (address, name) -> assign(context, address, name, id) }
+        if (id == activeId) return
         activeId = id
-        Log.i(TAG, "Profile for this session: ${all(context).firstOrNull { it.id == id }?.name}")
+        Log.i(TAG, "Profile for ${activeUnit?.second}: ${all(context).firstOrNull { it.id == id }?.name}")
         Mappings.invalidate()
         Session.current?.profileChanged()
         global(context).edit().putString(KEY_ACTIVE, id).apply()
@@ -113,6 +124,7 @@ object Profiles {
     /** At a session's end. */
     fun disconnected(context: Context) {
         activeId = null
+        activeUnit = null
         Mappings.invalidate()
         global(context).edit().remove(KEY_ACTIVE).apply()
     }
@@ -172,19 +184,23 @@ object Profiles {
         return all.firstOrNull { it.id == id } ?: all.first()
     }
 
+    /** [id] the default; head units it had go without a profile, which comes to the same. */
     fun setDefault(context: Context, id: String) {
-        global(context).edit().putString(KEY_DEFAULT, id).apply()
+        global(context).edit().putString(KEY_DEFAULT, id).commit()
+        writeDevices(context, devices(context))
     }
 
+    /** Head units with a profile of their own: never the default, which has none. */
     @Synchronized
     fun devices(context: Context): List<ProfileDevice> {
         val json = global(context).getString(KEY_DEVICES, null) ?: return emptyList()
+        val profiles = all(context).map { it.id }.toSet() - default(context).id
         return try {
             val o = JSONObject(json)
             o.keys().asSequence().map { address ->
                 val d = o.getJSONObject(address)
                 ProfileDevice(address, d.optString("name").ifEmpty { address }, d.getString("profile"))
-            }.toList()
+            }.filter { it.profile in profiles }.toList()
         } catch (e: Exception) {
             Log.w(TAG, "Head units' profiles unreadable", e)
             emptyList()
@@ -199,10 +215,10 @@ object Profiles {
         return all(context).firstOrNull { it.id == device.profile }
     }
 
-    /** [address] into [id], out of whichever profile it was in. */
+    /** [address] into [id], out of whichever profile it was in; into the default is out of any. */
     fun assign(context: Context, address: String, name: String, id: String) {
         val rest = devices(context).filterNot { it.address.equals(address, ignoreCase = true) }
-        writeDevices(context, rest + ProfileDevice(address.uppercase(), name, id))
+        writeDevices(context, if (id == default(context).id) rest else rest + ProfileDevice(address.uppercase(), name, id))
     }
 
     /** [address] out of its profile, to the default. */
@@ -211,26 +227,27 @@ object Profiles {
     }
 
     /**
-     * As a head unit connects, before the session reads any setting: its profile, the session's
-     * from then on. One connecting for the first time joins the default.
+     * As a head unit connects, before the session reads any setting: its profile, or the default
+     * where it has none, the session's from then on.
      */
     fun connecting(context: Context, address: String, name: String?): Profile {
         migrate(context)
         val known = profileOf(context, address)
         val profile = known ?: default(context)
         val stored = devices(context).firstOrNull { it.address.equals(address, ignoreCase = true) }?.name
-        if (known == null || (name != null && name != stored)) assign(context, address, name ?: address, profile.id)
-        Log.i(TAG, "${name ?: address} connecting with profile ${profile.name}" + if (known == null) " (new head unit)" else "")
+        if (known != null && name != null && name != stored) assign(context, address, name, known.id)
+        Log.i(TAG, "${name ?: address} connecting with profile ${profile.name}" + if (known == null) " (the default)" else "")
         activeId = profile.id
+        activeUnit = address to (name ?: address)
         Mappings.invalidate()
         global(context).edit().putString(KEY_ACTIVE, profile.id).apply()
         return profile
     }
 
     /**
-     * Each profile's device setting from before head units had profiles, kept where it can be:
-     * a device two profiles named stays with the first, as it did, and an "any" profile becomes the
-     * default. Waits for Bluetooth, to look names up among the paired devices.
+     * Each profile's device setting from before head units had profiles, kept where it names a
+     * device: a device two profiles named stays with the first, as it did, and an "any" profile
+     * becomes the default. Waits for Bluetooth, to look names up among the paired devices.
      */
     fun migrate(context: Context) {
         val global = global(context)
@@ -249,9 +266,7 @@ object Profiles {
                     if (default == null) default = profile.id
                     null
                 }
-                target.isEmpty() || target.equals("auto", ignoreCase = true) ->
-                    lastUnitName(prefs)?.let { name -> bonded.firstOrNull { it.name == name } }
-                        ?.let { it.address to (it.name ?: it.address) }
+                target.isEmpty() || target.equals("auto", ignoreCase = true) -> null
                 else ->
                     bonded.firstOrNull { it.address.equals(target, ignoreCase = true) || it.name == target }
                         ?.let { it.address to (it.name ?: it.address) }
@@ -268,13 +283,6 @@ object Profiles {
             default?.let { putString(KEY_DEFAULT, it) }
             putBoolean(KEY_MIGRATED, true)
         }.apply()
-    }
-
-    /** The Bluetooth name of the head unit [prefs]' profile last connected to. */
-    private fun lastUnitName(prefs: SharedPreferences): String? = try {
-        prefs.getString("unit", null)?.let { JSONObject(it).optString("bluetooth").takeIf(String::isNotEmpty) }
-    } catch (e: Exception) {
-        null
     }
 
     private fun write(context: Context, profiles: List<Profile>) {

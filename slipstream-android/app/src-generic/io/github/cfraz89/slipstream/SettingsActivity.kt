@@ -189,7 +189,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         // Outside the key, so a refresh keeps the scroll position.
         val scroll = rememberScrollState()
         key(revision) { Page(scroll) {
-            TopBar("Settings", ::finish)
+            TopBar("Profiles", ::finish)
             val steps = setupSteps()
             // Pairing has a card of its own, once there's Bluetooth to pair with.
             val unpaired = permissionsGranted() && bluetoothOn() && pairedDevices(this@SettingsActivity).isEmpty()
@@ -201,7 +201,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                 Spacer(Modifier.height(12.dp))
                 PairCard()
             }
-            ProfilesSection(this@SettingsActivity, onOpen = { editing = it }) { revision++ }
+            ProfilesSection(this@SettingsActivity) { editing = it }
             Heading("Help")
             HelpCard()
         } }
@@ -212,15 +212,23 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     private fun ProfileScreen(profile: Profile) {
         BackHandler { editing = null }
         val scroll = rememberScrollState()
+        // Outside the key, so typing the name doesn't rebuild the screen under the text field.
+        var title by remember(profile.id) { mutableStateOf(profile.name) }
         key(revision, profile.id) { Page(scroll) {
-            TopBar(profile.name) { editing = null }
-            if (Profiles.active(this@SettingsActivity)?.id == profile.id) {
-                HeadingNote("In use by the head unit now: changes take effect straight away")
-            }
+            TopBar(title.ifBlank { profile.name }) { editing = null }
+            Heading("Profile")
+            ProfileIdentity(
+                this@SettingsActivity, profile,
+                onRenamed = { title = it },
+                onChange = { revision++ },
+                onDeleted = { editing = null },
+            )
             ModeCard()
-            Heading("Connection")
-            HeadingNote("The head units that use this profile")
-            SettingsCard()
+            if (Profiles.default(this@SettingsActivity).id != profile.id) {
+                Heading("Connection")
+                HeadingNote("The head units that use this profile")
+                SettingsCard()
+            }
             Heading("Phone Remote")
             HeadingNote("What controls to show on the phone during a session")
             RemoteCard()
@@ -417,7 +425,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         val context = this
         SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
             HeadUnitsRow { revision++ }
-            DefaultRow { revision++ }
         }
     }
 

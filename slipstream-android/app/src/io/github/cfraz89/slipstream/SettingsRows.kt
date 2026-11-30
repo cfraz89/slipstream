@@ -50,22 +50,16 @@ fun pairedDevices(context: Context): List<Pair<String, String>> {
     return devices
 }
 
-/** [id]'s head units as a line: their names, or what it gets without any. */
+/** [id]'s head units, a line each; for the default, that it takes the rest. */
 fun headUnitsSummary(context: Context, id: String): String {
-    val names = Profiles.devicesOf(context, id).map { it.name }
-    val default = Profiles.default(context).id == id
-    return when {
-        names.isEmpty() && default -> "Default, for any head unit"
-        names.isEmpty() -> "No head units"
-        default -> "Default · " + names.joinToString()
-        else -> names.joinToString()
-    }
+    if (Profiles.default(context).id == id) return "Default: any head unit without a profile"
+    return Profiles.devicesOf(context, id).joinToString("\n") { it.name }.ifEmpty { "No head units" }
 }
 
 /**
  * The head units that use the edited profile, picked from the paired ones and any it has that
  * have since been unpaired. Taking one from another profile moves it; leaving one out sends it
- * to the default.
+ * to the default. Not for the default itself, which takes every head unit without a profile.
  */
 @Composable
 fun HeadUnitsRow(onChange: () -> Unit) {
@@ -102,7 +96,7 @@ private fun HeadUnitsDialog(context: Context, id: String, onDone: () -> Unit) {
                 for ((address, name) in units) {
                     val owner = assigned.firstOrNull { it.address.equals(address, ignoreCase = true) }?.profile
                     val here = owner == id
-                    val elsewhere = profiles.firstOrNull { it.id == owner && !here }?.name
+                    val elsewhere = if (here) null else profiles.firstOrNull { it.id == owner }?.name ?: Profiles.default(context).name
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -118,7 +112,7 @@ private fun HeadUnitsDialog(context: Context, id: String, onDone: () -> Unit) {
                         Column {
                             Text(name)
                             if (elsewhere != null) {
-                                Text("In $elsewhere", style = MaterialTheme.typography.bodySmall)
+                                Text("Using $elsewhere", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -127,21 +121,6 @@ private fun HeadUnitsDialog(context: Context, id: String, onDone: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = onDone) { Text("Done") } },
     )
-}
-
-/** Whether the edited profile is the one head units without a profile use; there's always one. */
-@Composable
-fun DefaultRow(onChange: () -> Unit) {
-    val context = LocalContext.current
-    val id = Profiles.currentId(context)
-    val isDefault = Profiles.default(context).id == id
-    ListRow(
-        Leading.Glyph(R.drawable.ic_sl_check), "Default profile", "For head units without a profile of their own",
-        trailing = { RowSwitch(isDefault) }, enabled = !isDefault,
-    ) {
-        Profiles.setDefault(context, id)
-        onChange()
-    }
 }
 
 @Composable

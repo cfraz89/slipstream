@@ -30,7 +30,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                         TopBar("Motopod") { finish() }
                         Heading("Connection")
                         SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
-                            HeadUnitsRow { revision++ }
                             OnConnectRow()
                             ScaleRow { revision++ }
                         }
