@@ -112,7 +112,17 @@ object Profiles {
      */
     fun activate(context: Context, id: String) {
         if (activeId == null) return
-        activeUnit?.let { (address, name) -> assign(context, address, name, id) }
+        val unit = activeUnit
+        if (unit != null) assign(context, unit.first, unit.second, id) else switchTo(context, id)
+    }
+
+    /** Where [address] is the session's head unit, the session onto the profile it now has. */
+    private fun follow(context: Context, address: String) {
+        if (activeId == null || activeUnit?.first?.equals(address, ignoreCase = true) != true) return
+        switchTo(context, profileOf(context, address)?.id ?: default(context).id)
+    }
+
+    private fun switchTo(context: Context, id: String) {
         if (id == activeId) return
         activeId = id
         Log.i(TAG, "Profile for ${activeUnit?.second}: ${all(context).firstOrNull { it.id == id }?.name}")
@@ -225,11 +235,13 @@ object Profiles {
     fun assign(context: Context, address: String, name: String, id: String) {
         val rest = devices(context).filterNot { it.address.equals(address, ignoreCase = true) }
         writeDevices(context, if (id == default(context).id) rest else rest + ProfileDevice(address.uppercase(), name, id))
+        follow(context, address)
     }
 
     /** [address] out of its profile, to the default. */
     fun unassign(context: Context, address: String) {
         writeDevices(context, devices(context).filterNot { it.address.equals(address, ignoreCase = true) })
+        follow(context, address)
     }
 
     /**
