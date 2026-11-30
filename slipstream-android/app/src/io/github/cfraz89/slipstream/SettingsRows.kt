@@ -97,7 +97,7 @@ private fun HeadUnitsDialog(context: Context, id: String, onDone: () -> Unit) {
                 for ((address, name) in units) {
                     val owner = assigned.firstOrNull { it.address.equals(address, ignoreCase = true) }?.profile
                     val here = owner == id
-                    val elsewhere = if (here) null else profiles.firstOrNull { it.id == owner }?.name ?: Profiles.default(context).name
+                    val elsewhere = if (here) null else profiles.firstOrNull { it.id == owner }?.name
                     Row(
                         Modifier
                             .fillMaxWidth()
