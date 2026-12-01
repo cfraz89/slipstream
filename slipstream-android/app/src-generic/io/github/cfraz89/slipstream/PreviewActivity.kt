@@ -30,7 +30,9 @@ import java.util.concurrent.Executors
  * a session, which has the display.
  */
 class PreviewActivity : ComponentActivity(), ProfileEditor {
-    override val editingProfile: String? get() = intent.getStringExtra(Profiles.EXTRA_PROFILE)
+    override val editingProfile: String?
+        get() = intent.getStringExtra(Profiles.EXTRA_PROFILE)
+            ?: intent.getStringExtra(EXTRA_PROFILE_NAME)?.let { name -> Profiles.all(this).firstOrNull { it.name == name }?.id }
 
     private companion object {
         const val WATCH_MS = 500L
@@ -38,6 +40,8 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
         const val EXTRA_WIDTH = "width"
         const val EXTRA_HEIGHT = "height"
         const val EXTRA_DPI = "dpi"
+        /** Likewise, the profile by name: `--es profile Barbie`. */
+        const val EXTRA_PROFILE_NAME = "profile"
     }
 
     /** The panel given, else none: the view's own size. */

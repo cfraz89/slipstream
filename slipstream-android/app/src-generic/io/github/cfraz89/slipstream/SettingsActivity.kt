@@ -218,6 +218,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         key(revision, id) { read()?.let { profile -> Page(scroll) {
             val isDefault = Profiles.default(this@SettingsActivity).id == profile.id
             TopBar(if (isDefault) profile.name else title.ifBlank { profile.name }) { editing = null }
+            PreviewButtons()
             if (!isDefault) {
                 Heading("Profile")
                 ProfileIdentity(
@@ -444,7 +445,16 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                 }
             }
         }
-        Row(Modifier.padding(start = 16.dp, top = 12.dp)) {
+    }
+
+    /** The profile's head unit display and phone remote, previewed on the phone. */
+    @Composable
+    private fun PreviewButtons() {
+        val context = this
+        Row(Modifier.padding(start = 16.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (SlipstreamMode.isOn(context)) {
+                FilledButton("Preview Display") { startActivity(Profiles.editing(context, Intent(context, PreviewActivity::class.java))) }
+            }
             FilledButton("Preview Phone Remote") { PhoneRemoteActivity.preview(context) }
         }
     }
@@ -452,13 +462,9 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     /** What only Slipstream mode uses: the head unit's screen, its apps and its controls. */
     @Composable
     private fun SlipstreamModeCard() {
-        val context = this
         SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
             OnConnectRow()
             ScaleRow { revision++ }
-        }
-        Row(Modifier.padding(start = 16.dp, top = 12.dp)) {
-            FilledButton("Preview Display") { startActivity(Profiles.editing(context, Intent(context, PreviewActivity::class.java))) }
         }
     }
 
