@@ -223,12 +223,15 @@ pub extern "system" fn Java_io_github_cfraz89_slipstream_Native_startSession(
             let iap = tokio::net::UnixStream::from_std(iap)?;
             tokio::select! {
                 result = session::run(platform.clone(), ctl.clone(), iap, params) => result,
-                _ = ctl.cancel.cancelled() => Err(eyre::eyre!("Stopped")),
+                _ = ctl.cancel.cancelled() => Err(session::Ended("Stopped".into()).into()),
             }
         }
         .await;
-        if let Err(e) = &result {
-            tracing::warn!("Session ended: {e}");
+        // A failure to connect is an error, reported; the accessory going away isn't.
+        match &result {
+            Err(e) if e.is::<session::Ended>() => tracing::warn!("Session ended: {e}"),
+            Err(e) => tracing::error!("Session ended: {e}"),
+            Ok(()) => {}
         }
         sessions().lock().unwrap().remove(&handle);
         let error = result.err().map(|e| e.to_string());

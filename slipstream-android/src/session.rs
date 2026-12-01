@@ -21,6 +21,19 @@ use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
 
+/// A session's ordinary end, not a fault: stopped, or the accessory gone - its Bluetooth link
+/// silent or dropped, or its screen closed.
+#[derive(Debug)]
+pub struct Ended(pub String);
+
+impl std::fmt::Display for Ended {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Ended {}
+
 /// What the app does for a session. Called from runtime threads; none of these may block.
 pub trait Platform: Send + Sync + 'static {
     /// Join the accessory's AP, answering through [`SessionCtl::wifi_joined`].
@@ -209,7 +222,7 @@ pub async fn run(
 
     let iap2 = Iap2::start(iap)
         .await
-        .map_err(|e| eyre!("iAP2 link did not come up: {e:?}"))?;
+        .map_err(|e| Ended(format!("iAP2 link did not come up: {e:?}")))?;
     tracing::info!("iAP2 link established");
 
     let mut carplay = AbortOnDropHandle::new(tokio::spawn({
@@ -242,8 +255,8 @@ pub async fn run(
             biased;
             result = &mut carplay => {
                 return Err(match result {
-                    Ok(Ok(())) => eyre!("CarPlay session ended before it was ready"),
-                    Ok(Err(e)) => eyre!("CarPlay session error: {e}"),
+                    Ok(Ok(())) => Ended("CarPlay session ended before it was ready".into()).into(),
+                    Ok(Err(e)) => Ended(format!("CarPlay session error: {e}")).into(),
                     Err(e) => eyre!("CarPlay task panicked: {e}"),
                 });
             }
@@ -371,7 +384,8 @@ pub async fn run(
         }
     };
     ctl.video.lock().unwrap().take();
-    result
+    // Once streaming, an end is the accessory's.
+    result.map_err(|e| Ended(e.to_string()).into())
 }
 
 #[cfg(test)]
