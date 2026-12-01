@@ -131,7 +131,7 @@ import java.util.concurrent.Executors
  * the phone awake while it's showing, so it can be opened ahead of the head unit; the head unit
  * carries on with the phone locked and its screen off all the same.
  */
-class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
+open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     /** A preview shows the profile settings opened it from; the remote itself, the session's. */
     override val editingProfile: String? get() = if (preview) intent.getStringExtra(Profiles.EXTRA_PROFILE) else null
 
@@ -160,9 +160,9 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
         /** The phone remote as a session would show it, its controls going nowhere; the remote itself during one. */
         fun preview(context: Context) {
-            context.startActivity(
-                Profiles.editing(context, Intent(context, PhoneRemoteActivity::class.java).putExtra(EXTRA_PREVIEW, true)),
-            )
+            // Its own screen: the remote's is one of a kind, and reused would be neither a preview nor the profile's.
+            val screen = if (connected) PhoneRemoteActivity::class.java else PhoneRemotePreviewActivity::class.java
+            context.startActivity(Profiles.editing(context, Intent(context, screen).putExtra(EXTRA_PREVIEW, true)))
         }
 
         /** At a session's end; waiting for one, it stays. */
@@ -220,8 +220,9 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        current = WeakReference(this)
         preview = intent.getBooleanExtra(EXTRA_PREVIEW, false) && !connected
+        // A preview isn't the remote, for whether it's up or to close.
+        if (!preview) current = WeakReference(this)
         window.setDecorFitsSystemWindows(false)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContent { PhoneRemote() }
@@ -1085,6 +1086,9 @@ class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 }
+
+/** The remote previewed from a profile's settings, opened fresh over them. */
+class PhoneRemotePreviewActivity : PhoneRemoteActivity()
 
 /** The app drawer's cells, and their icons. */
 private val APP_CELL = 80.dp

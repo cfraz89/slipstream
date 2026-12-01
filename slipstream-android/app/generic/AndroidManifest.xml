@@ -88,6 +88,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".PhoneRemotePreviewActivity"
+            android:exported="false"
+            android:theme="@style/SlipstreamTheme"
+            android:screenOrientation="sensor"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
+
         <!-- The launcher (launcher/), which Slipstream opens on the head unit's display by
              component: not a home app on the phone. Shown when locked: the head unit's display sits
              in the phone's display group, which the lock screen otherwise blacks out. -->
