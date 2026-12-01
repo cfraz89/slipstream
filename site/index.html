@@ -98,7 +98,12 @@
   }
   .shot strong { color: var(--text); font-size: 15px; }
   .shot code { font-size: 12px; }
-  img.photo { width: 100%; border-radius: 14px; display: block; }
+  img.photo { width: 100%; height: auto; border-radius: 14px; display: block; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+  .gallery figure { margin: 0; }
+  .gallery figcaption { color: var(--muted); font-size: 15px; margin-top: 8px; text-align: center; }
+  .step-grid img.photo { max-width: 260px; border: 1px solid var(--line); }
+  @media (max-width: 720px) { .step-grid img.photo { max-width: 200px; } }
   .hero .shot { margin-top: 44px; aspect-ratio: 21 / 9; }
 
   section { padding: 56px 0; border-top: 1px solid var(--line); }
@@ -243,7 +248,7 @@
       </div>
       <div class="extra">
         <h3>No root needed</h3>
-        <p>Works on a normal phone using Shizuku. Free and open source.</p>
+        <p>Works on a normal phone using Shizuku-Next. Free and open source.</p>
       </div>
     </div>
   </div>
@@ -251,13 +256,12 @@
 
 <section id="gallery">
   <div class="wrap">
-    <h2>Photos</h2>
-    <p class="sub">&nbsp;</p>
-    <div class="features">
-      <!-- Replace each with: <img class="photo" src="images/gallery-N.jpg" alt="..."> -->
-      <div class="shot"><strong>Photo: off-road navigation with a GPX route</strong><code>images/gallery-1.jpg</code></div>
-      <div class="shot"><strong>Photo: the Slipstream home screen</strong><code>images/gallery-2.jpg</code></div>
-      <div class="shot"><strong>Photo: music playing</strong><code>images/gallery-3.jpg</code></div>
+    <h2>Screenshots</h2>
+    <p class="sub">As the CFMOTO 1000MT-X's dash shows them.</p>
+    <div class="gallery">
+      <figure><img class="photo" src="images/dash-home.webp" width="800" height="1056" alt="Slipstream's home screen on the dash: clock, weather, app shortcuts and the system bar"><figcaption>Home screen</figcaption></figure>
+      <figure><img class="photo" src="images/dash-gpx.webp" width="800" height="1056" alt="DMD2 on the dash, following an off-road GPX route"><figcaption>Off-road navigation with a GPX route</figcaption></figure>
+      <figure><img class="photo" src="images/dash-drawer.webp" width="800" height="1056" alt="All apps on the dash"><figcaption>Every app on the phone</figcaption></figure>
     </div>
   </div>
 </section>
@@ -304,15 +308,16 @@
       <li>
         <div class="step-grid">
           <div>
-            <h3>Install and start Shizuku</h3>
-            <p>Shizuku gives Slipstream extra permissions that normal apps don't get. Slipstream needs them to create the second screen, send touches to it, and connect to the dash's Wi-Fi. Shizuku is free, open source and doesn't need root.</p>
+            <h3>Install and start Shizuku-Next</h3>
+            <p>Shizuku gives Slipstream extra permissions that normal apps don't get. Slipstream needs them to create the second screen, send touches to it, and connect to the dash's Wi-Fi. <a href="https://github.com/rushiranpise/Shizuku-Next">Shizuku-Next</a> is a maintained version of Shizuku. It's free, open source and doesn't need root.</p>
             <ol>
-              <li>Open Slipstream and tap <strong>Install</strong> next to <em>Shizuku not installed</em>. This opens Shizuku in the Play Store.</li>
-              <li>Connect your phone to Wi-Fi. Shizuku needs it to start.</li>
-              <li>Open Shizuku and follow the steps under <strong>Start via Wireless debugging</strong>. If it asks, turn on <em>Wireless debugging</em> in Developer options.</li>
-              <li>Go back to Slipstream. The Shizuku step will be gone once Shizuku is running.</li>
+              <li>If you already have the official Shizuku, uninstall it first. Shizuku-Next can't install over it.</li>
+              <li>Open Slipstream and tap <strong>Install</strong> next to <em>Shizuku not installed</em>. This opens <a href="https://github.com/rushiranpise/Shizuku-Next/releases/latest">Shizuku-Next's latest release</a>. Download the APK and open it.</li>
+              <li>Connect your phone to Wi-Fi. Shizuku-Next needs it to start.</li>
+              <li>Open Shizuku-Next and start it with <strong>Wireless debugging</strong>. If it asks, turn on <em>Wireless debugging</em> in Developer options.</li>
+              <li>Go back to Slipstream. The Shizuku step will be gone once Shizuku-Next is running.</li>
             </ol>
-            <div class="note">Shizuku stops when your phone restarts. After a restart, open Shizuku and tap <strong>Start</strong> again while on Wi-Fi. Slipstream will remind you if it isn't running.</div>
+            <div class="note">Shizuku-Next stops when your phone restarts, unless you've set it to start on boot. To start it again, open Shizuku-Next and tap <strong>Start</strong> while on Wi-Fi. Slipstream will remind you if it isn't running.</div>
           </div>
           <!-- Replace with: <img class="photo" src="images/step-shizuku.png" alt="..."> -->
           <div class="shot"><strong>Screenshot: Shizuku running</strong><code>images/step-shizuku.png</code></div>
@@ -353,15 +358,14 @@
         <div class="step-grid">
           <div>
             <h3>Choose a mode</h3>
-            <p>At the top of Slipstream's screen, choose what to show on the dash:</p>
+            <p>Tap the settings button at the top of Slipstream's screen, open your bike's profile, and choose what to show on the dash:</p>
             <ul>
               <li><strong>Slipstream mode</strong> shows all your apps, with Slipstream's home screen. Shizuku must be running.</li>
               <li><strong>Android Auto</strong> shows Google's car interface, which only works with some apps. You need to start Android Auto's head unit server after every restart or Android Auto update. In Android Auto's settings, tap <strong>Version</strong> ten times, then tap <strong>⋮ → Start head unit server</strong>.</li>
             </ul>
-            <p>In the same screen you can choose which app opens when you connect, and change the screen size, status bar and button settings.</p>
+            <p>In the same profile you can choose which app opens when you connect, and change the home screen, screen size, system bar and button settings.</p>
           </div>
-          <!-- Replace with: <img class="photo" src="images/step-modes.png" alt="..."> -->
-          <div class="shot"><strong>Screenshot: Slipstream's main screen</strong><code>images/step-modes.png</code></div>
+          <img class="photo" src="images/step-modes.webp" width="1080" height="2180" alt="A profile in Slipstream's settings, with the choice of Slipstream mode or Android Auto">
         </div>
       </li>
     </ol>
@@ -375,7 +379,7 @@
 
     <details>
       <summary>Does my phone need to be rooted?</summary>
-      <div><p>No. Slipstream works on a normal phone. It uses Shizuku for the things that would otherwise need root.</p></div>
+      <div><p>No. Slipstream works on a normal phone. It uses Shizuku-Next for the things that would otherwise need root.</p></div>
     </details>
 
     <details>

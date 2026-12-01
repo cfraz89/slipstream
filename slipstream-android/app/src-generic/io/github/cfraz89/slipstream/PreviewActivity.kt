@@ -12,6 +12,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -33,7 +34,20 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
 
     private companion object {
         const val WATCH_MS = 500L
+        /** A head unit's panel to preview, for screenshots: `am start --ei width 1080 --ei height 600 --ef dpi 121.92`. */
+        const val EXTRA_WIDTH = "width"
+        const val EXTRA_HEIGHT = "height"
+        const val EXTRA_DPI = "dpi"
     }
+
+    /** The panel given, else none: the view's own size. */
+    private val panel by lazy {
+        val w = intent.getIntExtra(EXTRA_WIDTH, 0)
+        val h = intent.getIntExtra(EXTRA_HEIGHT, 0)
+        if (w > 0 && h > 0) Triple(w, h, intent.getFloatExtra(EXTRA_DPI, 0f)) else null
+    }
+    /** The view's size, which the panel's scaled to for touch. */
+    private var viewSize = 0 to 0
 
     private val main = Handler(Looper.getMainLooper())
     private val background = Executors.newSingleThreadExecutor()
@@ -66,7 +80,8 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
                                     setOnTouchListener { _, event -> touched(event) }
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            modifier = panel?.let { (w, h) -> Modifier.fillMaxWidth().aspectRatio(w / h.toFloat()) }
+                                ?: Modifier.fillMaxWidth().weight(1f),
                         )
                     }
                 }
@@ -75,10 +90,13 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
     }
 
     private val textureListener = object : TextureView.SurfaceTextureListener {
-        override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+        override fun onSurfaceTextureAvailable(texture: SurfaceTexture, viewWidth: Int, viewHeight: Int) {
+            viewSize = viewWidth to viewHeight
+            val (width, height, dpi) = panel ?: Triple(viewWidth, viewHeight, 0f)
+            texture.setDefaultBufferSize(width, height)
             val out = Surface(texture)
             output = out
-            val bar = SystemBar.height(this@PreviewActivity, height, 0f)
+            val bar = SystemBar.height(this@PreviewActivity, height, dpi)
             val displayHeight = height - bar
             val parts = SystemBar.parts(this@PreviewActivity)
             val status = SystemBar.status(this@PreviewActivity)
@@ -163,10 +181,14 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** The phone's fingers as the head unit's: the view is the display's own size. */
+    /** The phone's fingers as the head unit's, scaled from the view to the panel. */
     private fun touched(event: MotionEvent): Boolean {
         val t = touch ?: return true
-        fun send(action: Int, index: Int) = t.touch(action, event.getPointerId(index), event.getX(index), event.getY(index))
+        val (vw, vh) = viewSize
+        val sx = panel?.let { it.first / vw.toFloat() } ?: 1f
+        val sy = panel?.let { it.second / vh.toFloat() } ?: 1f
+        fun send(action: Int, index: Int) =
+            t.touch(action, event.getPointerId(index), event.getX(index) * sx, event.getY(index) * sy)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> send(Touch.DOWN, event.actionIndex)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> send(Touch.UP, event.actionIndex)

@@ -64,9 +64,11 @@
         <activity
             android:name=".AppPickerActivity"
             android:exported="false" />
+        <!-- Exported to the shell only, for screenshots at a head unit's size. -->
         <activity
             android:name=".PreviewActivity"
-            android:exported="false"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
             android:theme="@style/SlipstreamTheme" />
         <!-- The app's own screen: waiting for the head unit, then the remote once a session is up,
              brought forward when one starts. A task of its own, gone from recents once closed:

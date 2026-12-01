@@ -12,6 +12,12 @@ I made it to get better off-road navigation on my CFMOTO 1000MT-X. The bike's da
 iPhones, and even then only allows a small set of apps. slipstream lets me use any app on it,
 including a proper off-road navigation app with GPX routes.
 
+<p>
+  <img src="site/images/dash-home.webp" width="260" alt="Slipstream's home screen on the dash">
+  <img src="site/images/dash-gpx.webp" width="260" alt="DMD2 following an off-road GPX route on the dash">
+  <img src="site/images/dash-drawer.webp" width="260" alt="All apps on the dash">
+</p>
+
 The Android app, Slipstream, is where I'm doing most of the work now. I haven't needed the Linux app
 for a while, so it hasn't been updated recently.
 
@@ -24,7 +30,7 @@ for a while, so it hasn't been updated recently.
 - **Phone remote:** while connected, your phone shows back and home buttons and an app list for the
   dash.
 - **Android Auto:** you can switch to Android Auto instead, at any time, even while connected.
-- **No root needed:** it runs on a normal phone using Shizuku.
+- **No root needed:** it runs on a normal phone using Shizuku-Next.
 
 ## Installing on Android
 
@@ -44,7 +50,8 @@ The easiest way to install Slipstream and keep it updated is
 Obtainium will let you know when there's an update. You can also download the APK yourself from the
 [releases page](https://github.com/cfraz89/slipstream/releases).
 
-Slipstream needs [Shizuku](https://shizuku.rikka.app/) installed and running. When you open
+Slipstream needs [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next), a maintained version
+of Shizuku, installed and running. Uninstall the official Shizuku first if you have it. When you open
 Slipstream, it lists anything still left to set up, then shows you how to pair with the dash. The
 [website](https://cfraz89.github.io/slipstream/#install) has the full steps.
 
@@ -65,7 +72,7 @@ See [`slipstream-linux/README.md`](slipstream-linux/README.md).
 
 | | |
 | --- | --- |
-| [`slipstream-android/`](slipstream-android) | The Android app, **Slipstream**. Runs on a normal phone using [Shizuku](https://shizuku.rikka.app/). |
+| [`slipstream-android/`](slipstream-android) | The Android app, **Slipstream**. Runs on a normal phone using [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next). |
 | [`slipstream-linux/`](slipstream-linux) | The Linux app. Runs an app (such as Waydroid) or your desktop in its own compositor and sends it to the dash. Made for small boards, and packaged as a `.deb`. |
 | [`libslipstream/`](libslipstream) | Code shared by both apps: Bluetooth iAP2, the CarPlay session and AirPlay screen streaming. |
 | [`iap2-proto/`](iap2-proto) | iAP2 message encoding and decoding. |

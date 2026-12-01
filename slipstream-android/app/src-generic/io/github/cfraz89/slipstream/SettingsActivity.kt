@@ -3,7 +3,6 @@ package io.github.cfraz89.slipstream
 import android.Manifest
 import android.app.NotificationManager
 import android.bluetooth.BluetoothAdapter
-import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.content.SharedPreferences
@@ -596,13 +595,9 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         }, "slipstream-logs").start()
     }
 
-    /** Shizuku's Play Store page, or its download page where there's no store. */
+    /** Shizuku-Next's latest release: Shizuku's package and API, still maintained. */
     private fun installShizuku() {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$SHIZUKU_PACKAGE")))
-        } catch (e: ActivityNotFoundException) {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")))
-        }
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/rushiranpise/Shizuku-Next/releases/latest")))
     }
 
     /** With Shizuku: grant what's missing and switch Bluetooth on, unasked. */

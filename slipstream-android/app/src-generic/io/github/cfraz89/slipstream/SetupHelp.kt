@@ -8,7 +8,8 @@ object SetupHelp {
             "size, pass the head unit's touches and buttons to it, and switch the phone's Wi-Fi over to " +
             "the head unit's. It's free and open source.",
         listOf(
-            "Tap Install to open Shizuku in the Play Store, and install it.",
+            "Tap Install to open Shizuku-Next's releases, a maintained Shizuku, and install the latest APK. " +
+                "Uninstall the official Shizuku first if you have it.",
             "Open Shizuku and follow \"Start via Wireless debugging\". It walks you through " +
                 "pairing it once, through a notification.",
             "Come back to Slipstream: the step goes once Shizuku is running.",
