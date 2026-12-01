@@ -68,6 +68,7 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
         }
         window.setDecorFitsSystemWindows(false)
         LauncherPreview.onExit = { runOnUiThread(::finish) }
+        LauncherPreview.profile = Profiles.currentId(this)
         setContent {
             SlipstreamTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -200,6 +201,7 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
 
     override fun onDestroy() {
         LauncherPreview.onExit = null
+        LauncherPreview.profile = null
         main.removeCallbacks(watchApp)
         background.shutdown()
         super.onDestroy()

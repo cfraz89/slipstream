@@ -139,7 +139,7 @@ object Profiles {
         global(context).edit().remove(KEY_ACTIVE).apply()
     }
 
-    private fun prefsOf(context: Context, id: String): SharedPreferences =
+    fun prefsOf(context: Context, id: String): SharedPreferences =
         context.applicationContext.getSharedPreferences("${GLOBAL}_vehicle_$id", Context.MODE_PRIVATE)
 
     /** Every profile, the default named [DEFAULT_NAME] with the screen icon whatever's stored for it. */

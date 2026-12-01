@@ -2,6 +2,7 @@ package io.github.cfraz89.slipstream
 
 import android.app.Application
 import io.github.cfraz89.slipstream.launcher.AppRepository
+import io.github.cfraz89.slipstream.launcher.LauncherPreview
 import io.github.cfraz89.slipstream.launcher.Prefs
 import io.github.cfraz89.slipstream.launcher.Wallpapers
 
@@ -15,6 +16,7 @@ class SlipstreamApplication : Application() {
         Reports.apply(this)
         Wallpapers.phoneFramed = ShizukuDisplay::framedWallpaper
         AppRepository.bringOver = ShizukuDisplay::bringOver
-        Prefs.profile = Profiles::prefs
+        // The launcher isn't a profile's screen: previewed, it's told which profile it shows.
+        Prefs.profile = { context -> LauncherPreview.profile?.let { Profiles.prefsOf(context, it) } ?: Profiles.prefs(context) }
     }
 }
