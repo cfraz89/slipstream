@@ -26,8 +26,8 @@ import kotlin.math.roundToInt
 object SystemBar {
     private const val TAG = "SlipstreamBar"
     const val KEYCODE_BACK = 4
-    /** On the panel itself, where the unit declares its size: the bike's bar, about 12 mm. */
-    private const val HEIGHT_MM = 12f
+    /** On the panel itself, where the unit declares its size. */
+    private const val HEIGHT_MM = 10f
     /** Of the view's height, where it doesn't. */
     private const val HEIGHT_FRACTION = 1 / 14f
     private const val MIN_HEIGHT = 32

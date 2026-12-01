@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.cfraz89.slipstream.launcher.HomePart
 import io.github.cfraz89.slipstream.launcher.Prefs
 import io.github.cfraz89.slipstream.launcher.Wallpapers
 import androidx.compose.runtime.getValue
@@ -26,10 +27,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
-/** The head unit launcher's grid and wallpaper, for the profile; [onChange] reads afresh. */
+/** The head unit launcher's clock, weather and media, grid and wallpaper, for the profile; [onChange] reads afresh. */
 @Composable
 fun LauncherCard(context: Context, onChange: () -> Unit) {
     SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
+        for (part in HomePart.entries) {
+            val shown = part.shown(context)
+            val icon = when (part) {
+                HomePart.CLOCK -> R.drawable.ic_sl_clock
+                HomePart.WEATHER -> io.github.cfraz89.slipstream.launcher.R.drawable.ic_weather_partly
+                HomePart.MEDIA -> R.drawable.ic_sl_music
+            }
+            ListRow(Leading.Glyph(icon), part.title, trailing = { RowSwitch(shown) }) {
+                part.setShown(context, !shown)
+                onChange()
+            }
+        }
         Stepper("Columns", Prefs.MIN_COLUMNS, Prefs.MAX_COLUMNS, Prefs.columns(context)) {
             Prefs.setColumns(context, it)
             onChange()

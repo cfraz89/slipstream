@@ -345,9 +345,10 @@ class HomeActivity : ComponentActivity() {
                 ),
             )
             Column(Modifier.fillMaxSize().systemBarsPadding()) {
-                Status()
+                if (HomePart.CLOCK in parts || HomePart.WEATHER in parts) Status()
                 if (HomePart.MEDIA in parts) NowPlayingPanel(nowPlaying)
                 Grid(Modifier.weight(1f))
+                AppsBar()
             }
         }
     }
@@ -430,12 +431,23 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    /** All Apps, at the end of the status row. */
+    /** All Apps, centred along the bottom. */
+    @Composable
+    private fun AppsBar() {
+        val margin = dimensionResource(R.dimen.taskbar_margin)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = margin, end = margin, bottom = margin)
+                .height(dimensionResource(R.dimen.taskbar_height)),
+            contentAlignment = Alignment.Center,
+        ) { AppsButton() }
+    }
+
     @Composable
     private fun AppsButton() {
         Row(
             Modifier
-                .padding(start = dimensionResource(R.dimen.status_padding))
                 .height(dimensionResource(R.dimen.taskbar_button_size))
                 .tappable(CardShape) { openDrawer(BROWSING) }
                 .padding(horizontal = dimensionResource(R.dimen.taskbar_button_padding)),
@@ -528,7 +540,6 @@ class HomeActivity : ComponentActivity() {
                     }
                 }
             }
-            AppsButton()
         }
     }
 

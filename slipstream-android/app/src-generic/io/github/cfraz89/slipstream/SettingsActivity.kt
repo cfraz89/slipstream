@@ -43,7 +43,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import io.github.cfraz89.slipstream.aa.AndroidAuto
-import io.github.cfraz89.slipstream.launcher.HomePart
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -244,7 +243,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             if (SlipstreamMode.isOn(this@SettingsActivity)) {
                 Heading("Slipstream mode")
                 SlipstreamModeCard()
-                Heading("Launcher")
+                Heading("Home screen")
                 LauncherCard(this@SettingsActivity) { revision++ }
                 Heading("System bar")
                 HeadingNote("A bar along the bottom of the head unit's screen")
@@ -458,18 +457,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
             OnConnectRow()
             ScaleRow { revision++ }
-            for (part in HomePart.entries) {
-                val shown = part.shown(context)
-                val icon = when (part) {
-                    HomePart.CLOCK -> R.drawable.ic_sl_clock
-                    HomePart.WEATHER -> io.github.cfraz89.slipstream.launcher.R.drawable.ic_weather_partly
-                    HomePart.MEDIA -> R.drawable.ic_sl_music
-                }
-                ListRow(Leading.Glyph(icon), part.title, trailing = { RowSwitch(shown) }) {
-                    part.setShown(context, !shown)
-                    revision++
-                }
-            }
         }
         Row(Modifier.padding(start = 16.dp, top = 12.dp)) {
             FilledButton("Preview Display") { startActivity(Profiles.editing(context, Intent(context, PreviewActivity::class.java))) }
