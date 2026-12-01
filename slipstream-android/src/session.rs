@@ -22,7 +22,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
 
 /// A session's ordinary end, not a fault: stopped, or the accessory gone - its Bluetooth link
-/// silent or dropped, or its screen closed.
+/// silent or dropped, its WiFi not joined, or its screen closed.
 #[derive(Debug)]
 pub struct Ended(pub String);
 
@@ -278,8 +278,8 @@ pub async fn run(
         .take()
         .ok_or_else(|| eyre!("No WiFi join started"))?
         .await
-        .map_err(|_| eyre!("WiFi join abandoned"))?
-        .map_err(|e| eyre!("WiFi join failed: {e}"))?;
+        .map_err(|_| Ended("WiFi join abandoned".into()))?
+        .map_err(|e| Ended(format!("WiFi join failed: {e}")))?;
     tracing::info!(iface = %wifi.iface, mac = %wifi.mac, "On the accessory's WiFi");
     handover.cancel();
 
