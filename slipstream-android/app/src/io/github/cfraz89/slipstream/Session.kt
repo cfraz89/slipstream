@@ -218,7 +218,7 @@ class Session(
         Log.i(TAG, "Session ended" + if (error == null) "" else ": $error")
         streaming(false)
         status("Session ended")
-        handler.post {
+        val cleanup = Runnable {
             if (current === this) current = null
             video = null
             stream?.stop()
@@ -228,5 +228,7 @@ class Session(
             Bluetooth.closeQuietly(socket)
             listener(this)
         }
+        // The service's thread quits as it stops, which would drop this.
+        if (!handler.post(cleanup)) cleanup.run()
     }
 }

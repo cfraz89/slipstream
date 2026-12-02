@@ -257,7 +257,8 @@ class Bluetooth(
             }
             // Skips the anonymous manufacturer-only beacons phones and tags send.
             if (services.isEmpty() && data.isEmpty() && record.deviceName == null) return
-            if (!leSeen.add("${result.device.address} $services $data $maker")) return
+            // Once per device per scan: rotating payloads would otherwise flood logcat.
+            if (!leSeen.add(result.device.address)) return
             Log.i(
                 TAG,
                 "BLE ${result.device.address} (${record.deviceName}) rssi ${result.rssi}, " +
