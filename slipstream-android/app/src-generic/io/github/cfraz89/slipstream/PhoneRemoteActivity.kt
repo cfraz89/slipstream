@@ -178,6 +178,8 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private var shownRemote by mutableStateOf(false)
     private var listening by mutableStateOf(true)
     private var issues by mutableStateOf(emptyList<SetupIssue>())
+    /** The first poll is in: until then the state shown would be a guess. */
+    private var loaded by mutableStateOf(false)
 
     private val main = Handler(Looper.getMainLooper())
     private val background = Executors.newSingleThreadExecutor()
@@ -225,6 +227,9 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         if (!preview) current = WeakReference(this)
         window.setDecorFitsSystemWindows(false)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Cheap reads, so the switch and device list start right; setup issues need the poll.
+        listening = SlipstreamMode.isListening(this)
+        listenedFor = listenedFor()
         setContent { PhoneRemote() }
     }
 
@@ -322,7 +327,8 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     }
 
     /** The head units of the enabled profiles, by name; [ANY_OTHER] where the default's enabled. */
-    private var listenedFor by mutableStateOf(emptyList<String>())
+    /** Null until first read. */
+    private var listenedFor by mutableStateOf<List<String>?>(null)
 
     private fun listenedFor(): List<String> {
         val default = Profiles.default(this).id
@@ -340,6 +346,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 main.post {
                     listening = on
                     issues = found
+                    loaded = true
                     listenedFor = units
                     if (pairing?.bondState != BluetoothDevice.BOND_BONDING) pairing = null
                 }
@@ -712,6 +719,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     @Composable
     private fun Waiting(wait: Wait, shared: Shared) {
         val headline = when {
+            !loaded -> ""
             wait == Wait.OFF -> "Slipstream disabled"
             status != SlipstreamService.WAITING -> status
             issues.isNotEmpty() -> "Setup needed"
@@ -724,10 +732,12 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             modifier = Modifier.shared(shared, STATUS),
         )
         val hint = when {
-            wait == Wait.WAITING && issues.isEmpty() -> when {
-                listenedFor.isEmpty() -> "Every profile is disabled"
-                listenedFor == listOf(ANY_OTHER) -> "Waiting for head unit"
-                else -> "Waiting for one of the devices:\n" + listenedFor.joinToString("\n")
+            wait == Wait.WAITING && issues.isEmpty() -> listenedFor?.let { units ->
+                when {
+                    units.isEmpty() -> "Every profile is disabled"
+                    units == listOf(ANY_OTHER) -> "Waiting for head unit"
+                    else -> "Waiting for one of the devices:\n" + units.joinToString("\n")
+                }
             }
             else -> null
         }
