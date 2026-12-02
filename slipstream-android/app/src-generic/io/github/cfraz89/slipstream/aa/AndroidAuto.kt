@@ -277,9 +277,12 @@ object AndroidAuto {
         }
     }
 
-    /** Back or home from the phone remote's own buttons, not the switchgear's: as they are, unmapped. */
-    fun navigate(code: Int, down: Boolean) {
-        keys.post { session?.key(code, down) }
+    /** The phone remote's keys, through [Mappings.direct] whatever the unit's mapping. */
+    fun remote(code: Int, down: Boolean) {
+        keys.post {
+            val input = Input.of(code)
+            if (input == null) session?.key(code, down) else perform(Mappings.direct.action(input), down)
+        }
     }
 
     private fun perform(action: Action, down: Boolean) {

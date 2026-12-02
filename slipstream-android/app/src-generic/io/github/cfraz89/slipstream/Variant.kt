@@ -320,9 +320,9 @@ object Variant {
     fun temperature(context: Context): String? =
         io.github.cfraz89.slipstream.launcher.Weather.now(context)?.let { "${it.temperature}${it.unit}" }
 
-    /** Back or home from the phone remote's own buttons, where the switchgear's mapping doesn't apply. */
-    fun navigate(context: Context, code: Int, down: Boolean) {
-        if (AndroidAuto.active) AndroidAuto.navigate(code, down) else Switchgear.navigate(context, code, down)
+    /** A key from the phone remote, unmapped, to Slipstream mode or Android Auto. */
+    fun remote(context: Context, code: Int, down: Boolean) {
+        if (AndroidAuto.active) AndroidAuto.remote(code, down) else Switchgear.remote(context, code, down)
     }
 
     /**
@@ -341,6 +341,16 @@ object Variant {
         val display = ShizukuDisplay.active ?: return
         try {
             display.key(code, down, meta)
+        } catch (e: RemoteException) {
+            Log.w(TAG, "Key $code lost", e)
+        }
+    }
+
+    /** A d-pad key or back from the phone remote, on its own input device where there is one. */
+    fun remoteKey(code: Int, down: Boolean) {
+        val display = ShizukuDisplay.active ?: return
+        try {
+            if (!display.remoteKey(code, down)) display.key(code, down, 0)
         } catch (e: RemoteException) {
             Log.w(TAG, "Key $code lost", e)
         }

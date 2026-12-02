@@ -92,8 +92,8 @@ object Mappings {
     private const val PREF_CHOSEN = "mapping"
     private const val PREF_UNIT = "unit"
 
-    /** Each input as its nearest Android key, for units without a mapping of their own. */
-    private val direct = Mapping(
+    /** Each input as its nearest Android key, for units without a mapping of their own and the phone remote. */
+    val direct = Mapping(
         "direct", "Direct",
         mapOf(
             Input.UP to Action.UP, Input.DOWN to Action.DOWN,

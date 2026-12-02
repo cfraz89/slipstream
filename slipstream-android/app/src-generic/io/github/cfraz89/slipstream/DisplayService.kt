@@ -116,6 +116,8 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     private var display: VirtualDisplay? = null
     /** Closes the VirtualDevice the display came from, where it did. */
     private var closeDevice: (() -> Unit)? = null
+    /** The phone remote's own input device, on that VirtualDevice. */
+    private var remote: VirtualDevices.Dpad? = null
     /** The display's width, height and density. */
     private var size = Triple(0, 0, 0)
     /** The phone kept awake while the display is up. */
@@ -182,6 +184,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             fingers = Fingers()
             val id = created.display.displayId
             Log.i(TAG, "Display $id at ${width}x$height, ${density}dpi")
+            remote = device?.let { VirtualDevices.Dpad.create(it.device, "Slipstream remote", id) }
             awake = StayAwake(shellContext()).also { it.start() }
             keyboardHere(id)
             id
@@ -254,6 +257,18 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             inject(event, id)
         } catch (e: ReflectiveOperationException) {
             Log.w(TAG, "Could not inject key $code", e)
+        }
+    }
+
+    @Synchronized
+    override fun remoteKey(code: Int, down: Boolean): Boolean {
+        val dpad = remote ?: return false
+        return try {
+            dpad.key(code, down)
+            true
+        } catch (e: ReflectiveOperationException) {
+            Log.w(TAG, "Remote key $code lost", e)
+            true
         }
     }
 
@@ -532,6 +547,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         awake = null
         display?.release()
         display = null
+        remote = null
         try {
             closeDevice?.invoke()
         } catch (e: ReflectiveOperationException) {

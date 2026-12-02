@@ -322,13 +322,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
      */
     private fun send(code: Int, down: Boolean) {
         if (preview) return
-        background.execute {
-            if (code == KeyEvent.KEYCODE_BACK || code == KEYCODE_HOME) {
-                Variant.navigate(this, code, down)
-            } else {
-                Variant.switchgear(this, code, down)
-            }
-        }
+        background.execute { Variant.remote(this, code, down) }
     }
 
     private fun press(code: Int) {

@@ -21,8 +21,54 @@ import android.view.Surface
  * which holds CREATE_VIRTUAL_DEVICE and ADD_ALWAYS_UNLOCKED_DISPLAY. Hidden APIs by reflection.
  */
 class VirtualDevices(private val context: Context) {
-    /** The display, and what closes its device, and the display with it. */
-    class Created(val display: VirtualDisplay, val close: () -> Unit)
+    /** The display, its device, and what closes the device, and the display with it. */
+    class Created(val display: VirtualDisplay, val device: Any, val close: () -> Unit)
+
+    /** A d-pad input device on [device]'s display: what sends it a key code going down or up. */
+    class Dpad(private val send: (Int, Boolean) -> Unit) {
+        fun key(code: Int, down: Boolean) = send(code, down)
+
+        companion object {
+            /** `VirtualKeyEvent.ACTION_DOWN` and `ACTION_UP`. */
+            private const val ACTION_DOWN = 0
+            private const val ACTION_UP = 1
+            /** Made-up USB ids; "sl". */
+            private const val VENDOR = 0x736c
+            private const val PRODUCT = 0x0001
+
+            /** Null where this Android has no virtual d-pad. Closes with the device. */
+            fun create(device: Any, name: String, displayId: Int): Dpad? = try {
+                val builderClass = Class.forName("android.hardware.input.VirtualDpadConfig\$Builder")
+                val builder = builderClass.getConstructor().newInstance()
+                builderClass.getMethod("setInputDeviceName", String::class.java).invoke(builder, name)
+                builderClass.getMethod("setVendorId", Int::class.javaPrimitiveType).invoke(builder, VENDOR)
+                builderClass.getMethod("setProductId", Int::class.javaPrimitiveType).invoke(builder, PRODUCT)
+                builderClass.getMethod("setAssociatedDisplayId", Int::class.javaPrimitiveType).invoke(builder, displayId)
+                val config = builderClass.getMethod("build").invoke(builder)
+                val dpad = device.javaClass
+                    .getMethod("createVirtualDpad", Class.forName("android.hardware.input.VirtualDpadConfig"))
+                    .invoke(device, config)!!
+                val eventClass = Class.forName("android.hardware.input.VirtualKeyEvent")
+                val eventBuilder = Class.forName("android.hardware.input.VirtualKeyEvent\$Builder")
+                val setKey = eventBuilder.getMethod("setKeyCode", Int::class.javaPrimitiveType)
+                val setAction = eventBuilder.getMethod("setAction", Int::class.javaPrimitiveType)
+                val build = eventBuilder.getMethod("build")
+                val sendEvent = dpad.javaClass.getMethod("sendKeyEvent", eventClass)
+                Dpad { code, down ->
+                    val b = eventBuilder.getConstructor().newInstance()
+                    setKey.invoke(b, code)
+                    setAction.invoke(b, if (down) ACTION_DOWN else ACTION_UP)
+                    sendEvent.invoke(dpad, build.invoke(b))
+                }
+            } catch (e: ReflectiveOperationException) {
+                Log.w(TAG, "No virtual d-pad", e)
+                null
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "No virtual d-pad", e)
+                null
+            }
+        }
+    }
 
     private companion object {
         const val TAG = "slipstream"
@@ -107,7 +153,7 @@ class VirtualDevices(private val context: Context) {
             close()
             return null
         }
-        return Created(display, close)
+        return Created(display, device, close)
     }
 
     /** The association made for [MAC] before, if any. */

@@ -90,6 +90,12 @@ interface IDisplayService {
     /** [launch], asking the app to leave on back: Slipstream's launcher, previewed, does. */
     void launchExitingOnBack(String component) = 29;
 
+    /**
+     * A d-pad key or back from the phone remote, on an input device of its own; false where there's
+     * none, the display not being a VirtualDevice's.
+     */
+    boolean remoteKey(int code, boolean down) = 30;
+
     /** Shizuku's teardown call. */
     void destroy() = 16777114;
 }

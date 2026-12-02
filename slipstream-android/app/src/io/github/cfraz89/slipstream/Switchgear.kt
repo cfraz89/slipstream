@@ -28,9 +28,23 @@ object Switchgear {
         }
     }
 
-    /** Back or home from the phone remote's own buttons, not the switchgear's: as they are, unmapped. */
-    fun navigate(context: Context, code: Int, down: Boolean) {
-        handler.post { perform(context, if (code == KeyEvent.KEYCODE_HOME) Action.HOME else Action.BACK, down) }
+    /**
+     * The phone remote's keys, whatever the unit's mapping: the d-pad and back from the remote's
+     * own input device, so apps can tell it from the switchgear.
+     */
+    fun remote(context: Context, code: Int, down: Boolean) {
+        handler.post {
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BACK,
+                -> {
+                    if (code == KeyEvent.KEYCODE_BACK && down) ScreenStream.current?.cue(true)
+                    if (code == KeyEvent.KEYCODE_DPAD_CENTER && !down) ScreenStream.current?.cue(false)
+                    Variant.remoteKey(code, down)
+                }
+                else -> Variant.key(context, code, down)
+            }
+        }
     }
 
     private fun perform(context: Context, action: Action, down: Boolean) {

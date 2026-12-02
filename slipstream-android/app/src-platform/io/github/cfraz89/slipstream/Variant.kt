@@ -228,9 +228,9 @@ object Variant {
     /** No weather here: the system bar shows no temperature. */
     fun temperature(context: Context): String? = null
 
-    /** Back or home from a button of its own, where the switchgear's mapping doesn't apply. */
-    fun navigate(context: Context, code: Int, down: Boolean) {
-        Switchgear.navigate(context, code, down)
+    /** A key from the phone remote, unmapped; see [Switchgear.remote]. */
+    fun remote(context: Context, code: Int, down: Boolean) {
+        Switchgear.remote(context, code, down)
     }
 
     /** The app in front on the board's display, for [Switchgear]. */
@@ -263,6 +263,11 @@ object Variant {
         } catch (e: ReflectiveOperationException) {
             Log.w(TAG, "Could not inject key $code", e)
         }
+    }
+
+    /** A d-pad key or back from the phone remote; no input device of its own here. */
+    fun remoteKey(code: Int, down: Boolean) {
+        inject(code, down, 0)
     }
 
     fun key(context: Context, code: Int) {
