@@ -82,8 +82,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
 
     companion object {
         private const val STATE_EDITING = "editing"
-        private const val REQUEST_PERMISSIONS = 1
-        private const val REQUEST_SHIZUKU = 4
         private const val DISCOVERABLE_SECONDS = 300
         const val SHIZUKU_PACKAGE = SetupIssue.SHIZUKU_PACKAGE
 
@@ -96,34 +94,15 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             // The phone's wallpaper, for the launcher on the head unit.
             Manifest.permission.READ_MEDIA_IMAGES,
         )
-
-        /**
-         * Granted with the rest through Shizuku, but nothing waits on them: the weather, and the
-         * system bar's mobile data network type.
-         */
-        private val OPTIONAL_PERMISSIONS = arrayOf(
-            Manifest.permission.ACCESS_COARSE_LOCATION,
-            Manifest.permission.READ_PHONE_STATE,
-        )
     }
 
     private enum class Dialog { LOGS }
-
-    /** A thing still to set up, with the button that sees to it and how to do it by hand. */
-    private data class Step(
-        val text: String,
-        val action: String,
-        val help: Help,
-        val onClick: () -> Unit,
-    )
 
     private var help by mutableStateOf<Help?>(null)
 
     /** Bumped by [refresh]: the screen reads everything afresh from settings and the system. */
     private var revision by mutableIntStateOf(0)
     private var dialog by mutableStateOf<Dialog?>(null)
-    private var settingUp = false
-    private var optionalTried = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -212,12 +191,8 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     private fun ProfileList(scroll: ScrollState) {
         key(revision) { Page(scroll) {
             TopBar("Profiles", ::finish)
-            val steps = setupSteps()
             // Pairing has a card of its own, once there's Bluetooth to pair with.
             val unpaired = permissionsGranted() && bluetoothOn() && pairedDevices(this@SettingsActivity).isEmpty()
-            if (steps.isNotEmpty()) {
-                SetupCard(steps)
-            }
             if (unpaired) {
                 Spacer(Modifier.height(12.dp))
                 PairCard()
@@ -318,70 +293,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                         Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-            }
-        }
-    }
-
-    /** One line per thing still missing; the card goes when nothing is. */
-    @Composable
-    private fun SetupCard(steps: List<Step>) {
-        val colors = MaterialTheme.colorScheme
-        SectionCard(
-            colors.tertiaryContainer,
-            padding = PaddingValues(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
-        ) {
-            steps.forEachIndexed { index, step ->
-                Row(
-                    Modifier.padding(top = if (index == 0) 0.dp else 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        step.text,
-                        color = colors.onTertiaryContainer,
-                        fontSize = 15.sp,
-                        modifier = Modifier.weight(1f).padding(end = 4.dp),
-                    )
-                    IconButton(onClick = { help = step.help }) {
-                        Icon(
-                            painterResource(R.drawable.ic_sl_info),
-                            contentDescription = "How to",
-                            tint = colors.onTertiaryContainer,
-                        )
-                    }
-                    FilledButton(step.action, step.onClick)
-                }
-            }
-        }
-    }
-
-    private fun setupSteps(): List<Step> = SetupIssue.of(this).map { issue ->
-        val text = issue.text
-        when (issue) {
-            SetupIssue.SHIZUKU_MISSING -> Step(text, "Install", SetupHelp.installShizuku, ::installShizuku)
-            SetupIssue.SHIZUKU_STOPPED -> Step(text, "Open", SetupHelp.shizukuStopped) {
-                packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)?.let(::startActivity)
-            }
-            SetupIssue.SHIZUKU_DENIED -> Step(text, "Allow", SetupHelp.allowShizuku) {
-                Shizuku.requestPermission(REQUEST_SHIZUKU)
-            }
-            SetupIssue.ANDROID_AUTO_MISSING -> Step(text, "Install", SetupHelp.installAndroidAuto) {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${AndroidAuto.PACKAGE}")))
-            }
-            SetupIssue.ANDROID_AUTO_SERVER -> Step(text, "Open", SetupHelp.headUnitServer) {
-                startActivity(AndroidAuto.settings())
-            }
-            SetupIssue.PERMISSIONS -> Step(text, "Allow", SetupHelp.permissions) {
-                requestPermissions(PERMISSIONS, REQUEST_PERMISSIONS)
-            }
-            SetupIssue.BLUETOOTH_OFF -> Step(text, "Turn on", SetupHelp.bluetooth) {
-                startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
-            }
-            // Excluding an app is the VPN app's own setting; Android's VPN page only has on/off.
-            SetupIssue.TAILSCALE -> Step(text, "Tailscale", SetupHelp.tailscale) {
-                packageManager.getLaunchIntentForPackage(SetupIssue.TAILSCALE_PACKAGE)?.let(::startActivity)
-            }
-            SetupIssue.VPN -> Step(text, "VPN", SetupHelp.vpn) {
-                startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
             }
         }
     }
@@ -647,38 +558,9 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         }, "slipstream-logs").start()
     }
 
-    /** Shizuku-Next's latest release: Shizuku's package and API, still maintained. */
-    private fun installShizuku() {
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/rushiranpise/Shizuku-Next/releases/latest")))
-    }
-
-    /** With Shizuku: grant what's missing and switch Bluetooth on, unasked. */
-    private fun autoSetUp() {
-        val grant = !permissionsGranted()
-        // Tried once a visit: refresh() follows, and one refused mustn't loop.
-        // The launcher's now-playing panel needs a notification listener to see media sessions.
-        val media = ComponentName(this, "io.github.cfraz89.slipstream.launcher.MediaListener")
-        val listener = !getSystemService(NotificationManager::class.java)
-            .isNotificationListenerAccessGranted(media)
-        val optional = !optionalTried && (!granted(OPTIONAL_PERMISSIONS) || listener)
-        val bluetooth = !bluetoothOn()
-        if (settingUp || !(grant || optional || bluetooth) || !ShizukuDisplay.available()) return
-        settingUp = true
-        optionalTried = true
-        Thread({
-            ShizukuDisplay.setUp(packageName, PERMISSIONS + OPTIONAL_PERMISSIONS, bluetooth,
-                if (listener) media.flattenToString() else null)
-            runOnUiThread {
-                settingUp = false
-                refresh()
-            }
-        }, "slipstream-setup").start()
-    }
+    private fun autoSetUp() = SetupActions.autoSetUp(this, ::refresh)
 
     private fun permissionsGranted() = SetupIssue.permissionsGranted(this)
-
-    private fun granted(permissions: Array<String>) =
-        permissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
     private fun bluetoothOn(): Boolean = SetupIssue.bluetoothOn(this)
 }

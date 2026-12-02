@@ -108,6 +108,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.Dialog
 import io.github.cfraz89.slipstream.ui.R as UiR
 import io.github.cfraz89.slipstream.launcher.R as LauncherR
+import rikka.shizuku.Shizuku
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.draw.alpha
@@ -182,7 +183,9 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     /** The remote's been up: it stays, through a mode change's moment without a display, until it closes. */
     private var shownRemote by mutableStateOf(false)
     private var listening by mutableStateOf(true)
-    private var issues by mutableStateOf(emptyList<SetupIssue>())
+    private var issues by mutableStateOf(emptyList<SetupStep>())
+    private var help by mutableStateOf<Help?>(null)
+    private val shizukuResult = Shizuku.OnRequestPermissionResultListener { _, _ -> runOnUiThread(::recheck) }
     /** The first poll is in: until then the state shown would be a guess. */
     private var loaded by mutableStateOf(false)
 
@@ -243,6 +246,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         listening = SlipstreamMode.isListening(this)
         listenedFor = listenedFor()
         ShortcutStore.listeners += shortcutsChanged
+        Shizuku.addRequestPermissionResultListener(shizukuResult)
         setContent { PhoneRemote() }
     }
 
@@ -256,6 +260,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     override fun onResume() {
         super.onResume()
         SlipstreamMode.listen(this)
+        if (!preview) SetupActions.autoSetUp(this, ::repoll)
         refreshProfile()
         background.execute { refreshLauncher() }
         background.execute {
@@ -306,6 +311,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     override fun onDestroy() {
         if (current.get() === this) current = WeakReference(null)
         ShortcutStore.listeners -= shortcutsChanged
+        Shizuku.removeRequestPermissionResultListener(shizukuResult)
         background.shutdown()
         super.onDestroy()
     }
@@ -351,12 +357,30 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         return if (Profiles.enabled(this, default)) units + ANY_OTHER else units
     }
 
+    /** After a grant: set up what Shizuku now allows, and read the issues again. */
+    private fun recheck() {
+        if (preview) return
+        SetupActions.autoSetUp(this, ::repoll)
+        repoll()
+    }
+
+    private fun repoll() {
+        main.removeCallbacks(pollHeadUnit)
+        main.post(pollHeadUnit)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        recheck()
+    }
+
     /** Waiting: whether Slipstream's on and what's left to set up. */
     private val pollHeadUnit = object : Runnable {
         override fun run() {
             background.execute {
                 val on = SlipstreamMode.isListening(this@PhoneRemoteActivity)
-                val found = SetupIssue.of(this@PhoneRemoteActivity)
+                val found = SetupActions.steps(this@PhoneRemoteActivity)
                 val units = listenedFor()
                 main.post {
                     listening = on
@@ -396,6 +420,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     AllApps()
                 }
                 slotMenu?.let { (index, label) -> SlotMenu(index, label) }
+                help?.let { SlipstreamTheme { HelpScreen(it) { help = null } } }
             }
         }
     }
@@ -856,15 +881,21 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(sheet)
                     .padding(16.dp),
             ) {
-                for (issue in issues) {
-                    Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_sl_info), null, tint = tertiary, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Text(issue.text, style = hudText(15.sp, FontWeight.Normal, onSurface))
+                for (step in issues) {
+                    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            step.issue.text,
+                            style = hudText(15.sp, FontWeight.Normal, onSurface),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            Modifier.size(44.dp).tappable(CircleShape) { help = step.help },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(painterResource(R.drawable.ic_sl_info), "How to", tint = tertiary, modifier = Modifier.size(22.dp))
+                        }
+                        Pill(step.action, step.onClick)
                     }
-                }
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                    Pill("Set up", ::openSettings)
                 }
             }
         }
