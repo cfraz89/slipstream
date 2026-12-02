@@ -275,7 +275,7 @@
   <div class="wrap">
     <span class="prelim">Preliminary</span>
     <h2>Install</h2>
-    <p class="sub">Setup takes about ten minutes and you only need to do it once. The top of Slipstream's screen lists anything you still need to set up.</p>
+    <p class="sub">Setup takes about ten minutes and you only need to do it once. Slipstream's main screen lists anything you still need to set up, with a button to fix each one.</p>
 
     <div class="note"><strong>Tested on:</strong> Pixel 8 and Pixel 10 phones, with a CFMOTO 1000MT-X. Other Android phones and other bikes or cars may work but haven't been tested. Please let me know how it goes on yours.</div>
     <br>
@@ -291,8 +291,7 @@
               <li>If Android asks, allow your browser to install apps.</li>
             </ol>
           </div>
-          <!-- Replace with: <img class="photo" src="images/step-obtainium.png" alt="..."> -->
-          <div class="shot"><strong>Screenshot: Obtainium</strong><code>images/step-obtainium.png</code></div>
+          <img class="photo" src="images/step-obtainium.webp" width="1080" height="2180" alt="Obtainium's list of apps">
         </div>
       </li>
       <li>
@@ -302,11 +301,11 @@
             <ol>
               <li>In Obtainium, tap <strong>Add app</strong>.</li>
               <li>Enter <code>https://github.com/cfraz89/slipstream</code> as the source URL.</li>
-              <li>Tap <strong>Add</strong>, then <strong>Install</strong>.</li>
+              <li>Tap <strong>+</strong>, then <strong>Install</strong>.</li>
             </ol>
             <p>Obtainium will let you know when there's an update. You can also download the APK yourself from the <a href="https://github.com/cfraz89/slipstream/releases">releases page</a>.</p>
           </div>
-          <img class="photo" src="images/step-add-app.webp" width="1080" height="2180" alt="Obtainium's app list, with Slipstream and Shizuku-Next in it">
+          <img class="photo" src="images/step-add-app.webp" width="1080" height="2180" alt="Obtainium's Add app screen, with Slipstream's GitHub address entered">
         </div>
       </li>
       <li>
@@ -321,7 +320,6 @@
               <li>Open Shizuku-Next and start it with <strong>Wireless debugging</strong>. If it asks, turn on <em>Wireless debugging</em> in Developer options.</li>
               <li>Go back to Slipstream. The Shizuku step will be gone once Shizuku-Next is running.</li>
             </ol>
-            <div class="note">Shizuku-Next stops when your phone restarts, unless you've set it to start on boot. To start it again, open Shizuku-Next and tap <strong>Start</strong> while on Wi-Fi. Slipstream will remind you if it isn't running.</div>
           </div>
           <img class="photo" src="images/step-shizuku.webp" width="1080" height="2180" alt="Shizuku-Next, running">
         </div>
@@ -329,23 +327,36 @@
       <li>
         <div class="step-grid">
           <div>
+            <h3>Let Shizuku-Next start without Wi-Fi</h3>
+            <p>On the bike there's usually no Wi-Fi, so let Shizuku-Next start without it.</p>
+            <ol>
+              <li>In Shizuku-Next, open <strong>Settings</strong>, then <strong>Startup</strong>.</li>
+              <li>Turn on <strong>Start without Wi-Fi (experimental)</strong>.</li>
+            </ol>
+            <div class="note">Shizuku-Next stops when your phone restarts, unless it's set to start on boot. To start it again, open Shizuku-Next and tap <strong>Start</strong>. Slipstream will remind you if it isn't running.</div>
+          </div>
+          <img class="photo" src="images/step-nowifi.webp" width="1080" height="2180" alt="Shizuku-Next's Startup settings, with Start without Wi-Fi turned on">
+        </div>
+      </li>
+      <li>
+        <div class="step-grid">
+          <div>
             <h3>Allow Slipstream to use Shizuku</h3>
             <ol>
-              <li>In Slipstream, tap <strong>Allow</strong> next to <em>Shizuku not allowed</em>.</li>
-              <li>When Shizuku asks, choose <strong>Allow all the time</strong>.</li>
+              <li>On Slipstream's main screen, tap <strong>Allow</strong> next to <em>Shizuku not allowed</em>.</li>
+              <li>When Shizuku asks, choose <strong>Always allow</strong>.</li>
             </ol>
             <p>Slipstream then sets up its other permissions and turns on Bluetooth for you.</p>
             <p>If you use a VPN or Tailscale, you'll need to exclude Slipstream from it (usually called split tunneling). Otherwise the picture won't reach the dash.</p>
           </div>
-          <!-- Replace with: <img class="photo" src="images/step-allow.png" alt="..."> -->
-          <div class="shot"><strong>Screenshot: Shizuku's permission prompt</strong><code>images/step-allow.png</code></div>
+          <img class="photo" src="images/step-allow.webp" width="1080" height="2180" alt="Shizuku-Next asking whether to allow Slipstream, over Slipstream's setup list">
         </div>
       </li>
       <li>
         <div class="step-grid">
           <div>
             <h3>Pair with the dash</h3>
-            <p>Once setup is finished, Slipstream shows a <strong>Pair your head unit</strong> box.</p>
+            <p>Once setup is finished, tap the settings button at the top of Slipstream's main screen. A <strong>Pair your head unit</strong> box shows there until your phone has a head unit paired.</p>
             <ol>
               <li>On the dash, add a new phone, the same way you would add an iPhone.</li>
               <li>In Slipstream, tap <strong>Make visible</strong> so the dash can find your phone.</li>
@@ -353,8 +364,7 @@
             </ol>
             <p>You only need to pair once. After that, Slipstream connects automatically whenever you turn on the bike.</p>
           </div>
-          <!-- Replace with: <img class="photo" src="images/step-pair.png" alt="..."> -->
-          <div class="shot"><strong>Screenshot: the Pair your head unit box</strong><code>images/step-pair.png</code></div>
+          <img class="photo" src="images/step-pair.webp" width="1080" height="700" alt="Slipstream's Pair your head unit box, with Make visible and Bluetooth settings buttons">
         </div>
       </li>
       <li>

@@ -52,7 +52,8 @@ Obtainium will let you know when there's an update. You can also download the AP
 [releases page](https://github.com/cfraz89/slipstream/releases).
 
 Slipstream needs [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next), a maintained version
-of Shizuku, installed and running. Uninstall the official Shizuku first if you have it. When you open
+of Shizuku, installed and running. Uninstall the official Shizuku first if you have it, and turn on
+**Start without Wi-Fi** in Shizuku-Next's Settings → Startup so it starts on the bike. When you open
 Slipstream, it lists anything still left to set up, then shows you how to pair with the dash. The
 [website](https://cfraz89.github.io/slipstream/#install) has the full steps.
 
