@@ -6,13 +6,11 @@ use catplay_util::EventSleeper;
 use eyre::{eyre, Result};
 use uuid::Uuid;
 
-/// Advertise `_carplay-ctrl._tcp` via mDNS, wait for the accessory's `ctrl-int/1/connect` invite,
-/// and correlate it against the accessory's own `_airplay._tcp` Bonjour record to learn its real
-/// AirPlay address and HomeKit pairing id (rather than guessing the WiFi gateway IP and
-/// skipping HomeKit pair-verify fast-path).
+/// Waits for the accessory's `ctrl-int/1/connect` invite and returns its AirPlay address and
+/// HomeKit pairing id from its `_airplay._tcp` record.
 ///
-/// Units that name their receiver over iAP2 do no Bonjour at all, so the caller keeps `timeout`
-/// short when it has an address to fall back on.
+/// Units that name their receiver over iAP2 do no Bonjour, so keep `timeout` short when there's an
+/// address to fall back on.
 pub async fn wait_for_carplay_ctrl_probe(
     iface: &str,
     bonjour_id: &str,
@@ -44,10 +42,7 @@ pub async fn wait_for_carplay_ctrl_probe(
             return Err(eyre!("Timeout waiting for CarPlay ctrl invite"));
         }
 
-        // ctrl_server.sleep() isn't optional here: pop_invite()'s underlying channel is a
-        // peek-cache that only gets filled by actually polling this EventSleeper - calling
-        // pop_invite() on its own (without ever awaiting sleep()) silently never sees
-        // invites that already arrived over TCP.
+        // pop_invite() only sees invites once sleep() has been polled.
         tokio::select! {
             _ = announce_interval.tick() => {
                 let _ = ctrl_server.force_announce();

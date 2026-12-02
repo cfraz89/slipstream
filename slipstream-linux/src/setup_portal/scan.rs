@@ -1,5 +1,4 @@
-//! What the portal's pages have to ask the hardware: which head units are in range, which WiFi
-//! networks the uplink adapter can see, and joining one of them.
+//! Head unit and uplink WiFi scans for the portal.
 
 use std::collections::HashSet;
 use std::time::Duration;
@@ -18,7 +17,7 @@ use libslipstream::uuid::IAP_ACCESSORY_UUID;
 
 use crate::wifi_connect::networkmanager::{get_network_manager, role_device};
 
-/// How long a portal scan runs. Shorter than the session's, because someone is watching the page.
+/// Short: someone is waiting on the page.
 const SCAN_WINDOW: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,11 +34,7 @@ pub struct Network {
     pub secured: bool,
 }
 
-/// Head units in range, strongest first.
-///
-/// Same rules as the session's `auto` discovery: filtered to the iAP accessory service every
-/// CarPlay unit hosts, and gated on RSSI, which BlueZ leaves unset for a device it knows but is
-/// not currently seeing.
+/// Strongest first. Requires RSSI, which BlueZ leaves unset for known devices out of range.
 pub async fn head_units(adapter: &Adapter) -> Result<Vec<HeadUnit>> {
     adapter
         .set_discovery_filter(DiscoveryFilter {
@@ -96,13 +91,12 @@ pub async fn head_units(adapter: &Adapter) -> Result<Vec<HeadUnit>> {
     Ok(found)
 }
 
-/// Networks the uplink adapter can see, strongest first, one entry per SSID.
+/// Strongest first, one per SSID.
 pub async fn networks(wifi: &Wifi) -> Result<Vec<Network>> {
     let device = role_device(WifiRole::Uplink, wifi.selector(WifiRole::Uplink)).await?;
     let wireless: WirelessProxy = device.cast().await?;
 
-    // A scan the adapter refuses (it is busy, or one just ran) still leaves the previous results
-    // worth showing, so this is not fatal.
+    // A refused scan still leaves the previous results.
     if let Err(e) = wireless.request_scan(&ScanOptions::default()).await {
         tracing::debug!(?e, "Scan request refused; showing the last results");
     } else {
@@ -125,7 +119,7 @@ pub async fn networks(wifi: &Wifi) -> Result<Vec<Network>> {
             )
         );
         match best.iter_mut().find(|n| n.ssid == ssid) {
-            // One row per network, not one per radio: a mesh answers on several.
+            // Meshes answer on several radios.
             Some(existing) => existing.strength = existing.strength.max(strength),
             None => best.push(Network {
                 ssid,
@@ -138,7 +132,7 @@ pub async fn networks(wifi: &Wifi) -> Result<Vec<Network>> {
     Ok(best)
 }
 
-/// Join a network on the uplink adapter, saving it so it comes back on its own next boot.
+/// Saved, so it reconnects after reboot.
 pub async fn join_network(wifi: &Wifi, ssid: &str, passphrase: &str) -> Result<()> {
     if ssid.trim().is_empty() {
         return Err(eyre!("pick a network first"));
@@ -152,7 +146,6 @@ pub async fn join_network(wifi: &Wifi, ssid: &str, passphrase: &str) -> Result<(
             ConnectionSetting::default()
                 .id(ssid)
                 .interface_name(&iface)
-                // Unlike the accessory's profile, this one is meant to come back by itself.
                 .autoconnect(true),
         )
         .wireless(WirelessSetting::default().ssid(ssid))

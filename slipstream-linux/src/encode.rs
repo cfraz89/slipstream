@@ -25,8 +25,7 @@ use crate::compositor::CapturedFrame;
 use crate::config::{CodecChoice, ZeroCopyMode};
 use libslipstream::airplay::{EncodedFrame, VideoCodec};
 
-/// Target video bitrate. Encoders disagree on units - most take kbit/s, openh264enc and v4l2 take
-/// bit/s - so descriptions spell theirs as a `{kbps}`/`{bps}` placeholder for [`Bitrate::apply`].
+/// Encoder descriptions use `{kbps}` or `{bps}`, since encoders disagree on units.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Bitrate {
     kbps: u32,
@@ -37,8 +36,6 @@ impl Bitrate {
         Self { kbps }
     }
 
-    /// A description with neither placeholder is returned unchanged - `v4l2h264enc`'s bare default,
-    /// and any `CARPLAY_ENCODER` override that pins its own rate.
     fn apply(self, desc: &str) -> String {
         desc.replace("{kbps}", &self.kbps.to_string())
             .replace("{bps}", &(self.kbps as u64 * 1000).to_string())
@@ -57,7 +54,7 @@ impl std::fmt::Display for Bitrate {
     }
 }
 
-/// `AsRef<[u8]>` view of an SHM frame, so re-pushing one is a refcount bump rather than a memcpy.
+/// Lets a frame be re-pushed without copying.
 struct FrameData(Arc<CapturedFrame>);
 
 impl AsRef<[u8]> for FrameData {
@@ -69,48 +66,32 @@ impl AsRef<[u8]> for FrameData {
     }
 }
 
-/// How the appsrc feeder turns each `CapturedFrame` into a `gst::Buffer`. Chosen together with the
-/// encode chain by [`build_backend`], so the buffer kind always matches the first pipeline element.
+/// Chosen with the encode chain, so the buffer kind matches its first element.
 enum FrameFeeder {
-    /// System-memory BGRx pushed as plain `video/x-raw`.
     Shm,
-    /// The compositor's dmabuf pushed as `video/x-raw(memory:DMABuf)` (DMA_DRM), imported by the
-    /// postproc element (`vapostproc` / `v4l2convert`).
     DmaDrm(DmaBufAllocator),
-    /// Each dmabuf imported into `GstCudaMemory` via CUDA/EGL interop and pushed as
-    /// `video/x-raw(memory:CUDAMemory)` straight into `nvh264enc`, which does RGB->NV12.
     #[cfg(feature = "cuda")]
     Cuda(Arc<cuda_dmabuf::CudaImporter>),
 }
 
-/// The resolved encode backend, decided once at startup ([`resolve_backend`]) and reused for every
-/// session's encoder.
 #[derive(Clone)]
 pub enum EncodeBackend {
-    /// Zero-copy through a row of [`HW_BACKENDS`].
     Hw {
         backend: &'static HwBackend,
         codec: VideoCodec,
-        /// The CUDA context, shared across sessions. `Some` exactly for [`Import::Cuda`] backends.
+        /// `Some` exactly for [`Import::Cuda`].
         #[cfg(feature = "cuda")]
         importer: Option<Arc<cuda_dmabuf::CudaImporter>>,
     },
-    /// The compositor reads frames back and a hardware encoder fed system memory takes them, or a
-    /// CPU one if the machine has none.
+    /// System-memory frames, to a hardware encoder if there is one.
     Software { codec: VideoCodec },
 }
 
-/// What the compositor has to produce for a backend - the compositor is started with this and
-/// the encoder built to match, so the two cannot disagree.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FrameFormat {
-    /// BGRx read back into system memory.
     Shm,
-    /// The rendered ARGB dmabuf itself, converted downstream by the backend's `postproc` (or by
-    /// the CUDA importer).
     Argb,
-    /// ARGB converted to NV12 on the GPU by [`crate::nv12`] and that dmabuf forwarded - for an
-    /// encoder that imports NV12 but has no postproc element available.
+    /// Converted by [`crate::nv12`].
     Nv12,
 }
 
@@ -119,7 +100,6 @@ impl EncodeBackend {
         !matches!(self, Self::Software { .. })
     }
 
-    /// The frame the compositor must publish for this backend.
     pub fn frame_format(&self) -> FrameFormat {
         match self {
             Self::Software { .. } => FrameFormat::Shm,
@@ -138,7 +118,6 @@ impl EncodeBackend {
         }
     }
 
-    /// The same backend encoding a different codec, for once the accessory has said what it takes.
     pub fn with_codec(&self, codec: VideoCodec) -> Self {
         match self {
             Self::Hw {
@@ -166,21 +145,13 @@ impl EncodeBackend {
     }
 }
 
-/// Initialise GStreamer up front, off the async runtime: the first `gst::init()` builds the plugin
-/// registry, which takes seconds. The app path gets this free via [`resolve_backend`]; desktop mode
-/// has to ask. Blocking and idempotent.
+/// The first init builds the registry, which takes seconds. Blocking.
 pub fn init_gstreamer() -> Result<()> {
     gst::init()?;
     Ok(())
 }
 
-/// Decide the encode backend once, at startup, honouring the configured [`ZeroCopyMode`]:
-/// - `Off` -> software.
-/// - `Force` -> a zero-copy backend or an error (never silently downgrades).
-/// - `Auto` -> a zero-copy backend if one comes up, else software with a warning.
-///
-/// `render_node` is the GPU the compositor renders on; a zero-copy backend must live on the same
-/// GPU (the CUDA importer opens exactly this node).
+/// Zero-copy backends must be on `render_node`'s GPU.
 pub fn resolve_backend(
     mode: ZeroCopyMode,
     render_node: &str,
@@ -200,8 +171,6 @@ pub fn resolve_backend(
             )
         }),
         ZeroCopyMode::Auto => Ok(try_zero_copy(render_node, codec).unwrap_or_else(|| {
-            // No zero-copy chain does not mean no hardware encoder, only that frames reach it
-            // through system memory - so name what that leaves.
             match system_memory_encoder(codec) {
                 Some((desc, true)) => tracing::warn!(
                     "zerocopy=auto: no zero-copy backend available on {render_node}; encoding on \
@@ -224,11 +193,7 @@ pub fn resolve_backend(
     }
 }
 
-/// Settle the configured codec against what the accessory declares and what this machine can
-/// encode.
-///
-/// `auto` sends HEVC only to an accessory that declares it: one that does not shows black for
-/// HEVC while decoding H264 perfectly well, whatever an iPhone sends it.
+/// `auto` sends HEVC only when declared: some undeclared units show black for it.
 pub fn resolve_codec(choice: CodecChoice, accessory_declares_hevc: bool) -> VideoCodec {
     let wanted = match choice {
         CodecChoice::H264 => VideoCodec::H264,
@@ -251,15 +216,10 @@ fn encoder_installed(codec: VideoCodec) -> bool {
         || sw_encoder_candidates(codec).any(|d| element_available(encoder_name(d)))
 }
 
-/// A zero-copy backend for `render_node`, or `None` if none are usable.
-///
-/// Rows matching the node's actual kernel driver are tried first - a zero-copy import only works
-/// within one GPU, so plain table order can reach a backend whose elements probe fine but whose
-/// import then fails per-frame on a mismatched GPU. The rest stay as fallbacks, in table order.
+/// Rows for the node's driver first: a mismatched GPU probes fine but fails every import.
 fn try_zero_copy(render_node: &str, codec: VideoCodec) -> Option<EncodeBackend> {
     let driver = crate::config::render_node_driver(render_node);
     let mut candidates: Vec<&HwBackend> = Vec::new();
-    // Why each row was passed over: wrong GPU, or the plugin isn't installed.
     let mut rejected: Vec<String> = Vec::new();
     for backend in HW_BACKENDS.iter().filter(|b| wanted(b)) {
         if !backend.can_import_from(driver.as_deref()) {
@@ -308,8 +268,7 @@ fn try_zero_copy(render_node: &str, codec: VideoCodec) -> Option<EncodeBackend> 
                     importer: None,
                 });
             }
-            // The elements existing is not enough: this row leans on the compositor being able to
-            // render NV12 on this GPU, which is a driver capability, not a gst one.
+            // Also needs the GPU to render NV12.
             Import::Nv12DmaBuf => {
                 if crate::nv12::supported(render_node) {
                     return Some(EncodeBackend::Hw {
@@ -324,8 +283,7 @@ fn try_zero_copy(render_node: &str, codec: VideoCodec) -> Option<EncodeBackend> 
                     backend.name
                 );
             }
-            // CUDA needs state (a context bound to `render_node`) rather than just elements, so it
-            // can fail this late - e.g. the compositor renders on a non-NVIDIA node.
+            // Needs a context on `render_node`, which fails on non-NVIDIA nodes.
             #[cfg(feature = "cuda")]
             Import::Cuda => match cuda_dmabuf::CudaImporter::new(render_node) {
                 Ok(imp) => {
@@ -347,9 +305,7 @@ fn try_zero_copy(render_node: &str, codec: VideoCodec) -> Option<EncodeBackend> 
     None
 }
 
-/// DRM modifiers this backend's postproc can import for Argb8888 (`AR24`); empty means
-/// unconstrained. The compositor allocates from this, or GBM picks one the encoder cannot take and
-/// negotiation fails only once frames flow.
+/// For the compositor's allocation; empty means unconstrained.
 pub fn importable_modifiers(backend: &EncodeBackend) -> Vec<u64> {
     let EncodeBackend::Hw { backend, .. } = backend else {
         return Vec::new();
@@ -358,8 +314,7 @@ pub fn importable_modifiers(backend: &EncodeBackend) -> Vec<u64> {
         return Vec::new();
     };
     let _ = gst::init();
-    // The element has to outlive the query: a pad whose element has been dropped answers with the
-    // template's ANY caps, not the device's real drm-format list.
+    // Must outlive the query, or the pad answers with template caps.
     let Ok(element) = gst::ElementFactory::make(postproc).build() else {
         return Vec::new();
     };
@@ -384,8 +339,7 @@ pub fn importable_modifiers(backend: &EncodeBackend) -> Vec<u64> {
     out
 }
 
-/// `"AR24:0x0100000000000002"` -> that modifier, keeping only the compositor's fourcc. A bare
-/// `"AR24"` means linear.
+/// A bare `"AR24"` means linear.
 fn collect_argb_modifier(drm_format: &str, out: &mut Vec<u64>) {
     let (fourcc, modifier) = match drm_format.split_once(':') {
         Some((f, m)) => (
@@ -399,9 +353,6 @@ fn collect_argb_modifier(drm_format: &str, out: &mut Vec<u64>) {
     }
 }
 
-/// Whether this build has a usable zero-copy backend for a GPU on `driver`. `auto` render-node
-/// selection weighs this above raw GPU capability: without the `cuda` feature nvidia has no encode
-/// path here, so preferring an nvidia GPU would rule out zero-copy on a hybrid machine.
 pub fn driver_has_zero_copy_backend(driver: &str) -> bool {
     let _ = gst::init();
     HW_BACKENDS
@@ -409,17 +360,13 @@ pub fn driver_has_zero_copy_backend(driver: &str) -> bool {
         .any(|b| wanted(b) && b.matches_driver(Some(driver)) && b.encodes(VideoCodec::H264))
 }
 
-/// Whether `CARPLAY_ENCODE_BACKEND` allows this backend (unset = all of them).
+/// `CARPLAY_ENCODE_BACKEND`, unset for all.
 fn wanted(b: &HwBackend) -> bool {
     std::env::var("CARPLAY_ENCODE_BACKEND")
         .ok()
         .is_none_or(|f| f.eq_ignore_ascii_case(b.name))
 }
 
-/// Encode the compositor's frames (`frame_rx`) and hand each access unit to `video_tx`.
-///
-/// An in-process `appsink` rather than `gst-launch` through an fd: the sink delivers one
-/// `alignment=au` buffer per callback, so each message is already one complete access unit.
 pub async fn encode_h264_to_channel(
     frame_rx: watch::Receiver<Option<Arc<CapturedFrame>>>,
     video_tx: mpsc::Sender<EncodedFrame>,
@@ -439,7 +386,7 @@ pub async fn encode_h264_to_channel(
             .map_err(|_| eyre!("failed to create {label} ({name})"))
     };
 
-    // do-timestamp: buffers arrive with no PTS, and the encoder needs timestamps.
+    // Buffers arrive without PTS.
     let src = gst::ElementFactory::make("appsrc")
         .name("source")
         .build()
@@ -451,7 +398,7 @@ pub async fn encode_h264_to_channel(
     src.set_property("do-timestamp", true);
     pipeline.add(&src).map_err(|_| eyre!("add source"))?;
 
-    // Drop the oldest frame rather than grow latency when the encoder or the WiFi falls behind.
+    // Leaky, so falling behind drops frames instead of adding latency.
     let queue = mk("queue", "queue")?;
     queue.set_property_from_str("leaky", "downstream");
     queue.set_property("max-size-buffers", 3u32);
@@ -470,7 +417,7 @@ pub async fn encode_h264_to_channel(
         let mut warned_mismatch = false;
         loop {
             if frame_rx.changed().await.is_err() {
-                break; // compositor gone
+                break;
             }
             let Some(frame) = frame_rx.borrow_and_update().clone() else {
                 continue;
@@ -561,9 +508,7 @@ pub async fn encode_h264_to_channel(
     drive_video_pipeline(&pipeline, &encoder, codec, video_tx, keyframe_rx).await
 }
 
-/// Stream the user's existing desktop, captured via the xdg-desktop-portal ScreenCast PipeWire
-/// `node_id`, scaled/re-timed to the accessory's `width`x`height` @ 30fps. Input goes back through
-/// the portal (see `src/portal.rs`), not here.
+/// The ScreenCast node, scaled to the accessory at 30fps.
 pub async fn encode_pipewire_to_channel(
     node_id: u32,
     width: u32,
@@ -584,8 +529,7 @@ pub async fn encode_pipewire_to_channel(
     src.set_property_from_str("path", &node_id.to_string());
     pipeline.add(&src).map_err(|_| eyre!("add pipewiresrc"))?;
 
-    // The negotiated caps, not what the portal reported: that is the coordinate space the
-    // accessory's view maps into, so touch scales to it.
+    // Touch scales to the negotiated size, not the portal's reported one.
     if let Some(pad) = src.static_pad("src") {
         pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_pad, info| {
             if let Some(gst::PadProbeData::Event(ev)) = &info.data {
@@ -616,9 +560,7 @@ pub async fn encode_pipewire_to_channel(
     drive_video_pipeline(&pipeline, &encoder, codec, video_tx, keyframe_rx).await
 }
 
-/// The desktop encode chain from `src` (a `pipewiresrc`), returning its encoder element. Picks a
-/// [`HW_BACKENDS`] row's GPU path when `zerocopy` allows and its elements exist - preferring the
-/// backend on the GPU that renders the desktop - else software convert/scale.
+/// Prefers a backend on the desktop's GPU. Returns the encoder.
 fn build_pipewire_encode(
     pipeline: &gst::Pipeline,
     src: &gst::Element,
@@ -651,8 +593,7 @@ fn build_pipewire_encode(
         }
     };
 
-    // Genuinely zero-copy for the postproc backends; on NVIDIA the final GL->CUDA handoff still
-    // downloads to system memory (interop fails), but stays the right choice for an NVIDIA desktop.
+    // On NVIDIA the GL->CUDA handoff still downloads, as interop fails.
     let build_hw = |b: &HwBackend| -> Result<gst::Element> {
         let desc = b
             .encoder_desc(codec, bitrate)
@@ -683,8 +624,7 @@ fn build_pipewire_encode(
         Ok(encoder)
     };
 
-    // For a GPU whose vendor postproc is missing. `gldownload` cannot hand these encoders a dmabuf,
-    // so a readback remains - but what comes back is NV12 rather than four bytes per pixel.
+    // Without a vendor postproc: still a readback, but of NV12.
     let build_gl = || -> Result<gst::Element> {
         let (enc_name, encoder) = make_encoder(&software_encoder_desc(codec, bitrate)?)?;
         let rate = mk("videorate", "videorate")?;
@@ -698,7 +638,7 @@ fn build_pipewire_encode(
         pipeline.add(&encoder).map_err(|_| eyre!("add encoder"))?;
         gst::Element::link_many(std::iter::once(src).chain(chain.iter()))
             .map_err(|_| eyre!("link gl chain"))?;
-        // Naming NV12 is what makes the GL side convert, rather than hand back RGBA for the CPU to.
+        // Naming NV12 makes GL do the conversion.
         chain
             .last()
             .expect("chain is never empty")
@@ -720,8 +660,7 @@ fn build_pipewire_encode(
     };
 
     if !matches!(zerocopy, ZeroCopyMode::Off) {
-        // Encoding an Intel/AMD desktop on NVIDIA (or vice versa) would be a cross-GPU copy.
-        // Sorting rather than filtering keeps the others as fallbacks, in table order.
+        // Avoids a cross-GPU copy; others stay as fallbacks.
         let driver = crate::config::desktop_render_driver();
         let mut candidates: Vec<&HwBackend> = HW_BACKENDS.iter().filter(|b| wanted(b)).collect();
         candidates.sort_by_key(|b| !b.matches_driver(driver.as_deref()));
@@ -765,8 +704,7 @@ fn build_pipewire_encode(
     Ok(encoder)
 }
 
-/// Link `encoder` -> the codec's parser -> `appsink`, forward each access unit to `video_tx`, set
-/// the pipeline PLAYING, and run its bus until EOS/error. Torn down when this future is dropped.
+/// Runs until EOS or error; dropping it tears the pipeline down.
 async fn drive_video_pipeline(
     pipeline: &gst::Pipeline,
     encoder: &gst::Element,
@@ -780,9 +718,7 @@ async fn drive_video_pipeline(
             .build()
             .map_err(|_| eyre!("failed to create {label} ({name})"))
     };
-    // Annex-B is what catplay's transmit path takes, and with `config-interval=-1` the parameter
-    // sets ride inline in front of every IDR rather than out of band in `codec_data`. One
-    // `au`-aligned buffer is one frame.
+    // Annex-B, parameter sets inline before every IDR.
     let (media_type, parser_name) = match codec {
         VideoCodec::H264 => ("video/x-h264", "h264parse"),
         VideoCodec::Hevc => ("video/x-h265", "h265parse"),
@@ -794,13 +730,10 @@ async fn drive_video_pipeline(
 
     let parser = mk(parser_name, parser_name)?;
     parser.set_property("config-interval", -1i32);
-    // The config frame rides out with the keyframe that opens the stream, and again with one that
-    // answers the accessory: a receiver that asks for a keyframe has lost its decoder, and the
-    // configuration is what starts it.
+    // A unit asking for a keyframe has lost its decoder and needs the config again.
     let answer_with_config = Arc::new(AtomicBool::new(true));
 
-    // Forced keyframes, asked for by the accessory. An upstream force-key-unit event on the
-    // encoder's src pad works across every backend; `all_headers` re-sends SPS/PPS with the IDR.
+    // An upstream force-key-unit works on every backend.
     let _keyframe_pump = {
         let encoder = encoder.clone();
         let answer_with_config = answer_with_config.clone();
@@ -824,8 +757,7 @@ async fn drive_video_pipeline(
         }))
     };
 
-    // Drop the oldest encoded frames if the consumer stalls, rather than let an undrained backlog
-    // become a permanent delay.
+    // Leaky, so a stalled consumer can't build a permanent delay.
     let sink_queue = mk("queue", "sink_queue")?;
     sink_queue.set_property_from_str("leaky", "downstream");
     sink_queue.set_property("max-size-buffers", 3u32);
@@ -868,8 +800,7 @@ async fn drive_video_pipeline(
                     nals,
                     parameter_sets,
                 } = split_access_unit(map.as_slice(), codec);
-                // Spend the request only once there are parameter sets to answer it with, so one
-                // the parser sent without them does not swallow it.
+                // Only consumed by a keyframe that carries parameter sets.
                 let config = (keyframe
                     && !parameter_sets.is_empty()
                     && answer_with_config.swap(false, Ordering::Relaxed))
@@ -920,62 +851,39 @@ async fn drive_video_pipeline(
     Ok(())
 }
 
-/// How the compositor's rendered dmabuf gets into a backend's chain. Compositor path only - the
-/// desktop path always starts from `pipewiresrc`.
+/// Compositor path only.
 #[derive(Clone, Copy, PartialEq)]
 enum Import {
-    /// Pushed as `video/x-raw(memory:DMABuf)` (DMA_DRM) and imported by the backend's `postproc`.
+    /// Imported by `postproc`.
     DmaBuf,
-    /// The compositor converts to NV12 on the GPU ([`crate::nv12`]) and the encoder imports that
-    /// dmabuf directly - for encoders that take NV12 dmabufs but whose platform has no postproc
-    /// element to convert with (venus: `v4l2h264enc` takes them, `v4l2convert` does not exist).
+    /// Converted by [`crate::nv12`], for platforms with no postproc.
     Nv12DmaBuf,
-    /// Each dmabuf imported into `GstCudaMemory` via CUDA/EGL interop.
     #[cfg(feature = "cuda")]
     Cuda,
 }
 
-/// One platform's way of getting frames onto the GPU plus the hardware encoder that consumes them.
-/// A backend is selected only when all of its elements exist, so a machine without the driver falls
-/// through to the next backend, then to software.
-///
-/// Both video sources share this table: the compositor path uses `import`/`postproc`, the desktop
-/// path uses `desktop`/`desktop_memory`. Adding a platform = one row.
+/// Used only when all its elements exist. The compositor path uses `import`/`postproc`, the
+/// desktop path `desktop`/`desktop_memory`.
 pub struct HwBackend {
-    /// Value for `CARPLAY_ENCODE_BACKEND` to force this backend, and what gets logged.
+    /// Also the `CARPLAY_ENCODE_BACKEND` value.
     name: &'static str,
-    /// DRM driver names this backend's GPU uses.
     drivers: &'static [&'static str],
     import: Import,
-    /// Dmabuf-importing convert element (RGB->NV12 on-GPU). `None` when the import already yields
-    /// encoder-ready memory (CUDA).
+    /// `None` when the import is already encoder-ready (CUDA).
     postproc: Option<&'static str>,
-    /// Desktop path: elements between `pipewiresrc` and `videorate` that import the portal's
-    /// dmabuf and convert+scale on the GPU (the desktop isn't the accessory's resolution).
+    /// Between `pipewiresrc` and `videorate`: import, convert and scale on the GPU.
     desktop: &'static [&'static str],
-    /// The memory feature `desktop` hands the encoder (`memory:DMABuf`, `memory:GLMemory`, ...).
     desktop_memory: &'static str,
-    /// gst-launch-style encoder description, tuned for real time. One string serves every path this
-    /// backend appears on - compositor, desktop, and the system-memory fallback in
-    /// [`software_encoder_desc`] - so the tuning has to hold on both GPU and system memory (see the
-    /// nvenc gop-size note below). `CARPLAY_ENCODER` overrides it wholesale.
-    ///
-    /// VBR, not CBR: CBR pads every frame with filler to the exact target, so a static screen costs
-    /// as much as a moving one. An iPhone's stream is variable and idles at nothing.
+    /// Used on GPU and system memory alike. VBR so a still screen costs little; CBR pads with
+    /// filler. `CARPLAY_ENCODER` overrides it.
     encoder: &'static str,
-    /// `None` means this row cannot encode HEVC and is skipped when that codec is asked for.
     encoder_hevc: Option<&'static str>,
-    /// Caps to hand the encoder on the compositor path, when what the postproc offers first is not
-    /// what the accessory wants. `vah265enc` takes `vapostproc`'s YUY2 and encodes 4:2:2
-    /// (`main-422-10`, which decodes as Range Extensions) unless NV12 is spelled out; a phone sends
-    /// 8-bit 4:2:0. The memory feature has to be named too, or negotiation falls back to system
-    /// memory.
+    /// `vah265enc` encodes `vapostproc`'s YUY2 as 4:2:2 unless NV12, with its memory feature, is
+    /// spelled out.
     encoder_input: Option<&'static str>,
 }
 
-/// GPU convert/scale for the desktop path, used when no backend's own postproc is available.
-/// Two `glcolorconvert`s on purpose: the first feeds `glcolorscale` a format it scales, the second
-/// produces the NV12 that `gldownload` hands back.
+/// Two `glcolorconvert`s: one to a format `glcolorscale` takes, one to NV12.
 const DESKTOP_GL_CHAIN: &[&str] = &[
     "glupload",
     "glcolorconvert",
@@ -986,8 +894,7 @@ const DESKTOP_GL_CHAIN: &[&str] = &[
 
 /// Probed in order; the first whose elements all exist wins.
 const HW_BACKENDS: &[HwBackend] = &[
-    // The desktop path goes through GL, since the CUDA importer only takes the compositor's own
-    // dmabuf.
+    // The CUDA importer only takes the compositor's dmabuf, so the desktop goes through GL.
     #[cfg(feature = "cuda")]
     HwBackend {
         name: "cuda",
@@ -996,22 +903,16 @@ const HW_BACKENDS: &[HwBackend] = &[
         postproc: None,
         desktop: &["glupload", "glcolorconvert", "glcolorscale"],
         desktop_memory: "memory:GLMemory",
-        // gop-size=60, not the 30 other rows use: nvenc emits an IDR every frame at gop-size=30
-        // when fed system memory, which this row also serves.
+        // At gop-size=30 nvenc emits all IDRs when fed system memory.
         encoder: "nvh264enc preset=p4 tune=ultra-low-latency rc-mode=vbr bitrate={kbps} \
                   gop-size=60 bframes=0 rc-lookahead=0 zerolatency=true",
         encoder_hevc: Some(
             "nvh265enc preset=p4 tune=ultra-low-latency rc-mode=vbr bitrate={kbps} \
              gop-size=60 bframes=0 rc-lookahead=0 zerolatency=true",
         ),
-        // The CUDA importer already hands the encoder what it wants.
         encoder_input: None,
     },
-    // Qualcomm / embedded. Rate control goes through V4L2 controls, not gst properties.
-    //
-    // No `postproc`: `v4l2convert` needs an m2m converter device, which Qualcomm SoCs do not have,
-    // so the compositor converts to NV12 itself and the encoder imports that. The desktop path
-    // still names `v4l2convert` and falls back to software convert/scale where it is missing.
+    // Qualcomm has no m2m converter for `v4l2convert`, so the compositor converts to NV12.
     HwBackend {
         name: "v4l2",
         drivers: &["msm", "msm_drm"],
@@ -1019,16 +920,13 @@ const HW_BACKENDS: &[HwBackend] = &[
         postproc: None,
         desktop: &["v4l2convert"],
         desktop_memory: "memory:DMABuf",
-        // `video_bitrate_mode=0` is VBR in V4L2 (1 is CBR).
+        // Mode 0 is VBR.
         encoder: "v4l2h264enc extra-controls=controls,video_bitrate_mode=0,video_bitrate={bps}",
         encoder_hevc: Some(
             "v4l2h265enc extra-controls=controls,video_bitrate_mode=0,video_bitrate={bps}",
         ),
-        // The compositor's dmabuf already arrives as DMA_DRM/NV12 with the plane offsets on it.
         encoder_input: None,
     },
-    // Intel / AMD VA-API. vapostproc imports the dmabuf and outputs NV12 in VAMemory, which
-    // vah264enc consumes on the same GPU.
     HwBackend {
         name: "vaapi",
         drivers: &["i915", "xe", "amdgpu", "radeon"],
@@ -1036,7 +934,7 @@ const HW_BACKENDS: &[HwBackend] = &[
         postproc: Some("vapostproc"),
         desktop: &["vapostproc"],
         desktop_memory: "memory:DMABuf",
-        // Under VBR `bitrate` is the ceiling and `target-percentage` (default 66) sets the target.
+        // `bitrate` is the ceiling; `target-percentage` sets the target.
         encoder: "vah264enc rate-control=vbr bitrate={kbps} b-frames=0 ref-frames=1 \
                   target-usage=6 key-int-max=30",
         encoder_hevc: Some(
@@ -1048,8 +946,7 @@ const HW_BACKENDS: &[HwBackend] = &[
 ];
 
 impl HwBackend {
-    /// The encoder description for this backend on any path, still holding its bitrate placeholder.
-    /// `CARPLAY_ENCODER` wins over the row's tuned default, and is assumed to match the codec.
+    /// `CARPLAY_ENCODER` is assumed to match the codec.
     fn encoder_template(&self, codec: VideoCodec) -> Option<String> {
         if let Some(desc) = encoder_override() {
             return Some(desc);
@@ -1064,19 +961,15 @@ impl HwBackend {
         self.encoder_template(codec).map(|t| bitrate.apply(&t))
     }
 
-    /// Whether this backend can encode `codec` on this machine at all.
     fn encodes(&self, codec: VideoCodec) -> bool {
         self.encoder_template(codec)
             .is_some_and(|t| element_available(encoder_name(&t)))
     }
 
-    /// Whether this backend's compositor-path elements all exist on this machine.
     fn available(&self, codec: VideoCodec) -> bool {
         self.postproc.is_none_or(element_available) && self.encodes(codec)
     }
 
-    /// Compositor-path elements this machine does not have - why [`available`](Self::available)
-    /// said no.
     fn missing_elements(&self, codec: VideoCodec) -> Vec<String> {
         let mut missing = Vec::new();
         if let Some(p) = self.postproc.filter(|p| !element_available(p)) {
@@ -1092,18 +985,12 @@ impl HwBackend {
         missing
     }
 
-    /// Whether this backend's desktop-path elements all exist on this machine.
     fn desktop_available(&self, codec: VideoCodec) -> bool {
         self.desktop.iter().copied().all(element_available) && self.encodes(codec)
     }
 
-    /// Whether this backend runs on the GPU driven by DRM `driver` (used to pick the desktop
-    /// backend that lives on the same GPU as the desktop's buffers).
-    ///
-    /// A listed name matches the whole driver family under it, because sysfs reports the *platform*
-    /// driver bound to the node, which varies per SoC: one Qualcomm board's render node reads
-    /// `msm_dpu`, another `msm_drm`, and nvidia's reads `nvidia-drm`. So `"msm"` covers all of them
-    /// while staying narrow enough not to reach another vendor.
+    /// Matches driver families (`msm` covers `msm_dpu`, `msm_drm`): sysfs reports the platform
+    /// driver, which varies per SoC.
     fn matches_driver(&self, driver: Option<&str>) -> bool {
         driver.is_some_and(|d| {
             self.drivers.iter().any(|f| {
@@ -1114,9 +1001,7 @@ impl HwBackend {
         })
     }
 
-    /// A dmabuf import cannot cross GPUs, and a mismatched one fails only once frames flow, so it
-    /// must be ruled out here - unlike `Cuda`, which reports failure up front. Permissive when the
-    /// driver is unknown.
+    /// A cross-GPU dmabuf import only fails once frames flow. Permissive for unknown drivers.
     fn can_import_from(&self, driver: Option<&str>) -> bool {
         match self.import {
             Import::DmaBuf | Import::Nv12DmaBuf => driver.is_none() || self.matches_driver(driver),
@@ -1136,8 +1021,7 @@ impl HwBackend {
     }
 }
 
-/// Encoder override, applied to every path. It replaces the whole description, so the configured
-/// bitrate only reaches it if the override itself spells a `{kbps}`/`{bps}` placeholder.
+/// `CARPLAY_ENCODER`, used verbatim.
 fn encoder_override() -> Option<String> {
     std::env::var("CARPLAY_ENCODER").ok()
 }
@@ -1147,7 +1031,6 @@ fn encoder_name(desc: &str) -> &str {
     desc.split_whitespace().next().unwrap_or(desc)
 }
 
-/// The encoder element for a gst-launch-style description, and its factory name.
 fn make_encoder(desc: &str) -> Result<(String, gst::Element)> {
     let (name, props) = parse_encoder_string(desc)?;
     let encoder = gst::ElementFactory::make(&name)
@@ -1164,8 +1047,6 @@ fn element_available(name: &str) -> bool {
     gst::ElementFactory::find(name).is_some()
 }
 
-/// Build the encode chain onto `pipeline`, linking from `tail`, and return its encoder element
-/// plus the [`FrameFeeder`] for pushing frames into it.
 fn build_backend(
     pipeline: &gst::Pipeline,
     tail: &gst::Element,
@@ -1186,8 +1067,7 @@ fn build_backend(
         } => {
             #[cfg(feature = "cuda")]
             if let Some(importer) = importer {
-                // So the imported GstCudaMemory and the encoder share a context. Must be set before
-                // the encoder is added - the bin propagates contexts to children as they're added.
+                // Before adding the encoder, so it inherits the importer's context.
                 pipeline.set_context(&importer.gst_context());
             }
             let encoder = build_hw_chain(pipeline, tail, backend, codec, bitrate)?;
@@ -1203,19 +1083,13 @@ fn build_backend(
     }
 }
 
-/// x264enc's defaults are tuned for *file* encoding and would add seconds of lag:
-/// `ultrafast`/`zerolatency` and `bframes=0` remove reordering/lookahead delay, `key-int-max=30`
-/// matches the hardware backends' ~1s keyframes, and `pass=qual` is x264's bitrate-targeted VBR
-/// (`cbr` would pad a static screen to the full rate).
+/// `pass=qual` is x264's bitrate-targeted VBR.
 const DEFAULT_SW_ENCODER: &str = "x264enc speed-preset=ultrafast tune=zerolatency pass=qual \
     bitrate={kbps} key-int-max=30 bframes=0 byte-stream=true";
 
-/// Tried in order when [`DEFAULT_SW_ENCODER`] isn't installed. openh264enc is baseline-only, so
-/// there's no B-frame reordering to disable.
 const SW_ENCODER_FALLBACKS: &[&str] =
     &["openh264enc complexity=low rate-control=bitrate bitrate={bps} gop-size=30"];
 
-/// The HEVC equivalents, in the same order of preference.
 const DEFAULT_SW_ENCODER_HEVC: &str = "x265enc speed-preset=ultrafast tune=zerolatency \
     bitrate={kbps} key-int-max=30 option-string=bframes=0";
 const SW_ENCODER_FALLBACKS_HEVC: &[&str] = &[];
@@ -1228,11 +1102,7 @@ fn sw_encoder_candidates(codec: VideoCodec) -> impl Iterator<Item = &'static str
     std::iter::once(first).chain(rest.iter().copied())
 }
 
-/// The encoder for a non-zero-copy chain, honouring `CARPLAY_ENCODER` first.
-///
-/// A hardware encoder fed system memory is preferred over a CPU one: losing the zero-copy import
-/// does not lose the GPU's encoder block, and on an embedded board CPU encode is the difference
-/// between a stream and a slideshow. `SLIPSTREAM_SW_ENCODE=1` forces the CPU encoder instead.
+/// Prefers a hardware encoder fed system memory. `SLIPSTREAM_SW_ENCODE=1` forces CPU.
 fn software_encoder_desc(codec: VideoCodec, bitrate: Bitrate) -> Result<String> {
     let (desc, hardware) = system_memory_encoder(codec).ok_or_else(|| {
         eyre!(
@@ -1259,8 +1129,7 @@ fn software_encoder_desc(codec: VideoCodec, bitrate: Bitrate) -> Result<String> 
     Ok(bitrate.apply(&desc))
 }
 
-/// The choice [`software_encoder_desc`] makes, still holding its bitrate placeholder, and whether
-/// it landed on hardware. Split out so the startup warning can name it before a pipeline exists.
+/// The description, and whether it's hardware.
 fn system_memory_encoder(codec: VideoCodec) -> Option<(String, bool)> {
     if let Some(desc) = encoder_override() {
         return Some((desc, false));
@@ -1278,8 +1147,7 @@ fn system_memory_encoder(codec: VideoCodec) -> Option<(String, bool)> {
         .map(|d| (d.to_string(), false))
 }
 
-/// Zero-copy hardware chain: `appsrc ! [postproc] ! <encoder>`. No scale/convert - the compositor
-/// already renders at the accessory's exact resolution.
+/// `appsrc ! [postproc] ! <encoder>`.
 fn build_hw_chain(
     pipeline: &gst::Pipeline,
     src_tail: &gst::Element,
@@ -1319,9 +1187,7 @@ fn build_hw_chain(
     Ok(encoder)
 }
 
-/// Software chain: `appsrc(video/x-raw) ! videoconvert ! <encoder>`. No `videoscale`/`videorate` -
-/// the compositor already renders at the accessory's resolution and rate - but `videoconvert`
-/// stays, since most encoders reject the compositor's BGRx.
+/// `videoconvert` since most encoders reject BGRx.
 fn build_software_chain(
     pipeline: &gst::Pipeline,
     src_tail: &gst::Element,
@@ -1348,7 +1214,6 @@ fn build_software_chain(
     Ok(encoder)
 }
 
-/// DMA_DRM caps for a dmabuf - carries the DRM fourcc + modifier so the postproc can import it.
 fn dmabuf_caps(dmabuf: &Dmabuf) -> Result<gst::Caps> {
     let info = gst_video::VideoInfo::builder(
         gst_video::VideoFormat::DmaDrm,
@@ -1365,8 +1230,7 @@ fn dmabuf_caps(dmabuf: &Dmabuf) -> Result<gst::Caps> {
         .map_err(|e| eyre!("build dma-drm caps: {e}"))
 }
 
-/// Caps matching what the CUDA importer produces. The compositor renders Argb8888, whose
-/// little-endian bytes are B,G,R,A = BGRA.
+/// Argb8888 is BGRA in memory.
 #[cfg(feature = "cuda")]
 fn cuda_caps(dmabuf: &Dmabuf) -> gst::Caps {
     gst::Caps::builder("video/x-raw")
@@ -1378,14 +1242,12 @@ fn cuda_caps(dmabuf: &Dmabuf) -> gst::Caps {
         .build()
 }
 
-/// A DRM fourcc as its four characters.
 #[cfg(feature = "cuda")]
 fn fourcc_str(fourcc: u32) -> String {
     String::from_utf8_lossy(&fourcc.to_le_bytes()).into_owned()
 }
 
-/// Plane 0 of a dmabuf - the compositor renders a single interleaved RGBA plane. The fd is
-/// borrowed for the import and stays owned by the frame.
+/// The fd stays owned by the frame.
 #[cfg(feature = "cuda")]
 fn first_plane(dmabuf: &Dmabuf) -> Option<cuda_dmabuf::DmabufPlane> {
     let fd = dmabuf.handles().next()?;
@@ -1402,8 +1264,7 @@ fn first_plane(dmabuf: &Dmabuf) -> Option<cuda_dmabuf::DmabufPlane> {
     })
 }
 
-/// A dmabuf's plane fds as a dmabuf-backed `gst::Buffer` with a `VideoMeta`, so the postproc can
-/// import it. Fds are dup'd; GStreamer owns its copies.
+/// Fds are dup'd.
 fn wrap_dmabuf(allocator: &DmaBufAllocator, dmabuf: &Dmabuf) -> Result<gst::Buffer> {
     let (width, height) = (dmabuf.width(), dmabuf.height());
     let mut buffer = gst::Buffer::new();
@@ -1427,9 +1288,7 @@ fn wrap_dmabuf(allocator: &DmaBufAllocator, dmabuf: &Dmabuf) -> Result<gst::Buff
     };
 
     match plane_rows(dmabuf.format().code, height) {
-        // A planar format the compositor cuts from a single allocation. It has to arrive as *one*
-        // memory with the plane offsets on the video meta - a memory per plane makes v4l2 read them
-        // as separate buffers and refuse the import.
+        // One memory with plane offsets: v4l2 refuses a memory per plane.
         Some(rows) => {
             let size = rows
                 .iter()
@@ -1442,7 +1301,6 @@ fn wrap_dmabuf(allocator: &DmaBufAllocator, dmabuf: &Dmabuf) -> Result<gst::Buff
                 .ok_or_else(|| eyre!("dmabuf has no plane 0"))?;
             add(fd, size)?;
         }
-        // Anything else: one memory per plane, sized to the plane.
         None => {
             for (fd, (offset, stride)) in dmabuf.handles().zip(offsets.iter().zip(&strides)) {
                 add(fd, *stride as usize * height as usize + offset)?;
@@ -1463,10 +1321,7 @@ fn wrap_dmabuf(allocator: &DmaBufAllocator, dmabuf: &Dmabuf) -> Result<gst::Buff
     Ok(buffer)
 }
 
-/// The pixel format for the buffer's `GstVideoMeta`. For a DMA_DRM buffer the meta normally
-/// mirrors the caps and says `DmaDrm`, which is what the postproc backends take. v4l2 instead
-/// resolves the caps to the real pixel format and asserts the meta agrees, so an NV12 buffer has to
-/// say NV12 or `gst_video_frame_map_id` fails on every frame and the encoder produces nothing.
+/// v4l2 needs the real format in the meta, not `DmaDrm`, or every frame map fails.
 fn meta_format(fourcc: Fourcc) -> gst_video::VideoFormat {
     match fourcc {
         Fourcc::Nv12 => gst_video::VideoFormat::Nv12,
@@ -1475,11 +1330,9 @@ fn meta_format(fourcc: Fourcc) -> gst_video::VideoFormat {
     }
 }
 
-/// Rows per plane for the single-allocation planar formats the compositor publishes, or `None` for
-/// anything else - every packed RGB format, one full-height plane.
+/// `None` for packed formats.
 fn plane_rows(fourcc: Fourcc, height: u32) -> Option<Vec<u32>> {
     match fourcc {
-        // Full-height luma, then half-height interleaved chroma.
         Fourcc::Nv12 | Fourcc::Nv21 => Some(vec![height, height.div_ceil(2)]),
         _ => None,
     }
@@ -1512,8 +1365,8 @@ mod tests {
             "NV12:0x0100000000000002",
             "AR24:0x0100000000000002",
             "YU12",
-            "AR24",                    // no modifier means linear
-            "AR24:0x0100000000000002", // deduped
+            "AR24",
+            "AR24:0x0100000000000002",
             "AB24:0x1",
         ] {
             super::collect_argb_modifier(s, &mut out);
@@ -1521,7 +1374,6 @@ mod tests {
         assert_eq!(out, vec![0x0100000000000002, 0]);
     }
 
-    /// Software imposes no constraint, so the compositor keeps its full modifier set.
     #[test]
     fn software_backend_is_unconstrained() {
         assert!(
@@ -1532,8 +1384,7 @@ mod tests {
         );
     }
 
-    /// Machine-gated. An orphaned pad answers with template ANY caps instead of the real list, so
-    /// the element has to outlive the query.
+    /// Skipped without the element.
     #[test]
     fn an_available_dmabuf_backend_reports_its_modifiers() {
         let _ = gst::init();
@@ -1555,8 +1406,6 @@ mod tests {
         );
     }
 
-    /// A dmabuf backend offered for the wrong GPU - vaapi on an NVIDIA render node, because a
-    /// second Intel GPU makes its elements exist - dies mid-session on `caps ... not accepted`.
     #[test]
     fn dmabuf_backends_are_confined_to_their_own_gpu() {
         for b in HW_BACKENDS
@@ -1569,15 +1418,11 @@ mod tests {
                 b.name
             );
             assert!(b.can_import_from(Some(b.drivers[0])), "'{}'", b.name);
-            // Unknown driver stays permissive - there is nothing better to go on.
             assert!(b.can_import_from(None), "'{}'", b.name);
         }
     }
 
-    /// Every part of the order is load bearing: `glcolorscale` will not accept an NV12 target, so
-    /// the convert to NV12 has to follow the scale, and it will not scale straight off `glupload`'s
-    /// output either, so a convert has to precede it. Dropping either gives runtime
-    /// `not-negotiated`.
+    /// `glcolorscale` takes neither `glupload`'s output nor NV12.
     #[test]
     fn the_desktop_gl_chain_keeps_its_verified_order() {
         assert_eq!(
@@ -1592,9 +1437,6 @@ mod tests {
         );
     }
 
-    /// Only a row with no postproc should ask the compositor to convert: vaapi and cuda convert
-    /// downstream, and moving them onto the compositor's NV12 pass would change what every
-    /// Intel/AMD/NVIDIA machine encodes.
     #[test]
     fn only_backends_without_a_postproc_ask_the_compositor_for_nv12() {
         for b in HW_BACKENDS {
@@ -1615,7 +1457,6 @@ mod tests {
         );
     }
 
-    /// A wrong answer here is a pipeline that negotiates and then never produces a frame.
     #[test]
     fn frame_format_follows_the_backend() {
         let hw = |name: &str| EncodeBackend::Hw {
@@ -1635,8 +1476,6 @@ mod tests {
         );
     }
 
-    /// sysfs reports the platform driver bound to the render node, not the DRM driver name: a
-    /// Qualcomm board reads `msm_dpu`, and matching no row puts the whole board on software encode.
     #[test]
     fn driver_names_match_their_family() {
         let v4l2 = HW_BACKENDS.iter().find(|b| b.name == "v4l2").unwrap();
@@ -1644,7 +1483,6 @@ mod tests {
             assert!(v4l2.matches_driver(Some(driver)), "{driver}");
             assert!(v4l2.can_import_from(Some(driver)), "{driver}");
         }
-        // A family prefix must not reach past its own vendor.
         assert!(!v4l2.matches_driver(Some("msmith")));
         assert!(!v4l2.matches_driver(Some("i915")));
     }
@@ -1657,12 +1495,9 @@ mod tests {
             b.apply("openh264enc bitrate={bps}"),
             "openh264enc bitrate=3000000"
         );
-        // No placeholder: left as-is, so a CARPLAY_ENCODER override can pin its own rate.
         assert_eq!(b.apply("x264enc bitrate=8000"), "x264enc bitrate=8000");
     }
 
-    /// A row that hardcodes a bitrate, or misspells the placeholder, silently ignores
-    /// `[graphics] bitrate`.
     #[test]
     fn every_encoder_takes_the_configured_bitrate() {
         let b = Bitrate::from_kbps(4500);
@@ -1683,7 +1518,6 @@ mod tests {
                 !applied.contains('{'),
                 "'{applied}' still holds an unsubstituted placeholder"
             );
-            // The bitrate must land in a property, not in the factory name.
             let (name, props) = parse_encoder_string(&applied).unwrap();
             assert_eq!(name, encoder_name(desc));
             assert!(
@@ -1693,8 +1527,6 @@ mod tests {
         }
     }
 
-    /// The v4l2 row passes its whole rate setup as a GstStructure (`extra-controls`), which has to
-    /// survive the whitespace-splitting property parser in one piece - commas and all.
     #[test]
     fn v4l2_extra_controls_parse_as_one_property() {
         let v4l2 = HW_BACKENDS.iter().find(|b| b.name == "v4l2").unwrap();
@@ -1707,7 +1539,7 @@ mod tests {
             props,
             vec![(
                 "extra-controls".to_string(),
-                // video_bitrate_mode=0 is VBR, matching the other rows' rate-control=vbr.
+                // Mode 0 is VBR.
                 "controls,video_bitrate_mode=0,video_bitrate=3000000".to_string()
             )]
         );

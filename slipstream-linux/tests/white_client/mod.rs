@@ -1,5 +1,4 @@
-//! A minimal Wayland client for the compositor tests: maps one toplevel and paints it white, so
-//! the tests need nothing installed to have something to composite.
+//! Maps one toplevel and paints it white.
 
 use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
@@ -15,7 +14,7 @@ use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_ba
 
 const FILL: u32 = 0x00ff_ffff;
 
-/// A running client. Dropping it stops the thread and disconnects.
+/// Stops on drop.
 pub struct WhiteClient {
     stop: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -30,8 +29,7 @@ impl Drop for WhiteClient {
     }
 }
 
-/// Connect to `socket_name` in `$XDG_RUNTIME_DIR` and run until the handle is dropped. By path
-/// rather than `WAYLAND_DISPLAY`: the test process may have its own compositor in that variable.
+/// By path: `WAYLAND_DISPLAY` may name the session's own compositor.
 pub fn spawn(socket_name: &std::ffi::OsStr) -> Result<WhiteClient> {
     let runtime = std::env::var("XDG_RUNTIME_DIR")
         .map_err(|_| eyre!("XDG_RUNTIME_DIR is not set; cannot find the compositor socket"))?;
@@ -108,7 +106,7 @@ fn run(
     }
     let _ = ready_tx.send(Ok(()));
 
-    // Once the test drops the compositor the socket closes and dispatch errors - the normal end.
+    // Dispatch errors once the compositor goes.
     while !stop.load(Ordering::Relaxed) && !state.closed {
         if queue.blocking_dispatch(&mut state).is_err() {
             break;
@@ -130,8 +128,7 @@ struct State {
 }
 
 impl State {
-    /// Attach and commit, asking for a frame callback. The compositor publishes a frame only when
-    /// a client has committed, so painting once would leave the frame stream idle after one frame.
+    /// Repaints each frame callback, since the compositor only publishes on commits.
     fn paint(&mut self, qh: &QueueHandle<Self>) {
         let (Some(surface), Some(shm)) = (self.surface.clone(), self.shm.clone()) else {
             return;

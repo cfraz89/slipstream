@@ -1,13 +1,6 @@
-//! Standalone validation of the internal compositor without an accessory: bring it up, run a
-//! fullscreen client that paints the screen white, and confirm the composited frames actually
-//! contain the client's output (not just the black clear) - and that the H264 encode path
-//! (including the zero-copy dmabuf pipeline) produces access units from them.
-//!
-//! Needs GPU/DRM (the render node) at runtime, so run it via `just test compositor` (which
-//! builds first, then `cargo test compositor`). The client is built in (see `white_client`), so
-//! nothing has to be installed for it to run. `SLIPSTREAM_DESKTOP_CMD` still overrides it with an
-//! external command to validate the real desktop app; `SLIPSTREAM_TEST_FRAMES` caps how many frames
-//! to sample.
+//! Compositor and encode without an accessory, using a client that paints white. Needs a render
+//! node: `just test compositor`. `SLIPSTREAM_DESKTOP_CMD` swaps the client; `SLIPSTREAM_TEST_FRAMES`
+//! caps the frames sampled.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -23,7 +16,7 @@ use tokio_util::task::AbortOnDropHandle;
 
 mod white_client;
 
-/// Held for the length of the test to keep the client running, and to stop it afterwards.
+/// Stops the client on drop.
 #[allow(dead_code)]
 enum TestClient {
     BuiltIn(white_client::WhiteClient),
@@ -38,10 +31,8 @@ impl Drop for TestClient {
     }
 }
 
-/// Resolve the render node + encode backend + bitrate the same way `main` does (from config/env),
-/// so the test exercises the real selection path. Returns (node, backend, bitrate).
+/// As `main` resolves them.
 fn resolve_gpu() -> Result<(String, EncodeBackend, Bitrate)> {
-    // Empty CLI: config comes from defaults + SLIPSTREAM_* env vars (see the test's env).
     let cfg = Config::load(&Cli::parse_from(["slipstream"]))?;
     let node = slipstream::config::resolve_render_node(&cfg.graphics.drm_device)?;
     let backend = resolve_backend(
@@ -54,8 +45,6 @@ fn resolve_gpu() -> Result<(String, EncodeBackend, Bitrate)> {
 
 #[tokio::test]
 async fn compositor_frames_contain_client_content() -> Result<()> {
-    // The test (and the compositor/encode paths it drives) log via tracing; without a subscriber
-    // `cargo test -- --nocapture` shows nothing, including which encode backend was selected.
     let _ = tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .try_init();
@@ -70,7 +59,6 @@ async fn compositor_frames_contain_client_content() -> Result<()> {
     )?;
     tracing::info!("compositor started, socket={:?}", comp.socket_name);
 
-    // The built-in client paints white, so a rendered frame is unmistakably not the black clear.
     let _client = match std::env::var("SLIPSTREAM_DESKTOP_CMD") {
         Ok(cmd) => {
             tracing::info!("test client: {cmd}");
@@ -89,12 +77,7 @@ async fn compositor_frames_contain_client_content() -> Result<()> {
         }
     };
 
-    // Also run the H264 encoder on the compositor frames and count encoded access units, so
-    // this validates the full compositor -> encode path (incl. the zero-copy dmabuf pipeline)
-    // without needing the accessory.
     let (video_tx, mut video_rx) = mpsc::channel::<EncodedFrame>(64);
-    // No accessory here to ask for keyframes, so the sender is simply dropped and the encoder's
-    // request pump sees a closed channel and exits.
     let (_keyframe_tx, keyframe_rx) = mpsc::channel::<()>(1);
     let _encoder = AbortOnDropHandle::new(tokio::spawn(encode_h264_to_channel(
         comp.subscribe_frames(),
@@ -121,7 +104,7 @@ async fn compositor_frames_contain_client_content() -> Result<()> {
     let mut rx = comp.subscribe_frames();
     let mut checked = 0;
     let mut max_brightness = 0u64;
-    // ~30fps, so frames ≈ seconds*30. GPU clients like Waydroid take a while to boot.
+    // About 30 per second; GPU clients can take a while to boot.
     let budget: u64 = std::env::var("SLIPSTREAM_TEST_FRAMES")
         .ok()
         .and_then(|s| s.parse().ok())
@@ -141,9 +124,7 @@ async fn compositor_frames_contain_client_content() -> Result<()> {
                 height,
                 ..
             } => {
-                // Sample colour to confirm the client actually rendered (not just black clear).
-                // Sum only R/G/B per pixel - NOT the 4th (X) byte, which is opaque 255 padding
-                // in BGRx and would make even a pure-black frame score non-zero.
+                // Skips the X byte, which is 255 even in black.
                 let sum: u64 = data
                     .chunks_exact(4)
                     .step_by(251)
@@ -155,7 +136,7 @@ async fn compositor_frames_contain_client_content() -> Result<()> {
                 }
             }
             CapturedFrame::Dmabuf(_) => {
-                // GPU memory - can't cheaply sample; the point is that dmabufs are flowing.
+                // Not cheaply sampled.
                 max_brightness = 1_000_000;
                 if checked % 30 == 1 {
                     tracing::info!("frame #{checked}: DMABUF forwarded (zero-copy)");
@@ -178,9 +159,6 @@ async fn compositor_frames_contain_client_content() -> Result<()> {
     Ok(())
 }
 
-/// The accessory's real display size/refresh arrive after startup, so the compositor starts at a
-/// default and is reconfigured. Verify a live `reconfigure` actually switches the frame stream to
-/// the new dimensions (no client needed - the compositor renders at the output size regardless).
 #[tokio::test]
 async fn reconfigure_switches_frame_size() -> Result<()> {
     let (node, backend, _bitrate) = resolve_gpu()?;
@@ -194,7 +172,6 @@ async fn reconfigure_switches_frame_size() -> Result<()> {
     )?;
     let mut rx = comp.subscribe_frames();
 
-    // First frame should be at the start size.
     let start = wait_for_frame_size(&mut rx).await?;
     assert_eq!(
         start,
@@ -202,7 +179,6 @@ async fn reconfigure_switches_frame_size() -> Result<()> {
         "initial frame was not at the start size"
     );
 
-    // Reconfigure to a different size + refresh; frames must switch to it.
     comp.reconfigure(800, 480, 60, None)?;
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(3);
     loop {
@@ -215,8 +191,7 @@ async fn reconfigure_switches_frame_size() -> Result<()> {
         }
     }
 
-    // A reserved strip must not shrink the stream: the accessory scales whatever it is sent over
-    // the whole panel, so the frame stays panel-sized and the app moves down inside it.
+    // A reserved strip keeps the frame panel-sized.
     comp.reconfigure(
         800,
         1280,
@@ -241,8 +216,6 @@ async fn reconfigure_switches_frame_size() -> Result<()> {
     Ok(())
 }
 
-/// Await the next published frame and return its pixel dimensions (works for both the SHM
-/// readback and the zero-copy dmabuf frame variants).
 async fn wait_for_frame_size(
     rx: &mut tokio::sync::watch::Receiver<Option<Arc<CapturedFrame>>>,
 ) -> Result<(u32, u32)> {

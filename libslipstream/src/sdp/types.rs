@@ -1,6 +1,5 @@
 use serde::Serialize;
 
-/// The SDP attribute ids in the record.
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 #[repr(u16)]
 pub enum SdpAttributeId {
@@ -21,23 +20,18 @@ impl serde::Serialize for SdpAttributeId {
     }
 }
 
-/// The language in the `LanguageBaseAttributeIdList` attribute: ISO 639-2 `"en"`.
 pub const LANGUAGE_EN: u16 = 0x656e;
-/// The character encoding there: the IANA charset number for UTF-8.
+/// IANA charset number.
 pub const ENCODING_UTF8: u16 = 0x006a;
 
-/// The `ServiceAvailability` value when the service is up: 0xFF = 100%.
 pub const FULLY_AVAILABLE: u8 = 0xff;
 
-/// Serial Port profile v1.2, in `BluetoothProfileDescriptorList` as `(major, minor)`.
 pub const SERIAL_PORT_VERSION_1_2: u16 = 0x0102;
 
-/// Hands-Free profile v1.7, the version an iPhone publishes.
+/// What an iPhone publishes.
 pub const HANDS_FREE_VERSION_1_7: u16 = 0x0107;
 
-/// A value in an SDP record: a scalar carrying its bytes in a `value` attribute, or a `sequence`
-/// of more values. quick-xml writes each variant's name as the element tag and inlines `$value`
-/// content without wrappers.
+/// BlueZ's SDP record XML: variant names are the element tags.
 #[derive(Serialize)]
 pub enum SdpValue {
     #[serde(rename = "uuid")]
@@ -107,8 +101,7 @@ impl From<&str> for SdpValue {
     }
 }
 
-/// A tuple is a `<sequence>`: each element converts to its kind, so a mixed `(uuid, uint8)` is
-/// allowed in a way a `vec![...]` cannot be.
+/// Tuples are sequences, so elements can be of mixed types.
 impl<A: Into<SdpValue>> From<(A,)> for SdpValue {
     fn from(value: (A,)) -> Self {
         SdpValue::Sequence {
@@ -133,7 +126,6 @@ impl<A: Into<SdpValue>, B: Into<SdpValue>, C: Into<SdpValue>> From<(A, B, C)> fo
     }
 }
 
-/// One SDP attribute: an `id` with a single value.
 #[derive(Serialize)]
 #[serde(rename = "attribute")]
 pub struct SdpAttribute {
@@ -150,7 +142,6 @@ pub fn attribute(id: SdpAttributeId, value: impl Into<SdpValue>) -> SdpAttribute
     }
 }
 
-/// The full SDP service record, serialized with `record` as its root tag.
 #[derive(Serialize)]
 #[serde(rename = "record")]
 pub struct SdpRecord {

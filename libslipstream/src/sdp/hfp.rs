@@ -4,15 +4,14 @@ use btuuid::service_class::{AG_HANDS_FREE, GENERIC_AUDIO, HANDS_FREE};
 
 use crate::sdp::types::{attribute, SdpAttributeId::*, SdpRecord, HANDS_FREE_VERSION_1_7};
 
-/// An iPhone's, minus codec negotiation - we have no codec to negotiate.
+/// An iPhone's, minus codec negotiation.
 pub const AG_FEATURES: u16 = 3567;
 
-/// The subset SDP carries, narrower than [`AG_FEATURES`].
 const SDP_FEATURES: u16 = 0x2f;
 
 const REJECTS_CALLS: u8 = 0x01;
 
-/// The hands-free gateway record an iPhone publishes, field for field.
+/// Matches an iPhone's record.
 pub fn hfp_ag_service_record(channel: u8) -> SdpRecord {
     SdpRecord {
         attribute: vec![
@@ -34,8 +33,6 @@ pub fn hfp_ag_service_record(channel: u8) -> SdpRecord {
 mod tests {
     use super::hfp_ag_service_record;
 
-    /// The unit reads the profile descriptor and the two feature attributes off this record before
-    /// it opens the AT channel.
     #[test]
     fn service_record_declares_hands_free_1_7() {
         let record = hfp_ag_service_record(8).to_xml();

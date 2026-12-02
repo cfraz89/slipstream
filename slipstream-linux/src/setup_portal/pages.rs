@@ -1,5 +1,3 @@
-//! The portal's pages. Plain forms, one page per thing you can change.
-
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -18,8 +16,7 @@ use slipstream::stored_settings::StoredSettings;
 use super::PortalState;
 use super::scan;
 
-/// Inlined rather than served as an asset: the page has to render on a network with no route off
-/// the board, and a missing stylesheet is a config screen nobody can read.
+/// Inline, so it renders with no route off the board.
 const STYLE: &str = "\
 :root { color-scheme: light dark; }
 body { font: 17px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 34rem; padding: 1.5rem; }
@@ -37,8 +34,7 @@ button { font: inherit; padding: .7rem 1.2rem; margin-top: 1.2rem; width: 100%; 
 @keyframes spin { to { transform: rotate(1turn); } }
 ";
 
-/// While the setup AP is still on the password it shipped with, every page is the password page.
-/// Anyone in range knows that password, so nothing else here should be reachable yet.
+/// Every page is the password page until the default AP password is changed.
 #[layer("/")]
 async fn require_a_changed_password(cx: &Cx, body: Body, next: Next<'_>) -> Result<Response> {
     let path = topcoat::router::request::uri(cx).path();
@@ -104,9 +100,7 @@ struct UnitChoice {
     device: String,
 }
 
-/// The scan takes `scan::SCAN_WINDOW`, so it runs inside a live region: the heading and the
-/// "Scanning" line reach the browser straight away and the form replaces them when the radio is
-/// done. Streamed over the one response, so nothing here needs a client script.
+/// Streamed, so the page shows while the scan runs, without client script.
 #[page("/unit")]
 async fn unit(cx: &Cx) -> Result<impl View> {
     let state: &Arc<PortalState> = app_context(cx);
@@ -158,7 +152,6 @@ async fn unit(cx: &Cx) -> Result<impl View> {
 
 #[page(POST "/unit")]
 async fn save_unit(Form(choice): Form<UnitChoice>) -> Result<impl View> {
-    // Anything that is not a MAC we recognise is stored verbatim; `Target` treats it as a name.
     let saved = Target::parse(&choice.device);
     let message = match &saved {
         None => String::from("Nothing selected."),
@@ -219,8 +212,7 @@ async fn save_password(cx: &Cx, Form(new): Form<NewPassword>) -> Result<impl Vie
         StoredSettings::set_ap_passphrase(&new.password).map_err(|e| e.to_string())
     };
 
-    // The AP is running on the old key, so it has to come back up on the new one - which drops
-    // whoever is reading this. Nothing else can apply it.
+    // Restarting the AP drops the client reading this.
     if outcome.is_ok()
         && let Some(ap) = state.ap.lock().await.take()
     {
@@ -253,8 +245,7 @@ struct NetworkChoice {
     passphrase: String,
 }
 
-/// Streamed for the same reason as `/unit`: NetworkManager is given a scan window before its
-/// access point list is worth reading.
+/// Streamed while NetworkManager scans.
 #[page("/wifi")]
 async fn wifi(cx: &Cx) -> Result<impl View> {
     let state: &Arc<PortalState> = app_context(cx);
@@ -306,8 +297,7 @@ async fn wifi(cx: &Cx) -> Result<impl View> {
 #[page(POST "/wifi")]
 async fn join_wifi(cx: &Cx, Form(choice): Form<NetworkChoice>) -> Result<impl View> {
     let state: &Arc<PortalState> = app_context(cx);
-    // The setup AP and the network being joined are the same radio, so the AP has to go first -
-    // NetworkManager would otherwise refuse to activate a second profile on the device.
+    // Same radio: NetworkManager won't activate a second profile on it.
     if let Some(ap) = state.ap.lock().await.take() {
         ap.lower().await;
     }

@@ -1,17 +1,11 @@
-//! Write what the encoder would send the accessory to a file, so the picture the head unit decodes can
-//! actually be looked at. The compositor's own screenshot driver forces the SHM path and so proves
-//! nothing about the zero-copy dmabuf chain that a real run uses; this goes through whichever
-//! backend `main` would pick.
-//!
-//! Ignored by default (it writes a file and takes ~10s):
+//! Dumps the encoded stream through the backend `main` would pick, to inspect the picture.
 //!
 //! ```text
 //! SLIPSTREAM_DUMP_PATH=/tmp/enc.h264 cargo test --test encode_dump -- --ignored --nocapture
 //! ffmpeg -i /tmp/enc.h264 -vf fps=1 /tmp/enc-%03d.png
 //! ```
 //!
-//! `SLIPSTREAM_DESKTOP_CMD` picks the client, `SLIPSTREAM_DUMP_FRAMES` how many access units to keep,
-//! and `SLIPSTREAM_DUMP_WIDTH`/`_HEIGHT` the compositor size (defaults to the bike's 800x1280).
+//! Also `SLIPSTREAM_DESKTOP_CMD`, `SLIPSTREAM_DUMP_FRAMES`, `SLIPSTREAM_DUMP_WIDTH`/`_HEIGHT`.
 
 use std::io::Write;
 use std::os::unix::process::CommandExt;
@@ -42,7 +36,6 @@ async fn dump_encoded_stream() -> Result<()> {
 
     let cfg = Config::load(&Cli::parse_from(["slipstream"]))?;
     let node = slipstream::config::resolve_render_node(&cfg.graphics.drm_device)?;
-    // `true`: no accessory here to declare a codec, so `auto` keeps its preference.
     let backend = resolve_backend(
         cfg.graphics.zerocopy,
         &node,
@@ -94,8 +87,7 @@ async fn dump_encoded_stream() -> Result<()> {
         let Some(frame) = video_rx.recv().await else {
             break;
         };
-        // The sample carries no parameter sets - those travel in the config frame. Put them back
-        // in front of the keyframe that has them, or there is nothing to decode against.
+        // Parameter sets travel separately; put them back before their keyframe.
         keyframes += u64::from(frame.keyframe);
         if let Some(config) = frame.config.as_ref() {
             file.write_all(&config.sps_pps)?;

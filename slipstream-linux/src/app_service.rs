@@ -9,16 +9,16 @@ use nix::unistd::Pid;
 
 use slipstream::config::AppService as AppServiceConfig;
 
-/// Generous: a service may have a whole OS image to boot before it answers.
+/// Long enough for a service to boot an OS image.
 const READY_TIMEOUT: Duration = Duration::from_secs(120);
 const READY_POLL: Duration = Duration::from_millis(250);
 
 const STOP_TIMEOUT: Duration = Duration::from_secs(30);
-/// Granted after `stop` returns, and again after SIGTERM, before the next escalation.
+/// Per escalation step.
 const EXIT_TIMEOUT: Duration = Duration::from_secs(10);
 const EXIT_POLL: Duration = Duration::from_millis(100);
 
-/// A running `[app.service]`. Stops on drop.
+/// Stops on drop.
 pub struct AppService {
     config: AppServiceConfig,
     socket: OsString,
@@ -26,14 +26,14 @@ pub struct AppService {
 }
 
 impl AppService {
-    /// Spawn `start` against `socket` and wait for `ready`. `None` if nothing is configured.
+    /// `None` if nothing is configured.
     pub async fn start(config: &AppServiceConfig, socket: &OsStr) -> Result<Option<Self>> {
         if !config.is_enabled() {
             return Ok(None);
         }
 
         tracing::info!("Starting app service: {}", config.start.trim());
-        // Its own process group, so signalling reaches anything the service forked.
+        // Own process group, so signals reach its children.
         let child = shell(config.start.trim(), socket)
             .process_group(0)
             .spawn()
@@ -86,8 +86,7 @@ impl AppService {
         }
     }
 
-    /// `stop`, then SIGTERM, then SIGKILL. Every step is bounded, so a wedged service delays
-    /// shutdown rather than blocking it.
+    /// `stop`, then SIGTERM, then SIGKILL, each bounded.
     pub fn stop(&mut self) {
         let Some(mut child) = self.child.take() else {
             return;
@@ -149,14 +148,12 @@ fn run_bounded(command: &str, socket: &OsStr, timeout: Duration) {
     let _ = child.wait();
 }
 
-/// `true` if it exited. Polled rather than `wait()`ed so the timeout holds, and sync so `Drop` can
-/// use it.
+/// Polls so it's bounded and usable from `Drop`.
 fn wait_for_exit(child: &mut Child, timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;
     loop {
         match child.try_wait() {
             Ok(Some(_)) => return true,
-            // Nothing to wait for; treat as gone rather than spinning to the deadline.
             Err(_) => return true,
             Ok(None) => {}
         }

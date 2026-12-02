@@ -1,6 +1,5 @@
-//! A hands-free gateway that answers as a phone. The unit probes device identity over AT
-//! (`AT+CGMI`, `AT+CGMM`, `AT+CCLK?`) before it will treat the bond as CarPlay-capable, and the
-//! host's own gateway has no modem behind it, so it answers `ERROR` to all three.
+//! A hands-free gateway answering AT identity probes as an iPhone, which units require before
+//! treating the bond as CarPlay-capable.
 
 use bluer::rfcomm::{self, ProfileHandle, Role};
 use chrono::Local;
@@ -16,7 +15,7 @@ const HFP_CHANNEL: u16 = 8;
 const OK: &str = "OK";
 const ERROR: &str = "ERROR";
 
-/// The indicator set and its ordering, which the unit reads once and then indexes `+CIND?` by.
+/// The unit indexes `+CIND?` by this order.
 const INDICATORS: &str = concat!(
     r#"+CIND: ("service",(0-1)),("call",(0-1)),("callsetup",(0-3)),"#,
     r#"("battchg",(0-5)),("signal",(0-5)),("roam",(0-1)),("callheld",(0-2))"#
@@ -38,7 +37,7 @@ pub fn profile() -> rfcomm::Profile {
     }
 }
 
-/// The task owns the handle, so the registration lives as long as the process.
+/// The registration lives as long as the spawned task.
 pub fn serve(mut handle: ProfileHandle, identity: Hfp) {
     tokio::spawn(async move {
         while let Some(rq) = handle.next().await {
@@ -67,7 +66,6 @@ async fn converse(mut stream: rfcomm::Stream, identity: &Hfp) -> Result<(), std:
             return Ok(());
         }
         pending.push_str(&String::from_utf8_lossy(&buf[..read]));
-        // Commands are `\r`-terminated; whatever trails the last one is a partial read.
         while let Some(end) = pending.find('\r') {
             let command: String = pending.drain(..=end).collect();
             let command = command.trim();
@@ -91,7 +89,7 @@ async fn converse(mut stream: rfcomm::Stream, identity: &Hfp) -> Result<(), std:
 
 fn respond(command: &str, identity: &Hfp, now: &str) -> Vec<String> {
     let body = command.strip_prefix("AT").unwrap_or(command);
-    // `AT+CIND=?` and `AT+CIND?` are different commands; the suffix is what separates them.
+    // `AT+CIND=?` and `AT+CIND?` differ only in the suffix.
     let (name, arg) = match body.find(['=', '?']) {
         Some(at) => body.split_at(at),
         None => (body, ""),
@@ -130,7 +128,7 @@ mod tests {
     use super::respond;
     use slipstream::config::Hfp;
 
-    /// Every command the CFMOTO sends, in order, with the answers an iPhone gives.
+    /// A CFMOTO's commands, with an iPhone's answers.
     #[test]
     fn answers_the_units_identity_probe_as_a_phone() {
         let identity = Hfp {
@@ -163,7 +161,6 @@ mod tests {
         }
     }
 
-    /// The indicator list has to be handed over before `+CIND?` means anything.
     #[test]
     fn indicator_list_orders_the_indicator_values() {
         let answer = respond("AT+CIND=?", &Hfp::default(), "");
@@ -171,8 +168,6 @@ mod tests {
         assert_eq!(answer[0].matches("),(").count(), 6);
     }
 
-    /// Without a number or operator configured we still have to answer - the host gateway's
-    /// `ERROR` is what we are replacing.
     #[test]
     fn unset_subscriber_details_answer_ok_rather_than_error() {
         let identity = Hfp::default();

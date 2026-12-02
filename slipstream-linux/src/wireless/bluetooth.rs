@@ -1,5 +1,4 @@
-//! BlueZ: the adapter, iAP profiles and pairing slipstream registers, plus the paging/relink
-//! moves that get a unit to offer its iAP channel. Orchestrated by [`super`].
+//! BlueZ profiles, pairing, and paging a unit into opening its iAP channel.
 
 use std::{sync::Arc, time::Duration};
 
@@ -23,35 +22,29 @@ use crate::wireless::hfp;
 
 const IAP_CHANNEL: u16 = 1;
 
-/// Discovery is never given up on - a unit that is powered after us has to be able to turn up
-/// hours later - so a session that ends is simply started again. The gap is there to keep a
-/// refusing adapter from spinning, and to leave the radio a window between inquiries in which the
-/// unit can page us.
+/// Leaves a window between inquiries for the unit to page us.
 const DISCOVERY_RESTART_DELAY: Duration = Duration::from_secs(5);
 
-/// How often BlueZ's device list is re-read while scanning.
 const DEVICE_LIST_POLL: Duration = Duration::from_secs(2);
 
-/// bluetoothd is a system service and this is a user unit, so nothing orders us after it.
+/// Nothing orders this user unit after bluetoothd.
 const ADAPTER_RETRY_DELAY: Duration = Duration::from_secs(1);
 const ADAPTER_ATTEMPTS: usize = 30;
 
-/// A page timeout usually just means the controller missed; it often answers on a later try.
+/// Page timeouts are often transient.
 const PAGE_ATTEMPTS: usize = 3;
 const PAGE_RETRY_DELAY: Duration = Duration::from_secs(2);
 
-/// Adapter, agent and profile registrations. Must outlive every session - dropping it
-/// deregisters the profiles.
+/// Dropping it deregisters the profiles.
 pub struct IapHost {
     pub(crate) adapter: Adapter,
     pub(crate) identity: DeviceIdentity,
     _session: Session,
-    /// The iAP profile the unit dials in on; a session takes exclusive use of its stream.
+    /// Held exclusively by a session.
     pub(crate) iap_profile: Mutex<ProfileHandle>,
     _agent: bluer::agent::AgentHandle,
 }
 
-/// The profile that the accessory connects to
 fn device_profile() -> rfcomm::Profile {
     rfcomm::Profile {
         uuid: IAP_DEVICE_UUID,
@@ -65,8 +58,7 @@ fn device_profile() -> rfcomm::Profile {
     }
 }
 
-/// Only its UUID matters: bluetoothd advertises a registered profile's UUID in EIR, which units
-/// check while bonding.
+/// Registered only so its UUID appears in EIR, which units check while bonding.
 fn carplay_profile() -> rfcomm::Profile {
     advertised_profile(CARPLAY_DEVICE_UUID, "CarPlay")
 }
@@ -76,7 +68,7 @@ fn advertised_profile(uuid: uuid::Uuid, name: &str) -> rfcomm::Profile {
         uuid,
         name: Some(String::from(name)),
         role: Some(Role::Server),
-        //Need this until bluer fixes None sending no channel, when it should send 0 == auto to bluez
+        // 0 is auto; bluer sends no channel for None.
         channel: Some(0),
         require_authentication: Some(true),
         require_authorization: Some(false),
@@ -91,7 +83,7 @@ fn colon_address(addr: bluer::Address) -> String {
         .join(":")
 }
 
-/// The default adapter, waiting out the boot for BlueZ to publish one.
+/// Waits for BlueZ to publish one.
 async fn default_adapter(session: &Session) -> Result<Adapter> {
     Ok((|| async { session.default_adapter().await })
         .retry(
@@ -113,7 +105,7 @@ impl IapHost {
         let agent = session.register_agent(Agent::default()).await?;
         let adapter = default_adapter(&session).await?;
         adapter.set_alias(String::from("slipstream")).await?;
-        // The unit dials us on its own schedule, so stay discoverable; zero is "no timeout", not "off".
+        // Timeout 0 means never.
         adapter.set_pairable(true).await?;
         adapter.set_discoverable_timeout(0).await?;
         adapter.set_discoverable(true).await?;
@@ -123,8 +115,8 @@ impl IapHost {
         };
 
         let iap_profile = Mutex::new(session.register_profile(device_profile()).await?);
-        // Rejecting connects so an unanswered request can't pin its fd. A collision means
-        // bluetoothd or obexd already advertises the UUID, which is as good.
+        // Connects are rejected so they can't pin an fd. A collision means another daemon already
+        // advertises the UUID.
         for profile in [carplay_profile()] {
             let name = profile.name.clone().unwrap_or_default();
             let handle = session.register_profile(profile).await;
@@ -138,7 +130,6 @@ impl IapHost {
                     continue;
                 }
             };
-            // The task owns the handle, so the registration lives as long as the process.
             tokio::spawn(async move {
                 while let Some(rq) = handle.next().await {
                     tracing::debug!(from = %rq.device(), "Rejecting connection on the {name} profile");
@@ -180,11 +171,10 @@ fn page_timed_out(res: &Result<(), bluer::Error>) -> bool {
         .is_err_and(|e| e.message.contains("page-timeout"))
 }
 
-/// Disconnect (or page if none) so the unit offers a fresh iAP channel. Teardown first: a
-/// disconnect racing the accept loop aborts the very channel it just opened, and `Connect()`
-/// blocks until every profile has been tried.
+/// Cycles the link so the unit opens a fresh iAP channel. `Connect()` blocks until every profile
+/// has been tried.
 pub(crate) async fn relink(device: &Device, gate: &Arc<Semaphore>) {
-    // One at a time: a second disconnect landing on an in-flight connect cancels it.
+    // A second disconnect cancels an in-flight connect.
     let Ok(permit) = gate.clone().try_acquire_owned() else {
         tracing::debug!("Relink already in flight; skipping this one");
         return;
@@ -222,8 +212,7 @@ pub(crate) async fn request_is_target(
 ) -> bool {
     match target {
         Target::Auto => match adapter.device(from) {
-            // Nothing but a CarPlay unit dials our iAP profile, so SDP that has not resolved yet
-            // is not a reason to refuse the request.
+            // Only CarPlay units dial our iAP profile, so unresolved SDP is fine.
             Ok(device) => match device.uuids().await {
                 Ok(Some(uuids)) => uuids.contains(&IAP_ACCESSORY_UUID),
                 Ok(None) | Err(_) => true,
@@ -240,8 +229,6 @@ pub(crate) async fn request_is_target(
     }
 }
 
-/// Whether BlueZ has resolved this device as offering the iAP accessory service - the one thing
-/// every CarPlay head unit hosts, and nothing else does.
 async fn offers_iap(device: &Device) -> bool {
     device
         .uuids()
@@ -251,11 +238,7 @@ async fn offers_iap(device: &Device) -> bool {
         .is_some_and(|uuids| uuids.contains(&IAP_ACCESSORY_UUID))
 }
 
-/// Whether this device is the one to connect to.
-///
-/// `auto` additionally insists the unit is present, which separates it from the backlog a
-/// discovery stream replays. A named unit is taken wherever it is found - out of range it just
-/// means the page retries.
+/// `auto` requires presence, to skip the backlog discovery replays.
 async fn matches_target(device: &Device, target: &Target) -> bool {
     match target {
         Target::Auto => is_present(device).await && offers_iap(device).await,
@@ -263,23 +246,16 @@ async fn matches_target(device: &Device, target: &Target) -> bool {
     }
 }
 
-/// RSSI while discovery can see it, a link once it connects - BlueZ publishes one or the other.
+/// BlueZ sets RSSI during discovery, and connected once linked.
 async fn is_present(device: &Device) -> bool {
     matches!(device.rssi().await, Ok(Some(_))) || device.is_connected().await.unwrap_or(false)
 }
 
-/// One discovery session's worth of scanning: the first device matching `target`, or `None` if
-/// BlueZ ended the session before one turned up.
+/// `None` if BlueZ ends the discovery session first.
 async fn scan_for_target(adapter: &Adapter, target: &Target) -> Result<Option<Address>> {
-    // Inside the attempt, not once before them all: bluer refuses to set the filter while a
-    // session is active, and a resolver starting while the last one's session is still tearing
-    // down would otherwise take that as fatal and stop scanning for good.
+    // Set per attempt: bluer refuses while the previous session is still tearing down.
     //
-    // No UUID filter, deliberately. BlueZ only learns a BR/EDR device's UUIDs by browsing its SDP,
-    // which it does on connect - during inquiry it has whatever the unit put in its EIR, often
-    // nothing. Filtering on the iAP UUID therefore hides the devices whose UUIDs we are waiting to
-    // see arrive. `matches_target` still decides; the filter would only have decided it sooner and
-    // on less information.
+    // No UUID filter: during inquiry BlueZ only has EIR UUIDs, which many units leave empty.
     adapter
         .set_discovery_filter(DiscoveryFilter {
             discoverable: true,
@@ -289,15 +265,12 @@ async fn scan_for_target(adapter: &Adapter, target: &Target) -> Result<Option<Ad
         })
         .await?;
 
-    // Driven by the stream rather than polled beside it: bluer re-emits `DeviceAdded` for every
-    // property change, so a unit whose name, RSSI or UUIDs land mid-scan is re-judged on the new
-    // information. Reading it also matters in itself - the stream is a one-slot channel, so a scan
-    // that only holds it wedges bluer's forwarding task after the first event or two.
+    // bluer re-emits `DeviceAdded` on property changes. The stream must be drained: it's a
+    // one-slot channel, and an unread one wedges bluer's forwarding task.
     let mut events = adapter.discover_devices_with_changes().await?;
 
     while let Some(event) = events.next().await {
         let DeviceAdded(addr) = event else { continue };
-        // One unreadable device is not a reason to tear down the session and start over.
         let Ok(device) = adapter.device(addr) else {
             continue;
         };
@@ -309,7 +282,6 @@ async fn scan_for_target(adapter: &Adapter, target: &Target) -> Result<Option<Ad
     Ok(None)
 }
 
-/// The first match in BlueZ's own device list - no inquiry involved.
 async fn known_target(adapter: &Adapter, target: &Target) -> Result<Option<Device>> {
     for addr in adapter.device_addresses().await? {
         let device = adapter.device(addr)?;
@@ -329,7 +301,6 @@ async fn known_target(adapter: &Adapter, target: &Target) -> Result<Option<Devic
     Ok(None)
 }
 
-/// That list, polled until the unit appears in it.
 async fn await_known_target(adapter: &Adapter, target: &Target) -> Device {
     loop {
         match known_target(adapter, target).await {
@@ -342,8 +313,7 @@ async fn await_known_target(adapter: &Adapter, target: &Target) -> Device {
 }
 
 pub(crate) async fn find_target_device(adapter: &Adapter, target: &Target) -> Result<Device> {
-    // A unit BlueZ already knows needs no inquiry, and connecting without one running is both
-    // quicker and more reliable.
+    // Connecting is more reliable with no inquiry running.
     if let Some(device) = known_target(adapter, target).await? {
         return prepare_device(device).await;
     }
@@ -351,14 +321,12 @@ pub(crate) async fn find_target_device(adapter: &Adapter, target: &Target) -> Re
     tracing::info!(?target, "Looking for the head unit");
 
     let found = loop {
-        // Polled beside the scan: a unit that dials in mid-scan loses its RSSI and re-emits no
-        // DeviceAdded, so discovery alone never sees it.
+        // A unit dialling in mid-scan emits no DeviceAdded.
         tokio::select! {
             device = await_known_target(adapter, target) => return prepare_device(device).await,
             res = scan_for_target(adapter, target) => match res {
                 Ok(Some(addr)) => break addr,
-                // BlueZ ended the session, or would not start one. Neither says the unit is not
-                // coming - it may not be powered yet - so scan again rather than give up on it.
+                // The unit may not be powered yet.
                 Ok(None) => tracing::debug!(
                     ?target,
                     "Discovery ended without the head unit; scanning again"
@@ -394,7 +362,7 @@ async fn prepare_device(device: Device) -> Result<Device> {
     );
 
     if !was_paired {
-        // Not fatal: BlueZ often completes pairing as part of the profile connect that follows.
+        // BlueZ often pairs during the profile connect anyway.
         let _ = device.pair().await.tap_err(|e| {
             tracing::warn!(?e, "Pairing failed, continuing to the connection attempt")
         });

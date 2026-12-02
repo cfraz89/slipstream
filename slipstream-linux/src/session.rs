@@ -1,7 +1,4 @@
-//! One CarPlay connection: bring the Bluetooth -> WiFi -> AirPlay handshake up, then stream a
-//! source to the accessory and feed its touches back. [`run_session`] (slipstream's own compositor)
-//! and [`run_desktop_session`] (the user's desktop via portal) share the handshake in
-//! [`establish_carplay`] and the pump in [`pump_session`]; the caller re-runs them on failure.
+//! One CarPlay connection, from Bluetooth to streaming.
 
 use std::ffi::OsString;
 use std::future::Future;
@@ -29,8 +26,6 @@ use crate::portal::RemoteDesktopStream;
 use crate::wifi_connect::{AccessoryWifi, WifiBackend};
 use crate::wireless::{IapHost, WifiOffhand, wireless_carplay};
 
-/// The app streamed into the compositor. Owns the child process so it's killed on exit and can be
-/// relaunched on a resize.
 pub struct DesktopApp {
     command: String,
     socket: OsString,
@@ -46,11 +41,11 @@ impl DesktopApp {
         }
     }
 
-    /// Kill any running instance, then spawn a fresh one pointed at the compositor socket.
+    /// Replaces any running instance.
     pub fn launch(&mut self) {
         self.kill();
         tracing::info!("Launching desktop app: {0}", self.command);
-        // `exec` so the child *is* the app and runs in its own group, so `kill` reaches the tree.
+        // `exec` and its own group, so `kill` reaches the whole tree.
         match std::process::Command::new("sh")
             .arg("-c")
             .arg(format!("exec {0}", self.command))
@@ -70,7 +65,6 @@ impl DesktopApp {
         }
     }
 
-    /// Kill the running app (its whole process group) and reap it.
     pub fn kill(&mut self) {
         let Some(mut child) = self.child.take() else {
             return;
@@ -86,20 +80,15 @@ impl Drop for DesktopApp {
     }
 }
 
-/// Result of the Bluetooth -> WiFi -> AirPlay handshake, common to both source modes.
 struct Established {
     conn: AirPlayConnection,
     carplay_handle: AbortOnDropHandle<Result<()>>,
-    /// Fill by the AirPlay/HID side, drained by the caller into the compositor or portal.
     touch_tx: mpsc::Sender<TouchEvent>,
     touch_rx: mpsc::Receiver<TouchEvent>,
-    /// The accessory's Bluetooth MAC, resolved during the handshake; read before and after WiFi.
     accessory_addr_rx: watch::Receiver<Option<String>>,
-    /// Ends the Bluetooth iAP2 session on our terms (fired on the accessory's `disableBluetooth`).
     handover: CancellationToken,
 }
 
-/// Link-local addresses need the interface's scope id; without one, connecting fails.
 fn with_scope_id(addr: SocketAddr, iface: &str) -> SocketAddr {
     let SocketAddr::V6(mut v6) = addr else {
         return addr;
@@ -119,15 +108,13 @@ fn with_scope_id(addr: SocketAddr, iface: &str) -> SocketAddr {
     }
 }
 
-/// How hard to try the AirPlay endpoint before giving up (giving up costs a full Bluetooth teardown
-/// and reconnect).
+/// Giving up costs a full Bluetooth reconnect.
 const AIRPLAY_CONNECT_ATTEMPTS: usize = 4;
 const AIRPLAY_CONNECT_DELAY: Duration = Duration::from_millis(500);
 
-/// How long to wait for the accessory's invite before falling back to the receiver it named.
+/// Wait for the accessory's invite before using the receiver named over iAP2.
 const INVITE_WAIT: Duration = Duration::from_secs(15);
 
-/// Connect to the endpoint the accessory's invite pointed at.
 async fn connect_airplay_endpoint(
     addr: SocketAddr,
     remote_homekit_id: Option<uuid::Uuid>,
@@ -153,9 +140,7 @@ async fn connect_airplay_endpoint(
     .map_err(|e| eyre!("AirPlay endpoint {addr} never came up: {e}"))
 }
 
-/// Run-up to the accessory's WiFi being up: its credentials as they arrive, the in-flight join, and
-/// wherever it named its AirPlay receiver (0x4301). Joining is a task so the iAP2 link keeps being
-/// serviced while it runs.
+/// The join runs as a task so the iAP2 link keeps being serviced.
 struct WifiJoin {
     wifi: Arc<dyn WifiBackend>,
     join: Option<tokio::task::JoinHandle<Result<AccessoryWifi>>>,
@@ -164,7 +149,7 @@ struct WifiJoin {
 }
 
 impl WifiJoin {
-    /// Record the credentials and, on first receipt, kick off joining its AP.
+    /// Starts the join on first receipt.
     fn offer(&mut self, creds: WifiCredentials) {
         self.airplay_hint = self
             .airplay_hint
@@ -184,8 +169,7 @@ impl WifiJoin {
         }
     }
 
-    /// Await the join [`WifiJoin::offer`] started - or, if the EA session beat the credentials here,
-    /// take them straight off the channel and start one.
+    /// Starts the join itself if the EA session came before the credentials.
     async fn finish(
         &mut self,
         creds_rx: &mut mpsc::Receiver<WifiCredentials>,
@@ -205,8 +189,7 @@ impl WifiJoin {
     }
 }
 
-/// Run the Bluetooth -> WiFi -> AirPlay flow and return once AirPlay is connected. Shared by both
-/// source modes.
+/// Returns once AirPlay is connected.
 async fn establish_carplay(
     host: Arc<IapHost>,
     bt_device: &Target,
@@ -221,8 +204,7 @@ async fn establish_carplay(
 
     tracing::info!("Starting CarPlay session");
 
-    // Its own task so the runtime keeps servicing the iAP2 link through WiFi connect and AirPlay
-    // setup; AbortOnDropHandle tears it down when dropped, not detached.
+    // Its own task, so the iAP2 link is serviced through WiFi and AirPlay setup.
     let mut carplay_handle = AbortOnDropHandle::new(tokio::spawn(wireless_carplay(
         host.clone(),
         bt_device.clone(),
@@ -242,8 +224,6 @@ async fn establish_carplay(
     };
     let mut ready_rx = Some(ready_rx);
 
-    // Connect WiFi the moment credentials arrive; leave when the EA session is up, whether or not
-    // the join has started yet.
     loop {
         tokio::select! {
             biased;
@@ -263,14 +243,11 @@ async fn establish_carplay(
     }
     let accessory_wifi = wifi_join.finish(&mut wifi_rx).await?;
 
-    // The handover is done: the credentials are in hand and we are on the accessory's AP. This
-    // does not end the Bluetooth session - an iPhone stays on the link and lets the accessory drop
-    // it, and both units do so within seconds - it only marks the point after which that drop is
-    // the expected ending rather than a failure.
+    // Leaves the link up for the accessory to drop, as an iPhone does.
     handover.cancel();
 
     let bluetooth_id = host.bluetooth_address().await?;
-    // Either source's address comes from the accessory itself, so it can be link-local.
+    // May be link-local.
     let (endpoint, remote_homekit_id) =
         discover_airplay_endpoint(wifi_join.airplay_hint, &accessory_wifi.iface, &bluetooth_id)
             .await?;
@@ -290,8 +267,7 @@ async fn establish_carplay(
     })
 }
 
-/// Find where the accessory's AirPlay receiver lives: the endpoint it named over iAP2, or the one
-/// it invites us to on its network, or an error if it produces neither.
+/// The invite's endpoint, else the one named over iAP2.
 async fn discover_airplay_endpoint(
     airplay_hint: Option<(SocketAddr, Option<uuid::Uuid>)>,
     iface: &str,
@@ -319,8 +295,7 @@ async fn discover_airplay_endpoint(
     }
 }
 
-/// Remember the accessory's display so the next startup can size everything up front. Normalize a
-/// missing fps to 30 so the cached value is directly usable to start the compositor.
+/// A missing fps is stored as 30.
 fn remember_accessory_display(
     cache: &mut DisplayCache,
     conn: &AirPlayConnection,
@@ -340,13 +315,10 @@ fn remember_accessory_display(
     }
 }
 
-/// The compositor's frames encoded and forwarded to the accessory for one app-source connection.
 struct AppStream {
     encoder: AbortOnDropHandle<Result<()>>,
-    /// Completes when the accessory hands the screen back; until then it relays what `encoder`
-    /// produced. Boxed so it can be polled uniformly with the desktop stream.
+    /// Completes when the accessory hands the screen back.
     video: Pin<Box<dyn Future<Output = Result<()>> + Send>>,
-    /// Keeps the keyframe-request loop alive for the session.
     _keyframe_relay: AbortOnDropHandle<()>,
 }
 
@@ -364,8 +336,7 @@ impl AppStream {
         let (video_tx, video_rx) = mpsc::channel::<EncodedFrame>(4);
         let (keyframe_tx, mut keyframe_rx) = mpsc::channel::<()>(1);
         let (encoder_keyframe_tx, encoder_keyframe_rx) = mpsc::channel::<()>(1);
-        // A keyframe request is answered with a fresh compositor frame and an encoder keyframe, so
-        // the stream can't stall on a static screen.
+        // Also requests a compositor frame, or a static screen produces none.
         let frame_requester = compositor.frame_requester();
         let _keyframe_relay = AbortOnDropHandle::new(tokio::spawn(async move {
             while keyframe_rx.recv().await.is_some() {
@@ -402,13 +373,10 @@ impl AppStream {
     }
 }
 
-/// The portal's PipeWire stream scaled, encoded and forwarded to the accessory for one desktop
-/// connection.
 struct DesktopStream {
     encoder: AbortOnDropHandle<Result<()>>,
     video: Pin<Box<dyn Future<Output = Result<()>> + Send>>,
-    /// The desktop's *actual* frame size, reported by the encoder's caps probe, so touch can be
-    /// scaled from accessory space to it.
+    /// From the encoder's caps, for scaling touch.
     desktop_size_rx: watch::Receiver<Option<(u32, u32)>>,
 }
 
@@ -457,10 +425,7 @@ impl DesktopStream {
     }
 }
 
-/// Drive a connected session to its end: log the Bluetooth link's lifecycle, surface the encoder's
-/// first failure, and relay the accessory's touches back into the source until the video stream
-/// hands over. `inject` is the source-specific touch sink - the compositor's aborts the session on
-/// error, the portal's only logs.
+/// Runs until the video stream ends, relaying touch into `inject`.
 async fn pump_session<V, S, Fut>(
     mut carplay_handle: &mut AbortOnDropHandle<Result<()>>,
     mut encoder: &mut AbortOnDropHandle<Result<()>>,
@@ -474,14 +439,12 @@ where
     Fut: Future<Output = Result<()>>,
 {
     let mut carplay_done = false;
-    // touch_tx lives on the AirPlay/HID side, not on carplay_handle - gating touch on a BT drop
-    // would silently kill it for the rest of the session even though it kept working fine.
+    // Touch comes over AirPlay, so it outlives the Bluetooth link.
     let mut touch_done = false;
 
     loop {
         tokio::select! {
-            // The encoder ending closes the video channel too, so `encoder` must be polled first
-            // or `video` reports a closed channel instead of the error that caused it.
+            // Encoder first, so its error wins over the closed video channel it causes.
             biased;
 
             result = &mut carplay_handle, if !carplay_done => {
@@ -513,8 +476,6 @@ where
     }
 }
 
-/// `source = app`: reconfigure the compositor to the accessory's display, encode its frames, and
-/// inject CarPlay touch back into it.
 pub async fn run_session(
     host: &Arc<IapHost>,
     compositor: &Compositor,
@@ -534,7 +495,6 @@ pub async fn run_session(
         handover,
     } = establish_carplay(host.clone(), target, wifi).await?;
 
-    // Reconfigure the already-running compositor to match the accessory's size and rate exactly.
     let view = conn.view.as_ref().map(|v| ViewRect {
         x: v.origin_x as i32,
         y: v.origin_y as i32,
@@ -544,8 +504,7 @@ pub async fn run_session(
     let resized = compositor.reconfigure(conn.width, conn.height, conn.max_fps, view)?;
     remember_accessory_display(cache, &conn, &accessory_addr_rx);
 
-    // A non-resizable app only has the right size once the accessory reports it, so launch (or
-    // relaunch) it then; a resizable one was already started up front in `run_app`.
+    // Resizable apps were launched in `run_app`.
     if !config.app.resizable && (resized || !app.is_running()) {
         tracing::info!("launching desktop app at {}x{}", conn.width, conn.height);
         app.launch();
@@ -563,8 +522,6 @@ pub async fn run_session(
     .await
 }
 
-/// `source = desktop`: encode the portal's PipeWire stream (scaled to the accessory) and inject CarPlay
-/// touch back into the desktop through the portal's RemoteDesktop session.
 pub async fn run_desktop_session(
     host: &Arc<IapHost>,
     rd: &RemoteDesktopStream,
@@ -601,7 +558,6 @@ pub async fn run_desktop_session(
         &mut video,
         &mut touch_rx,
         |event| {
-            // Touch is target-scaled to the desktop's real size once the encoder has negotiated it.
             let desktop_size = *desktop_size_rx.borrow();
             async move {
                 if let Err(e) = rd.send_touch(&event, (width, height), desktop_size).await {

@@ -1,12 +1,5 @@
-//! Internal Wayland compositor (Smithay-based). slipstream runs its own minimal headless compositor
-//! so it can render at exactly the accessory's resolution, render on the same GPU it encodes on
-//! (zero-copy), pull composited frames straight out of the render loop, and inject CarPlay touch
-//! directly into the seat.
-//!
-//! Renders on its own 30fps timer rather than waiting on client damage, so a static desktop still
-//! emits frames. Runs its calloop event loop on a dedicated thread (the GLES/EGL context is
-//! thread-bound and `!Send`), publishing frames on a `watch` channel and taking touch on a calloop
-//! channel.
+//! Headless Smithay compositor at the accessory's resolution, on the encoding GPU. Runs on its own
+//! thread since the EGL context is `!Send`.
 
 use std::ffi::OsString;
 use std::os::fd::OwnedFd;
@@ -64,37 +57,30 @@ use smithay::{
     delegate_shm, delegate_xdg_shell,
 };
 
-/// One composited desktop frame for the encoder.
 pub enum CapturedFrame {
-    /// System-memory pixels read back from the GPU (the software encode path). Tightly packed,
-    /// `gst_format` layout.
+    /// Read back for software encode; tightly packed.
     Shm {
         data: Vec<u8>,
         width: u32,
         height: u32,
         gst_format: &'static str,
     },
-    /// The rendered GPU buffer itself - `encode.rs` imports the fd into a hardware encoder on the
-    /// same GPU without any CPU copy.
     Dmabuf(Dmabuf),
 }
 
-/// The GPU device the compositor renders on, as a reference-counted fd Smithay can share between
-/// the GBM device, EGL display, and allocator.
 type RenderDevice = GbmDevice<DrmDeviceFd>;
 
 const TARGET_FPS: u64 = 30;
 
-/// Longest gap between published frames on a still screen. An iPhone leaves up to four seconds.
+/// Longest gap between frames on a still screen.
 const IDLE_REFRESH: Duration = Duration::from_secs(1);
 
-/// What the compositor thread reports back once it's up and listening.
 struct Ready {
     socket_name: OsString,
     loop_signal: LoopSignal,
 }
 
-/// Where the app is drawn inside the stream, in stream pixels.
+/// Stream pixels.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct ViewRect {
     pub x: i32,
@@ -103,29 +89,22 @@ pub struct ViewRect {
     pub height: i32,
 }
 
-/// A request to re-size/re-time the running compositor, sent once the accessory's real display
-/// parameters are known. `ack` lets [`Compositor::reconfigure`] block until the mode is live.
 struct ReconfigureRequest {
     width: u32,
     height: u32,
-    /// Refresh rate in fps; `0` (accessory didn't report one) falls back to the default.
+    /// 0 for the default.
     fps: u32,
-    /// The accessory's view: origin and size within the stream. `None` covers the whole of it.
+    /// `None` covers the whole stream.
     view: Option<ViewRect>,
-    /// Reports back `Ok(true)` if the mode actually changed, `Ok(false)` if it was already at
-    /// these parameters, or the failure.
+    /// Whether the mode changed.
     ack: std::sync::mpsc::Sender<std::result::Result<bool, String>>,
 }
 
-/// How many buffers are cycled for whatever gets handed to the encoder. One in flight is not
-/// enough - GStreamer holds a pushed dmabuf until the encoder is done with it, so re-rendering
-/// into it immediately would tear the frame being encoded.
+/// GStreamer holds a pushed dmabuf until it's encoded.
 const FORWARDED_POOL: usize = 4;
 
-/// Handle to a running internal compositor. Dropping it stops the compositor thread - the session
-/// flow restarts on failure, so a leaked compositor per restart would pile up.
+/// Dropping it stops the thread.
 pub struct Compositor {
-    /// Wayland socket name to point desktop client apps at (via `WAYLAND_DISPLAY`).
     pub socket_name: OsString,
     frame_rx: tokio::sync::watch::Receiver<Option<Arc<CapturedFrame>>>,
     touch_tx: calloop::channel::Sender<TouchEvent>,
@@ -136,11 +115,7 @@ pub struct Compositor {
 }
 
 impl Compositor {
-    /// Start a headless compositor rendering at `width`x`height` @ `fps` on `render_node`.
-    /// `frame_format` must match the resolved encode backend - it picks whether frames are
-    /// forwarded as a dmabuf, converted to NV12 on the GPU first, or read back to system memory.
-    /// Blocks until the socket is listening; the size/rate are a starting point, refined later by
-    /// [`reconfigure`](Self::reconfigure).
+    /// `frame_format` must match the encode backend. Blocks until the socket is listening.
     pub fn start(
         render_node: String,
         frame_format: FrameFormat,
@@ -152,8 +127,6 @@ impl Compositor {
         let (frame_tx, frame_rx) = tokio::sync::watch::channel(None);
         let (touch_tx, touch_rx) = calloop::channel::channel::<TouchEvent>();
         let (control_tx, control_rx) = calloop::channel::channel::<ReconfigureRequest>();
-        // Setup runs on the compositor thread and reports readiness (or a setup error) back here,
-        // so `start` can return a ready-to-use handle.
         let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<Ready>>();
         let frame_requested = Arc::new(AtomicBool::new(false));
         let thread_frame_requested = frame_requested.clone();
@@ -204,19 +177,16 @@ impl Compositor {
             .map_err(|e| eyre!("send touch to compositor: {e}"))
     }
 
-    /// Ask for a frame even if nothing has changed - what a keyframe request needs, since a
-    /// keyframe can only ride out on a frame that gets published.
+    /// A keyframe needs a published frame to ride on.
     pub fn request_frame(&self) {
         self.frame_requested.store(true, Ordering::Relaxed);
     }
 
-    /// A handle for [`Compositor::request_frame`] that can outlive a borrow of the compositor.
     pub fn frame_requester(&self) -> Arc<AtomicBool> {
         self.frame_requested.clone()
     }
 
-    /// Re-size and re-time the running compositor, blocking until the mode is applied. Returns
-    /// whether it actually changed (`false` = already at these parameters).
+    /// Blocks until applied; returns whether the mode changed.
     pub fn reconfigure(
         &self,
         width: u32,
@@ -243,7 +213,6 @@ impl Compositor {
 
 impl Drop for Compositor {
     fn drop(&mut self) {
-        // Tear down the Wayland socket and render loop, so a session restart starts clean.
         self.loop_signal.stop();
         self.loop_signal.wakeup();
         if let Some(thread) = self.thread.take() {
@@ -252,7 +221,6 @@ impl Drop for Compositor {
     }
 }
 
-/// Open the DRM render node to render on. Must be the same GPU as the encoder, for zero-copy.
 pub(crate) fn open_render_node(path: &str) -> Result<std::fs::File> {
     std::fs::OpenOptions::new()
         .read(true)
@@ -261,10 +229,8 @@ pub(crate) fn open_render_node(path: &str) -> Result<std::fs::File> {
         .map_err(|e| eyre!("open render node {path}: {e}"))
 }
 
-/// Bring up a headless GLES renderer on `gbm`'s GPU.
 pub(crate) fn make_renderer(gbm: &RenderDevice) -> Result<GlesRenderer> {
-    // SAFETY: the EGLDisplay/context are used only on this (the compositor) thread; the context
-    // is made current here and never shared across threads.
+    // SAFETY: the display and context stay on this thread.
     let egl_display =
         unsafe { EGLDisplay::new(gbm.clone()) }.map_err(|e| eyre!("create EGLDisplay: {e}"))?;
     let egl_context = EGLContext::new(&egl_display).map_err(|e| eyre!("create EGLContext: {e}"))?;
@@ -273,16 +239,13 @@ pub(crate) fn make_renderer(gbm: &RenderDevice) -> Result<GlesRenderer> {
     Ok(renderer)
 }
 
-/// The compositor's whole state. Lives on the compositor thread only.
 struct State {
     display_handle: DisplayHandle,
     start_time: std::time::Instant,
 
     width: i32,
     height: i32,
-    /// Where the client sits inside the stream, and how big it is. The accessory scales whatever
-    /// frame it is sent across its whole panel, so a reserved strip has to be blank rows in a
-    /// panel-sized frame; sending a view-sized frame just stretches the app over the strip.
+    /// The accessory scales frames to its whole panel, so a reserved strip is blank rows.
     view_offset: Point<i32, Logical>,
     view_size: Size<i32, Logical>,
 
@@ -295,7 +258,7 @@ struct State {
     xdg_shell_state: XdgShellState,
     shm_state: ShmState,
     dmabuf_state: DmabufState,
-    // Held to keep the (xdg-)output/dmabuf globals alive for the session; not otherwise read.
+    // Keeps the globals alive.
     #[allow(dead_code)]
     output_manager_state: OutputManagerState,
     #[allow(dead_code)]
@@ -304,37 +267,27 @@ struct State {
     data_device_state: DataDeviceState,
 
     renderer: GlesRenderer,
-    /// Render targets. Forwarding the rendered dmabuf cycles through a pool, since GStreamer holds
-    /// it until consumed; the readback and NV12 modes reuse one buffer, because what leaves the
-    /// compositor is a copy made before the next frame starts.
+    /// A pool only when forwarding dmabufs; the other modes copy out.
     render_pool: Vec<Dmabuf>,
     pool_idx: usize,
     frame_format: FrameFormat,
-    /// The GPU ARGB->NV12 pass and its own pool of NV12 targets. `Some` exactly when
-    /// `frame_format` is [`FrameFormat::Nv12`].
+    /// `Some` exactly for [`FrameFormat::Nv12`].
     nv12: Option<Nv12Converter>,
     damage_tracker: OutputDamageTracker,
-    /// Set by any client commit; cleared when the frame it produced has been published. The
-    /// render timer publishes only when it is set - a still screen costs no frames.
     dirty: bool,
     last_published: std::time::Instant,
     frame_tx: tokio::sync::watch::Sender<Option<Arc<CapturedFrame>>>,
-    /// Kept so `reconfigure` can re-allocate the render pool at a new size.
     allocator: GbmAllocator<DrmDeviceFd>,
     modifiers: Vec<smithay::backend::allocator::Modifier>,
-    /// Render-timer period, re-read each tick so `reconfigure` can change the framerate live.
+    /// Re-read each tick.
     frame_interval: Duration,
-    /// How long the last published frame spent in its ARGB->NV12 step, for the cadence stats.
-    /// Zero on the paths that have no such step.
+    /// For stats.
     convert_time: Duration,
-    /// Publish on every tick rather than only on damage (`SLIPSTREAM_FORCE_FRAMES`). For measuring
-    /// the render path at full rate on a still screen, which otherwise publishes about once a
-    /// second and so says nothing about per-frame cost.
+    /// `SLIPSTREAM_FORCE_FRAMES`: publish every tick, for measuring.
     force_frames: bool,
 }
 
 impl State {
-    /// Which conversion the published frames go through, for the stats line.
     fn path_label(&self) -> &'static str {
         if self.nv12.is_some() {
             "gpu-nv12"
@@ -345,8 +298,6 @@ impl State {
         }
     }
 
-    /// Render the desktop into the current pool buffer and publish it - either as the dmabuf
-    /// itself (zero-copy) or read back into system memory (CPU path).
     fn render_and_publish(&mut self) {
         let idx = self.pool_idx;
         let clear = [0.0, 0.0, 0.0, 1.0];
@@ -381,7 +332,6 @@ impl State {
         self.convert_time = Duration::ZERO;
         if let Some(nv12) = self.nv12.as_mut() {
             drop(fb);
-            // No readback: the frame never leaves the GPU, it just changes format.
             let convert_start = std::time::Instant::now();
             let converted = nv12.convert(&mut self.renderer);
             self.convert_time = convert_start.elapsed();
@@ -395,15 +345,13 @@ impl State {
             }
         } else if self.frame_format == FrameFormat::Argb {
             drop(fb);
-            // The clone shares the fds; cycling the pool avoids overwriting a buffer the encoder
-            // is still reading.
             let buf = self.render_pool[idx].clone();
             let _ = self
                 .frame_tx
                 .send(Some(Arc::new(CapturedFrame::Dmabuf(buf))));
             self.pool_idx = (idx + 1) % self.render_pool.len();
         } else {
-            // GL readback rather than a dmabuf mmap, so it works with any modifier.
+            // GL readback works with any modifier.
             let region = Rectangle::<i32, BufferCoord>::from_size((self.width, self.height).into());
             match self
                 .renderer
@@ -415,7 +363,7 @@ impl State {
                             data: bytes.to_vec(),
                             width: self.width as u32,
                             height: self.height as u32,
-                            // Argb8888 native-endian => in-memory bytes B,G,R,X (opaque).
+                            // Argb8888 is BGRx in memory.
                             gst_format: "BGRx",
                         })));
                     }
@@ -429,13 +377,11 @@ impl State {
         self.finish_frame();
     }
 
-    /// A tick with nothing to publish: clients still get their frame callbacks, so one that wants
-    /// to animate is never left waiting on us.
+    /// Clients still get frame callbacks.
     fn idle_tick(&mut self) {
         self.finish_frame();
     }
 
-    /// Tell clients to draw their next frame, then flush - the shared tail of a render tick.
     fn finish_frame(&mut self) {
         let now = self.start_time.elapsed();
         let output = self.output.clone();
@@ -449,9 +395,6 @@ impl State {
         let _ = self.display_handle.flush_clients();
     }
 
-    /// Reallocate the render pool, update the output mode and render-timer period, and reconfigure
-    /// mapped clients to the new fullscreen size. Runs on the compositor thread; the error is a
-    /// `String` so it can cross the ack channel.
     fn reconfigure(
         &mut self,
         width: u32,
@@ -475,11 +418,11 @@ impl State {
             && self.view_offset == view_offset
             && self.view_size == view_size
         {
-            return Ok(false); // already at these parameters
+            return Ok(false);
         }
         tracing::info!("compositor: reconfiguring to {width}x{height} @ {fps}fps");
 
-        // First, so a failure leaves the old pool and mode untouched.
+        // Allocated first, so a failure leaves the old mode intact.
         let pool_size = self.render_pool.len();
         let mut new_pool = Vec::with_capacity(pool_size);
         for _ in 0..pool_size {
@@ -489,9 +432,7 @@ impl State {
                 .map_err(|e| format!("allocate render buffer: {e}"))?;
             new_pool.push(buffer.export().map_err(|e| format!("export dmabuf: {e}"))?);
         }
-        // The NV12 targets and source texture are sized to the old mode, so the conversion is
-        // rebuilt around the new pool - before anything is swapped in, so a failure leaves the
-        // compositor rendering at the old size rather than at one it cannot publish.
+        // Also before anything is swapped in.
         let new_nv12 = match self.frame_format {
             FrameFormat::Nv12 => Some(
                 Nv12Converter::new(
@@ -531,7 +472,7 @@ impl State {
         self.output.set_preferred(mode);
         self.damage_tracker = OutputDamageTracker::from_output(&self.output);
 
-        // Cloned out first: remapping borrows the space that `elements()` is walking.
+        // Remapping borrows the space.
         let windows: Vec<Window> = self.space.elements().cloned().collect();
         for window in windows {
             if let Some(toplevel) = window.toplevel() {
@@ -545,8 +486,7 @@ impl State {
             self.space.map_element(window, view_offset, true);
         }
 
-        // So a subscriber connecting right after this returns - the encoder does - latches its
-        // caps onto the new dimensions, not a stale frame still sitting in the watch channel.
+        // So the encoder, subscribing next, doesn't latch caps from a stale frame.
         self.render_and_publish();
         Ok(true)
     }
@@ -562,11 +502,7 @@ impl State {
         let slot = Some(event.slot).into();
         match event.event_type {
             TouchEventType::Down => {
-                // Clamping alone isn't enough: an edge pixel the app's surface or input region
-                // doesn't cover still misses, so down needs the same fallback motion uses.
                 let focus = self.touch_focus(loc);
-                // Both points: the accessory's bottom edge arrives one row past the surface, and
-                // only the clamped one decides whether focus latches.
                 tracing::debug!(
                     "inject_touch DOWN slot={} reported=({},{}) clamped=({},{}) output={}x{} focus={}",
                     event.slot,
@@ -634,12 +570,8 @@ impl State {
             })
     }
 
-    /// Touch focus, falling back to the top window when the point hits nothing.
-    ///
-    /// Wayland latches focus at down, so a down that misses drops the whole sequence - and the
-    /// points that miss are the screen edges, which is where Android's system gestures live. A
-    /// miss here means the app's surface doesn't cover the output to the pixel, or its input
-    /// region doesn't; in a single-app kiosk, giving the edge to the app beats losing the gesture.
+    /// Falls back to the top window: focus latches at down, and misses happen at the edges, where
+    /// system gestures start.
     fn touch_focus(&self, pos: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
         if let Some(focus) = self.surface_under(pos) {
             return Some(focus);
@@ -650,8 +582,7 @@ impl State {
         Some((surface, location.to_f64()))
     }
 
-    /// Accessory coordinates, clamped into the output. A digitizer that reports one row past the
-    /// last pixel would otherwise put every bottom-edge swipe outside every surface.
+    /// Clamped: some digitizers report one row past the last pixel.
     fn touch_location(&self, event: &TouchEvent) -> Point<f64, Logical> {
         Point::from((
             event.x.clamp(0.0, (self.width - 1).max(0) as f64),
@@ -660,7 +591,7 @@ impl State {
     }
 }
 
-/// `p50/p95/max` in milliseconds, for the cadence stats. Sorts in place.
+/// Sorts in place.
 fn percentiles(samples: &mut [Duration]) -> String {
     if samples.is_empty() {
         return "-".into();
@@ -696,8 +627,7 @@ fn run(
     let gbm = GbmDevice::new(device_fd).map_err(|e| eyre!("create GbmDevice: {e}"))?;
     let mut renderer = make_renderer(&gbm)?;
 
-    // A modifier the GPU can render *into* - NVIDIA rejects a Linear dmabuf but accepts its own
-    // tiled modifiers. Falls back to Linear if the driver advertises none.
+    // NVIDIA won't render into Linear.
     let render_modifiers: Vec<smithay::backend::allocator::Modifier> = renderer
         .egl_context()
         .dmabuf_render_formats()
@@ -709,8 +639,7 @@ fn run(
         "compositor: {} renderable Argb8888 modifier(s) on this GPU",
         render_modifiers.len()
     );
-    // An empty intersection keeps the full set: guessing wrong here would break rendering
-    // outright, where letting negotiation fail at least says so.
+    // An empty intersection keeps the full set, so negotiation fails loudly.
     let render_modifiers = if importable_modifiers.is_empty() {
         render_modifiers
     } else {
@@ -735,15 +664,11 @@ fn run(
         }
     };
     let mut allocator = GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING);
-    // Owned so `reconfigure` can re-allocate the pool at a new size later.
     let modifiers: Vec<smithay::backend::allocator::Modifier> = if render_modifiers.is_empty() {
         vec![smithay::backend::allocator::Modifier::Linear]
     } else {
         render_modifiers
     };
-    // The encoder holds a forwarded dmabuf until consumed, so that mode needs a pool. The other
-    // two reuse one buffer: readback is synchronous, and the NV12 pass has finished reading the
-    // ARGB buffer by the time it returns - its own targets are the ones cycled.
     let pool_size = if frame_format == FrameFormat::Argb {
         FORWARDED_POOL
     } else {
@@ -793,8 +718,7 @@ fn run(
     let data_device_state = DataDeviceState::new::<State>(&dh);
     let popups = PopupManager::default();
 
-    // Without zwp_linux_dmabuf_v1, GPU-accelerated clients have only wl_shm, and Waydroid in
-    // particular cannot render at all.
+    // Waydroid can't render without it.
     let mut dmabuf_state = DmabufState::new();
     let dmabuf_formats: Vec<_> = renderer.dmabuf_formats().into_iter().collect();
     let dmabuf_global = dmabuf_state.create_global::<State>(&dh, dmabuf_formats);
@@ -804,7 +728,6 @@ fn run(
         .map_err(|e| eyre!("add keyboard: {e}"))?;
     seat.add_touch();
 
-    // At exactly the accessory's resolution, so nothing downstream has to scale.
     let output = Output::new(
         "carplay".to_string(),
         PhysicalProperties {
@@ -831,7 +754,6 @@ fn run(
     space.map_output(&output, (0, 0));
     let damage_tracker = OutputDamageTracker::from_output(&output);
 
-    // Listening socket for desktop client apps.
     let listening_socket =
         ListeningSocketSource::new_auto().map_err(|e| eyre!("create wayland socket: {e}"))?;
     let socket_name = listening_socket.socket_name().to_os_string();
@@ -869,7 +791,6 @@ fn run(
         })
         .map_err(|e| eyre!("insert touch source: {e}"))?;
 
-    // Reconfigure requests (resolution/refresh learned from AirPlay after startup).
     loop_handle
         .insert_source(control_rx, |event, _, state: &mut State| {
             if let calloop::channel::Event::Msg(req) = event {
@@ -882,18 +803,14 @@ fn run(
         })
         .map_err(|e| eyre!("insert control source: {e}"))?;
 
-    // A fixed deadline rather than "now + interval", so render time doesn't accumulate into the
-    // period and sag the rate under load.
+    // Deadlines advance by the interval, so render time doesn't stretch the period.
     let frame_interval = Duration::from_micros(1_000_000 / fps as u64);
     let mut next_deadline = std::time::Instant::now() + frame_interval;
-    // Cadence stats, logged ~every 5s.
     let mut stat_count: u32 = 0;
     let mut stat_published: u32 = 0;
     let mut stat_render_max = Duration::ZERO;
     let mut stat_since = std::time::Instant::now();
-    // Per published frame: the whole tick, and the ARGB->NV12 step within it. The step runs from
-    // the end of composition's submission to the NV12 buffer being ready - the GPU pass ends in a
-    // finish - so it includes waiting for composition's own GPU work, not just the conversion.
+    // The NV12 step includes waiting on composition's GPU work.
     let mut stat_frame: Vec<Duration> = Vec::new();
     let mut stat_convert: Vec<Duration> = Vec::new();
     loop_handle
@@ -901,8 +818,6 @@ fn run(
             Timer::from_duration(frame_interval),
             move |_, _, state: &mut State| {
                 let render_start = std::time::Instant::now();
-                // A frame every IDLE_REFRESH even when nothing moves: the decoder gets a heartbeat,
-                // and a keyframe asked for on a still screen has a buffer to ride out on.
                 let publish = state.dirty
                     || state.force_frames
                     || frame_requested.swap(false, Ordering::Relaxed)
@@ -959,7 +874,6 @@ fn run(
         start_time: std::time::Instant::now(),
         width: width as i32,
         height: height as i32,
-        // No accessory yet, so the app covers the whole stream until one reports its view.
         view_offset: (0, 0).into(),
         view_size: (width as i32, height as i32).into(),
         space,
@@ -1011,8 +925,6 @@ fn run(
     Ok(())
 }
 
-// ---- Wayland protocol handlers ----
-
 impl CompositorHandler for State {
     fn compositor_state(&mut self) -> &mut CompositorState {
         &mut self.compositor_state
@@ -1058,7 +970,6 @@ impl XdgShellHandler for State {
     }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
-        // Force every app fullscreen at the accessory's view - single-app kiosk.
         let size = self.view_size;
         surface.with_pending_state(|state| {
             state.size = Some(size);
@@ -1150,7 +1061,7 @@ impl DmabufHandler for State {
         dmabuf: Dmabuf,
         notifier: ImportNotifier,
     ) {
-        // The render loop re-uses this same import when compositing the client's surface.
+        // Rendering reuses this import.
         if self.renderer.import_dmabuf(&dmabuf, None).is_ok() {
             let _ = notifier.successful::<State>();
         } else {

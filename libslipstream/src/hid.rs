@@ -1,11 +1,8 @@
-//! The accessory's buttons and knobs, which it declares in `/info`'s `hidDevices` as USB HID
-//! report descriptors and then sends as `hidSendReport`s. Each descriptor is read for where its
-//! input fields sit in a report and what they mean, so any unit's switchgear decodes the same way;
-//! what they mean is then mapped onto Android key codes (the touchscreen is handled elsewhere).
+//! Decodes `hidSendReport`s against the descriptors in `/info`'s `hidDevices` into Android key
+//! events. Touch is handled elsewhere.
 
 use std::collections::HashMap;
 
-/// A key going down or up, as an Android `KeyEvent` key code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeyEvent {
     pub code: u32,
@@ -32,22 +29,19 @@ mod key {
     pub const VOICE_ASSIST: u32 = 231;
 }
 
-/// The accessory's Siri button, which comes as a `requestSiri` command rather than a HID report.
+/// For `requestSiri`, which arrives as a command.
 pub fn voice_assist(down: bool) -> KeyEvent {
     KeyEvent { code: key::VOICE_ASSIST, down }
 }
 
-/// The key a (usage page, usage) stands for, if any.
 fn key_for(page: u16, usage: u16) -> Option<u32> {
     Some(match (page, usage) {
-        // Button page: the first is a knob's press.
+        // A knob's press.
         (0x09, 1) => key::DPAD_CENTER,
-        // Generic desktop D-pad.
         (0x01, 0x90) => key::DPAD_UP,
         (0x01, 0x91) => key::DPAD_DOWN,
         (0x01, 0x92) => key::DPAD_RIGHT,
         (0x01, 0x93) => key::DPAD_LEFT,
-        // Consumer: application control and media transport.
         (0x0c, 0x223) => key::HOME,
         (0x0c, 0x224) => key::BACK,
         (0x0c, 0xb0) => key::MEDIA_PLAY,
@@ -56,14 +50,12 @@ fn key_for(page: u16, usage: u16) -> Option<u32> {
         (0x0c, 0xb6) => key::MEDIA_PREVIOUS,
         (0x0c, 0xb7) => key::MEDIA_STOP,
         (0x0c, 0xcd) => key::MEDIA_PLAY_PAUSE,
-        // Telephony: answer and hang up.
         (0x0b, 0x20) => key::HEADSETHOOK,
         (0x0b, 0x26) => key::ENDCALL,
         _ => return None,
     })
 }
 
-/// One input field of a report.
 #[derive(Debug, Clone, PartialEq)]
 struct Field {
     page: u16,
@@ -74,16 +66,16 @@ struct Field {
     signed: bool,
 }
 
-/// What a device's reports carry, from its descriptor; and what they last held, for edges.
 #[derive(Debug, Clone)]
 pub struct Device {
     pub name: String,
     fields: Vec<Field>,
+    /// Previous values, for edge detection.
     last: Vec<i32>,
 }
 
 impl Device {
-    /// None for a descriptor with nothing mapped onto keys - the touchscreen, say.
+    /// None when no field maps to a key.
     pub fn new(name: &str, descriptor: &[u8]) -> Option<Device> {
         let fields: Vec<Field> = parse_descriptor(descriptor)
             .into_iter()
@@ -99,9 +91,7 @@ impl Device {
         })
     }
 
-    /// The key events in one report: a press or release per button that changed, and one press
-    /// and release for a dial that moved. One, whatever the amount: the CFMOTO's d-pad sends each
-    /// up or down as a full-scale ±127 turn.
+    /// A dial movement is one step whatever its size: some d-pads send each press as ±127.
     pub fn decode(&mut self, report: &[u8]) -> Vec<KeyEvent> {
         let mut events = Vec::new();
         for (i, field) in self.fields.iter().enumerate() {
@@ -124,12 +114,11 @@ impl Device {
     }
 }
 
-/// A rotary control: Generic Desktop Dial or Wheel, relative.
 fn is_dial(field: &Field) -> bool {
     field.page == 0x01 && matches!(field.usage, 0x37 | 0x38) && field.relative
 }
 
-/// The accessory's switchgear, by the `uuid` its reports carry.
+/// Keyed by the `uuid` reports carry.
 pub fn devices<'a>(
     declared: impl IntoIterator<Item = (&'a str, &'a str, &'a [u8])>,
 ) -> HashMap<String, Device> {
@@ -157,8 +146,7 @@ fn read(report: &[u8], field: &Field) -> i32 {
     }
 }
 
-/// The input fields a report descriptor lays out, in report order. Enough of HID's item grammar
-/// for buttons, consumer keys and dials: global page/min/size/count, local usages, Input mains.
+/// Input fields in report order. Handles only the items buttons, consumer keys and dials use.
 fn parse_descriptor(descriptor: &[u8]) -> Vec<Field> {
     let mut fields = Vec::new();
     let (mut page, mut logical_min, mut size, mut count) = (0u16, 0i32, 0usize, 0usize);
@@ -182,17 +170,16 @@ fn parse_descriptor(descriptor: &[u8]) -> Vec<Field> {
             _ => 0,
         };
         match (prefix >> 2 & 3, prefix >> 4) {
-            // Global.
             (1, 0) => page = unsigned as u16,
             (1, 1) => logical_min = signed,
             (1, 7) => size = unsigned as usize,
             (1, 9) => count = unsigned as usize,
-            // Local: a 4-byte usage carries its own page.
+            // A 4-byte usage carries its own page.
             (2, 0) if len == 4 => usages.push(((unsigned >> 16) as u16, unsigned as u16)),
             (2, 0) => usages.push((page, unsigned as u16)),
             (2, 1) => usage_range = Some((unsigned, usage_range.map_or(unsigned, |r| r.1))),
             (2, 2) => usage_range = Some((usage_range.map_or(unsigned, |r| r.0), unsigned)),
-            // Main.
+            // Input.
             (0, 8) => {
                 let constant = unsigned & 1 != 0;
                 let relative = unsigned & 4 != 0;
@@ -233,20 +220,19 @@ fn parse_descriptor(descriptor: &[u8]) -> Vec<Field> {
 mod tests {
     use super::*;
 
-    /// The CFMOTO's "Knob & Buttons": select, AC Back, then a signed dial byte.
+    /// CFMOTO "Knob & Buttons".
     const KNOB: &[u8] = &[
         0x05, 0x01, 0x09, 0x08, 0xa1, 0x01, 0x05, 0x09, 0x09, 0x01, 0x15, 0x00, 0x25, 0x01, 0x75,
         0x01, 0x95, 0x01, 0x81, 0x02, 0x05, 0x0c, 0x0a, 0x24, 0x02, 0x95, 0x01, 0x81, 0x02, 0x95,
         0x06, 0x81, 0x01, 0x05, 0x01, 0x09, 0x37, 0x15, 0x81, 0x25, 0x7f, 0x75, 0x08, 0x95, 0x01,
         0x81, 0x06, 0xc0,
     ];
-    /// Its "Media Buttons": play, pause, next, previous, play/pause.
+    /// CFMOTO "Media Buttons".
     const MEDIA: &[u8] = &[
         0x05, 0x0c, 0x09, 0x01, 0xa1, 0x01, 0x15, 0x00, 0x25, 0x01, 0x09, 0xb0, 0x09, 0xb1, 0x09,
         0xb5, 0x09, 0xb6, 0x09, 0xcd, 0x95, 0x05, 0x75, 0x01, 0x81, 0x02, 0x95, 0x03, 0x75, 0x01,
         0x81, 0x01, 0xc0,
     ];
-    /// Its touchscreen, which carries no keys.
     const TOUCH: &[u8] = &[
         0x05, 0x0d, 0x09, 0x04, 0xa1, 0x01, 0x05, 0x0d, 0x09, 0x22, 0xa1, 0x02, 0x05, 0x0d, 0x09,
         0x33, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x01, 0x81, 0x02, 0x75, 0x07, 0x95, 0x01,
@@ -271,7 +257,6 @@ mod tests {
     #[test]
     fn dial_steps_once_either_way() {
         let mut knob = Device::new("Knob & Buttons", KNOB).unwrap();
-        // The d-pad's down and up, as the CFMOTO sends them.
         assert_eq!(
             knob.decode(&[0, 127]),
             vec![

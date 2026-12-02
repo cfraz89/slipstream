@@ -1,29 +1,18 @@
-//! Where slipstream's files live.
-//!
-//! Under the systemd service the answer comes from systemd: `StateDirectory=`/`CacheDirectory=`
-//! create the directories, hand them over in `$STATE_DIRECTORY`/`$CACHE_DIRECTORY`, and (under
-//! `DynamicUser=`) keep them out of reach of a recycled UID. Left to XDG instead, all of it lands
-//! under the service's `HOME` - `/var/lib/slipstream/.cache/slipstream/displays.json` and friends - which
-//! buries a cache inside the state directory, where `systemctl clean` will never find it.
-//!
-//! Anywhere else - a developer run, a test - the XDG dirs under `$HOME` are still the right answer.
+//! systemd's `$STATE_DIRECTORY`/`$CACHE_DIRECTORY` under the service, XDG otherwise.
 
 use std::io::Result;
 use std::path::PathBuf;
 
-/// System-wide config, and the only place the service ever finds one: its `HOME`
-/// (`/var/lib/slipstream`) has no `.config`, so the XDG lookup below always misses there.
+/// The service's only config location.
 const ETC_DIR: &str = "/etc/slipstream";
 
-/// A directory systemd set up for this unit. The variable is documented as a colon-separated list,
-/// one entry per name given to the directive, so take the first rather than the whole string.
+/// The variable is a colon-separated list.
 fn systemd_dir(var: &str) -> Option<PathBuf> {
     let value = std::env::var(var).ok()?;
     let first = value.split(':').next().filter(|s| !s.is_empty())?;
     Some(PathBuf::from(first))
 }
 
-/// A file slipstream can afford to lose: `$CACHE_DIRECTORY`, else `~/.cache/slipstream/`.
 pub fn cache_file(name: &str) -> Result<PathBuf> {
     match systemd_dir("CACHE_DIRECTORY") {
         Some(dir) => Ok(dir.join(name)),
@@ -31,8 +20,7 @@ pub fn cache_file(name: &str) -> Result<PathBuf> {
     }
 }
 
-/// A config file someone hand-wrote: their own `~/.config/slipstream/`, else `/etc/slipstream/`. `None`
-/// if neither has it - every setting has a default, so no file is not an error.
+/// User config first, then `/etc/slipstream`.
 pub fn config_file(name: &str) -> Option<PathBuf> {
     xdg::BaseDirectories::with_prefix("slipstream")
         .get_config_home()
@@ -44,7 +32,6 @@ pub fn config_file(name: &str) -> Option<PathBuf> {
         })
 }
 
-/// A file that has to survive: `$STATE_DIRECTORY`, else the XDG data dir.
 pub fn state_file(name: &str) -> Result<PathBuf> {
     match systemd_dir("STATE_DIRECTORY") {
         Some(dir) => Ok(dir.join(name)),
@@ -54,7 +41,6 @@ pub fn state_file(name: &str) -> Result<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    /// Only the first entry of a `$STATE_DIRECTORY`-style list is a usable path.
     #[test]
     fn takes_the_first_directory_of_a_list() {
         // SAFETY: single-threaded test, and the variable is read nowhere else here.

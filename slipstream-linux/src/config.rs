@@ -1,11 +1,9 @@
-//! slipstream runtime configuration, loaded from a TOML file (see [`Config::load`]), overridable by
-//! `SLIPSTREAM_*` environment variables and CLI flags.
+//! TOML config, overridden by `SLIPSTREAM.*` env vars and CLI flags.
 use std::path::{Path, PathBuf};
 
 use eyre::{Result, eyre};
 use serde::Deserialize;
 
-/// Top-level config. Every field has a default, so a missing/partial file is fine.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -19,13 +17,10 @@ pub struct Config {
     pub portal: Portal,
 }
 
-/// The config portal and the setup access point it is reached on.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct Portal {
-    /// Off means no portal and no setup AP - slipstream runs on `config.toml` alone. Worth turning
-    /// off on a board that is configured and installed, since the portal can change the head unit
-    /// and the WiFi network of anyone who reaches it.
+    /// Also the setup AP. Anyone who reaches the portal can change the head unit and network.
     pub enabled: bool,
 }
 
@@ -35,20 +30,15 @@ impl Default for Portal {
     }
 }
 
-/// Which physical adapter plays which role, on a board with more than one.
-///
-/// Both accept an interface name (`wlan0`) or a MAC, and both may be left unset - see
-/// [`Wifi::selector`] for what that resolves to.
+/// Interface names or MACs; unset lets the backend choose.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct Wifi {
-    /// Associates with the head unit's access point.
     pub carplay: String,
-    /// Carries the internet uplink, and hosts the setup AP when there is nothing to connect to.
+    /// Also hosts the setup AP.
     pub uplink: String,
 }
 
-/// The two things a WiFi adapter can be doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WifiRole {
     Carplay,
@@ -56,7 +46,6 @@ pub enum WifiRole {
 }
 
 impl Wifi {
-    /// The configured selector for a role, or `None` to let the backend work it out.
     pub fn selector(&self, role: WifiRole) -> Option<&str> {
         let s = match role {
             WifiRole::Carplay => self.carplay.trim(),
@@ -66,14 +55,13 @@ impl Wifi {
     }
 }
 
-/// What slipstream's hands-free gateway answers the unit's identity probe with. The defaults are an
-/// iPhone's: a unit that gates CarPlay on the model string accepts nothing else.
+/// Answers to the unit's AT identity probe; defaults are an iPhone's.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct Hfp {
     pub manufacturer: String,
     pub model: String,
-    /// Only ever displayed by the unit, so left out of `+CNUM`/`+COPS` when unset.
+    /// Display only; omitted when unset.
     pub number: Option<String>,
     pub operator: Option<String>,
 }
@@ -91,22 +79,20 @@ impl Default for Hfp {
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
-/// Which head unit to connect to.
 pub struct Bluetooth {
     pub device: String,
 }
 
-/// The head unit a run is aiming at.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
-    /// Take whichever CarPlay-capable unit is in range, strongest signal first.
+    /// Strongest unit in range.
     Auto,
-    /// One specific unit, by MAC or advertised name.
+    /// MAC or advertised name.
     Selector(String),
 }
 
 impl Target {
-    /// `None` for an unset (or whitespace-only) setting, which means nothing to connect to.
+    /// `None` when blank.
     pub fn parse(s: &str) -> Option<Self> {
         let s = s.trim();
         if s.is_empty() {
@@ -118,7 +104,6 @@ impl Target {
         }
     }
 
-    /// The MAC this target names, if it names one at all.
     pub fn address(&self) -> Option<&str> {
         match self {
             Self::Auto => None,
@@ -136,16 +121,13 @@ impl std::fmt::Display for Target {
     }
 }
 
-/// Video source: run our own app, or capture the existing desktop via the portal.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Source {
-    /// Run `[app] command` in slipstream's own headless compositor and stream that (default).
+    /// `[app] command` in our headless compositor.
     #[default]
     App,
-    /// Capture the user's existing Wayland desktop via xdg-desktop-portal (ScreenCast) and inject
-    /// input via RemoteDesktop. Needs a running desktop session with a portal backend; `[app]`,
-    /// `[display]`, and the display cache are ignored in this mode.
+    /// The running desktop via xdg-desktop-portal. Ignores `[app]`, `[display]` and the cache.
     Desktop,
 }
 
@@ -162,22 +144,14 @@ impl Source {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct Graphics {
-    /// Which DRM device to render *and* encode on (they must match for zero-copy). One of:
-    /// `"auto"`, a driver name (`"nvidia"`, `"amdgpu"`, `"i915"`, ...), a render-node path
-    /// (`"/dev/dri/renderD128"`), or a numeric index (`"0"` -> `renderD128`, `"1"` -> `renderD129`).
+    /// Render and encode device: `auto`, a driver name, a render node path, or an index.
     pub drm_device: String,
-    /// Zero-copy encode mode: `"auto"` (try it, fall back to software with a warning), `true`
-    /// (require it - error out if the pipeline can't be built), or `false` (software).
     pub zerocopy: ZeroCopyMode,
-    /// Video codec: `"auto"` (HEVC, which is what an iPhone sends), `"hevc"`, or `"h264"` for an
-    /// accessory that needs the older one.
     pub codec: CodecChoice,
-    /// Target bitrate in kbit/s. Variable, so this is a ceiling. Kept modest by default: the
-    /// accessory's WiFi link is the bottleneck, and overshooting it shows up as stutter.
+    /// kbit/s ceiling. The accessory's WiFi is the bottleneck.
     pub bitrate: u32,
 }
 
-/// Default video bitrate, in kbit/s (3 Mbit/s).
 pub const DEFAULT_BITRATE_KBPS: u32 = 3000;
 
 impl Default for Graphics {
@@ -191,15 +165,12 @@ impl Default for Graphics {
     }
 }
 
-/// Zero-copy selection. Accepts either a bool (`true`/`false`) or a string (`"auto"`/`"true"`/
-/// `"false"`) in the TOML so `zerocopy = true` and `zerocopy = "auto"` both work.
+/// A bool or `"auto"` in TOML.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ZeroCopyMode {
-    /// Try zero-copy; on any failure fall back to software (with a warning).
+    /// Falls back to software.
     Auto,
-    /// Require zero-copy; error out if it can't be set up.
     Force,
-    /// Software encode only.
     Off,
 }
 
@@ -232,9 +203,7 @@ impl ZeroCopyMode {
     }
 }
 
-/// Which codec to encode the screen stream in. `Auto` resolves to HEVC: an iPhone sends it even to
-/// a unit that advertises no codec support, so there is nothing reliable to negotiate against - see
-/// `encode::resolve_codec`.
+/// See `encode::resolve_codec` for `Auto`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CodecChoice {
     #[default]
@@ -265,8 +234,7 @@ impl<'de> Deserialize<'de> for CodecChoice {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct Display {
-    /// Initial compositor size/rate, used before the accessory reports its display over AirPlay.
-    /// Set to the accessory's values so an app that can't live-resize boots correct.
+    /// Until the accessory reports its display. Match it for apps that can't resize.
     pub width: u32,
     pub height: u32,
     pub fps: u32,
@@ -285,12 +253,10 @@ impl Default for Display {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct App {
-    /// Desktop command to stream (run via `sh -c`). Empty = stream black until a client connects.
+    /// Via `sh -c`. Empty streams black.
     pub command: String,
-    /// `true`: launched at startup and left to resize itself. `false` (apps that fix their
-    /// resolution at boot, e.g. Waydroid): held until the accessory's resolution is known.
+    /// When false, launch waits for the accessory's resolution.
     pub resizable: bool,
-    /// A background process `command` needs running - see [`AppService`].
     pub service: AppService,
 }
 
@@ -304,17 +270,15 @@ impl Default for App {
     }
 }
 
-/// A background process `[app] command` depends on, brought up before it and taken down after it.
-/// All three run via `sh -c`.
+/// Started before `[app] command`, stopped after. All via `sh -c`.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct AppService {
-    /// Long-running, spawned with `WAYLAND_DISPLAY` pointing at slipstream's compositor. Empty
-    /// disables the whole section.
+    /// Gets our `WAYLAND_DISPLAY`. Empty disables the section.
     pub start: String,
-    /// Polled until it exits 0, between `start` and `[app] command`. Empty = don't wait.
+    /// Polled until it exits 0.
     pub ready: String,
-    /// Graceful stop, given a chance to end `start` before it is signalled.
+    /// Tried before signalling.
     pub stop: String,
 }
 
@@ -324,8 +288,7 @@ impl AppService {
     }
 }
 
-/// Command-line arguments. `-c` picks the config file; the rest override individual config
-/// settings (flag > env var > config file > default).
+/// Flags override env vars, which override the file.
 #[derive(Debug, Clone, clap::Parser)]
 #[command(about = "Wireless CarPlay bridge - streams a Wayland desktop to an accessory head unit")]
 pub struct Cli {
@@ -372,8 +335,6 @@ pub struct Cli {
 }
 
 impl Config {
-    /// Load config from [`config_file`], then apply overrides: environment variables, then CLI
-    /// flags (highest precedence).
     pub fn load(cli: &Cli) -> Result<Config> {
         let path = config_file(cli)?;
 
@@ -381,12 +342,10 @@ impl Config {
         if let Some(p) = &path {
             builder = builder.add_source(config::File::from(p.clone()));
         }
-        // The config portal's own file, over the hand-written one - see `crate::stored_settings`.
         if let Some(p) = crate::stored_settings::StoredSettings::path().filter(|p| p.exists()) {
             builder = builder.add_source(config::File::from(p));
         }
-        // `SLIPSTREAM.<dotted.path>` overrides any setting - dots throughout, including the prefix
-        // separator (not the crate's default `_`), to match the config paths.
+        // `SLIPSTREAM.<dotted.path>`: dots for the prefix too, to match config paths.
         builder = builder.add_source(
             config::Environment::with_prefix("SLIPSTREAM")
                 .prefix_separator(".")
@@ -402,20 +361,16 @@ impl Config {
         Ok(cfg)
     }
 
-    /// The desktop command to launch, if any.
     pub fn desktop_command(&self) -> &str {
         self.app.command.trim()
     }
 
-    /// The configured head unit, or `None` if unset.
     pub fn bluetooth_device(&self) -> Option<Target> {
         Target::parse(&self.bluetooth.device)
     }
 }
 
-/// The config file to read: an explicit `--config` (which must exist), else the user's
-/// `~/.config/slipstream/config.toml`, else `/etc/slipstream/config.toml` (the systemd service's `HOME`
-/// has no `.config`, so it lands there), else none (all defaults).
+/// An explicit `--config` must exist.
 fn config_file(cli: &Cli) -> Result<Option<PathBuf>> {
     match &cli.config {
         Some(p) => {
@@ -428,7 +383,6 @@ fn config_file(cli: &Cli) -> Result<Option<PathBuf>> {
     }
 }
 
-/// Apply `--*` flags over a loaded config, highest precedence of the override chain.
 fn apply_cli_overrides(cfg: &mut Config, cli: &Cli) -> Result<()> {
     if let Some(v) = &cli.source {
         cfg.source = Source::parse(v)?;
@@ -466,13 +420,12 @@ fn apply_cli_overrides(cfg: &mut Config, cli: &Cli) -> Result<()> {
     Ok(())
 }
 
-/// The kernel driver of the GPU that renders the desktop - the driver of the card with a connected
-/// display. Used to pick a zero-copy encoder on the same GPU the ScreenCast dmabuf lives on.
+/// The driver of the card with a connected display, where ScreenCast dmabufs live.
 pub fn desktop_render_driver() -> Option<String> {
     for entry in std::fs::read_dir("/sys/class/drm").ok()?.flatten() {
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        // Connector dirs look like "card1-eDP-1"; skip the bare "card1" / "renderD*" nodes.
+        // Connectors look like "card1-eDP-1".
         let Some((card, _connector)) = name.split_once('-') else {
             continue;
         };
@@ -494,7 +447,6 @@ pub fn desktop_render_driver() -> Option<String> {
     None
 }
 
-/// The kernel driver behind a `/dev/dri/renderD*` path. `None` if sysfs can't say.
 pub fn render_node_driver(node: &str) -> Option<String> {
     let name = Path::new(node).file_name()?.to_string_lossy().into_owned();
     std::fs::read_link(format!("/sys/class/drm/{name}/device/driver"))
@@ -503,11 +455,9 @@ pub fn render_node_driver(node: &str) -> Option<String> {
         .map(|n| n.to_string_lossy().into_owned())
 }
 
-/// Resolve the configured `drm_device` selector to a concrete render-node path.
 pub fn resolve_render_node(selector: &str) -> Result<String> {
     let sel = selector.trim();
 
-    // Explicit device path.
     if sel.starts_with('/') {
         return if Path::new(sel).exists() {
             Ok(sel.to_string())
@@ -528,7 +478,7 @@ pub fn resolve_render_node(selector: &str) -> Result<String> {
             Ok(pick.0.clone())
         }
         other => {
-            // Numeric index: 0 -> renderD128, 1 -> renderD129, ...
+            // 0 is renderD128.
             if let Ok(idx) = other.parse::<u32>() {
                 let path = format!("/dev/dri/renderD{}", 128 + idx);
                 return if Path::new(&path).exists() {
@@ -537,7 +487,6 @@ pub fn resolve_render_node(selector: &str) -> Result<String> {
                     Err(eyre!("drm_device index {idx} ({path}) does not exist"))
                 };
             }
-            // Driver name (e.g. "nvidia", "amdgpu", "i915").
             nodes
                 .iter()
                 .find(|(_, drv)| drv.eq_ignore_ascii_case(other))
@@ -554,7 +503,6 @@ pub fn resolve_render_node(selector: &str) -> Result<String> {
     }
 }
 
-/// All `/dev/dri/renderD*` nodes with their kernel driver (from sysfs), sorted by node name.
 fn enumerate_render_nodes() -> Vec<(String, String)> {
     let Ok(entries) = std::fs::read_dir("/dev/dri") else {
         return Vec::new();
@@ -587,22 +535,19 @@ fn enumerate_render_nodes() -> Vec<(String, String)> {
         .collect()
 }
 
-/// Rank a driver by hardware-encode capability: nvidia first, then amdgpu/i915, then others,
-/// virtual devices last. Lower is better. Only a tiebreak - see [`pick_auto`].
+/// Lower is better; only a tiebreak in [`pick_auto`].
 fn driver_rank(driver: &str) -> u8 {
     match driver {
         "nvidia" | "nvidia-drm" => 0,
         "amdgpu" | "radeon" => 1,
         "i915" | "xe" => 2,
-        "vgem" | "vkms" => 250, // virtual/software - last resort
-        _ => 100,               // unknown / embedded (e.g. v4l2 target)
+        "vgem" | "vkms" => 250,
+        _ => 100,
     }
 }
 
 fn pick_auto(nodes: &[(String, String)]) -> &(String, String) {
-    // A GPU this build can zero-copy encode on beats a nominally faster one it cannot: on a
-    // non-cuda build nvidia has no encode path, so ranking it first would force software encode
-    // with an Intel/AMD GPU sitting idle. `min_by_key` keeps the lowest-numbered node on ties.
+    // Zero-copy capability first: nvidia has no encode path without cuda.
     nodes
         .iter()
         .min_by_key(|(_, drv)| {
@@ -671,14 +616,12 @@ mod tests {
 
     #[test]
     fn app_service_parses_and_defaults_to_disabled() {
-        // No [app.service] at all: nothing to manage.
         assert!(
             !parse_toml("[app]\ncommand = \"foo\"\n")
                 .app
                 .service
                 .is_enabled()
         );
-        // `ready`/`stop` are optional; `start` alone is enough to turn it on.
         let cfg = parse_toml("[app.service]\nstart = \"waydroid session start\"\n");
         assert!(cfg.app.service.is_enabled());
         assert_eq!(cfg.app.service.start, "waydroid session start");
@@ -701,12 +644,11 @@ mod tests {
 
     #[test]
     fn zerocopy_accepts_bool_or_string_and_fills_defaults() {
-        // string form + a partial section: everything else falls back to defaults.
         let cfg = parse_toml("[graphics]\nzerocopy = \"auto\"\n");
         assert_eq!(cfg.graphics.zerocopy, ZeroCopyMode::Auto);
-        assert_eq!(cfg.graphics.drm_device, "auto"); // default kept
-        assert_eq!(cfg.display.width, 1280); // default section
-        assert!(!cfg.app.resizable); // default
+        assert_eq!(cfg.graphics.drm_device, "auto");
+        assert_eq!(cfg.display.width, 1280);
+        assert!(!cfg.app.resizable);
     }
 
     #[test]
@@ -716,7 +658,6 @@ mod tests {
         assert_eq!(Source::parse("desktop").unwrap(), Source::Desktop);
         assert!(Source::parse("internal").is_err());
         assert!(Source::parse("nonsense").is_err());
-        // via config file (serde rename_all=lowercase)
         assert_eq!(parse_toml("source = \"desktop\"\n").source, Source::Desktop);
         assert_eq!(parse_toml("source = \"app\"\n").source, Source::App);
         assert_eq!(parse_toml("").source, Source::App);
@@ -724,7 +665,6 @@ mod tests {
 
     #[test]
     fn env_vars_are_dot_separated() {
-        // SLIPSTREAM.<path> with dots throughout (prefix separator included), matching config paths.
         let mut env = std::collections::HashMap::new();
         env.insert("SLIPSTREAM.SOURCE".to_string(), "desktop".to_string());
         env.insert("SLIPSTREAM.GRAPHICS.ZEROCOPY".to_string(), "false".to_string());
@@ -767,7 +707,6 @@ mod tests {
             Some(Target::Selector("AA:BB:CC:DD:EE:FF".into()))
         );
 
-        // Unset and whitespace-only both read as "no target", which `main` rejects at startup.
         let blank = Config {
             bluetooth: Bluetooth {
                 device: "   ".into(),
@@ -788,7 +727,6 @@ mod tests {
             Target::parse("MYCAR-1234"),
             Some(Target::Selector("MYCAR-1234".into()))
         );
-        // Only a MAC names an address; an advertised name has to be resolved by discovery.
         assert_eq!(
             Target::parse("AA:BB:CC:DD:EE:FF").unwrap().address(),
             Some("AA:BB:CC:DD:EE:FF")
@@ -820,7 +758,6 @@ mod tests {
 
         let cfg = parse_toml("[wifi]\ncarplay = \"wlan0\"\nuplink = \"  \"\n");
         assert_eq!(cfg.wifi.selector(WifiRole::Carplay), Some("wlan0"));
-        // Whitespace is not a selector, it is an unset field.
         assert_eq!(cfg.wifi.selector(WifiRole::Uplink), None);
 
         let cfg = parse_toml("[wifi]\nuplink = \"AA:BB:CC:DD:EE:FF\"\n");
@@ -833,13 +770,12 @@ mod tests {
     #[test]
     fn bitrate_defaults_and_overrides() {
         use clap::Parser;
-        assert_eq!(Config::default().graphics.bitrate, 3000); // 3 Mbit/s
+        assert_eq!(Config::default().graphics.bitrate, 3000);
         assert_eq!(parse_toml("").graphics.bitrate, 3000);
         assert_eq!(
             parse_toml("[graphics]\nbitrate = 8000\n").graphics.bitrate,
             8000
         );
-        // Flag wins, and 0 is rejected rather than handed to an encoder.
         let cli = Cli::parse_from(["slipstream", "--bitrate", "6000"]);
         assert_eq!(Config::load(&cli).unwrap().graphics.bitrate, 6000);
         assert!(Config::load(&Cli::parse_from(["slipstream", "--bitrate", "0"])).is_err());
@@ -866,8 +802,7 @@ mod tests {
         assert!(cfg.app.resizable);
     }
 
-    /// Machine-gated: only asserts on hosts that expose a render node. `auto` must land on a GPU
-    /// this build can zero-copy encode on whenever one exists.
+    /// Skipped without a render node.
     #[test]
     fn auto_prefers_a_gpu_this_build_can_encode_on() {
         let nodes = enumerate_render_nodes();

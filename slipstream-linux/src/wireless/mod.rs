@@ -1,6 +1,4 @@
-//! The wireless CarPlay flow: bring the iAP2 link up over Bluetooth, run the CarPlay init sequence
-//! on it, and hand the accessory's WiFi credentials + handover signal to the caller. The BlueZ
-//! mechanics are in [`bluetooth`]; this is the glue.
+//! iAP2 over Bluetooth up to the WiFi handover.
 
 mod bluetooth;
 mod hfp;
@@ -24,9 +22,7 @@ use slipstream::config::Target;
 
 use crate::wireless::bluetooth::{find_target_device, relink, request_is_target};
 
-/// Handed to the caller: the channel a CarPlay session streams the accessory's credentials over,
-/// and a token it cancels once on the accessory's access point - after which a Bluetooth drop is
-/// the expected ending rather than a failure.
+/// Cancel `handover` once on the accessory's AP; Bluetooth dropping after that is expected.
 pub struct WifiOffhand {
     pub creds_tx: mpsc::Sender<WifiCredentials>,
     pub handover: CancellationToken,
@@ -34,25 +30,22 @@ pub struct WifiOffhand {
 
 const ACCEPT_RETRY_DELAY: Duration = Duration::from_secs(1);
 
-/// How long to wait for the unit to offer its iAP channel before cycling the link, backing off to
-/// a ceiling - cycling a channel about to be opened tears it down.
+/// Before cycling the link, with backoff: cycling a channel about to open tears it down.
 const OFFER_WAIT: Duration = Duration::from_secs(20);
 const OFFER_WAIT_MAX: Duration = Duration::from_secs(60);
 
-/// Retry context for [`attempt_iap2_link`].
 struct LinkCtx {
     host: Arc<IapHost>,
-    /// Resolved in the background; paging is the only thing that needs a `Device`.
+    /// Resolved in the background; only paging needs it.
     device: tokio::sync::watch::Receiver<Option<Device>>,
     target: Target,
     wanted: Option<Address>,
     connect_attempt: Arc<Semaphore>,
 }
 
-/// Why the iAP2 link attempt gave up; drives the retry predicate.
 #[derive(Error, Debug)]
 pub enum LinkAttemptError {
-    /// BlueZ deregistered our profiles; retrying can't help.
+    /// Not retryable.
     #[error("iAP2 profiles stream closed")]
     ProfilesClosed,
     #[error("iAP2 error: {0:?}")]
@@ -65,7 +58,6 @@ pub enum LinkAttemptError {
     TrueAcquireError(#[from] tokio::sync::TryAcquireError),
 }
 
-/// Accept one iAP connection from the configured unit and bring the iAP2 link up on it.
 async fn attempt_iap2_link(
     ctx: &mut LinkCtx,
 ) -> Result<Iap2<bluer::rfcomm::Stream>, LinkAttemptError> {
@@ -73,8 +65,7 @@ async fn attempt_iap2_link(
 
     loop {
         tracing::debug!("Waiting for iAP2 connection requests");
-        // Re-check on every wait - a link can appear after this loop starts (e.g. BlueZ
-        // auto-connecting a trusted device) and we'd never have cycled it.
+        // Rechecked each wait: BlueZ may auto-connect a trusted device meanwhile.
         let mut wait = OFFER_WAIT;
         let rq = loop {
             tokio::select! {
@@ -92,8 +83,7 @@ async fn attempt_iap2_link(
             }
         };
         let from = rq.device();
-        // Profiles are registered adapter-wide, so any bonded unit can land here; match the
-        // configured selector, not a resolved device - there may not be one yet.
+        // Profiles are adapter-wide, and the device may not be resolved yet.
         if !request_is_target(&ctx.host.adapter, from, &ctx.target, ctx.wanted).await {
             tracing::warn!(
                 %from, target = %ctx.target,
@@ -121,11 +111,10 @@ pub async fn wireless_carplay(
     let adapter = &host.adapter;
     let identity = host.identity.clone();
 
-    // Relink one at a time: a second one cancels the first's in-flight connect.
+    // A second relink cancels the first's in-flight connect.
     let connect_attempt = Arc::new(tokio::sync::Semaphore::new(1));
 
-    // Attempt to find target device while simultaneously waiting for iAP2 connection requests.
-    //We can actually be be receiving connection requests before the device is resolved, so we need to resolve it in the background.
+    // Connection requests can arrive before the device resolves.
     let (device_tx, device_rx) = tokio::sync::watch::channel::<Option<Device>>(None);
     let _resolver = AbortOnDropHandle::new(tokio::spawn({
         let adapter = adapter.clone();
@@ -134,10 +123,9 @@ pub async fn wireless_carplay(
         async move {
             match find_target_device(&adapter, &target).await {
                 Ok(device) => {
-                    // Surface the MAC early so the caller can ready settings/cached display before
-                    // WiFi or AirPlay report the real one.
+                    // Early, so cached settings apply before AirPlay reports the display.
                     let _ = accessory_addr_tx.send(Some(device.address().to_string()));
-                    // Page only if there's no link; the accept loop cycles a healthy one itself.
+                    // The accept loop cycles an existing link.
                     if !device.is_connected().await.unwrap_or(false) {
                         relink(&device, &connect_attempt).await;
                     }
@@ -163,7 +151,6 @@ pub async fn wireless_carplay(
             (ctx, res)
         }
     })
-    // Retry the link unless our profiles start returning None.
     .retry(
         ConstantBuilder::new()
             .with_delay(ACCEPT_RETRY_DELAY)

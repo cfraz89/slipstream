@@ -43,13 +43,8 @@ fn into_gadget_configuration<E>(configuration: usb_schema::Configuration<E>) -> 
     config
 }
 
-/// USB class of PTP:
-/// bInterfaceClass         6 Imaging
-/// bInterfaceSubClass      1 Still Image Capture
-/// bInterfaceProtocol      1 Picture Transfer Protocol (PIMA 15470)
 const PTP_PIMA_15470: Class = Class::new(0x06, 0x01, 0x01);
 
-/// Register this system as a carplay-compatible usb device
 pub fn register_gadget() -> Result<RegGadget> {
     let ptp_fn = PtpFunction::new();
 
@@ -92,7 +87,6 @@ pub fn register_gadget() -> Result<RegGadget> {
     Ok(reg_gadget)
 }
 
-/// Contains handles to interfaces within the PTP function, as well as the function itself
 struct PtpFunction {
     pub bulk_out: EndpointReceiver,
     pub bulk_in: EndpointSender,

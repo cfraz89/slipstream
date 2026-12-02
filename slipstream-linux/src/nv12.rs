@@ -1,24 +1,13 @@
-//! GPU-side ARGB -> NV12 conversion for the compositor.
+//! GPU ARGB -> NV12 for encoders that take NV12 dmabufs but have no converter element, such as
+//! venus on Qualcomm.
 //!
-//! Some hardware encoders import an NV12 dmabuf directly but have no postproc element to convert
-//! with: Qualcomm's venus (`v4l2h264enc`) takes `video/x-raw(memory:DMABuf), drm-format=NV12`, but
-//! `v4l2convert` only exists on SoCs with an m2m scaler, which Qualcomm has not - so without this,
-//! the whole board falls back to reading every frame back to system memory.
-//!
-//! The awkward part is allocating the NV12 buffer at all: GBM refuses `NV12` on Adreno for every
-//! usage flag. So the buffer is allocated as a *linear* `R8` surface `height * 3 / 2` rows tall,
-//! and its two regions are imported as separate EGLImages:
+//! GBM won't allocate NV12 on Adreno, so the buffer is a linear R8 surface 1.5x as tall, with its
+//! two regions imported as separate EGLImages and the whole handed to the encoder as NV12:
 //!
 //! ```text
-//!   offset 0            R8,   width x height       -> luma,   one byte per pixel
+//!   offset 0            R8,   width x height       -> luma
 //!   offset stride*h     GR88, width/2 x height/2   -> chroma, Cb in .r, Cr in .g
 //! ```
-//!
-//! Linear means those bytes already *are* the NV12 layout, so the same allocation goes to the
-//! encoder as `drm-format=NV12` with the two plane offsets spelled out - one fd, no copy.
-//!
-//! Verified on Adreno (msm/freedreno): both regions come back as complete framebuffers, writes
-//! land at the expected byte offsets, and `v4l2h264enc` accepts the result.
 
 use eyre::{Result, eyre};
 use smithay::backend::allocator::dmabuf::{AsDmabuf, Dmabuf, DmabufFlags};
@@ -31,11 +20,10 @@ use smithay::backend::egl::ffi::egl::types::EGLImage;
 use smithay::backend::renderer::gles::{GlesRenderer, ffi};
 use std::ffi::CString;
 
-/// Rows of chroma per row of luma: NV12 is 4:2:0, so the buffer is 1.5x the image height.
+/// The buffer is 1.5x the image height.
 const NV12_ROWS_NUM: u32 = 3;
 const NV12_ROWS_DEN: u32 = 2;
 
-/// A fullscreen triangle strip in clip space, reused by both passes.
 const QUAD: [f32; 8] = [-1.0, -1.0, 1.0, -1.0, -1.0, 1.0, 1.0, 1.0];
 
 const VERTEX_SHADER: &str = "\
@@ -43,13 +31,11 @@ const VERTEX_SHADER: &str = "\
 attribute vec2 position;
 varying vec2 v_uv;
 void main() {
-    // Same y direction in and out, so the image keeps the orientation the compositor drew.
     v_uv = position * 0.5 + 0.5;
     gl_Position = vec4(position, 0.0, 1.0);
 }
 ";
 
-/// Luma pass: one byte per pixel into the R8 region.
 const LUMA_SHADER: &str = "\
 #version 100
 precision mediump float;
@@ -58,13 +44,12 @@ uniform sampler2D tex;
 uniform vec3 coeff;
 void main() {
     vec3 rgb = texture2D(tex, v_uv).rgb;
-    // Limited range: 16-235 over 0-255, hence the 16/255 offset and pre-scaled coefficients.
+    // Limited range.
     gl_FragColor = vec4(dot(rgb, coeff) + 0.0625, 0.0, 0.0, 1.0);
 }
 ";
 
-/// Chroma pass: Cb in `.r`, Cr in `.g`, which land in a GR88 target as byte 0 and byte 1 - the
-/// NV12 interleave.
+/// `.r` and `.g` land in GR88 as bytes 0 and 1: NV12's interleave.
 const CHROMA_SHADER: &str = "\
 #version 100
 precision mediump float;
@@ -73,13 +58,13 @@ uniform sampler2D tex;
 uniform vec3 cb_coeff;
 uniform vec3 cr_coeff;
 void main() {
-    // Bilinear sampling at half resolution averages each 2x2 block, which is the 4:2:0 subsample.
+    // Bilinear at half resolution averages each 2x2 block.
     vec3 rgb = texture2D(tex, v_uv).rgb;
     gl_FragColor = vec4(dot(rgb, cb_coeff) + 0.5, dot(rgb, cr_coeff) + 0.5, 0.0, 1.0);
 }
 ";
 
-/// RGB -> Y'CbCr coefficients, limited range, pre-scaled so the shader is three dot products.
+/// Limited range, pre-scaled.
 struct Matrix {
     name: &'static str,
     luma: [f32; 3],
@@ -101,13 +86,11 @@ const BT709: Matrix = Matrix {
     cr: [0.439, -0.399, -0.040],
 };
 
-/// Which matrix to use for a frame this tall, matching GStreamer's own default so the picture
-/// does not shift when a machine moves between this path and `videoconvert`/`vapostproc`.
+/// GStreamer's default, so colours match `videoconvert`.
 fn matrix_for(height: u32) -> &'static Matrix {
     if height > 576 { &BT709 } else { &BT601 }
 }
 
-/// One EGLImage-backed GL texture bound to a framebuffer - half of an NV12 target.
 struct Plane {
     image: EGLImage,
     texture: u32,
@@ -116,22 +99,17 @@ struct Plane {
     height: u32,
 }
 
-/// An NV12 render target: the two framebuffers to draw into, plus the same memory described as
-/// NV12 for the encoder.
 struct Target {
-    /// Handed to the encoder: `Fourcc::Nv12`, two planes, both on the one allocation's fd.
+    /// The same memory, as NV12.
     dmabuf: Dmabuf,
     luma: Plane,
     chroma: Plane,
 }
 
-/// The compositor's conversion pass: the ARGB render target imported once as a source texture,
-/// a pool of NV12 targets to draw into, and the two shader programs between them.
 pub struct Nv12Converter {
     program_luma: u32,
     program_chroma: u32,
     vbo: u32,
-    /// The compositor's ARGB render target, imported once and reused every frame.
     source: Plane,
     targets: Vec<Target>,
     next: usize,
@@ -139,8 +117,7 @@ pub struct Nv12Converter {
 }
 
 impl Nv12Converter {
-    /// Build the conversion for a compositor rendering `width`x`height` into `argb`, with `pool`
-    /// NV12 targets to cycle through - GStreamer holds a published buffer until it is consumed.
+    /// `pool` targets, since GStreamer holds a buffer until it's consumed.
     pub fn new(
         renderer: &mut GlesRenderer,
         allocator: &mut GbmAllocator<DrmDeviceFd>,
@@ -190,8 +167,7 @@ impl Nv12Converter {
         })
     }
 
-    /// Convert what the compositor just rendered into the next NV12 target, and return that
-    /// target's dmabuf to publish. The caller must have finished rendering into the ARGB buffer.
+    /// Rendering into the ARGB buffer must be finished.
     pub fn convert(&mut self, renderer: &mut GlesRenderer) -> Result<Dmabuf> {
         let idx = self.next;
         self.next = (self.next + 1) % self.targets.len();
@@ -202,8 +178,7 @@ impl Nv12Converter {
 
         renderer
             .with_context(|gl| unsafe {
-                // Start from known state - a stale scissor or an enabled blend left by the
-                // compositor's own render would quietly corrupt the conversion.
+                // The compositor may leave blend or scissor on.
                 gl.Disable(ffi::BLEND);
                 gl.Disable(ffi::SCISSOR_TEST);
                 gl.Disable(ffi::DEPTH_TEST);
@@ -222,8 +197,7 @@ impl Nv12Converter {
                     set_vec3(gl, program, c"cr_coeff", matrix.cr);
                 });
 
-                // The encoder is a different device on the same memory, so the writes have to have
-                // landed before it is told the buffer is ready.
+                // The encoder is another device on the same memory.
                 gl.Finish();
 
                 gl.BindFramebuffer(ffi::FRAMEBUFFER, 0);
@@ -235,8 +209,6 @@ impl Nv12Converter {
         Ok(target.dmabuf.clone())
     }
 
-    /// Free every GL object and EGLImage. They outlive any single frame, and the pool is rebuilt
-    /// whenever the accessory changes the display size.
     pub fn destroy(mut self, renderer: &mut GlesRenderer) {
         let display = renderer.egl_context().display().clone();
         let _ = renderer.with_context(|gl| unsafe {
@@ -254,9 +226,6 @@ impl Nv12Converter {
 }
 
 impl Plane {
-    /// Release the GL objects and the EGLImage behind them - leaking these costs a frame's worth
-    /// of GPU memory per reconfigure.
-    ///
     /// # Safety
     /// The renderer's context must be current.
     unsafe fn destroy(&self, gl: &ffi::Gles2, display: &EGLDisplay) {
@@ -268,8 +237,6 @@ impl Plane {
     }
 }
 
-/// Draw one fullscreen pass into `plane`.
-///
 /// # Safety
 /// The renderer's context must be current and `vbo` must hold [`QUAD`].
 unsafe fn draw_pass(
@@ -304,8 +271,6 @@ unsafe fn set_vec3(gl: &ffi::Gles2, program: u32, name: &std::ffi::CStr, v: [f32
     }
 }
 
-/// Allocate one NV12 target: a linear R8 surface 1.5x as tall as the image, its two regions
-/// imported as framebuffers, and an NV12 description of the whole thing for the encoder.
 fn allocate_target(
     renderer: &mut GlesRenderer,
     allocator: &mut GbmAllocator<DrmDeviceFd>,
@@ -313,8 +278,7 @@ fn allocate_target(
     height: u32,
 ) -> Result<Target> {
     let rows = height * NV12_ROWS_NUM / NV12_ROWS_DEN;
-    // Linear is not a preference: the scheme rests on the bytes being exactly where NV12 says
-    // they are, which no tiled modifier gives.
+    // Must be linear for the bytes to be in NV12 layout.
     let buffer = allocator
         .create_buffer(width, rows, Fourcc::R8, &[Modifier::Linear])
         .map_err(|e| eyre!("allocate {width}x{rows} R8 buffer for NV12: {e}"))?;
@@ -337,7 +301,6 @@ fn allocate_target(
         .ok_or_else(|| eyre!("NV12 buffer has no fd"))?;
     let uv_offset = stride * height;
 
-    // The same memory as the encoder wants it: one fd, luma at 0, chroma at `uv_offset`.
     let mut builder = Dmabuf::builder(
         (width as i32, height as i32),
         Fourcc::Nv12,
@@ -371,8 +334,7 @@ fn allocate_target(
     })
 }
 
-/// Import one region of `surface` - a byte range, reinterpreted as `fourcc` at `width`x`height` -
-/// as a texture bound to a framebuffer we can render into.
+/// A byte range of `surface`, reinterpreted as `fourcc`.
 fn import_region(
     renderer: &mut GlesRenderer,
     surface: &Dmabuf,
@@ -401,7 +363,6 @@ fn import_region(
     import_plane(renderer, &region, width, height)
 }
 
-/// Import a dmabuf as an EGLImage-backed texture with a framebuffer attached.
 fn import_plane(
     renderer: &mut GlesRenderer,
     dmabuf: &Dmabuf,
@@ -451,8 +412,6 @@ fn import_plane(
             if status != ffi::FRAMEBUFFER_COMPLETE {
                 gl.DeleteFramebuffers(1, &fbo);
                 gl.DeleteTextures(1, &texture);
-                // A GPU can hold the format but refuse to render into it, which is the whole
-                // question this path turns on - so name the format.
                 return Err(eyre!(
                     "{:?} is not renderable on this GPU (framebuffer status {status:#x})",
                     dmabuf.format().code
@@ -539,9 +498,7 @@ unsafe fn info_log(gl: &ffi::Gles2, program: u32) -> String {
     }
 }
 
-/// Whether this GPU can do the conversion at all. Asked at startup, before a backend that needs it
-/// is chosen: "no zero-copy backend" beats a compositor that comes up and cannot produce a frame.
-/// A 64x64 allocation and two EGL imports - the operations the real pool depends on.
+/// Probed at startup, before choosing a backend that needs it.
 pub fn supported(render_node: &str) -> bool {
     match probe(render_node) {
         Ok(()) => true,
@@ -564,8 +521,6 @@ fn probe(render_node: &str) -> Result<()> {
     Ok(())
 }
 
-/// Open a render node and bring up a GLES renderer on it - the same pair the compositor runs on.
-/// Public for the startup probe above and for the tests that drive the conversion directly.
 pub fn open_gpu(render_node: &str) -> Result<(GbmDevice<DrmDeviceFd>, GlesRenderer)> {
     let file = crate::compositor::open_render_node(render_node)?;
     let device_fd = DrmDeviceFd::new(smithay::utils::DeviceFd::from(std::os::fd::OwnedFd::from(
@@ -580,8 +535,6 @@ pub fn open_gpu(render_node: &str) -> Result<(GbmDevice<DrmDeviceFd>, GlesRender
 mod tests {
     use super::*;
 
-    /// The two matrices have to agree on grey: an achromatic input must put both chroma channels
-    /// at the 0.5 midpoint, or the picture comes out tinted.
     #[test]
     fn grey_is_achromatic_in_both_matrices() {
         for m in [&BT601, &BT709] {
@@ -592,8 +545,6 @@ mod tests {
         }
     }
 
-    /// Full-scale white lands at the top of the limited range (235/255), not at 1.0 - the
-    /// coefficients carry that scaling, so a typo shows up here.
     #[test]
     fn white_lands_at_the_top_of_the_limited_range() {
         for m in [&BT601, &BT709] {

@@ -1,12 +1,4 @@
-//! How long does the encode path take to produce its *first keyframe*?
-//!
-//! `run_video_stream` holds RECORD until a keyframe exists, so this is what the head unit's
-//! watchdog is measured against.
-//!
-//! Deliberately runs with **no client connected**: an accessory session starts with the compositor
-//! rendering black (or an app still booting), so this is the case that has to be fast.
-//!
-//! Needs GPU/DRM at runtime, like `tests/compositor.rs`. Run with
+//! Time to the first keyframe, which RECORD waits on, with no client connected.
 //! `TOOLBOX_RUN=true just test encode_startup -- --nocapture`.
 
 use std::time::{Duration, Instant};
@@ -31,9 +23,7 @@ fn resolve_gpu() -> Result<(String, EncodeBackend, Bitrate)> {
     Ok((node, backend, Bitrate::from_kbps(cfg.graphics.bitrate)))
 }
 
-/// Time from encoder spawn to the first keyframe, driving the compositor exactly as `run_session`
-/// does: start at `start_size`, then `reconfigure` to what the accessory reported, then subscribe and
-/// encode. `accessory_fps` is passed through raw, as `run_session` passes `conn.max_fps`.
+/// Drives the compositor as `run_session` does.
 async fn time_to_first_keyframe(
     start_size: (u32, u32),
     accessory_size: (u32, u32),
@@ -55,8 +45,6 @@ async fn time_to_first_keyframe(
         accessory_size.0, accessory_size.1
     );
 
-    // Start the clock where `run_session` does: at the encoder spawn, with the compositor already
-    // running and reconfigured. Everything after this is what the accessory waits through.
     let started = Instant::now();
     let (video_tx, mut video_rx) = mpsc::channel::<EncodedFrame>(4);
     let (_keyframe_tx, keyframe_rx) = mpsc::channel::<()>(1);
@@ -110,19 +98,12 @@ async fn first_keyframe_arrives_before_the_accessory_gives_up() -> Result<()> {
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .try_init();
 
-    // Three shapes of session, all of which have to beat the watchdog:
-    //   - the display cache was right, so `reconfigure` is a no-op (the common repeat-connection
-    //     case);
-    //   - the cache was wrong or absent, so the compositor actually resizes;
-    //   - the accessory reported no refresh rate at all (`max_fps` is optional in `/info`, and
-    //     `run_session` forwards the raw 0).
+    // Cache hit (no-op reconfigure), cache miss (resize), and no reported refresh rate.
     let cases: [(&str, (u32, u32), (u32, u32), u32); 4] = [
         ("cache hit, no-op reconfigure", (1280, 720), (1280, 720), 30),
         ("cache miss, real resize", (1280, 720), (800, 480), 30),
         ("accessory reported no fps", (1280, 720), (800, 480), 0),
-        // A real head unit's geometry, whose width is not a round multiple: the allocator can
-        // pick a different modifier for it than for the tidy sizes above, and the zero-copy
-        // import has to cope with whatever it gets.
+        // An untidy width can get a different modifier.
         ("head unit geometry", (1280, 720), (1080, 600), 30),
     ];
 
@@ -131,14 +112,12 @@ async fn first_keyframe_arrives_before_the_accessory_gives_up() -> Result<()> {
         println!("case: {name}");
         match time_to_first_keyframe(start, accessory, fps).await {
             Ok((first_frame, first_keyframe, frames, backend)) => {
-                // println rather than tracing: the toolbox runner doesn't forward RUST_LOG, and
-                // these numbers are the entire point of the test.
+                // The toolbox runner doesn't forward RUST_LOG.
                 println!(
                     "  TIMING: backend={backend} first access unit at {first_frame:?}, first \
                      keyframe at {first_keyframe:?} ({frames} frames)"
                 );
-                // The head unit gives us about two seconds. Assert against a budget with headroom
-                // rather than the wire deadline, so this fails here before it fails against an accessory.
+                // Units allow about two seconds.
                 if first_keyframe >= Duration::from_millis(1500) {
                     failures.push(format!("{name}: first keyframe took {first_keyframe:?}"));
                 }

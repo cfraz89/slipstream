@@ -1,9 +1,5 @@
-//! The bytes the accessory actually receives, built from real encoder output rather than from
-//! fixtures: the sample entry of a config frame, and the sample of the keyframe behind it.
-//!
-//! The reference is an iPhone's own config frame to a head unit - a receiver sets its decoder up
-//! from these bytes and from nothing else, so anything the encoder or the parser changes here is
-//! worth failing a test over. Ignored by default: it needs the GPU the encoder runs on.
+//! Config frame and keyframe bytes from the real encoder, checked against an iPhone's. Needs the
+//! encoding GPU.
 //!
 //! ```text
 //! cargo test --test wire_format -- --ignored --nocapture
@@ -21,8 +17,7 @@ use libslipstream::airplay::EncodedFrame;
 use tokio::sync::mpsc;
 use tokio_util::task::AbortOnDropHandle;
 
-/// Walk a length-prefixed sample, returning each NAL's first byte, or `None` if the prefixes do
-/// not describe the buffer exactly - which is what a receiver's parser would find.
+/// `None` unless the prefixes describe the buffer exactly.
 fn nal_headers(sample: &[u8]) -> Option<Vec<u8>> {
     let mut headers = Vec::new();
     let mut pos = 0;
@@ -34,7 +29,6 @@ fn nal_headers(sample: &[u8]) -> Option<Vec<u8>> {
     (pos == sample.len()).then_some(headers)
 }
 
-/// Run the encoder, handing back the frame channel and the keyframe request channel.
 async fn encoder() -> Result<(
     mpsc::Receiver<EncodedFrame>,
     mpsc::Sender<()>,
@@ -43,7 +37,6 @@ async fn encoder() -> Result<(
 )> {
     let cfg = Config::load(&Cli::parse_from(["slipstream"]))?;
     let node = slipstream::config::resolve_render_node(&cfg.graphics.drm_device)?;
-    // `true`: no accessory here to declare a codec, so `auto` keeps its preference.
     let backend = resolve_backend(
         cfg.graphics.zerocopy,
         &node,
@@ -70,8 +63,6 @@ async fn encoder() -> Result<(
     Ok((video_rx, keyframe_tx, task, comp))
 }
 
-/// The accessory asks for a keyframe when it has lost its decoder, so the keyframe answering it
-/// carries the configuration that starts one - where a keyframe nobody asked for does not.
 #[tokio::test]
 #[ignore = "needs the GPU; run explicitly with --ignored"]
 async fn a_requested_keyframe_carries_the_config() -> Result<()> {
@@ -83,7 +74,7 @@ async fn a_requested_keyframe_carries_the_config() -> Result<()> {
         "the stream opens on a configured keyframe"
     );
 
-    // Natural keyframes keep coming (key-int-max=30) and must not repeat it.
+    // Natural keyframes don't carry it.
     for _ in 0..45 {
         let frame = frames
             .recv()
@@ -111,7 +102,6 @@ async fn a_requested_keyframe_carries_the_config() -> Result<()> {
 async fn first_keyframe() -> Result<EncodedFrame> {
     let cfg = Config::load(&Cli::parse_from(["slipstream"]))?;
     let node = slipstream::config::resolve_render_node(&cfg.graphics.drm_device)?;
-    // `true`: no accessory here to declare a codec, so `auto` keeps its preference.
     let backend = resolve_backend(
         cfg.graphics.zerocopy,
         &node,
@@ -160,7 +150,6 @@ async fn the_config_frame_matches_the_iphones() -> Result<()> {
         width: 800,
         height: 1280,
         respect_timestamps: true,
-        // The rect this head unit's panel asks for, so the view parameters are covered too.
         view: Some(VideoView {
             origin_x: 0.0,
             origin_y: 224.0,

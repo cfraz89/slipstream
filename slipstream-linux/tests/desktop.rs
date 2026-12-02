@@ -1,11 +1,5 @@
-//! Validates the `source = "desktop"` encode path (`encode_pipewire_to_channel`) against *real*
-//! desktop frames, without an accessory and without the xdg-desktop-portal consent dialog: it drives
-//! GNOME's internal `org.gnome.Mutter.ScreenCast` D-Bus API directly to get a PipeWire node, then
-//! runs the encoder and checks H264 access units come out.
-//!
-//! Skips (passes) when Mutter ScreenCast isn't on the session bus (headless / non-GNOME CI), so it
-//! only actually exercises anything on a live GNOME-Wayland session. `MUTTER_CONNECTOR` overrides
-//! the monitor (default `eDP-1`); `TEST_ZEROCOPY` (auto/true/false) picks the encode path.
+//! The desktop encode path on real frames, via Mutter's ScreenCast API to skip the portal dialog.
+//! Passes trivially without Mutter. `MUTTER_CONNECTOR` picks the monitor, `TEST_ZEROCOPY` the path.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -26,8 +20,7 @@ const SC: &str = "org.gnome.Mutter.ScreenCast";
 #[tokio::test]
 async fn desktop_pipewire_encodes() -> Result<()> {
     let _ = tracing_subscriber::fmt().with_env_filter("info").try_init();
-    // Match `run_desktop`: enable the gst `va` elements on multi-GPU boxes so the VA-API zero-copy
-    // path is exercised. SAFETY: set before any gst init, no other thread reads it yet.
+    // As `run_desktop`. SAFETY: before gst init, single-threaded.
     if std::env::var_os("GST_VA_ALL_DRIVERS").is_none() {
         unsafe { std::env::set_var("GST_VA_ALL_DRIVERS", "1") };
     }
@@ -36,7 +29,6 @@ async fn desktop_pipewire_encodes() -> Result<()> {
         return Ok(());
     };
     let sc = zbus::Proxy::new(&conn, SC, "/org/gnome/Mutter/ScreenCast", SC).await?;
-    // Presence check: reading Version fails if gnome-shell doesn't own the name.
     if sc.get_property::<i32>("Version").await.is_err() {
         eprintln!("org.gnome.Mutter.ScreenCast unavailable - skipping (need a live GNOME session)");
         return Ok(());
@@ -49,7 +41,6 @@ async fn desktop_pipewire_encodes() -> Result<()> {
         _ => ZeroCopyMode::Auto,
     };
 
-    // CreateSession -> RecordMonitor -> (subscribe) -> Start -> PipeWireStreamAdded(node_id).
     let empty: HashMap<&str, Value> = HashMap::new();
     let session_path: OwnedObjectPath = sc.call("CreateSession", &(&empty,)).await?;
     let session =
@@ -70,10 +61,8 @@ async fn desktop_pipewire_encodes() -> Result<()> {
     let node_id: u32 = msg.body().deserialize()?;
     eprintln!("Mutter ScreenCast: connector={connector}, node={node_id}, zerocopy={mode:?}");
 
-    // Encode the desktop stream, scaled to an accessory-like 1080x600, and count access units.
     let (video_tx, mut video_rx) = mpsc::channel::<EncodedFrame>(64);
     let (dsize_tx, _dsize_rx) = tokio::sync::watch::channel::<Option<(u32, u32)>>(None);
-    // No accessory here to ask for keyframes; the encoder's request pump just sees a closed channel.
     let (_keyframe_tx, keyframe_rx) = mpsc::channel::<()>(1);
     let _encoder = AbortOnDropHandle::new(tokio::spawn(async move {
         if let Err(e) = encode_pipewire_to_channel(
@@ -94,9 +83,7 @@ async fn desktop_pipewire_encodes() -> Result<()> {
     }));
     let count = Arc::new(AtomicU64::new(0));
     let keyframes = Arc::new(AtomicU64::new(0));
-    // Time to the *first keyframe*: `run_video_stream` holds RECORD until one exists, and the head
-    // unit tears the session down ~2s after slipstream stops making progress, so this is the number
-    // that decides whether a desktop-mode session can ever start.
+    // RECORD waits for it, and units give up within seconds.
     let first_keyframe_ms = Arc::new(AtomicU64::new(0));
     let started = std::time::Instant::now();
     let (count2, kf2, kf_at) = (count.clone(), keyframes.clone(), first_keyframe_ms.clone());
@@ -126,15 +113,14 @@ async fn desktop_pipewire_encodes() -> Result<()> {
     eprintln!("desktop encode: {n} AUs in 5s ({kf} keyframes), first keyframe at {kf_ms}ms");
 
     let _: () = session.call("Stop", &()).await.unwrap_or(());
-    // Keep the D-Bus proxies alive until here so the ScreenCast session doesn't close early.
+    // Held until here so the ScreenCast session stays open.
     drop((sc, session, stream, conn));
 
     assert!(
         n > 0,
         "no H264 produced from the desktop PipeWire stream ({mode:?})"
     );
-    // Regression guard for the nvenc gop-size=30 + system-memory all-IDR quirk: a mostly-static
-    // desktop must produce inter (P) frames, not an IDR every frame.
+    // nvenc goes all-IDR on system memory at some gop sizes.
     assert!(
         kf < n,
         "every frame was a keyframe ({kf}/{n}) - encoder isn't doing inter-prediction"

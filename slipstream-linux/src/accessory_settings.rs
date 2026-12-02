@@ -1,5 +1,4 @@
-//! Per-accessory settings, keyed by the accessory's Bluetooth MAC. Hand-edited, and looked up the
-//! same way as `config.toml` - see [`slipstream::paths::config_file`].
+//! Hand-edited per-accessory settings, keyed by Bluetooth MAC.
 
 use std::collections::HashMap;
 
@@ -8,8 +7,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AccessorySettings {
-    /// Force HE (802.11ax) off when associating with this accessory's WiFi - some head units disconnect
-    /// otherwise. See `wifi_connect::WifiBackend::connect_to_accessory_wifi`.
+    /// Some units disconnect over 802.11ax.
     pub disable_he: bool,
 }
 
@@ -24,8 +22,7 @@ pub struct AccessoryStore {
 }
 
 impl AccessoryStore {
-    /// Load from `~/.config/slipstream/accessories.toml`, else `/etc/slipstream/accessories.toml`
-    /// (all-empty if absent/unreadable).
+    /// Empty if missing or unreadable.
     pub fn load() -> Self {
         let file = slipstream::paths::config_file("accessories.toml")
             .and_then(|p| {

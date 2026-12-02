@@ -1,11 +1,5 @@
-//! The compositor's GPU ARGB->NV12 conversion, checked against the bytes it actually writes.
-//!
-//! This is the path a zero-copy v4l2 encoder is fed from, and nothing downstream would notice a
-//! flipped image or swapped chroma - the encoder takes whatever bytes are there. So the test
-//! renders a known pattern, maps the NV12 buffer, and reads the luma and chroma planes back.
-//!
-//! Machine-gated: it needs a render node whose driver can render R8 and GR88. Skips (rather than
-//! fails) where that is not true, the way the other GPU tests here do.
+//! The NV12 conversion checked byte for byte, since the encoder wouldn't notice a flip or swapped
+//! chroma. Skipped without a node that renders R8 and GR88.
 
 use smithay::backend::allocator::dmabuf::{AsDmabuf, Dmabuf};
 use smithay::backend::allocator::gbm::{GbmAllocator, GbmBufferFlags};
@@ -18,7 +12,6 @@ use std::os::fd::AsRawFd;
 const W: u32 = 256;
 const H: u32 = 128;
 
-/// A render node this build can do the conversion on, or `None` to skip.
 fn usable_node() -> Option<String> {
     let nodes = std::fs::read_dir("/dev/dri").ok()?;
     let mut paths: Vec<String> = nodes
@@ -30,8 +23,7 @@ fn usable_node() -> Option<String> {
     paths.into_iter().find(|p| slipstream::nv12::supported(p))
 }
 
-/// Paint `argb` in two horizontal bands, through the same renderer API the compositor draws with,
-/// so "the top of the image" means the same thing here as it does there.
+/// Through the compositor's renderer API, so orientation matches.
 fn paint(renderer: &mut GlesRenderer, argb: &mut Dmabuf, top: [f32; 4], bottom: [f32; 4]) {
     let mut fb = renderer.bind(argb).expect("bind argb");
     let size = Size::from((W as i32, H as i32));
@@ -47,11 +39,10 @@ fn paint(renderer: &mut GlesRenderer, argb: &mut Dmabuf, top: [f32; 4], bottom: 
         .expect("clear bottom");
     let sync = frame.finish().expect("finish frame");
     drop(fb);
-    // The conversion samples this buffer next; wait for the paint to actually land first.
     renderer.wait(&sync).expect("wait for paint");
 }
 
-/// Map an NV12 dmabuf and read (luma, chroma) at a point, in 0-255.
+/// (luma, chroma)
 fn sample(nv12: &Dmabuf, x: u32, y: u32) -> (u8, (u8, u8)) {
     let stride = nv12.strides().next().unwrap() as usize;
     let uv_offset = nv12.offsets().nth(1).unwrap() as usize;
@@ -90,8 +81,7 @@ fn converts_argb_to_nv12_without_flipping_or_swapping_chroma() {
         .export()
         .expect("export argb");
 
-    // Top half red, bottom half blue: distinct in both luma and chroma, and asymmetric top to
-    // bottom so a vertical flip cannot pass.
+    // Asymmetric, so a flip fails.
     paint(
         &mut renderer,
         &mut argb,
@@ -107,8 +97,7 @@ fn converts_argb_to_nv12_without_flipping_or_swapping_chroma() {
     let (top_y, (top_cb, top_cr)) = sample(&nv12, W / 2, H / 4);
     let (bot_y, (bot_cb, bot_cr)) = sample(&nv12, W / 2, H * 3 / 4);
 
-    // BT.601 limited range (H is below 576): red is Y=81 Cb=90 Cr=240, blue is Y=41 Cb=240 Cr=110.
-    // Generous tolerances - this is checking we produced the right *thing*, not the last bit.
+    // BT.601 limited: red Y=81 Cb=90 Cr=240, blue Y=41 Cb=240 Cr=110.
     let near = |got: u8, want: u8| (got as i32 - want as i32).abs() <= 6;
 
     assert!(
@@ -154,8 +143,6 @@ fn grey_comes_out_achromatic() {
     let nv12 = converter.convert(&mut renderer).expect("convert");
     let (y, (cb, cr)) = sample(&nv12, W / 2, H / 2);
 
-    // Mid grey: luma near the middle of 16-235, both chroma channels at the 128 midpoint. A
-    // wrong matrix or a missing offset shows up as a tint here.
     assert!((y as i32 - 126).abs() <= 8, "grey luma {y}, expected ~126");
     assert!((cb as i32 - 128).abs() <= 3, "grey Cb {cb}, expected ~128");
     assert!((cr as i32 - 128).abs() <= 3, "grey Cr {cr}, expected ~128");

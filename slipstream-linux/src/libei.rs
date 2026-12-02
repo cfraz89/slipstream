@@ -1,14 +1,7 @@
-//! Touch injection over **libei** (the EI emulated-input protocol) using the `reis` crate.
+//! Touch over libei from `ConnectToEIS`. The portal's `NotifyTouch*` methods can't address a
+//! scaled monitor correctly; EI regions are in logical pixels.
 //!
-//! Input travels over the EI socket from `RemoteDesktop.ConnectToEIS`, not the portal's
-//! `NotifyTouch*` D-Bus methods - those validate coordinates against the stream's *advertised*
-//! size while Mutter's transform expects *buffer* space, so on a scaled monitor no coordinate
-//! satisfies both. An `ei_device`'s regions are already in logical pixels, with no such mismatch.
-//! `ConnectToEIS` is portal API v2 (Mutter and KWin both implement it), not GNOME-specific.
-//!
-//! Threading: `reis`'s event stream is `!Send`, so it runs on its own thread with a current-thread
-//! runtime. The async side only sends [`Command`]s down a channel; dropping [`EiTouch`] closes it,
-//! ending the thread.
+//! `reis` is `!Send`, so it runs on its own thread; dropping [`EiTouch`] ends it.
 use std::time::Instant;
 
 use ashpd::desktop::{
@@ -23,39 +16,27 @@ use reis::{ei, event};
 use tokio::sync::{mpsc, oneshot};
 use tracing::debug;
 
-/// How long to wait for the EIS implementation to offer *and* resume a touchscreen before giving up
-/// (and letting the caller fall back to the D-Bus path).
+/// For a touchscreen to be offered and resumed.
 const READY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
 
-/// Queue depth for touch commands. Touch arrives at human rates, so this only backs up if the EI
-/// thread has stalled - where dropping the newest events beats unbounded latency.
+/// Only fills if the EI thread stalls.
 const COMMAND_QUEUE: usize = 256;
 
-/// A libei connection with a touchscreen device, ready to take CarPlay touches.
 pub struct EiTouch {
     commands: mpsc::Sender<Command>,
 }
 
-/// Work for the EI thread.
 enum Command {
-    /// One touch to inject, in the accessory's coordinate space. The EI thread owns the region
-    /// list, so the mapping happens there.
+    /// Accessory coordinates; the EI thread owns the regions to map them into.
     Touch {
         event: TouchEvent,
         accessory_size: (u32, u32),
     },
-    /// Lift every finger that's still down, so an accessory that disappears mid-gesture doesn't
-    /// leave the desktop with a finger held down.
     ReleaseAll,
 }
 
 impl EiTouch {
-    /// Ask the portal for an EI socket (`ConnectToEIS`), hand it to a dedicated thread, and wait for
-    /// a touchscreen device to be offered and resumed there.
-    ///
-    /// Fails if the portal is too old for `ConnectToEIS` (API v2), if the compositor has no EIS
-    /// implementation, or if no touchscreen appears - each of which is the caller's cue to fall back
-    /// to the `NotifyTouch*` D-Bus path.
+    /// Waits for a touchscreen to be resumed. On failure, fall back to `NotifyTouch*`.
     pub async fn connect(
         remote_desktop: &RemoteDesktop,
         session: &Session<RemoteDesktop>,
@@ -68,8 +49,6 @@ impl EiTouch {
         Self::from_stream(std::os::unix::net::UnixStream::from(fd), mapping_id).await
     }
 
-    /// Drive libei over an already-open EI socket, leaving its provenance - the portal, but equally
-    /// `LIBEI_SOCKET` or a test server - to the caller.
     pub async fn from_stream(
         stream: std::os::unix::net::UnixStream,
         mapping_id: Option<String>,
@@ -88,10 +67,7 @@ impl EiTouch {
         }
     }
 
-    /// Queue a CarPlay touch for injection. `accessory_size` is the space `event.x/.y` are in; the
-    /// EI thread maps it into the device region matching the streamed monitor.
-    ///
-    /// Non-blocking; an error means the libei connection is gone for good.
+    /// Non-blocking. An error means the connection is gone.
     pub fn send_touch(&self, event: &TouchEvent, accessory_size: (u32, u32)) -> Result<()> {
         self.send(Command::Touch {
             event: event.clone(),
@@ -99,8 +75,7 @@ impl EiTouch {
         })
     }
 
-    /// Lift every finger still held down, at the end of a CarPlay session. The EI connection
-    /// outlives individual sessions, so a gesture cut short would otherwise stay held.
+    /// The connection outlives accessory sessions.
     pub fn release_all(&self) -> Result<()> {
         self.send(Command::ReleaseAll)
     }
@@ -116,15 +91,12 @@ impl EiTouch {
         }
     }
 
-    /// Whether the EI thread is still running - it exits on disconnect or protocol error.
     #[cfg(test)]
     pub fn is_connected(&self) -> bool {
         !self.commands.is_closed()
     }
 }
 
-/// The EI thread: own the `!Send` protocol objects, service the event stream and inject queued
-/// touches, for as long as the caller holds the command sender.
 fn ei_thread(
     stream: std::os::unix::net::UnixStream,
     mapping_id: Option<String>,
@@ -149,7 +121,6 @@ fn ei_thread(
     });
 }
 
-/// Handshake, then service EI events and queued touches until the connection or the queue closes.
 async fn ei_loop(
     stream: std::os::unix::net::UnixStream,
     mapping_id: Option<String>,
@@ -182,8 +153,6 @@ async fn ei_loop(
 
     loop {
         tokio::select! {
-            // Devices are offered asynchronously after the handshake; if none can take touch, the
-            // caller has to be told so it can fall back.
             () = &mut deadline, if session.ready.is_some() => {
                 session.fail_ready(eyre!(
                     "no libei touchscreen became available within {READY_TIMEOUT:?} (does the \
@@ -216,38 +185,30 @@ async fn ei_loop(
     }
 }
 
-/// EI state for one connection: the touchscreen device (once offered and resumed) and what's needed
-/// to emit events on it.
 struct EiSession {
     connection: event::Connection,
-    /// `mapping_id` of the video stream, to pick the region the accessory is looking at when the
-    /// server offers several.
+    /// Picks the streamed monitor's region.
     mapping_id: Option<String>,
-    /// EI event timestamps are microseconds on an arbitrary but monotonic clock.
+    /// Timestamps are microseconds on any monotonic clock.
     started: Instant,
     touch: Option<TouchDevice>,
-    /// `ei_device.start_emulating` takes a sequence number that increases per emulation run.
+    /// For `start_emulating`; increases per run.
     sequence: u32,
-    /// Answered once, when a touchscreen is ready or it's clear none will be.
     ready: Option<oneshot::Sender<Result<()>>>,
-    /// Which touch slots are currently down, so no event can reach the compositor out of order.
     slots: SlotTracker,
 }
 
 struct TouchDevice {
     device: event::Device,
     touchscreen: ei::Touchscreen,
-    /// `true` between `resumed` and `paused`: only then may events be emitted.
+    /// Between `resumed` and `paused`.
     emulating: bool,
 }
 
 impl EiSession {
-    /// Track the server's seat/device lifecycle: bind the touch capability on every seat, remember
-    /// the touchscreen we're offered, and follow its paused/resumed state.
     fn handle_event(&mut self, event: EiEvent) {
         match event {
             EiEvent::SeatAdded(seat) => {
-                // Touch only: the accessory sends nothing else into the desktop.
                 seat.seat.bind_capabilities(DeviceCapability::Touch.into());
                 debug!("EI seat {:?}: bound touch capability", seat.seat.name());
             }
@@ -278,10 +239,8 @@ impl EiSession {
                 let Some(touch) = self.touch.as_mut().filter(|t| t.device == resumed.device) else {
                     return;
                 };
-                // start_emulating is mandatory after a resume, before any event is accepted.
                 touch.device.device().start_emulating(serial, sequence);
                 touch.emulating = true;
-                // A fresh emulation run: the compositor holds no slots for us.
                 self.slots.clear();
                 self.sequence = sequence.wrapping_add(1);
                 let regions = describe_regions(touch.device.regions());
@@ -297,8 +256,7 @@ impl EiSession {
             EiEvent::DevicePaused(paused) => {
                 if let Some(touch) = self.touch.as_mut().filter(|t| t.device == paused.device) {
                     touch.emulating = false;
-                    // Mutter releases our slots on pause; forget them so a later `up` is dropped
-                    // instead of aborting the compositor.
+                    // Mutter releases them on pause.
                     self.slots.clear();
                     debug!("EI touchscreen paused");
                 }
@@ -329,19 +287,8 @@ impl EiSession {
         }
     }
 
-    /// Map a queued touch into the device's region and emit it, if the slot's state allows it.
-    ///
-    /// Coordinates go into the region in logical pixels, offset by its position - no display-scale
-    /// division.
-    ///
-    /// Every event is filtered through [`SlotTracker`] first: Mutter's EIS treats an `up` for a
-    /// slot it never acquired as a fatal `g_assert`, taking gnome-shell down with it, and a
-    /// `motion` for an unknown slot silently moves the wrong finger. The accessory can produce
-    /// either after a dropped event or a paused device.
     fn inject(&mut self, event: &TouchEvent, accessory_size: (u32, u32)) {
         let Some(touch) = self.touch.as_ref().filter(|t| t.emulating) else {
-            // Dropping is correct, not an error: the tracker is cleared on pause, so this
-            // gesture's later `up` is dropped too.
             debug!("libei touch dropped: no device emulating");
             return;
         };
@@ -379,7 +326,6 @@ impl EiSession {
         self.frame();
     }
 
-    /// Lift every slot still down (end of a CarPlay session), so nothing stays held on the desktop.
     fn release_all(&mut self) {
         let Some(touch) = self.touch.as_ref().filter(|t| t.emulating) else {
             self.slots.clear();
@@ -392,8 +338,7 @@ impl EiSession {
         }
     }
 
-    /// Close the current event batch. One frame per event: `down` may not share a frame with
-    /// `motion` or `up`.
+    /// One per event: `down` may not share a frame with `motion` or `up`.
     fn frame(&self) {
         let Some(touch) = self.touch.as_ref() else {
             return;
@@ -407,7 +352,6 @@ impl EiSession {
         }
     }
 
-    /// Report a setup failure to `connect`, if it's still waiting.
     fn fail_ready(&mut self, error: eyre::Report) {
         if let Some(ready) = self.ready.take() {
             let _ = ready.send(Err(error));
@@ -415,27 +359,23 @@ impl EiSession {
     }
 }
 
-/// Which touch slots are currently down, so only a well-formed `down` -> `motion`* -> `up` per
-/// slot is emitted - Mutter's EIS aborts the whole compositor on an `up` for a slot it never
-/// acquired.
+/// Mutter's EIS aborts gnome-shell on an `up` for a slot it never acquired, and a stray `motion`
+/// moves the wrong finger.
 #[derive(Default)]
 struct SlotTracker {
     down: std::collections::BTreeSet<u32>,
 }
 
 impl SlotTracker {
-    /// Whether this event may be emitted for `slot` given what the compositor currently believes.
     fn allows(&self, event_type: TouchEventType, slot: u32) -> bool {
         let is_down = self.down.contains(&slot);
         match event_type {
-            // A second down for a live slot leaks slots in Mutter until acquire_slot fails.
+            // A second down leaks slots in Mutter.
             TouchEventType::Down => !is_down,
-            // Motion/up for a slot that isn't down is the dangerous case (wrong finger, or abort).
             TouchEventType::Motion | TouchEventType::Up => is_down,
         }
     }
 
-    /// Record an event that was emitted.
     fn record(&mut self, event_type: TouchEventType, slot: u32) {
         match event_type {
             TouchEventType::Down => {
@@ -448,19 +388,16 @@ impl SlotTracker {
         }
     }
 
-    /// Forget every slot without emitting anything - for when the compositor has already dropped
-    /// them itself (device paused, removed, or the connection went away).
+    /// For when the compositor has already dropped them.
     fn clear(&mut self) {
         self.down.clear();
     }
 
-    /// The slots still down, removing them from the tracker (the caller emits their `up`).
     fn take_down(&mut self) -> Vec<u32> {
         std::mem::take(&mut self.down).into_iter().collect()
     }
 }
 
-/// The region whose `mapping_id` matches the video stream, else the first one.
 fn pick_region<'a>(
     regions: &'a [event::Region],
     mapping_id: Option<&str>,
@@ -473,9 +410,7 @@ fn pick_region<'a>(
     regions.first()
 }
 
-/// Map an accessory-space touch into `region`, keeping the result inside it - the EIS
-/// implementation *silently discards* out-of-region coordinates, and accessories report touch
-/// right at the edge of their display.
+/// Clamped inside: EIS silently drops out-of-region touch, and accessories report the edge.
 fn region_position(
     region: &event::Region,
     x: f64,
@@ -489,7 +424,6 @@ fn region_position(
     } else {
         (x, y)
     };
-    // `width`/`height` are extents, so the last addressable pixel is one less.
     let clamp = |v: f64, extent: f64| v.clamp(0.0, (extent - 1.0).max(0.0));
     (
         (f64::from(region.x) + clamp(sx, rw)) as f32,
@@ -497,7 +431,7 @@ fn region_position(
     )
 }
 
-/// Region geometry as short strings - `event::Region` is neither `Clone` nor `Debug`.
+/// `event::Region` isn't `Debug`.
 fn describe_regions(regions: &[event::Region]) -> Vec<String> {
     regions
         .iter()
@@ -535,26 +469,22 @@ mod tests {
 
     #[test]
     fn accessory_touch_maps_into_the_region() {
-        // 1080x600 accessory -> a 1728x1080 logical region at the origin.
         let r = region(0, 0, 1728, 1080, None);
         assert_eq!(region_position(&r, 0.0, 0.0, (1080, 600)), (0.0, 0.0));
         assert_eq!(
             region_position(&r, 540.0, 300.0, (1080, 600)),
             (864.0, 540.0)
         );
-        // An edge touch stays inside the region rather than being discarded.
         assert_eq!(
             region_position(&r, 1080.0, 600.0, (1080, 600)),
             (1727.0, 1079.0)
         );
-        // Overshoot and negatives are pulled in too.
         assert_eq!(
             region_position(&r, -5.0, 9000.0, (1080, 600)),
             (0.0, 1079.0)
         );
     }
 
-    /// A region away from the origin needs its offset added, or touch lands on the wrong monitor.
     #[test]
     fn region_offset_is_applied() {
         let r = region(1728, 0, 1920, 1080, None);
@@ -564,13 +494,11 @@ mod tests {
         );
     }
 
-    /// Mutter *aborts the whole session* on an `up` for a slot it never acquired.
     #[test]
     fn slot_tracker_only_allows_well_formed_sequences() {
         use TouchEventType::{Down, Motion, Up};
         let mut slots = SlotTracker::default();
 
-        // Nothing down: motion and up must be refused - up is the compositor-killing one.
         assert!(!slots.allows(Up, 0));
         assert!(!slots.allows(Motion, 0));
         assert!(slots.allows(Down, 0));
@@ -578,9 +506,7 @@ mod tests {
         slots.record(Down, 0);
         assert!(slots.allows(Motion, 0));
         assert!(slots.allows(Up, 0));
-        // A second down for a live slot leaks slots in Mutter until acquire_slot fails.
         assert!(!slots.allows(Down, 0));
-        // Other slots are independent (multitouch).
         assert!(slots.allows(Down, 1));
         assert!(!slots.allows(Up, 1));
 
@@ -596,8 +522,6 @@ mod tests {
         );
     }
 
-    /// A paused/removed device means the compositor dropped its slots; ours must go too, or the
-    /// gesture's later `up` becomes a release of an unacquired slot.
     #[test]
     fn clearing_forgets_held_slots() {
         use TouchEventType::{Down, Up};
@@ -608,7 +532,6 @@ mod tests {
         assert!(!slots.allows(Up, 0));
         assert!(!slots.allows(Up, 1));
 
-        // take_down hands back the held slots (so their `up` can be emitted) and empties the set.
         slots.record(Down, 2);
         slots.record(Down, 5);
         assert_eq!(slots.take_down(), vec![2, 5]);
@@ -627,7 +550,6 @@ mod tests {
             1728,
             "the region matching the streamed monitor must win"
         );
-        // No id, or an id the server doesn't know: fall back to the first region.
         assert_eq!(pick_region(&regions, None).unwrap().x, 0);
         assert_eq!(pick_region(&regions, Some("nope")).unwrap().x, 0);
         assert!(pick_region(&[], Some("monitor-a")).is_none());

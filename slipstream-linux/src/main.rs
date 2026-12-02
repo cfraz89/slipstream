@@ -45,8 +45,7 @@ async fn main() -> Result<()> {
         );
     }
 
-    // Shared HomeKit identity across both source paths and runs - in the state dir, not the cache,
-    // so losing it doesn't leave every paired accessory with a dead pairing in its table.
+    // State, not cache: losing it orphans every accessory's pairing.
     match slipstream::paths::state_file("homekit.bin") {
         Ok(path) => libslipstream::airplay::init_homekit_storage(&path)?,
         Err(e) => tracing::warn!("No HomeKit storage path ({e}); pairing from scratch every run"),
@@ -65,7 +64,7 @@ async fn main() -> Result<()> {
     }
 }
 
-/// Make a second Ctrl-C always kill slipstream, even if the graceful path is stuck.
+/// A second Ctrl-C kills the process.
 fn spawn_sigint_watchdog() -> Result<()> {
     let mut sigint = signal(SignalKind::interrupt())?;
     let mut sigterm = signal(SignalKind::terminate())?;
@@ -100,12 +99,9 @@ async fn shutdown_requested() {
     }
 }
 
-/// Consecutive failed sessions against a named head unit before the run gives up on it and takes
-/// whatever CarPlay unit is in range instead. A unit that is off, asleep or gone is otherwise
-/// retried forever, with a working one sitting right next to it.
+/// Failures against a named unit before falling back to `auto`.
 const AUTO_FALLBACK_AFTER: u32 = 3;
 
-/// Count a failed session, and hand back the target the next one should use.
 fn after_failure(target: Target, failures: &mut u32) -> Target {
     *failures += 1;
     if *failures < AUTO_FALLBACK_AFTER {
@@ -125,7 +121,7 @@ fn after_failure(target: Target, failures: &mut u32) -> Target {
     }
 }
 
-/// Await a stop request or the retry backoff between sessions; returns `true` if we should stop.
+/// `true` to stop.
 async fn backoff_or_ctrl_c() -> bool {
     tokio::select! {
         _ = shutdown_requested() => true,
@@ -149,8 +145,6 @@ mod tests {
         assert_eq!(target, Target::Auto);
     }
 
-    /// Once it is on auto there is nothing further to fall back to, and the counter must not run
-    /// away either.
     #[test]
     fn auto_stays_auto() {
         let mut failures = 0;
@@ -162,10 +156,10 @@ mod tests {
     }
 }
 
-/// `source = app`: run `[app] command` in slipstream's own headless compositor and stream that.
+/// `source = app`: `[app] command` in our headless compositor.
 async fn run_app(config: Config, wifi: Arc<dyn WifiBackend>) -> Result<()> {
     let render_node = slipstream::config::resolve_render_node(&config.graphics.drm_device)?;
-    // Provisional: `auto` settles on a codec once the accessory says what it decodes, below.
+    // Provisional until the accessory reports its codecs.
     let backend = encode::resolve_backend(
         config.graphics.zerocopy,
         &render_node,
@@ -178,8 +172,7 @@ async fn run_app(config: Config, wifi: Arc<dyn WifiBackend>) -> Result<()> {
 
     let host = Arc::new(IapHost::start(config.hfp.clone()).await?);
 
-    // Size the compositor from the last accessory's cached display, if any, so even a non-resizable app
-    // can boot at the right size during the BT/WiFi/AirPlay setup rather than after.
+    // Lets a non-resizable app boot during connection setup.
     let mut cache = DisplayCache::load();
     let cached = cache.last_props();
     let (start_w, start_h, start_fps) = match cached {
@@ -198,7 +191,7 @@ async fn run_app(config: Config, wifi: Arc<dyn WifiBackend>) -> Result<()> {
         start_h,
         start_fps,
     )?;
-    // After `Compositor::start`: the service is pointed at its Wayland socket.
+    // Needs the compositor's Wayland socket.
     let service =
         app_service::AppService::start(&config.app.service, &compositor.socket_name).await?;
 
@@ -206,8 +199,7 @@ async fn run_app(config: Config, wifi: Arc<dyn WifiBackend>) -> Result<()> {
         config.desktop_command().to_owned(),
         compositor.socket_name.clone(),
     );
-    // Launch up front only if the target size is already known (resizable, or a cached display) -
-    // otherwise `run_session` launches it once the accessory's real resolution comes in.
+    // Otherwise `run_session` launches it once the resolution is known.
     if config.app.resizable || cached.is_some() {
         app.launch();
     }
@@ -217,8 +209,6 @@ async fn run_app(config: Config, wifi: Arc<dyn WifiBackend>) -> Result<()> {
     let mut target = config.bluetooth_device().unwrap_or(Target::Auto);
     let mut failures = 0u32;
 
-    // Each session runs the full flow (Bluetooth -> WiFi -> AirPlay); on failure, restart from a
-    // fresh Bluetooth connection instead of exiting.
     let exit = loop {
         tokio::select! {
             _ = shutdown_requested() => {
@@ -246,32 +236,28 @@ async fn run_app(config: Config, wifi: Arc<dyn WifiBackend>) -> Result<()> {
         portal.stop();
     }
 
-    // The app is a client of the service, which is a client of the compositor.
+    // Clients first: app, then service, then compositor.
     app.kill();
     drop(service);
     drop(compositor);
     exit
 }
 
-/// `source = desktop`: stream the user's existing desktop via xdg-desktop-portal, with touch
-/// injected back over libei (see [`libei`]).
+/// `source = desktop`: the desktop via xdg-desktop-portal, touch back over libei.
 async fn run_desktop(config: Config, wifi: Arc<dyn WifiBackend>) -> Result<()> {
-    // Makes the gst `va` plugin register VA-API elements for every GPU on a multi-GPU box, not
-    // just the first - needed to reach an integrated GPU that isn't the primary one. Must be set
-    // before gst initializes.
+    // Exposes VA-API on non-primary GPUs. Must precede gst init.
     // SAFETY: nothing has initialized gst or read this var yet, and no other thread races on it.
     if std::env::var_os("GST_VA_ALL_DRIVERS").is_none() {
         unsafe { std::env::set_var("GST_VA_ALL_DRIVERS", "1") };
     }
 
-    // Build the GStreamer registry now, not in the first session - see `encode::init_gstreamer`.
+    // A cold registry inside a session costs seconds.
     tokio::task::spawn_blocking(encode::init_gstreamer)
         .await
         .map_err(|e| eyre!("gstreamer init task panicked: {e}"))??;
 
     let host = Arc::new(IapHost::start(config.hfp.clone()).await?);
 
-    // ScreenCast + RemoteDesktop access, asked once (a consent dialog on first run).
     let rd = portal::start_remote_desktop().await?;
     tracing::info!("Desktop source ready (PipeWire node {})", rd.node_id());
     let zerocopy = config.graphics.zerocopy;
@@ -287,7 +273,7 @@ async fn run_desktop(config: Config, wifi: Arc<dyn WifiBackend>) -> Result<()> {
                 break Ok(());
             }
             result = session::run_desktop_session(&host, &rd, zerocopy, codec, bitrate, &target, &wifi) => {
-                // Lift anything still held: the input session outlives accessory sessions.
+                // Releases held input; the portal session outlives accessory sessions.
                 rd.end_session();
                 match result {
                     Ok(()) => {

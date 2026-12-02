@@ -5,10 +5,8 @@ use btuuid::service_class::SERIAL_PORT;
 use crate::sdp::types::{attribute, SdpRecord, FULLY_AVAILABLE, SERIAL_PORT_VERSION_1_2};
 use crate::sdp::types::{SdpAttributeId::*, ENCODING_UTF8, LANGUAGE_EN};
 
-/// The iAP record an iPhone publishes, field for field.
-/// We're not using the default bluez-generated record
-/// because our test bike's head unit probes for the Serial Port profile descriptor,
-/// which we can't specify through the bluez api.
+/// Matches an iPhone's record. Hand-built because units probe for the Serial Port profile
+/// descriptor, which BlueZ's generated record lacks.
 pub fn iap_service_record(iap_channel: u8) -> SdpRecord {
     SdpRecord {
         attribute: vec![
@@ -33,8 +31,6 @@ pub fn iap_service_record(iap_channel: u8) -> SdpRecord {
 mod tests {
     use super::iap_service_record;
 
-    /// The record serializes every attribute under its `id`, and still carries the Serial Port
-    /// descriptor a head unit probes for, plus the device UUID.
     #[test]
     fn service_record_carries_the_serial_port_descriptor() {
         let record = iap_service_record(1).to_xml();

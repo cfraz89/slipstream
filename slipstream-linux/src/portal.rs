@@ -19,13 +19,9 @@ use wayland_protocols::wp::fractional_scale::v1::client::{
 };
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
-/// The display scale reported by the compositor - used to convert `pipewiresrc`'s *physical* pixel
-/// size into the *logical* coordinates the RemoteDesktop portal injects touch in.
-///
-/// Prefers `wp_fractional_scale_v1::preferred_scale` (exact, a fraction over 120) over the integer
-/// `wl_output.scale` fallback, which rounds under fractional scaling. `None` if there's no Wayland
-/// display or neither source answered; callers then assume 1.0. Only one surface is probed, so a
-/// multi-monitor setup with differing per-output scales can get the wrong one.
+/// For converting `pipewiresrc`'s physical size to the portal's logical touch coordinates.
+/// Prefers the exact fractional scale over `wl_output.scale`. Probes one surface, so mixed
+/// per-output scales can come out wrong.
 pub fn display_scale() -> Option<f64> {
     let state = probe_scale()?;
     if let Some(num) = state.fractional_scale {
@@ -43,37 +39,31 @@ pub fn display_scale() -> Option<f64> {
     None
 }
 
-/// Connect to the compositor and collect both scale sources. `None` if there's no Wayland display
-/// to talk to.
 fn probe_scale() -> Option<ScaleState> {
     let conn = Connection::connect_to_env().ok()?;
     let mut queue = conn.new_event_queue::<ScaleState>();
     let qh = queue.handle();
     let _registry = conn.display().get_registry(&qh, ());
     let mut state = ScaleState::default();
-    queue.roundtrip(&mut state).ok()?; // registry globals -> bind compositor/manager/outputs
-    // The scale is per-surface, so ask about a throwaway one. It never gets a buffer attached, so
-    // it can't map - nothing appears on the user's desktop.
+    queue.roundtrip(&mut state).ok()?;
+    // Never given a buffer, so it never maps.
     let _probe = state.start_fractional_probe(&qh);
-    queue.roundtrip(&mut state).ok()?; // wl_output scales + preferred_scale for the probe surface
+    queue.roundtrip(&mut state).ok()?;
     Some(state)
 }
 
-/// What [`display_scale`] collects: the exact fractional scale if the compositor supports
-/// `wp_fractional_scale_v1`, else the max integer `wl_output` scale across outputs.
 #[derive(Default)]
 struct ScaleState {
-    /// Numerator of the `wp_fractional_scale_v1::preferred_scale` fraction (denominator 120).
+    /// Over 120.
     fractional_scale: Option<u32>,
-    /// Max `wl_output` scale, the fallback.
+    /// Max across outputs.
     output_scale: i32,
     compositor: Option<wl_compositor::WlCompositor>,
     fractional_manager: Option<WpFractionalScaleManagerV1>,
     wm_base: Option<xdg_wm_base::XdgWmBase>,
 }
 
-/// The throwaway objects [`ScaleState::start_fractional_probe`] creates, kept alive until the
-/// roundtrip that carries `preferred_scale` (destroying the surface would cancel the event).
+/// Kept alive until `preferred_scale` arrives.
 #[allow(dead_code)]
 struct FractionalProbe {
     surface: wl_surface::WlSurface,
@@ -83,9 +73,7 @@ struct FractionalProbe {
 }
 
 impl ScaleState {
-    /// Create the throwaway surface and its `wp_fractional_scale_v1`, so the next roundtrip can
-    /// pick up a `preferred_scale`. Given an `xdg_toplevel` role since Mutter only reports one
-    /// once a surface has one; no buffer is ever attached, so nothing appears on the desktop.
+    /// Given a toplevel role: Mutter only reports the scale for surfaces with one.
     fn start_fractional_probe(&self, qh: &QueueHandle<Self>) -> Option<FractionalProbe> {
         let compositor = self.compositor.as_ref()?;
         let manager = self.fractional_manager.as_ref()?;
@@ -190,7 +178,6 @@ impl Dispatch<xdg_wm_base::XdgWmBase, ()> for ScaleState {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        // Answer the keepalive ping; an unanswered one makes the compositor treat us as hung.
         if let xdg_wm_base::Event::Ping { serial } = event {
             wm_base.pong(serial);
         }
@@ -206,44 +193,32 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for ScaleState {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        // Ack the configure so the role is fully established. Still no buffer, so the surface
-        // stays unmapped and invisible.
         if let xdg_surface::Event::Configure { serial } = event {
             xdg_surface.ack_configure(serial);
         }
     }
 }
 
-// Nothing here has an event worth handling for a surface that is never mapped.
 delegate_noop!(ScaleState: ignore wl_compositor::WlCompositor);
 delegate_noop!(ScaleState: ignore wl_surface::WlSurface);
 delegate_noop!(ScaleState: ignore WpFractionalScaleManagerV1);
 delegate_noop!(ScaleState: ignore xdg_toplevel::XdgToplevel);
 
 pub struct RemoteDesktopStream {
-    /// Held for input injection (`send_touch`).
     pub remote_desktop: RemoteDesktop,
-    /// Held to keep the portal ScreenCast/RemoteDesktop session (and its PipeWire node) alive.
+    /// Keeps the PipeWire node alive.
     pub session: Session<RemoteDesktop>,
     pub node_id: u32,
-    /// The stream size the portal advertised - the space its `check_position` validates touch
-    /// against. `None` if it didn't report one; the caller's frame size is used instead.
+    /// What `check_position` validates against.
     stream_size: Option<(f64, f64)>,
-    /// The desktop's scale factor, probed once at startup - see `warn_on_scale_mismatch`.
     display_scale: f64,
-    /// So the mismatch warning is logged once per session, not once per touch.
     warned_mismatch: std::sync::atomic::AtomicBool,
-    /// libei injection over `ConnectToEIS` - the normal path, with no `check_position` to fight.
-    /// `None` when the portal/compositor can't do it, falling back to the D-Bus path below.
+    /// `None` falls back to D-Bus injection.
     ei: Option<EiTouch>,
 }
 
 impl RemoteDesktopStream {
-    /// Inject a CarPlay touch. `accessory_size` is the space `event.x/.y` are in.
-    ///
-    /// Over libei the coordinates go straight into the device's region. On the D-Bus fallback
-    /// they're scaled to `stream_size` (or `frame_size` if the portal gave no size) and clamped
-    /// just inside it, since `check_position` is exclusive but CarPlay reports touch at the edge.
+    /// `accessory_size` is the space `event` is in.
     pub async fn send_touch(
         &self,
         event: &TouchEvent,
@@ -304,8 +279,7 @@ impl RemoteDesktopStream {
         self.node_id
     }
 
-    /// Lift any finger still held down, at the end of a CarPlay session. The input session
-    /// outlives individual accessory sessions, so a gesture cut short would otherwise stay held.
+    /// Lifts held fingers; the portal session outlives accessory sessions.
     pub fn end_session(&self) {
         if let Some(ei) = &self.ei {
             if let Err(e) = ei.release_all() {
@@ -314,7 +288,6 @@ impl RemoteDesktopStream {
         }
     }
 
-    /// Whether touch injection is still working (libei only; the D-Bus path is stateless).
     #[cfg(test)]
     pub fn touch_is_healthy(&self) -> bool {
         self.ei
@@ -322,9 +295,8 @@ impl RemoteDesktopStream {
             .is_none_or(crate::libei::EiTouch::is_connected)
     }
 
-    /// Warn once when the advertised stream size is the desktop's *logical* size while frames are
-    /// physical - `advertised * display_scale == frame`. Mutter does this, and no D-Bus coordinate
-    /// satisfies both its validation and its input transform, which is why libei exists above.
+    /// Mutter advertises the logical size with physical frames, and then no D-Bus coordinate
+    /// passes both its validation and its input transform.
     fn warn_on_scale_mismatch(&self, frame: Option<(f64, f64)>) {
         use std::sync::atomic::Ordering;
         let (Some((sw, _)), Some((fw, _))) = (self.stream_size, frame) else {
@@ -346,9 +318,7 @@ impl RemoteDesktopStream {
     }
 }
 
-/// Keep a coordinate strictly inside `target`, as `check_position` requires (`0 <= x < width`): a
-/// touch at the edge of the accessory's display scales to exactly `width`, which is rejected as
-/// "Invalid position".
+/// `check_position` is exclusive of the far edge, where accessories do report touch.
 fn clamp_inside((x, y): (f64, f64), target: Option<(f64, f64)>) -> (f64, f64) {
     match target {
         Some((w, h)) => (
@@ -359,9 +329,6 @@ fn clamp_inside((x, y): (f64, f64), target: Option<(f64, f64)>) -> (f64, f64) {
     }
 }
 
-/// Scale an accessory-space touch into the desktop stream's coordinate space. The desktop is
-/// scaled *down* to the accessory's resolution for streaming, so touch scales back *up*. Passes
-/// through unchanged if the target size is unknown or the accessory size is degenerate.
 pub(crate) fn scale_touch(
     x: f64,
     y: f64,
@@ -381,7 +348,6 @@ pub(crate) fn scale_touch(
 mod tests {
     use super::{TouchEvent, clamp_inside, scale_touch};
 
-    /// Machine-gated probe: prints what this compositor reports through each scale source.
     #[test]
     fn display_scale_probe() {
         let Some(state) = super::probe_scale() else {
@@ -401,27 +367,21 @@ mod tests {
 
     #[test]
     fn touch_scales_accessory_space_to_stream_space() {
-        // 1080x600 accessory -> 1920x1080 desktop stream.
         let stream = Some((1920.0, 1080.0));
-        // centre stays centre
         assert_eq!(
             scale_touch(540.0, 300.0, stream, (1080, 600)),
             (960.0, 540.0)
         );
-        // corners map to the stream's corners
         assert_eq!(scale_touch(0.0, 0.0, stream, (1080, 600)), (0.0, 0.0));
         assert_eq!(
             scale_touch(1080.0, 600.0, stream, (1080, 600)),
             (1920.0, 1080.0)
         );
-        // unknown stream size or degenerate accessory size -> pass through
         assert_eq!(scale_touch(500.0, 250.0, None, (1080, 600)), (500.0, 250.0));
         assert_eq!(scale_touch(500.0, 250.0, stream, (0, 0)), (500.0, 250.0));
     }
 
-    /// Opens a real portal session and checks touch ends up on libei rather than the D-Bus
-    /// fallback. Needs a human to accept the consent dialog, hence `#[ignore]`.
-    /// `SLIPSTREAM_TEST_INJECT=1` also injects one tap at the centre of the screen.
+    /// Needs someone to accept the consent dialog. `SLIPSTREAM_TEST_INJECT=1` also taps the centre.
     #[tokio::test]
     #[ignore = "opens a portal consent dialog, needs a human"]
     async fn portal_session_uses_libei() -> eyre::Result<()> {
@@ -445,8 +405,7 @@ mod tests {
         Ok(())
     }
 
-    /// Inject a real tap and confirm libei *accepted* it - a protocol violation makes the EIS
-    /// implementation hang up, closing the command channel and failing the next send.
+    /// A protocol violation makes EIS hang up, failing the next send.
     async fn inject_tap(stream: &super::RemoteDesktopStream) -> eyre::Result<()> {
         use libslipstream::carplay_init::TouchEventType::{Down, Up};
         let accessory_size = (1080u32, 600u32);
@@ -458,8 +417,7 @@ mod tests {
         };
         stream.send_touch(&tap(Down), accessory_size, None).await?;
         stream.send_touch(&tap(Up), accessory_size, None).await?;
-        // Injection is queued to the EI thread; give it time to reach the compositor, and for a
-        // protocol error to come back if the events were malformed.
+        // Time for a protocol error to come back.
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
         assert!(
             stream.touch_is_healthy(),
@@ -469,23 +427,18 @@ mod tests {
         Ok(())
     }
 
-    /// `check_position` is exclusive, so an edge touch - which CarPlay does report - has to be
-    /// pulled just inside or the portal rejects it with "Invalid position".
     #[test]
     fn edge_touch_is_clamped_inside_the_stream() {
         let stream = Some((1920.0, 1080.0));
         assert_eq!(clamp_inside((1920.0, 1080.0), stream), (1919.0, 1079.0));
         assert_eq!(clamp_inside((960.0, 540.0), stream), (960.0, 540.0));
         assert_eq!(clamp_inside((0.0, 0.0), stream), (0.0, 0.0));
-        // Overshoot and negatives are pulled in.
         assert_eq!(clamp_inside((5000.0, -3.0), stream), (1919.0, 0.0));
-        // Unknown target -> unchanged.
         assert_eq!(clamp_inside((5000.0, 1.0), None), (5000.0, 1.0));
     }
 }
 
-/// Fail fast if xdg-desktop-portal isn't reachable, rather than deep into `run_desktop`. The
-/// portal lives on the D-Bus session bus, which the systemd system service has none of.
+/// The system service has no session bus, so no portal.
 pub async fn check_available() -> Result<()> {
     zbus::Connection::session().await.map(|_| ()).map_err(|e| {
         eyre!(
@@ -504,8 +457,7 @@ pub async fn start_remote_desktop() -> Result<RemoteDesktopStream> {
         .select_devices(
             &session,
             SelectDevicesOptions::default()
-                // `Pointer` even though only Touchscreen is injected: Mutter's EIS refuses to
-                // create a viewport-backed device without a pointer capability.
+                // Mutter's EIS needs a pointer capability for a viewport-backed device.
                 .set_devices(DeviceType::Keyboard | DeviceType::Pointer | DeviceType::Touchscreen)
                 .set_persist_mode(PersistMode::Application),
         )
@@ -535,8 +487,7 @@ pub async fn start_remote_desktop() -> Result<RemoteDesktopStream> {
     let node_id = stream.pipe_wire_node_id();
     let stream_size = stream.size().map(|(w, h)| (f64::from(w), f64::from(h)));
 
-    // Touch goes over libei when the portal supports `ConnectToEIS` (API v2); `mapping_id` ties
-    // the stream to the compositor's matching input region.
+    // Ties the stream to its libei input region.
     let mapping_id = stream.mapping_id().map(str::to_string);
     let ei = match EiTouch::connect(&remote_desktop, &session, mapping_id).await {
         Ok(ei) => Some(ei),
@@ -549,7 +500,6 @@ pub async fn start_remote_desktop() -> Result<RemoteDesktopStream> {
         }
     };
 
-    // On the blocking pool, since it does blocking Wayland roundtrips.
     let display_scale = tokio::task::spawn_blocking(display_scale)
         .await
         .ok()

@@ -1,11 +1,5 @@
-//! The setup access point: an AP-mode NetworkManager profile on the uplink adapter, raised when
-//! there is nothing to connect to so the config portal is reachable from a phone.
-//!
-//! NetworkManager's `ipv4.method=shared` does the work - address, DHCP, DNS and NAT - so all this
-//! builds is the profile. What it cannot do from here is the DHCP option that advertises the
-//! portal URL (RFC 8910): that belongs to the dnsmasq NetworkManager spawns for shared
-//! connections, configured system-wide from `/etc/NetworkManager/dnsmasq-shared.d/` and shipped by
-//! the package (see `dnsmasq-shared-slipstream.conf`).
+//! The setup AP: a `shared` NetworkManager profile on the uplink adapter. The portal URL option
+//! (RFC 8910) comes from the packaged `dnsmasq-shared-slipstream.conf`.
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -22,16 +16,14 @@ use slipstream::config::{Wifi, WifiRole};
 
 use super::networkmanager::{connection_by_uuid, get_network_manager, role_device};
 
-/// Fixed rather than left to NetworkManager's `10.42.0.0/24` search: the DHCP option 114 URL in
-/// the packaged dnsmasq drop-in has to name an address that is known before the AP comes up.
+/// Fixed because the packaged option 114 URL names it.
 pub const AP_ADDRESS: &str = "10.42.0.1";
 const AP_PREFIX: u32 = 24;
 
-/// The UUID of the setup profile, so a leftover from a previous boot is rewritten rather than
-/// piling up beside the new one.
+/// Fixed, so a leftover profile is reused.
 const AP_UUID: &str = "0a3d5e5c-6b4e-5c2f-9d31-7e2a4c9f1b80";
 
-/// A user unit cannot be ordered after NetworkManager, so an adapter may not be realised yet.
+/// Nothing orders this user unit after NetworkManager.
 const UPLINK_RETRY_DELAY: Duration = Duration::from_secs(1);
 const UPLINK_ATTEMPTS: usize = 20;
 
@@ -40,22 +32,16 @@ pub struct SetupAp {
     ssid: String,
 }
 
-/// What the uplink adapter is doing, and so whether the setup AP is worth raising on it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UplinkState {
-    /// Free to host the setup AP.
     Idle,
-    /// On a network already, which is carrying the internet uplink and is how slipstream is
-    /// reachable - taking it down to host a setup AP would be a downgrade.
+    /// On a network, which the AP would take down.
     Busy,
-    /// No adapter holds the uplink role, so there is nothing to raise an AP on. A board with one
-    /// radio, which CarPlay has, or one whose second never turned up.
     Absent,
 }
 
 impl SetupAp {
-    /// A radio on its way up counts as taken: raising the setup AP over one mid-association is
-    /// how the board loses the network. Busy is the only settled answer; the rest are retried.
+    /// Associating counts as busy. Only Busy is final; the rest are retried.
     pub async fn uplink_state(wifi: &Wifi) -> UplinkState {
         use nm_automata::DeviceState as S;
         let settled = (|| async {
@@ -107,8 +93,7 @@ impl SetupAp {
         let iface = device.interface().await?;
 
         let profile = ap_profile(ssid, passphrase, &iface);
-        // NetworkManager's connections outlive a reboot on /data, and AP_UUID is fixed, so
-        // add_and_activate would fail with UuidExists on every boot after the first.
+        // The profile persists across reboots; add_and_activate would hit UuidExists.
         let (conn, active) = match connection_by_uuid(nm, AP_UUID).await {
             Some(existing) => {
                 existing.update(&profile).await?;
@@ -129,7 +114,7 @@ impl SetupAp {
         })
     }
 
-    /// Take the AP down and delete its profile, so the uplink adapter is free to be an uplink.
+    /// Also deletes the profile.
     pub async fn lower(self) {
         if let Err(e) = self.conn.delete().await {
             tracing::warn!(?e, ssid = %self.ssid, "Could not delete the setup AP profile");
@@ -166,8 +151,6 @@ fn ap_profile(ssid: &str, passphrase: &str, iface: &str) -> ConnectionProfile {
                 .key_mgmt(WirelessSecurityKeyMgmt::WpaPsk)
                 .psk(passphrase),
         )
-        // `shared` is what starts dnsmasq and the NAT rules; the pinned address is what the
-        // packaged option-114 URL points at.
         .ipv4(
             Ipv4Setting::default()
                 .method(Ipv4Method::Shared)
@@ -228,7 +211,7 @@ mod tests {
             Some(AP_PREFIX)
         );
 
-        // Pinned to the uplink adapter, so raising the AP can never take the CarPlay radio down.
+        // Never the CarPlay radio.
         assert_eq!(
             profile
                 .connection

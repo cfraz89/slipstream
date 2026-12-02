@@ -32,11 +32,9 @@ use crate::carplay_init::{TouchEvent, TouchEventType};
 pub struct EncodedFrame {
     /// Annex-B, coded slices only.
     pub data: Vec<u8>,
-    /// Where each slice's start code sits in `data`, so catplay swaps those four bytes for the
-    /// wire's length prefix rather than rescanning the sample to find them.
+    /// Start code offsets into `data`, for catplay's NAL cache.
     pub nals: Vec<NalChunk>,
-    /// Every IDR, not just the ones that carry a `config`: catplay refuses to (re)open a stream on
-    /// anything else, and the encoder's own IDRs are usually nearer than a forced one.
+    /// Any IDR, with or without `config`: catplay only opens a stream on one.
     pub keyframe: bool,
     pub config: Option<AvccConfig>,
 }
@@ -60,8 +58,7 @@ impl VideoCodec {
     }
 }
 
-// Inferred from two accessories, one taking only H264 and one only HEVC: `source_version` was the
-// only field that separated them.
+/// Whether an iPhone would send HEVC. The version threshold is inferred, not documented.
 pub fn expects_hevc(hevc_info: bool, multi_codec: bool, source_version: &str) -> bool {
     const HEVC_FROM_SOURCE_VERSION: u32 = 400;
     let major = source_version
@@ -77,21 +74,16 @@ pub struct AirPlayConnection {
     pub width: u32,
     pub height: u32,
     pub max_fps: u32,
-    /// Where our stream sits on the accessory's panel, when it reserves part of it for itself.
     pub view: Option<VideoView>,
-    /// Whether an iPhone would send this accessory HEVC - see [`expects_hevc`].
     pub hevc_expected: bool,
-    /// The panel's pixels per inch, from the physical width it declares; None where it doesn't.
+    /// None when the panel declares no physical width.
     pub dpi: Option<f32>,
 }
 
-/// HomeKit pairings for the whole process, so an accessory that has met us before can take
-/// `/pair-verify` against stored keys instead of a full `/pair-setup`. Left unset (tests) each
-/// connection gets a throwaway identity.
+/// Unset, each connection gets a throwaway identity.
 static HOMEKIT: OnceLock<HomekitStorageRef> = OnceLock::new();
 
-/// Point HomeKit storage at a file, loading any pairings already in it. Corrupt or unreadable
-/// storage is not fatal - catplay recovers it with a fresh identity, costing one re-pair.
+/// Corrupt storage costs one re-pair; catplay starts a fresh identity.
 pub fn init_homekit_storage(path: &Path) -> Result<()> {
     let path = path
         .to_str()
@@ -166,8 +158,7 @@ pub async fn connect_airplay(
         disp.height_physical
     );
 
-    // The accessory scales the stream across its whole panel, so it is sized to the panel; a
-    // reserved strip is blank rows, left by the compositor drawing the app at the view.
+    // The accessory scales the stream to the whole panel; any reserved strip is left blank.
     let (width, height) = (disp.width_pixels, disp.height_pixels);
     let view = panel_view(&info, &disp_uuid);
     match &view {
@@ -204,10 +195,7 @@ pub async fn connect_airplay(
     })
 }
 
-/// Where our stream sits on the accessory's panel, from `/info`'s `displayPanels`.
-///
-/// `None` when it covers the whole panel. An accessory that keeps a strip for its own instruments
-/// gives an origin below the top, and a size that is what is left of the panel.
+/// None when the stream covers the whole panel.
 fn panel_view(
     info: &catplay_carplay::msg::InfoMessageResponse,
     display_uuid: &str,
@@ -255,8 +243,7 @@ pub async fn run_video_stream(
         dpi: _,
     } = conn;
 
-    // Claim the main screen BEFORE setting up the screen stream: without that ordering the head
-    // unit does not consider us the screen owner, and tears the session down once video arrives.
+    // Before the screen stream, or the unit tears the session down when video arrives.
     let mut modes = ResourceController::from_change_modes(&tx.info_cached().modes);
     if modes.screen.entity() != EntityEnum::Controller {
         modes.screen.take_by_controller(&Resource::take(
@@ -290,19 +277,16 @@ pub async fn run_video_stream(
 
     let latency = Duration::from_millis(100);
 
-    // SETUP has to follow the modes assertion straight away - a head unit walks away if we stop
-    // making progress.
+    // Units give up if SETUP doesn't follow promptly.
     let mut screen_guard = tx.setup_screen(latency).await?;
 
-    // Hold only RECORD, which is the promise that video is coming.
     let first_frame = wait_for_first_keyframe(&mut video_rx, &keyframe_tx).await?;
 
     tx.record().await?;
     tracing::info!("RECORD sent, streaming video");
 
     let mut sent_keyframe = false;
-    // Set while a keyframe request is outstanding, so a sustained stall asks once rather than
-    // once per frame (which would hold the encoder at an all-IDR stream and make things worse).
+    // One request per stall, or the encoder ends up all-IDR.
     let mut requested_keyframe = false;
     let mut dropped_full: u64 = 0;
     let mut frames_sent: u64 = 0;
@@ -310,16 +294,13 @@ pub async fn run_video_stream(
     let mut frames_at_last_heartbeat: u64 = 0;
     const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(5);
 
-    // The accessory honours our PTS (`respect_timestamps`), so an evenly-spaced timeline rather
-    // than jittery arrival time is what makes playback smooth; `latency` soaks up the jitter.
-    // Re-anchored to real time only if the clock drifts out of the safe window, so a PTS never
-    // lands in the past (which the head unit rejects) or runs unboundedly ahead.
+    // Evenly spaced PTS for smooth playback (`respect_timestamps`), re-anchored when it drifts
+    // into the past, which units reject, or too far ahead.
     let fps = if max_fps == 0 { 30 } else { max_fps };
     let frame_dur = Duration::from_nanos(1_000_000_000 / fps as u64);
     const AHEAD_LIMIT: Duration = Duration::from_millis(200);
     let mut next_pts: Option<std::time::Instant> = None;
 
-    // The held keyframe goes out first, so the stream opens on it.
     let mut pending = Some(first_frame);
     loop {
         let encoded = match pending.take() {
@@ -332,15 +313,11 @@ pub async fn run_video_stream(
         let data_len = encoded.data.len();
         let is_keyframe = encoded.keyframe;
 
-        // Backpressure and catplay both re-arm this mid-stream; the stream has to (re)open on a
-        // keyframe, so skip deltas until one arrives.
         if !sent_keyframe && !is_keyframe {
             continue;
         }
 
-        // The accessory has stopped keeping up. `push_frame` would wait for a slot, turning the
-        // backlog into latency, so drop the frame - and since every later delta references it,
-        // ask for a keyframe so the picture recovers now rather than at the next natural IDR.
+        // Waiting for a slot would turn the backlog into latency.
         if screen_guard.is_full() {
             dropped_full += 1;
             if !requested_keyframe {
@@ -355,8 +332,6 @@ pub async fn run_video_stream(
             continue;
         }
 
-        // Keep the smooth scheduled time while it stays in the safe window - strictly future, and
-        // no more than AHEAD_LIMIT past the ideal - else re-anchor to `now + latency`.
         let now = std::time::Instant::now();
         let ideal = now + latency;
         let pts_instant = match next_pts {
@@ -386,14 +361,10 @@ pub async fn run_video_stream(
         };
 
         if let Err((err, _)) = screen_guard.push_frame(frame).await {
-            // A closed screen socket means the accessory tore the session down - bail so the
-            // caller can restart the whole flow from a fresh Bluetooth connection.
             if matches!(err, ScreenTransmitError::Closed) {
                 return Err(eyre!("Screen socket closed by accessory"));
             }
             if matches!(err, ScreenTransmitError::NeedsKeyframe) {
-                // catplay refuses deltas until the stream has opened on a keyframe, and re-arms
-                // that whenever the screen socket reconnects.
                 if !requested_keyframe {
                     tracing::warn!("Screen stream needs a keyframe; requesting one");
                     let _ = keyframe_tx.try_send(());
@@ -426,17 +397,14 @@ pub async fn run_video_stream(
     Ok(())
 }
 
-/// How long to wait for the encoder's first keyframe before giving up on the session.
 const FIRST_KEYFRAME_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Block until the encoder has produced a keyframe.
-///
-/// RECORD starts the head unit's watchdog, so it must not be sent before there is a frame to send.
+/// RECORD starts the unit's watchdog, so it waits for this.
 async fn wait_for_first_keyframe(
     video_rx: &mut mpsc::Receiver<EncodedFrame>,
     keyframe_tx: &mpsc::Sender<()>,
 ) -> Result<EncodedFrame> {
-    // Anything already queued is stale. Dropping it can leave us mid-GOP, so ask for a fresh IDR.
+    // Queued frames are stale, and dropping them can leave us mid-GOP.
     let mut dropped = 0;
     while video_rx.try_recv().is_ok() {
         dropped += 1;
@@ -446,7 +414,6 @@ async fn wait_for_first_keyframe(
         let _ = keyframe_tx.try_send(());
     }
 
-    // Warn while waiting: past a second it is the video source that has stalled, not the encoder.
     let started = std::time::Instant::now();
     let mut deltas = 0u32;
     let first = async {
@@ -496,14 +463,13 @@ async fn handle_accessory_commands(
 ) {
     let mut touching = [false; 2];
     let mut voice_down = false;
-    // The switchgear, by the uuid its reports carry; the touchscreen isn't among them.
     let mut switchgear = crate::hid::devices(
         tx.info_cached()
             .hid_devices
             .iter()
             .map(|d| (d.uuid.as_str(), d.name.as_str(), d.hid_descriptor.as_ref())),
     );
-    // Every declared device, descriptor and all, so a control the parser skips can be worked out.
+    // Descriptors logged so unmapped controls can be worked out.
     for d in &tx.info_cached().hid_devices {
         tracing::info!(
             uuid = %d.uuid,
@@ -523,8 +489,6 @@ async fn handle_accessory_commands(
                 }
             }
             Command::ForceKeyFrame(_) => {
-                // Asked for when the accessory has lost sync: it has just joined the stream, or
-                // dropped enough packets that its decoder can no longer follow the deltas.
                 tracing::debug!("Accessory requested a keyframe");
                 let _ = keyframe_tx.try_send(());
                 cmd.respond_ok();
@@ -545,11 +509,7 @@ async fn handle_accessory_commands(
                 let report = r.hid_report.as_ref();
                 let events = parse_touch_report(report, &mut touching);
                 for event in &events {
-                    // The touchscreen's logical maximum is the whole panel, which is also the
-                    // compositor's coordinate space, so reports pass through unshifted - the app
-                    // sits at the view's origin there and picks up only what lands on it.
-                    // The only view onto what the accessory reports at the screen edges, where the
-                    // Android system gestures live - see `RUST_LOG=libslipstream::airplay=debug`.
+                    // Panel coordinates, which are also the compositor's.
                     tracing::debug!(
                         "touch {:?} slot={} panel=({},{}) report={report:02x?}",
                         event.event_type,
@@ -558,39 +518,33 @@ async fn handle_accessory_commands(
                         event.y,
                     );
                     if touch_tx.try_send(event.clone()).is_err() {
-                        // A dropped Down loses the whole gesture: the compositor latches focus at
-                        // Down, so the motions that follow land nowhere.
+                        // A dropped Down loses the whole gesture.
                         tracing::warn!("touch queue full, dropped a report");
                     }
                 }
                 if events.is_empty() && matches!(report.len(), 5 | 12) {
-                    // A no-contact report while no contact is held: normal between gestures, but
-                    // it is also what a missed Down looks like, so keep it visible at trace level.
+                    // Also what a missed Down looks like.
                     tracing::trace!("touch idle report={report:02x?}");
                 } else if events.is_empty() {
-                    // Not a touch shape: a control the switchgear parser didn't take.
                     tracing::info!(uuid = %r.uuid, report = %hex(report), "Unrecognised HID report");
                 }
                 cmd.respond_ok();
             }
             Command::DisableBluetooth(_) => {
-                // Accessories seen so far drop the channel themselves, so this only marks the
-                // handover. One that sends it and then waits for us to disconnect would hang.
+                // Only marks the handover; the accessory drops RFCOMM itself.
                 tracing::info!("Accessory asked us to disable Bluetooth");
                 cmd.respond_ok();
                 handover.cancel();
             }
             Command::IApSendMessage(m) => {
-                // iAP2 continues here once the accessory drops the Bluetooth link - see
-                // `iap2_tunnel`. Answer first: catplay blocks its event server on our response.
+                // Respond first: catplay's event server blocks on it.
                 let data = m.data.as_ref().to_vec();
                 cmd.respond_ok();
                 tunnel.deliver(data);
                 continue;
             }
             Command::RequestSiri(siri) => {
-                // The CFMOTO sends only prewarm at the press and up at the release: prewarm is the
-                // press, and a down after it isn't another.
+                // Some units send only prewarm and up, so prewarm counts as the press.
                 let down = !matches!(siri.siri_action, SiriAction::ButtonUp);
                 tracing::info!(action = ?siri.siri_action, "Accessory voice button");
                 if down != voice_down {
@@ -607,8 +561,7 @@ async fn handle_accessory_commands(
     tracing::debug!("Accessory command handler ended");
 }
 
-/// A single-finger CarPlay touchscreen HID report: 5 bytes - a status byte (bit 0 = tip switch,
-/// the rest padding), then X/Y as little-endian u16 in display pixels.
+/// Status bit 0 is the tip switch.
 #[derive(DekuRead, Debug, Clone, Copy, PartialEq)]
 #[deku(endian = "little")]
 struct ShortTouchReport {
@@ -617,8 +570,6 @@ struct ShortTouchReport {
     y: u16,
 }
 
-/// One finger of a 12-byte report: its transducer index (`0x38`), then the tip switch (bit 0) and
-/// X/Y as little-endian u16, per the touchscreen's HID descriptor.
 #[derive(DekuRead, Debug, Clone, Copy, PartialEq)]
 #[deku(endian = "little")]
 struct Contact {
@@ -628,22 +579,17 @@ struct Contact {
     y: u16,
 }
 
-/// The two-finger shape: 12 bytes, a contact per 6. Each contact's position in the report is its
-/// slot.
+/// A contact's position is its slot.
 #[derive(DekuRead, Debug, Clone, Copy, PartialEq)]
 struct LongTouchReport {
     contacts: [Contact; 2],
 }
 
-/// Decode a CarPlay touchscreen HID report into an event per contact that changed. Both shapes
-/// are seen in the wild, keyed here on length since that alone disambiguates them; a report
-/// matching neither is ignored. The compositor renders at the accessory's resolution, so
-/// coordinates pass through unscaled. `touching` tracks each slot across reports, to emit
-/// Down/Motion/Up.
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// The two report shapes are told apart by length.
 fn parse_touch_report(bytes: &[u8], touching: &mut [bool; 2]) -> Vec<TouchEvent> {
     let contacts: Vec<(u8, u16, u16)> = match bytes.len() {
         5 => match ShortTouchReport::from_bytes((bytes, 0)) {
@@ -676,7 +622,6 @@ fn parse_touch_report(bytes: &[u8], touching: &mut [bool; 2]) -> Vec<TouchEvent>
     events
 }
 
-/// Abort a spawned task when the guard is dropped.
 fn abort_on_drop(handle: tokio::task::JoinHandle<()>) -> impl Drop {
     struct Guard(tokio::task::JoinHandle<()>);
     impl Drop for Guard {
@@ -691,15 +636,11 @@ fn abort_on_drop(handle: tokio::task::JoinHandle<()>) -> impl Drop {
 mod tests {
     use super::*;
 
-    /// Two accessories captured from a real iPhone: neither declares a codec, and only the
-    /// implementation version separates the one that gets HEVC from the one that gets H264.
     #[test]
     fn hevc_follows_the_accessory_not_the_default() {
         assert!(expects_hevc(false, false, "475.8.2"));
         assert!(!expects_hevc(false, false, "320.14"));
 
-        // A declaration settles it whatever the version says, and an unparseable version is not
-        // evidence of anything.
         assert!(expects_hevc(true, false, "320.14"));
         assert!(expects_hevc(false, true, "320.14"));
         assert!(!expects_hevc(false, false, ""));
@@ -726,12 +667,11 @@ mod tests {
         }
     }
 
-    /// RECORD must not go out on a delta frame - the accessory's stream has to open on a keyframe.
     #[tokio::test]
     async fn first_keyframe_skips_deltas() {
         let (tx, mut rx) = mpsc::channel(8);
         let (kf_tx, _kf_rx) = mpsc::channel(1);
-        // Produced after the wait begins: a cold pipeline emitting into an already-drained channel.
+        // Sent after the wait has drained the channel.
         let producer = tokio::spawn(async move {
             for _ in 0..3 {
                 tx.send(delta()).await.unwrap();
@@ -747,14 +687,11 @@ mod tests {
         producer.await.unwrap();
     }
 
-    /// Frames already queued predate the session. They get dropped, and because dropping can
-    /// land us mid-GOP we ask for a fresh IDR rather than waiting out the keyframe interval.
     #[tokio::test]
     async fn stale_frames_dropped_and_keyframe_requested() {
         let (tx, mut rx) = mpsc::channel(8);
         let (kf_tx, mut kf_rx) = mpsc::channel(1);
-        // Queued before the wait starts, so `try_recv` sees them: a stale keyframe among them must
-        // still be discarded rather than opening the stream on old content.
+        // A stale keyframe is dropped too.
         tx.send(keyframe()).await.unwrap();
         tx.send(delta()).await.unwrap();
 
@@ -774,8 +711,6 @@ mod tests {
         fresh.await.unwrap();
     }
 
-    /// A dead encoder has to surface as an error rather than hanging: the caller aborts the
-    /// session instead of leaving an AirPlay connection open that will never carry video.
     #[tokio::test]
     async fn encoder_closing_without_a_keyframe_errors() {
         let (tx, mut rx) = mpsc::channel(8);
@@ -786,9 +721,6 @@ mod tests {
         assert!(wait_for_first_keyframe(&mut rx, &kf_tx).await.is_err());
     }
 
-    // Real 5-byte reports: the parser must turn a stream of them into a well-formed
-    // Down -> Motion* -> Up gesture with the right coordinates.
-    /// The one event a report must produce, as (type, slot, x, y).
     fn only(events: Vec<TouchEvent>) -> (TouchEventType, u32, f64, f64) {
         assert_eq!(events.len(), 1, "{events:?}");
         let e = &events[0];
@@ -799,45 +731,36 @@ mod tests {
     fn touch_report_gesture() {
         let mut touching = [false; 2];
 
-        // First contact -> Down at (0x01c7, 0x02eb) = (455, 747).
         let down = parse_touch_report(&[0x01, 0xc7, 0x01, 0xeb, 0x02], &mut touching);
         assert_eq!(only(down), (TouchEventType::Down, 0, 455.0, 747.0));
 
-        // Still touching, moved -> Motion at (0x0147, 0x02fb) = (327, 763).
         let mv = parse_touch_report(&[0x01, 0x47, 0x01, 0xfb, 0x02], &mut touching);
         assert_eq!(only(mv), (TouchEventType::Motion, 0, 327.0, 763.0));
 
-        // tip=0 -> Up (a real lift-off report).
         let up = parse_touch_report(&[0x00, 0x00, 0x00, 0x32, 0x03], &mut touching);
         assert_eq!(only(up).0, TouchEventType::Up);
         assert_eq!(touching, [false; 2]);
 
-        // No contact while not touching, and non-touch reports -> ignored.
         assert!(parse_touch_report(&[0, 0, 0, 0, 0], &mut touching).is_empty());
         assert!(parse_touch_report(&[0x01], &mut touching).is_empty());
     }
 
-    // Other accessories report the same touch in a 12-byte shape, with a second contact behind
-    // the first; both shapes must parse without one clobbering the other.
     #[test]
     fn touch_report_gesture_long_format() {
         let mut touching = [false; 2];
 
-        // Down at (0x0104, 0x0172) = (260, 370).
         let down = parse_touch_report(
             &[0x00, 0x01, 0x04, 0x01, 0x72, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00],
             &mut touching,
         );
         assert_eq!(only(down), (TouchEventType::Down, 0, 260.0, 370.0));
 
-        // Still touching, moved -> Motion at (0x010b, 0x016b) = (267, 363).
         let mv = parse_touch_report(
             &[0x00, 0x01, 0x0b, 0x01, 0x6b, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00],
             &mut touching,
         );
         assert_eq!(only(mv), (TouchEventType::Motion, 0, 267.0, 363.0));
 
-        // tip=0 -> Up at (0x0074, 0x0156) = (116, 342).
         let up = parse_touch_report(
             &[0x00, 0x00, 0x74, 0x00, 0x56, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00],
             &mut touching,
@@ -845,8 +768,6 @@ mod tests {
         assert_eq!(only(up), (TouchEventType::Up, 0, 116.0, 342.0));
     }
 
-    // Two fingers on the bench AUTO BOX: the second lands, the first lifts while the second is
-    // still down, then the second lifts - each finger keeps its own slot throughout.
     #[test]
     fn touch_report_two_fingers() {
         let mut touching = [false; 2];
@@ -857,7 +778,6 @@ mod tests {
         );
         assert_eq!(only(first), (TouchEventType::Down, 0, 264.0, 90.0));
 
-        // (0x037b, 0x00e2) = (891, 226) joins; the first holds still and reports a Motion.
         let both = parse_touch_report(
             &[0x00, 0x01, 0x08, 0x01, 0x5a, 0x00, 0x01, 0x01, 0x7b, 0x03, 0xe2, 0x00],
             &mut touching,
