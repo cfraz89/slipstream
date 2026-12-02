@@ -1,6 +1,5 @@
-//! slipstream's CarPlay core for the Android app. The app owns Bluetooth, WiFi, the screen and
-//! input; this runs iAP2, the CarPlay handshake and AirPlay between them. The JNI surface is
-//! `io.github.cfraz89.slipstream.Native`.
+//! iAP2, CarPlay and AirPlay for the app, which owns Bluetooth, WiFi, the screen and input. JNI
+//! surface: `io.github.cfraz89.slipstream.Native`.
 
 mod logcat;
 mod report;

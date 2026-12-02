@@ -68,9 +68,7 @@ pub fn init() {
         .with_filter(
             EnvFilter::builder()
                 .with_default_directive(LevelFilter::DEBUG.into())
-                // catplay warns once a frame, dumps every RTSP exchange and event payload, and
-                // falls back to plain ChaCha a few times a second: hours of that would rotate a
-                // day's useful lines out of the log.
+                // catplay's per-frame noise would rotate useful lines out.
                 .parse_lossy(
                     "debug,catplay_carplay=info,\
                      catplay_carplay::screen::tx::screen_tx_session=error,\

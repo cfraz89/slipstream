@@ -28,13 +28,11 @@ impl Frame {
     }
 }
 
-/// The iAP1 protocol-switch request. Not iAP2 at all: it is the accessory asking the transport to
-/// change protocol, and it is nothing but these six bytes.
+/// The iAP1 protocol-switch request, six fixed bytes.
 #[derive(DekuRead, DekuWrite, Debug, Clone, Copy, PartialEq)]
 #[deku(magic = b"\xFF\x55\x02\x00\xEE\x10")]
 pub struct Detect;
 
-/// (De)serializable iAP2 packet
 #[derive(DekuRead, DekuWrite, Debug, Clone, PartialEq)]
 #[deku(endian = "big")]
 pub struct Packet {
@@ -62,7 +60,6 @@ impl Packet {
         HEADER_SIZE + 1 + payload_len + usize::from(payload_len > 0)
     }
 
-    /// Build a packet, sizing the header's `length` per [`Packet::wire_len`].
     pub fn new(control: ControlByte, seq: u8, ack: u8, session_id: u8, payload: Vec<u8>) -> Self {
         let payload_checksum = (!payload.is_empty()).then(|| payload.calculate_checksum());
         let length = Self::wire_len(payload.len());
@@ -151,10 +148,7 @@ impl Checksumable for Vec<u8> {
 mod tests {
     use super::*;
 
-    /// A bare acknowledgement carries no payload, so it is 9 bytes and its `length` field says
-    /// 9. These are the exact bytes the CFMOTO head unit sends us (`cfmoto_8.pcapng` frame
-    /// 639) - we have to match, because we previously claimed 10 and sent 9, which cost the
-    /// accessory its framing.
+    /// A real unit's bare ack.
     #[test]
     fn empty_packet_is_nine_bytes() {
         let packet = Packet::new(ControlByte::with_ack(), 0xe7, 0xa6, 0x00, Vec::new());
@@ -166,8 +160,7 @@ mod tests {
         );
     }
 
-    /// With a payload the length also covers the trailing payload checksum. Bytes from
-    /// `cfmoto_8.pcapng` frame 622 (our own AuthenticationSucceeded, which the accessory accepted).
+    /// Bytes a unit accepted.
     #[test]
     fn payload_packet_length_covers_its_checksum() {
         let packet = Packet::new(
@@ -187,8 +180,6 @@ mod tests {
         );
     }
 
-    /// Whatever we emit has to come back through our own decoder unchanged - the empty case
-    /// is where an inconsistent `length` would silently desynchronise a stream.
     #[test]
     fn packets_round_trip() {
         for payload in [Vec::new(), vec![0x40, 0x40, 0x00, 0x06, 0xaa, 0x05]] {
@@ -202,9 +193,6 @@ mod tests {
         }
     }
 
-    /// The exact six bytes the CFMOTO head unit repeats once a second - over RFCOMM at the start
-    /// of a link, and over the AirPlay tunnel at the handover (`logs/cfmoto-11-08-1855.pcapng`,
-    /// event channel t=26.899 onwards). Reading them as a frame is what lets us answer.
     #[test]
     fn detect_round_trips() {
         let bytes = vec![0xFF, 0x55, 0x02, 0x00, 0xEE, 0x10];
@@ -214,7 +202,6 @@ mod tests {
         assert_eq!(frame.to_bytes().unwrap(), bytes);
     }
 
-    /// A detect and a packet share their first byte, so only the second tells them apart.
     #[test]
     fn a_detect_is_not_mistaken_for_a_packet() {
         let packet = Packet::new(ControlByte::with_ack(), 0x11, 0x22, 0x02, Vec::new());

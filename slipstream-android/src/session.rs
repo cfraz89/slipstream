@@ -1,7 +1,4 @@
-//! One CarPlay connection on Android: iAP2 over the RFCOMM channel the app accepted, the
-//! accessory's WiFi joined by the app, then AirPlay, with frames coming from the app's encoder and
-//! touches going back to it. The same flow as the Linux binary's `session.rs`, with the platform
-//! behind [`Platform`].
+//! One CarPlay connection, the app's side behind [`Platform`].
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,8 +18,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
 
-/// A session's ordinary end, not a fault: stopped, or the accessory gone - its Bluetooth link
-/// silent or dropped, its WiFi not joined, or its screen closed.
+/// An ordinary end: stopped, or the accessory went away. Not reported as an error.
 #[derive(Debug)]
 pub struct Ended(pub String);
 

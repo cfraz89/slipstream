@@ -25,22 +25,18 @@ impl<S: Stream> Syn<'_, S> {
                 .with_delay(Duration::from_secs(1))
                 .with_max_times(5),
         )
-        // A handshake that started and stalled is worth another go - the accessory re-sends its
-        // SYN. A transport that has produced nothing at all never will, and retrying it holds up
-        // the next RFCOMM channel for half a minute while the head unit walks away.
+        // A silent transport never will; retrying it holds up the next RFCOMM channel.
         .when(|_| self.0.heard_from_peer())
         .await
     }
 
     async fn perform_inner(&self) -> Result<SessionTable, Iap2Error> {
-        // A previous attempt may have left a packet in flight or an ack owed; starting a fresh
-        // handshake on top of that stale state would keep the send window occupied forever.
+        // A previous attempt can leave the window occupied.
         self.0.link.lock().await.reset();
 
         tracing::debug!("Waiting for SYN from accessory");
 
-        // `receive_raw`, not `receive_packet`: the session-level filter swallows bare
-        // acknowledgements, and the third leg of this handshake *is* one.
+        // `receive_packet` would swallow the bare ack that completes the handshake.
         let (packet, _) = tokio::time::timeout(Duration::from_secs(5), self.0.receive_raw())
             .await
             .map_err(|_| Iap2Error::Timeout(String::from("Timeout waiting for SYN")))??;
@@ -56,10 +52,7 @@ impl<S: Stream> Syn<'_, S> {
             .map_err(|_| Iap2Error::Other(String::from("Bad SYN payload")))?;
         tracing::debug!(?accessory_sessions, "Received SYN from accessory");
 
-        // Echoing the accessory's proposal back is how we accept it wholesale - so from here on
-        // its numbers are binding on us, and the link layer has to actually honour them. They
-        // used to be parsed and discarded: we agreed to a one-packet window and then sent three
-        // at a time (`cfmoto_11.pcapng`, frames 851-853).
+        // Echoing the proposal accepts it, so the link must honour it.
         let params = LinkParams::from(&accessory_sessions);
         tracing::debug!(?params, "Negotiated link parameters");
         self.0.link.lock().await.params = params;
@@ -90,12 +83,8 @@ impl<S: Stream> Syn<'_, S> {
         }
         tracing::debug!("Received ACK, handshake complete");
 
-        // The accessory's SYN is the sole authority on which session IDs exist and what
-        // type each one is - we must address our messages to *its* numbering. Do not
-        // inject entries of our own here: SessionTable::add replaces by id, so a
-        // hardcoded {id:2, ExternalAccessory} silently overwrote the CFMOTO head unit's
-        // real {id:2, Control} and left us sending identification on a session that did
-        // not exist (see docs/investigation-log.md, cfmoto_5.pcapng).
+        // Only the accessory's sessions: `add` replaces by id, so our own entries would clobber
+        // its numbering.
         let mut table = SessionTable::new();
         for s in accessory_sessions.sessions {
             table.add(s);

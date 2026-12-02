@@ -166,10 +166,8 @@ pub enum ControlMessageId {
     RequestWiFiInformation,
     #[deku(id = "0x5701")]
     WiFiInformation,
-    // Two dialects of the same exchange are in the wild, differing in *both* opcode and payload
-    // shape, so slipstream speaks whichever the accessory declares in `MESSAGES_RECEIVED_FROM_DEVICE`:
-    //   - 0x5702/0x5703, parameters flat (SSID=1, passphrase=2).
-    //   - 0x4300/0x4301, parameters nested in groups. Some accessories accept only this one.
+    // Two WiFi-config dialects, chosen by `MESSAGES_RECEIVED_FROM_DEVICE`: 0x5702/0x5703 with flat
+    // parameters, and 0x4300/0x4301 with groups.
     #[deku(id = "0x5702")]
     RequestAccessoryWiFiConfigurationInformation,
     #[deku(id = "0x5703")]
@@ -334,13 +332,11 @@ impl ParameterId {
     /// `IdentificationInformation` parameters 1 and 2.
     pub const MODEL_IDENTIFIER: Self = Self(0x0001);
     pub const MANUFACTURER: Self = Self(0x0002);
-    /// A group: the vehicle the accessory is in, its display name among it.
+    /// A group.
     pub const VEHICLE_INFORMATION: Self = Self(0x0014);
     pub const VEHICLE_DISPLAY_NAME: Self = Self(0x0006);
-    /// `IdentificationInformation` parameter 6: the message IDs the accessory will send us.
     pub const MESSAGES_SENT_BY_ACCESSORY: Self = Self(0x0006);
-    /// `IdentificationInformation` parameter 7: the message IDs the accessory will accept from us,
-    /// which is what settles the WiFi-config dialect.
+    /// Settles the WiFi-config dialect.
     pub const MESSAGES_RECEIVED_FROM_DEVICE: Self = Self(0x0007);
     pub const DEVICE_NAME: Self = Self(0x0000);
     /// `DeviceTimeUpdate`: seconds since the Unix epoch, minutes east of UTC, DST flag.
@@ -403,7 +399,7 @@ impl IntoParameter for String {
     }
 }
 
-/// A parameter whose value is itself a list of parameters (an iAP2 "group").
+/// A group.
 impl IntoParameter for Vec<Parameter> {
     fn into_parameter(self, id: ParameterId) -> Parameter {
         let mut data = Vec::new();
@@ -523,8 +519,7 @@ impl TryFromParam for Vec<u8> {
     }
 }
 
-/// A packed big-endian list of u16s, as used by the message-ID lists in
-/// `IdentificationInformation` (parameters 6 and 7).
+/// Packed big-endian, as in the message-ID lists.
 impl TryFromParam for Vec<u16> {
     fn try_from_param(data: &[u8]) -> Option<Self> {
         if data.is_empty() || data.len() % 2 != 0 {
@@ -609,8 +604,6 @@ impl ControlMessage {
         }
     }
 
-    /// StartIdentification carries no parameters - the identity fields belong to the accessory's
-    /// IdentificationInformation reply.
     pub fn start_identification() -> Self {
         Self::new(ControlMessageId::StartIdentification, vec![])
     }
@@ -641,8 +634,7 @@ impl ControlMessage {
         Self::new(ControlMessageId::AuthenticationSucceeded, vec![])
     }
 
-    /// Tells the accessory wireless CarPlay is active: one `u8` in parameter 0. An iPhone sends
-    /// this unprompted once it has the WiFi configuration.
+    /// An iPhone sends it unprompted once it has the WiFi config.
     pub fn wireless_carplay_update(active: bool) -> Self {
         Self::new(
             ControlMessageId::WirelessCarPlayUpdate,
@@ -664,8 +656,7 @@ impl ControlMessage {
         )
     }
 
-    /// What an iPhone sends the moment it has the accessory's WiFi configuration, before anything
-    /// else. Without it the unit asks for the clock over HFP (`AT+CCLK?`), which we cannot answer.
+    /// Otherwise the unit asks over HFP (`AT+CCLK?`).
     pub fn device_time_update(unix_seconds: u64, offset_minutes: u16, dst: u8) -> Self {
         Self::new(
             ControlMessageId::DeviceTimeUpdate,
@@ -677,7 +668,6 @@ impl ControlMessage {
         )
     }
 
-    /// The device's language, as an iPhone sends it right after `DeviceTimeUpdate` (`"en"`).
     pub fn device_language_update(language: &str) -> Self {
         Self::new(
             ControlMessageId::DeviceLanguageUpdate,
@@ -685,8 +675,7 @@ impl ControlMessage {
         )
     }
 
-    /// The 0x5702 dialect: no parameters. Answered with a flat 0x5703 carrying SSID in parameter 1
-    /// and passphrase in parameter 2.
+    /// Answered by a flat 0x5703.
     pub fn request_accessory_wifi_config() -> Self {
         Self::new(
             ControlMessageId::RequestAccessoryWiFiConfigurationInformation,
@@ -694,7 +683,7 @@ impl ControlMessage {
         )
     }
 
-    /// We have no USB bearer, so `WiredAttributes` says so and carries no identifier.
+    /// `WiredAttributes` carries no identifier: there's no USB bearer.
     pub fn carplay_availability(bluetooth_address: &str) -> Self {
         Self::new(
             ControlMessageId::CarPlayAvailability,
@@ -753,14 +742,12 @@ mod tests {
             .collect()
     }
 
-    /// Strip the 9-byte iAP2 packet header and the trailing payload checksum.
     fn payload(packet_hex: &str) -> Vec<u8> {
         let bytes = unhex(packet_hex);
         bytes[9..bytes.len() - 1].to_vec()
     }
 
-    // Reference packets captured from a working iPhone CarPlay session. Encoding against these is
-    // the only check available for the post-authentication sequence without a head unit attached.
+    // From an iPhone session.
     const IPHONE_DEVICE_INFO: &str =
         "ff5a001f4046780288404000154e09000f0000546573744465766963650004";
     const IPHONE_WIFI_REQUEST: &str = "ff5a005540477802514040004b4300002600000005000001001d0001303132333435363738394142434445463031323334353637\
@@ -776,7 +763,6 @@ mod tests {
         assert_eq!(msg.to_bytes().unwrap(), payload(IPHONE_DEVICE_INFO));
     }
 
-    /// The three messages an iPhone sends once it has the WiFi configuration.
     const IPHONE_TIME_UPDATE: &str =
         "ff5a002740a0f801be4040001d4e0b000c0000000000006a6edf2d0006000102580005000200b2";
     const IPHONE_LANGUAGE_UPDATE: &str = "ff5a001740a1f801bd4040000d4e0a00070000656e0041";
@@ -803,8 +789,6 @@ mod tests {
         );
     }
 
-    /// An iPhone declares both bearers; we have no USB one, so ours says so rather than
-    /// inventing an identifier for it.
     #[test]
     fn carplay_availability_declares_only_the_wireless_bearer() {
         let bytes = ControlMessage::carplay_availability("4c:79:6e:da:29:4b")
@@ -834,8 +818,6 @@ mod tests {
         );
     }
 
-    /// The wireless bearer's identifier is the phone's Bluetooth address, the wired one's a USB
-    /// identifier.
     #[test]
     fn iphone_carplay_availability_parses_as_bearer_attributes() {
         let bytes = payload(IPHONE_WIFI_REQUEST);
@@ -858,8 +840,7 @@ mod tests {
         }
     }
 
-    /// The credentials sit in a nested group, not at the top level - reading them flat yields an
-    /// empty SSID rather than an error.
+    /// Read flat, the group yields an empty SSID rather than an error.
     #[test]
     fn wifi_config_response_parses() {
         let bytes = payload(ACCESSORY_WIFI_CONFIG);
@@ -882,8 +863,6 @@ mod tests {
             group.get_param::<u8>(ParameterId::WIFI_CONFIG_CHANNEL),
             Some(157)
         );
-        // The AirPlay receiver's address, which is what we connect out to - an accessory that
-        // never invites leaves both sides waiting on discovery alone.
         assert_eq!(
             group.get_param::<String>(ParameterId::WIFI_CONFIG_IPV6),
             Some(String::from("fe80::9083:8eff:feef:a7d3"))
@@ -899,8 +878,6 @@ mod tests {
                 .get_param::<String>(ParameterId::WIFI_CONFIG_MAC),
             Some(String::from("3D:20:3D:D3:EB:06"))
         );
-        // The accessory's HomeKit pairing id - what an invite carries as `pi`, and the only route
-        // to one on an accessory that never invites.
         assert_eq!(
             msg.parameters
                 .get_param::<String>(ParameterId::WIFI_CONFIG_UUID),
@@ -914,12 +891,10 @@ mod tests {
         let msg = ControlMessage::authentication_challenge(&[0u8; 32]);
         let encoded = msg.to_bytes().unwrap();
         assert_eq!(encoded.len(), reference.len());
-        // Same header and parameter framing; only the random challenge itself differs.
+        // The challenge itself is random.
         assert_eq!(encoded[..10], reference[..10]);
     }
 
-    /// A real 0x5703: flat parameters, no group - the opposite of the 0x4301 above, which is why
-    /// both dialects have to be supported.
     #[test]
     fn legacy_wifi_config_response_parses() {
         let bytes = unhex(
@@ -944,7 +919,6 @@ mod tests {
             msg.parameters.get_param::<String>(ParameterId::PASSPHRASE),
             Some(String::from("12345678"))
         );
-        // The flat layout must NOT be read as a group, or the SSID comes back empty.
         assert!(
             msg.parameters
                 .get_param::<Vec<Parameter>>(ParameterId::WIFI_CONFIG_GROUP)
@@ -952,7 +926,6 @@ mod tests {
         );
     }
 
-    /// The two dialects must stay distinct opcodes, since one accessory answers each.
     #[test]
     fn wifi_config_dialects_are_distinct() {
         assert_eq!(
@@ -975,7 +948,6 @@ mod tests {
         );
     }
 
-    /// Strings are written with their NUL terminator and read back without it.
     #[test]
     fn string_parameter_round_trips() {
         let params = vec![Parameter::new(ParameterId::DEVICE_NAME, "TestDevice")];

@@ -1,5 +1,4 @@
-//! Link-layer state: the parameters the SYN handshake negotiated, and the bookkeeping needed to
-//! actually honour them (send window, retransmission, cumulative acknowledgement).
+//! Negotiated link parameters and the window, retransmit and cumulative-ack bookkeeping.
 
 use std::collections::VecDeque;
 
@@ -8,31 +7,22 @@ use tokio::time::{Duration, Instant};
 use crate::packet::{ControlByte, Packet};
 use crate::stream::SynPayload;
 
-/// How long the link may sit silent before a bare acknowledgement goes out to prove we are still
-/// here. The accessory drops the Bluetooth link after roughly `retx_timeout * max_retx` without
-/// hearing anything, which would otherwise fire during the (on this channel, silent) AirPlay phase.
+/// The accessory drops the link after about `retx_timeout * max_retx` of silence, which AirPlay
+/// setup would otherwise be.
 pub const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(1);
 
-/// The link parameters from the SYN handshake. `SynPayload` is the wire form; this is the same
-/// thing with the timeouts as `Duration`s and sane fallbacks for a zero.
+/// `SynPayload` with `Duration`s and fallbacks for zeros.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LinkParams {
     pub version: u8,
-    /// Payload-bearing packets we may have in flight at once. Head units negotiate values as low
-    /// as **1**, i.e. strictly lock-step.
+    /// Can be 1: strictly lock-step.
     pub max_outstanding: u8,
-    /// Largest whole packet, header and checksums included, the accessory will accept.
+    /// Whole packet, header and checksums included.
     pub max_length: u16,
-    /// How long to wait for an acknowledgement before retransmitting.
     pub retx_timeout: Duration,
-    /// How long a received packet may go unacknowledged. We prefer to piggyback the ack on a
-    /// reply; this bounds how long we will hold out for one before sending a bare ack.
     pub cumack_timeout: Duration,
-    /// Retransmissions before the link is declared dead.
     pub max_retx: u8,
-    /// How many received packets one cumulative acknowledgement may cover. **Zero means the
-    /// accessory set no limit**, in which case only `cumack_timeout` governs and replies piggyback
-    /// wherever possible.
+    /// Zero means no limit.
     pub max_cumack: u8,
 }
 
@@ -44,8 +34,7 @@ impl Default for LinkParams {
 
 impl From<&SynPayload> for LinkParams {
     fn from(syn: &SynPayload) -> Self {
-        // A zero timeout would busy-loop, and a zero window would deadlock every send, so fall
-        // back to the defaults rather than trusting an accessory that sends nonsense.
+        // Zero timeouts busy-loop and a zero window deadlocks.
         let defaults = SynPayload::new();
         let ms = |v: u16, fallback: u16| {
             Duration::from_millis(u64::from(if v == 0 { fallback } else { v }))
@@ -66,13 +55,11 @@ impl From<&SynPayload> for LinkParams {
     }
 }
 
-/// Below this an accessory could not receive even a trivial control message, so treat it as a
-/// bad SYN rather than wedging every send.
+/// Too small for any control message; treated as a bad SYN.
 const MIN_SANE_MAX_LENGTH: u16 = 64;
 
 impl LinkParams {
-    /// Number of received packets that forces an immediate acknowledgement. Zero `max_cumack`
-    /// means "unlimited" - the timer alone decides - which is what lets a reply piggyback.
+    /// Received packets that force an ack; unlimited leaves room for replies to piggyback.
     pub fn cumack_threshold(&self) -> u32 {
         if self.max_cumack == 0 {
             u32::MAX
@@ -82,7 +69,6 @@ impl LinkParams {
     }
 }
 
-/// A payload-bearing packet we have sent and not yet seen acknowledged.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Unacked {
     pub seq: u8,
@@ -93,37 +79,30 @@ pub struct Unacked {
     pub retx: u8,
 }
 
-/// What `maintain` decided needs doing now.
 #[derive(Debug, Clone, PartialEq)]
 pub enum LinkAction {
-    /// Nothing due; wait until this instant and ask again.
     Idle(Instant),
-    /// Resend this packet (it has already been counted against `max_retx`).
+    /// Already counted against `max_retx`.
     Retransmit(Box<Unacked>),
-    /// Send a bare acknowledgement - either the cumulative-ack timer expired or the link has
-    /// been idle long enough to need a keepalive.
+    /// Cumack timer or keepalive.
     SendAck,
-    /// `max_retx` is used up on the front packet.
-    Dead { seq: u8, retx: u8 },
+    Dead {
+        seq: u8,
+        retx: u8,
+    },
 }
 
 #[derive(Debug)]
 pub struct LinkState {
     pub params: LinkParams,
-    /// Sent, awaiting acknowledgement. Ordered oldest first, so the front is the retransmit
-    /// candidate and the cumulative ack retires a prefix.
+    /// Oldest first.
     unacked: VecDeque<Unacked>,
-    /// Sequence number of the last payload-bearing packet we accepted, i.e. what our `ack`
-    /// field carries. `None` until the accessory has sent us anything.
+    /// What our `ack` field carries.
     last_rx_seq: Option<u8>,
-    /// Received packets not yet covered by an acknowledgement we have sent.
     pending_acks: u32,
-    /// When the oldest of those arrived, for the cumulative-ack timer.
     first_pending_at: Option<Instant>,
-    /// Last time we put anything on the wire, for the keepalive.
     last_tx: Instant,
-    /// Keepalives stay off during identification/auth: interleaving an out-of-band packet into
-    /// that sequence confuses some accessories, and the exchange is busy enough not to need one.
+    /// Off during identification and auth, which keepalives confuse on some accessories.
     pub keepalive_enabled: bool,
 }
 
@@ -140,8 +119,7 @@ impl LinkState {
         }
     }
 
-    /// Forget everything but the parameters - used when the SYN handshake is retried, so a
-    /// half-finished attempt can't leave the window occupied or an ack pending.
+    /// Keeps the parameters; for retrying the SYN.
     pub fn reset(&mut self) {
         self.unacked.clear();
         self.last_rx_seq = None;
@@ -165,8 +143,6 @@ impl LinkState {
     pub fn record_sent(&mut self, packet: &Packet, payload: Vec<u8>) {
         self.last_tx = Instant::now();
         if payload.is_empty() {
-            // A bare acknowledgement takes no sequence number and is never retransmitted, but it
-            // does discharge whatever we owed.
             self.pending_acks = 0;
             self.first_pending_at = None;
             return;
@@ -179,12 +155,11 @@ impl LinkState {
             sent_at: Instant::now(),
             retx: 0,
         });
-        // The ack rides along on this packet, so nothing is outstanding any more.
+        // The ack rides along.
         self.pending_acks = 0;
         self.first_pending_at = None;
     }
 
-    /// Note that a retransmission went out, restarting its timer.
     pub fn record_retransmit(&mut self, seq: u8) {
         self.last_tx = Instant::now();
         if let Some(entry) = self.unacked.iter_mut().find(|u| u.seq == seq) {
@@ -194,11 +169,8 @@ impl LinkState {
         self.first_pending_at = None;
     }
 
-    /// Retire everything the accessory's cumulative `ack` field covers, returning how many.
-    ///
-    /// Bounded by what is in flight rather than a plain "at or before the ack" test: sequence
-    /// numbers wrap, and an accessory that has not heard from us sends `ack = 0`, which a naive
-    /// half-space comparison reads as covering our initial `0x9D`.
+    /// Searches what's in flight: a wrapping comparison reads an initial `ack = 0` as covering
+    /// `0x9D`.
     pub fn retire_acked(&mut self, ack: u8) -> usize {
         let mut retired = 0;
         while let Some(front) = self.unacked.front() {
@@ -212,16 +184,13 @@ impl LinkState {
         retired
     }
 
-    /// Retire the individual sequence numbers listed in an extended-ack payload. EAK covers
-    /// packets received *out of order*, which a cumulative ack by definition cannot.
     pub fn retire_eak(&mut self, seqs: &[u8]) -> usize {
         let before = self.unacked.len();
         self.unacked.retain(|u| !seqs.contains(&u.seq));
         before - self.unacked.len()
     }
 
-    /// Record an inbound payload-bearing packet. Returns `false` if it is a retransmission of
-    /// something we have already taken, which must be re-acknowledged but not acted on twice.
+    /// `false` for a retransmission, which is re-acked but not dispatched.
     pub fn accept_rx(&mut self, seq: u8) -> bool {
         if self.last_rx_seq == Some(seq) {
             return false;
@@ -232,15 +201,11 @@ impl LinkState {
         true
     }
 
-    /// Whether enough packets have piled up unacknowledged to force an ack right now.
     pub fn must_ack_now(&self) -> bool {
         self.pending_acks >= self.params.cumack_threshold()
     }
 
-    /// When the link next needs attention - `now` if something is already due.
-    ///
-    /// Side-effect free, unlike `next_action`, so a caller can wait on it inside a `select!` and
-    /// run `next_action` outside one - a transmit cancelled part-way loses or duplicates a packet.
+    /// Side-effect free, unlike `next_action`.
     pub fn next_deadline(&self) -> Instant {
         let now = Instant::now();
 
@@ -265,7 +230,6 @@ impl LinkState {
             .unwrap_or(now + self.params.cumack_timeout)
     }
 
-    /// What the link needs next, and when to come back if the answer is "nothing yet".
     pub fn next_action(&mut self) -> LinkAction {
         let now = Instant::now();
 
@@ -296,8 +260,6 @@ impl LinkState {
             return LinkAction::SendAck;
         }
 
-        // Nothing due: wake at the earliest deadline, or after a cumack interval if the link is
-        // entirely quiet, so the caller re-enters and re-checks.
         let retx_due = self
             .unacked
             .front()
@@ -333,7 +295,6 @@ mod tests {
         state.record_sent(&packet, vec![1, 2, 3]);
     }
 
-    /// A real head unit's SYN, byte for byte.
     #[test]
     fn syn_parameters_are_carried_through() {
         let syn = SynPayload::from_bytes(&[
@@ -346,13 +307,10 @@ mod tests {
         assert_eq!(params.retx_timeout, Duration::from_millis(1000));
         assert_eq!(params.cumack_timeout, Duration::from_millis(500));
         assert_eq!(params.max_retx, 15);
-        // Zero means unlimited, so only the timer decides and replies can piggyback.
         assert_eq!(params.max_cumack, 0);
         assert_eq!(params.cumack_threshold(), u32::MAX);
     }
 
-    /// An accessory that has not heard from us sends `ack = 0`, which a naive wrapping comparison
-    /// treats as "after" our initial `0x9D`.
     #[test]
     fn an_unrelated_ack_retires_nothing() {
         let mut state = LinkState::new();
@@ -362,7 +320,6 @@ mod tests {
         assert_eq!(state.in_flight(), 1);
     }
 
-    /// A cumulative ack retires the whole prefix up to and including it, and no more.
     #[test]
     fn cumulative_ack_retires_a_prefix() {
         let mut state = LinkState::new();
@@ -374,7 +331,6 @@ mod tests {
         assert_eq!(state.in_flight(), 1);
         assert_eq!(state.retire_acked(0xa5), 1);
         assert_eq!(state.in_flight(), 0);
-        // A repeat of the same ack retires nothing rather than under-flowing.
         assert_eq!(state.retire_acked(0xa5), 0);
     }
 
@@ -389,7 +345,6 @@ mod tests {
         assert_eq!(state.in_flight(), 1);
     }
 
-    /// The window is what stops us putting three packets on a link that negotiated one.
     #[test]
     fn the_window_fills_and_drains() {
         let mut state = LinkState::new();
@@ -401,7 +356,6 @@ mod tests {
         assert!(!state.window_is_full());
     }
 
-    /// A retransmitted inbound packet has to be acknowledged again but not dispatched twice.
     #[test]
     fn a_repeated_inbound_sequence_is_a_duplicate() {
         let mut state = LinkState::new();
@@ -411,8 +365,6 @@ mod tests {
         assert_eq!(state.ack_field(), 0x30);
     }
 
-    /// With no `max_cumack` limit a received packet is not acknowledged straight away - the timer
-    /// gives our reply a chance to carry the ack, keeping the handshake to one packet per exchange.
     #[test]
     fn a_reply_piggybacks_the_pending_ack() {
         let mut state = LinkState::new();
@@ -425,13 +377,10 @@ mod tests {
         assert!(matches!(state.next_action(), LinkAction::Idle(_)));
 
         sent(&mut state, 0xa3);
-        // The reply carried it, so nothing is owed and only the retransmit timer is left.
         assert!(!state.must_ack_now());
         assert!(matches!(state.next_action(), LinkAction::Idle(_)));
     }
 
-    /// An accessory that *does* set a limit gets an acknowledgement as soon as that many
-    /// packets have piled up, without waiting for the timer.
     #[test]
     fn max_cumack_forces_an_immediate_ack() {
         let mut state = LinkState::new();
@@ -446,7 +395,6 @@ mod tests {
         assert_eq!(state.next_action(), LinkAction::SendAck);
     }
 
-    /// EAK acknowledges out-of-order packets that a cumulative ack cannot describe.
     #[test]
     fn extended_ack_retires_individual_packets() {
         let mut state = LinkState::new();
@@ -458,8 +406,6 @@ mod tests {
         assert_eq!(state.in_flight(), 2);
     }
 
-    /// An unacknowledged packet is retransmitted once its timer expires, and each retransmission
-    /// restarts that timer rather than firing continuously.
     #[tokio::test(start_paused = true)]
     async fn an_unacknowledged_packet_is_retransmitted() {
         let mut state = LinkState::new();
@@ -478,13 +424,10 @@ mod tests {
         assert_eq!(unacked.seq, 0xa3);
         assert_eq!(unacked.retx, 1);
 
-        // Until the resend is recorded the timer has not restarted, but once it is we go quiet.
         state.record_retransmit(0xa3);
         assert!(matches!(state.next_action(), LinkAction::Idle(_)));
     }
 
-    /// After `max_retx` attempts the accessory has stopped listening, and the session has to be
-    /// torn down rather than retransmitting into the void forever.
     #[tokio::test(start_paused = true)]
     async fn retransmits_are_bounded_by_max_retx() {
         let mut state = LinkState::new();
@@ -508,8 +451,6 @@ mod tests {
         assert_eq!(state.next_action(), LinkAction::Dead { seq: 0xa3, retx: 2 });
     }
 
-    /// A received packet must be acknowledged within the negotiated `cumack_timeout` even if we
-    /// never send a reply it could ride on.
     #[tokio::test(start_paused = true)]
     async fn an_unanswered_packet_is_acknowledged_on_the_timer() {
         let mut state = LinkState::new();
@@ -524,8 +465,6 @@ mod tests {
         assert_eq!(state.next_action(), LinkAction::SendAck);
     }
 
-    /// With nothing else to say, an idle link still has to emit a keepalive or the accessory
-    /// decides it is dead and drops the Bluetooth connection mid-AirPlay.
     #[tokio::test(start_paused = true)]
     async fn an_idle_link_emits_a_keepalive() {
         let mut state = LinkState::new();
@@ -537,8 +476,6 @@ mod tests {
         assert_eq!(state.next_action(), LinkAction::SendAck);
     }
 
-    /// A zero window or timeout in the accessory's SYN would deadlock or busy-loop us, so the
-    /// defaults stand in.
     #[test]
     fn nonsense_syn_values_fall_back_to_defaults() {
         let mut syn = SynPayload::new();
