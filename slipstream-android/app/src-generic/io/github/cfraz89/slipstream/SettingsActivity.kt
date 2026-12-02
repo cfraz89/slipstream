@@ -29,7 +29,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +46,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import io.github.cfraz89.slipstream.aa.AndroidAuto
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -174,7 +186,20 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     @Composable
     private fun Screen() {
         val open = editing?.takeIf { id -> Profiles.all(this).any { it.id == id } }
-        if (open == null) ProfileList() else ProfileScreen(open)
+        // Out here, so coming back from a profile keeps the list where it was.
+        val listScroll = rememberScrollState()
+        AnimatedContent(
+            open,
+            transitionSpec = {
+                // A profile slides in over the list, and back out the way it came.
+                val forward = targetState != null
+                (slideInHorizontally { if (forward) it else -it / 4 } + fadeIn()) togetherWith
+                    (slideOutHorizontally { if (forward) -it / 4 else it } + fadeOut())
+            },
+            label = "profile",
+        ) { shown ->
+            if (shown == null) ProfileList(listScroll) else ProfileScreen(shown)
+        }
         when (dialog) {
             Dialog.LOGS -> SendLogsDialog()
             null -> {}
@@ -184,15 +209,12 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
 
     /** What's left to set up, and the profiles to pick one from. */
     @Composable
-    private fun ProfileList() {
-        // Outside the key, so a refresh keeps the scroll position.
-        val scroll = rememberScrollState()
+    private fun ProfileList(scroll: ScrollState) {
         key(revision) { Page(scroll) {
             TopBar("Profiles", ::finish)
             val steps = setupSteps()
             // Pairing has a card of its own, once there's Bluetooth to pair with.
             val unpaired = permissionsGranted() && bluetoothOn() && pairedDevices(this@SettingsActivity).isEmpty()
-            if (steps.isEmpty() && !unpaired && SlipstreamMode.isListening(this@SettingsActivity)) ReadyCard()
             if (steps.isNotEmpty()) {
                 SetupCard(steps)
             }
@@ -214,45 +236,60 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         fun read() = Profiles.all(this).firstOrNull { it.id == id }
         // Outside the key, so typing the name doesn't rebuild the screen under the text field.
         var title by remember(id) { mutableStateOf(read()?.name.orEmpty()) }
+        // Likewise, so the dimming carries on through the rebuild that toggling brings.
+        val enabled = revision.let { Profiles.enabled(this, id) }
+        val dim by animateFloatAsState(if (enabled) 1f else 0.38f, label = "dim")
         // Read afresh with each rebuild: an icon or name just saved shows, and isn't saved over.
         key(revision, id) { read()?.let { profile -> Page(scroll) {
             val isDefault = Profiles.default(this@SettingsActivity).id == profile.id
             TopBar(if (isDefault) profile.name else title.ifBlank { profile.name }) { editing = null }
-            PreviewButtons()
-            if (!isDefault) {
-                Heading("Profile")
-                ProfileIdentity(
-                    this@SettingsActivity, profile,
-                    onRenamed = { title = it },
-                    onChange = { revision++ },
-                    onDeleted = { editing = null },
-                )
-            }
-            ModeCard()
-            if (!isDefault) {
-                Heading("Connection")
-                HeadingNote("The head units that use this profile")
-                SettingsCard()
-            }
-            Heading("Phone Remote")
-            HeadingNote("What controls to show on the phone during a session")
-            RemoteCard()
-            Heading("Switchgear")
-            HeadingNote("How vehicle switchgear is mapped")
-            SwitchgearCard(this@SettingsActivity)
-            if (SlipstreamMode.isOn(this@SettingsActivity)) {
-                Heading("Slipstream mode")
-                SlipstreamModeCard()
-                Heading("Home screen")
-                LauncherCard(this@SettingsActivity) { revision++ }
-                Heading("System bar")
-                HeadingNote("A bar along the bottom of the head unit's screen")
-                SystemBarCard()
-            } else if (AndroidAuto.installed(this@SettingsActivity)) {
-                Heading("Android Auto")
-                AndroidAutoCard()
+            EnabledSwitch(profile.id, isDefault)
+            Column(Modifier.alpha(dim).then(if (enabled) Modifier else Modifier.noTaps())) {
+                PreviewButtons()
+                if (!isDefault) {
+                    Heading("Profile")
+                    ProfileIdentity(
+                        this@SettingsActivity, profile,
+                        onRenamed = { title = it },
+                        onChange = { revision++ },
+                        onDeleted = { editing = null },
+                    )
+                }
+                ModeCard()
+                if (!isDefault) {
+                    Heading("Connection")
+                    HeadingNote("The head units that use this profile")
+                    SettingsCard()
+                }
+                Heading("Phone Remote")
+                HeadingNote("What controls to show on the phone during a session")
+                RemoteCard()
+                Heading("Switchgear")
+                HeadingNote("How vehicle switchgear is mapped")
+                SwitchgearCard(this@SettingsActivity)
+                if (SlipstreamMode.isOn(this@SettingsActivity)) {
+                    Heading("Slipstream mode")
+                    SlipstreamModeCard()
+                    Heading("Home screen")
+                    LauncherCard(this@SettingsActivity) { revision++ }
+                    Heading("System bar")
+                    HeadingNote("A bar along the bottom of the head unit's screen")
+                    SystemBarCard()
+                } else if (AndroidAuto.installed(this@SettingsActivity)) {
+                    Heading("Android Auto")
+                    AndroidAutoCard()
+                }
             }
         } } }
+    }
+
+    /** Taps kept from what's inside; scrolling past still works. */
+    private fun Modifier.noTaps(): Modifier = pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                awaitPointerEvent(PointerEventPass.Initial).changes.forEach { if (it.changedToDown()) it.consume() }
+            }
+        }
     }
 
     /** What the head unit gets; a change takes effect mid-session. */
@@ -280,25 +317,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                         Text(title, style = MaterialTheme.typography.bodyLarge)
                         Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                }
-            }
-        }
-    }
-
-    /** Nothing left to set up. */
-    @Composable
-    private fun ReadyCard() {
-        val on = colorResource(R.color.sl_on_ready_container)
-        SectionCard(
-            colorResource(R.color.sl_ready_container),
-            padding = PaddingValues(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_sl_check), null, Modifier.size(24.dp), tint = on)
-                Spacer(Modifier.width(14.dp))
-                Column {
-                    Text("Ready to stream", color = on, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                    Text("Turn on the head unit and accept CarPlay", color = on, fontSize = 14.sp)
                 }
             }
         }
@@ -425,9 +443,37 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     /** Each a row showing its current value, opening its choices. */
     @Composable
     private fun SettingsCard() {
-        val context = this
         SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
             HeadUnitsRow { revision++ }
+        }
+    }
+
+    /** Whether profile [id]'s head units connect at all; the default's being any without a profile. */
+    @Composable
+    private fun EnabledSwitch(id: String, isDefault: Boolean) {
+        val context = this
+        val enabled = Profiles.enabled(context, id)
+        val note = when {
+            isDefault && enabled -> "Connect to any device"
+            isDefault -> "Don't connect to devices without a profile"
+            enabled -> "Connect to devices in this profile"
+            else -> "Don't connect to devices in this profile"
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Switch) {
+                    Profiles.setEnabled(context, id, !enabled)
+                    revision++
+                }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Enabled", style = MaterialTheme.typography.titleMedium)
+                Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            RowSwitch(enabled)
         }
     }
 

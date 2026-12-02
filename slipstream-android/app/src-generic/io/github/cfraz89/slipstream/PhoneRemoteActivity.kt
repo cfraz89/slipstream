@@ -311,14 +311,23 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         send(code, false)
     }
 
-    /** The head unit disconnected, and this screen closed; see [SlipstreamService.ACTION_DISCONNECT]. */
+    /** Disconnect: turns Slipstream off, as the notification's does. */
     private fun end() {
         if (preview) {
             finish()
             return
         }
-        startService(Intent(this, SlipstreamService::class.java).setAction(SlipstreamService.ACTION_DISCONNECT))
+        startService(Intent(this, SlipstreamService::class.java).setAction(SlipstreamService.ACTION_STOP))
         finish()
+    }
+
+    /** The head units of the enabled profiles, by name; [ANY_OTHER] where the default's enabled. */
+    private var listenedFor by mutableStateOf(emptyList<String>())
+
+    private fun listenedFor(): List<String> {
+        val default = Profiles.default(this).id
+        val units = Profiles.devices(this).filter { Profiles.enabled(this, it.profile) }.map { it.name }
+        return if (Profiles.enabled(this, default)) units + ANY_OTHER else units
     }
 
     /** Waiting: whether Slipstream's on and what's left to set up. */
@@ -327,9 +336,11 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             background.execute {
                 val on = SlipstreamMode.isListening(this@PhoneRemoteActivity)
                 val found = SetupIssue.of(this@PhoneRemoteActivity)
+                val units = listenedFor()
                 main.post {
                     listening = on
                     issues = found
+                    listenedFor = units
                     if (pairing?.bondState != BluetoothDevice.BOND_BONDING) pairing = null
                 }
             }
@@ -701,7 +712,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     @Composable
     private fun Waiting(wait: Wait, shared: Shared) {
         val headline = when {
-            wait == Wait.OFF -> "Slipstream is off"
+            wait == Wait.OFF -> "Slipstream disabled"
             status != SlipstreamService.WAITING -> status
             issues.isNotEmpty() -> "Setup needed"
             else -> "Ready to connect"
@@ -713,8 +724,11 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             modifier = Modifier.shared(shared, STATUS),
         )
         val hint = when {
-            wait == Wait.OFF -> "It won't connect to the head unit until it's enabled"
-            wait == Wait.WAITING && issues.isEmpty() -> "Turn on the head unit and accept CarPlay"
+            wait == Wait.WAITING && issues.isEmpty() -> when {
+                listenedFor.isEmpty() -> "Every profile is disabled"
+                listenedFor == listOf(ANY_OTHER) -> "Waiting for head unit"
+                else -> "Waiting for one of the devices:\n" + listenedFor.joinToString("\n")
+            }
             else -> null
         }
         if (hint != null) {
@@ -1115,6 +1129,8 @@ private const val TITLE = "title"
 private const val STATUS = "status"
 
 private enum class Wait { OFF, WAITING, CONNECTING, FAILED }
+
+private const val ANY_OTHER = "Any other head unit"
 
 private enum class RemoteLayout { COLUMN, ROW, SIDE, WIDE }
 

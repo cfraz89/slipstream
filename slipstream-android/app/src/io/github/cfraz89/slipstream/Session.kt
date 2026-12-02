@@ -110,7 +110,7 @@ class Session(
                 }
 
                 override fun failed(reason: String) {
-                    status("Couldn't join $ssid: $reason")
+                    status("Couldn't join $ssid")
                     Native.wifiJoined(handle, null, reason)
                 }
             })
@@ -217,7 +217,7 @@ class Session(
     override fun ended(error: String?) {
         Log.i(TAG, "Session ended" + if (error == null) "" else ": $error")
         streaming(false)
-        status("Session ended" + (if (error == null) "" else " ($error)") + "; waiting for the head unit")
+        status("Session ended")
         handler.post {
             if (current === this) current = null
             video = null

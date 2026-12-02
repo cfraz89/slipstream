@@ -7,6 +7,9 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothServerSocket
 import android.bluetooth.BluetoothSocket
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -48,6 +51,7 @@ class Bluetooth(
             BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE,
         )
         private const val PROBE_RETRY_MS = 60000L
+        private const val LE_SCAN_MS = 12000L
 
         /**
          * Where Slipstream can't page (a phone): a screen's asking for nearby unpaired head units, to
@@ -207,10 +211,13 @@ class Bluetooth(
     fun headUnit(): BluetoothDevice? {
         if (!adapter.isEnabled) return null
         // Of several paired units, the one whose link came up last is the one that's here.
-        lastLinked?.let { return it }
-        val bonded = adapter.bondedDevices
+        lastLinked?.takeIf(::accepted)?.let { return it }
+        val bonded = adapter.bondedDevices.filter(::accepted)
         return bonded.firstOrNull { inProfile(it) } ?: bonded.firstOrNull { isTarget(it) }
     }
+
+    /** Not a unit whose profile is disabled. */
+    private fun accepted(device: BluetoothDevice) = Profiles.accepts(context, device.address)
 
     private fun inProfile(device: BluetoothDevice) = Profiles.profileOf(context, device.address) != null
 
@@ -224,12 +231,70 @@ class Bluetooth(
         ) {
             Log.i(TAG, "Scanning for head units")
             adapter.startDiscovery()
+            startLeScan()
         }
     }
 
     fun stopDiscovery() {
         if (adapter.isDiscovering) adapter.cancelDiscovery()
         toProbe.clear()
+        stopLeScan()
+    }
+
+    // Logs what head units advertise over BLE, for a possible filtered background scan.
+    private var leScanning = false
+    private val leSeen = HashSet<String>()
+    private val stopLe = Runnable { stopLeScan() }
+
+    private val leCallback = object : ScanCallback() {
+        override fun onScanResult(callbackType: Int, result: ScanResult) {
+            val record = result.scanRecord ?: return
+            val services = record.serviceUuids.orEmpty().joinToString()
+            val data = record.serviceData.orEmpty().entries.joinToString { (k, v) -> "$k=${hex(v)}" }
+            val makers = record.manufacturerSpecificData
+            val maker = (0 until (makers?.size() ?: 0)).joinToString {
+                "0x%04x=%s".format(makers!!.keyAt(it), hex(makers.valueAt(it)))
+            }
+            // Skips the anonymous manufacturer-only beacons phones and tags send.
+            if (services.isEmpty() && data.isEmpty() && record.deviceName == null) return
+            if (!leSeen.add("${result.device.address} $services $data $maker")) return
+            Log.i(
+                TAG,
+                "BLE ${result.device.address} (${record.deviceName}) rssi ${result.rssi}, " +
+                    "services [$services], service data [$data], manufacturer [$maker]",
+            )
+        }
+
+        override fun onScanFailed(errorCode: Int) {
+            Log.w(TAG, "BLE scan failed: $errorCode")
+            leScanning = false
+        }
+    }
+
+    private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
+
+    private fun startLeScan() {
+        if (leScanning) return
+        val scanner = adapter.bluetoothLeScanner ?: return
+        leSeen.clear()
+        try {
+            scanner.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), leCallback)
+            leScanning = true
+            handler.postDelayed(stopLe, LE_SCAN_MS)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "No BLE scan: ${e.message}")
+        }
+    }
+
+    private fun stopLeScan() {
+        handler.removeCallbacks(stopLe)
+        if (!leScanning) return
+        leScanning = false
+        try {
+            adapter.bluetoothLeScanner?.stopScan(leCallback)
+        } catch (e: SecurityException) {
+        } catch (e: IllegalStateException) {
+        }
     }
 
     /**

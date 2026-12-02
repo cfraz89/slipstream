@@ -27,16 +27,11 @@ class SlipstreamService : Service() {
         private const val TAG = "slipstream"
         const val CHANNEL = "slipstream"
         const val NOTIFICATION_ID = 1
-        /** The notification's Turn off. */
+        /** Disconnect, from the notification or the remote: turns Slipstream off. */
         const val ACTION_STOP = "io.github.cfraz89.slipstream.STOP"
         /** Try again after giving up on a unit. */
         const val ACTION_RETRY = "io.github.cfraz89.slipstream.RETRY"
-        /**
-         * End the session by hand. The unit is then left alone, as one given up on is: until it
-         * links afresh, or Retry.
-         */
-        const val ACTION_DISCONNECT = "io.github.cfraz89.slipstream.DISCONNECT"
-        const val WAITING = "Waiting for the head unit"
+        const val WAITING = "Ready to connect"
         private const val BLOCKED_CHANNEL = "blocked"
         private const val BLOCKED_ID = 4
 
@@ -52,6 +47,7 @@ class SlipstreamService : Service() {
         private const val MAX_RELINKS = 3
         private const val RELINK_WINDOW_MS = 30_000L
         private const val SCAN_QUIET_MS = 30_000L
+        private const val SETUP_CHECK_MS = 5_000L
 
         fun createChannel(context: Context) {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
@@ -74,10 +70,6 @@ class SlipstreamService : Service() {
     private lateinit var bluetooth: Bluetooth
     private lateinit var wifi: AccessoryWifi
     private var session: Session? = null
-    /** The session ending is [disconnect]'s doing. */
-    private var disconnecting = false
-    /** The head unit disconnected by hand, refused until it links afresh or Retry. */
-    private var disconnected: BluetoothDevice? = null
     private var sessionDialled = false
     private var sessionStarted = 0L
     /** Where we can't page, a unit already linked at start gets only the dial grace. */
@@ -111,7 +103,7 @@ class SlipstreamService : Service() {
         Variant.prepare(this)
         Profiles.migrate(this)
         createChannel(this)
-        stopAction = action("Turn off", ACTION_STOP, 0)
+        stopAction = action("Disconnect", ACTION_STOP, 0)
         retryAction = action("Retry", ACTION_RETRY, 1)
         notification = Notification.Builder(this, CHANNEL)
             .setContentTitle(applicationInfo.loadLabel(packageManager))
@@ -134,9 +126,12 @@ class SlipstreamService : Service() {
             // A unit dials iAP only on a fresh link, and may carry it on a channel we dial then
             // too: give it a moment to dial first.
             bluetooth.setOnUnitLinked { unit ->
+                if (!Profiles.accepts(this, unit.address)) {
+                    Log.i(TAG, "${name(unit)}'s profile is disabled; ignoring it")
+                    return@setOnUnitLinked
+                }
                 // A fresh link: give it the full wait before renewing it.
                 gaveUpOn = null
-                disconnected = null
                 waitingSince = now()
                 offerWait = OFFER_WAIT_MS
                 if (session == null) status("${name(unit)} connected")
@@ -152,6 +147,7 @@ class SlipstreamService : Service() {
             bluetooth.start()
             waitingSince = now()
             handler.post(watch)
+            handler.post(checkSetup)
         }
     }
 
@@ -181,14 +177,42 @@ class SlipstreamService : Service() {
         Log.i(TAG, "Status: $text")
         Variant.onStatus(this, text, retryable)
         synchronized(notification) {
+            statusText = text
+            statusRetryable = retryable
+            show()
+        }
+    }
+
+    private var statusText = WAITING
+    private var statusRetryable = false
+    /** What's left to set up, as the app's screens list it; shown in place of the status. */
+    private var setupIssues = emptyList<String>()
+
+    private fun show() = synchronized(notification) {
+        val issues = if (session == null) setupIssues else emptyList()
+        if (issues.isEmpty()) {
+            notification.setContentText(statusText).setStyle(null)
+        } else {
+            val text = issues.singleOrNull() ?: "${issues.size} issues"
             notification.setContentText(text)
-            if (retryable) {
-                notification.setActions(retryAction, stopAction)
-            } else {
-                notification.setActions(stopAction)
+                .setStyle(Notification.BigTextStyle().bigText(issues.joinToString("\n")))
+        }
+        if (statusRetryable && issues.isEmpty()) {
+            notification.setActions(retryAction, stopAction)
+        } else {
+            notification.setActions(stopAction)
+        }
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification.build())
+    }
+
+    private val checkSetup = object : Runnable {
+        override fun run() {
+            handler.postDelayed(this, SETUP_CHECK_MS)
+            val found = Variant.setupIssues(this@SlipstreamService)
+            if (found != setupIssues) {
+                setupIssues = found
+                show()
             }
-            getSystemService(NotificationManager::class.java)
-                .notify(NOTIFICATION_ID, notification.build())
         }
     }
 
@@ -227,7 +251,6 @@ class SlipstreamService : Service() {
         cyclesLeft = MAX_CYCLES
         val unit = gaveUpOn ?: bluetooth.headUnit()
         gaveUpOn = null
-        disconnected = null
         if (session != null || unit == null) {
             status(if (session != null) "Already in a session" else WAITING)
             return
@@ -305,8 +328,8 @@ class SlipstreamService : Service() {
 
     private fun accept(socket: BluetoothSocket) {
         val dialled = bluetooth.wasDialled(socket)
-        if (session == null && socket.remoteDevice == disconnected) {
-            Log.i(TAG, "Disconnected by hand; refusing ${socket.remoteDevice}")
+        if (!Profiles.accepts(this, socket.remoteDevice.address)) {
+            Log.i(TAG, "${socket.remoteDevice}'s profile is disabled; refusing it")
             Bluetooth.closeQuietly(socket)
             return
         }
@@ -339,13 +362,6 @@ class SlipstreamService : Service() {
             Profiles.disconnected(this)
             waitingSince = now()
             holdScanning()
-            if (disconnecting) {
-                disconnecting = false
-                disconnected = unit
-                gaveUpOn = unit
-                status("Disconnected from ${name(unit)}", true)
-                return@Session
-            }
             if (ended.streamed) cyclesLeft = MAX_CYCLES
             // The head unit only dials iAP on a fresh link, and stays connected after a session
             // ends; cycle it so the next one can start, however many have failed.
@@ -360,12 +376,6 @@ class SlipstreamService : Service() {
             session = null
             Profiles.disconnected(this)
         }
-    }
-
-    private fun disconnect() {
-        val current = session ?: return
-        disconnecting = true
-        current.stop()
     }
 
     /** [Bluetooth.relink], held back so sessions that fail fast can't cycle the link nonstop. */
@@ -397,7 +407,6 @@ class SlipstreamService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_RETRY -> handler.post(::retry)
-            ACTION_DISCONNECT -> handler.post(::disconnect)
         }
         return Variant.onStartCommand(this, intent)
     }
@@ -409,6 +418,7 @@ class SlipstreamService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(watch)
+        handler.removeCallbacks(checkSetup)
         pendingRelink?.let(handler::removeCallbacks)
         handler.post {
             // Cleared first, so the session's end isn't taken for a dropped one and relinked.

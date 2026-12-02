@@ -32,7 +32,7 @@ object SlipstreamMode {
     fun ready(context: Context) =
         SettingsActivity.PERMISSIONS.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
-    /** Whether to listen: the switch at the top of the app, which the notification's Turn off turns off. */
+    /** The connection screen's switch; Disconnect turns it off. */
     fun isListening(context: Context) = Profiles.global(context).getBoolean("listening", true)
 
     fun setListening(context: Context, on: Boolean) {

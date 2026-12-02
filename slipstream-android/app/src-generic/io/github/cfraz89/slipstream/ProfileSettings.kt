@@ -41,7 +41,18 @@ fun ProfilesSection(context: Context, onOpen: (String) -> Unit) {
                 Leading.Glyph(profile.icon.res),
                 profile.name,
                 headUnitsSummary(context, profile.id),
-                trailing = { Chevron() },
+                trailing = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val enabled = Profiles.enabled(context, profile.id)
+                        Icon(
+                            painterResource(if (enabled) UiR.drawable.ic_sl_check else UiR.drawable.ic_sl_close),
+                            if (enabled) "Enabled" else "Disabled",
+                            tint = if (enabled) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Chevron()
+                    }
+                },
                 supportingIcon = UiR.drawable.ic_sl_bluetooth,
             ) { onOpen(profile.id) }
         }

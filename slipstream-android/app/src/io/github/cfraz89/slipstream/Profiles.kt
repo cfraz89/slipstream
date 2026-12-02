@@ -56,13 +56,14 @@ object Profiles {
     private const val KEY_MIGRATED = "profile_devices_migrated"
     /** The session's profile, written for screens to watch for changes; [activeId] is what's read. */
     const val KEY_ACTIVE = "active_profile"
+    private const val KEY_DISABLED = "disabled_profiles"
     /** Each profile's one device, before head units had profiles: an address, a name, "any" or blank. */
     private const val LEGACY_TARGET = "target"
     private val ADDRESS = Regex("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")
 
     /** Keys in [GLOBAL] that stay there; any other moves to the first profile when profiles arrive. */
     private val GLOBAL_KEYS = setOf(
-        KEY_PROFILES, KEY_SELECTED, KEY_DEVICES, KEY_DEFAULT, KEY_MIGRATED, KEY_ACTIVE, "status", "retryable",
+        KEY_PROFILES, KEY_SELECTED, KEY_DEVICES, KEY_DEFAULT, KEY_MIGRATED, KEY_ACTIVE, KEY_DISABLED, "status", "retryable",
         "linked", "bluetooth_address", "aa_server_found", "crash_reports", "profiles_custom", "listening",
     )
 
@@ -77,6 +78,19 @@ object Profiles {
 
     /** Whose settings [context] reads, cheaply, for every key. */
     fun currentId(context: Context): String = editorOf(context) ?: activeId ?: default(context).id
+
+    /** Whether [id]'s head units are connected to; the default's being any without a profile. */
+    fun enabled(context: Context, id: String): Boolean =
+        id !in global(context).getStringSet(KEY_DISABLED, emptySet())!!
+
+    fun setEnabled(context: Context, id: String, enabled: Boolean) {
+        val disabled = global(context).getStringSet(KEY_DISABLED, emptySet())!!
+        global(context).edit().putStringSet(KEY_DISABLED, if (enabled) disabled - id else disabled + id).apply()
+    }
+
+    /** Whether [address] may connect: its profile, or the default where it has none, is enabled. */
+    fun accepts(context: Context, address: String): Boolean =
+        enabled(context, (profileOf(context, address) ?: default(context)).id)
 
     /** [intent] with [EXTRA_PROFILE] set to the profile [context] is editing, if any. */
     fun editing(context: Context, intent: Intent): Intent =

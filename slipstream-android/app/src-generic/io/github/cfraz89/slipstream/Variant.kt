@@ -78,7 +78,7 @@ object Variant {
     /** The phone's screen during a session. */
     private const val PHONE_REMOTE = "$APP_ID/$APP_ID.PhoneRemoteActivity"
 
-    /** The notification's Turn off stops the listening. */
+    /** Disconnect turns Slipstream off. */
     fun onStopRequested(context: Context) {
         SlipstreamMode.setListening(context, false)
     }
@@ -176,6 +176,9 @@ object Variant {
      * What keeps a session from starting, or null: without Shizuku Slipstream mode has no display, and
      * units that check the Bluetooth address (the CFMOTO) never answer until it's been read once.
      */
+    /** What's left to set up, for the notification. */
+    fun setupIssues(context: Context) = SetupIssue.of(context).map { it.text }
+
     fun blocker(context: Context): String? {
         val problem = ShizukuDisplay.problem() ?: return null
         return when {
