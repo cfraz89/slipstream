@@ -128,6 +128,8 @@ class HomeActivity : ComponentActivity() {
 
     private lateinit var nowPlaying: NowPlaying
     private val handler = Handler(Looper.getMainLooper())
+    /** Slots changed elsewhere, such as from the phone remote. */
+    private val shortcutsChanged: () -> Unit = { handler.post { if (!isDestroyed) refreshGrid() } }
 
     private var shownWallpaper by mutableStateOf<Drawable?>(null)
     private var wallpaperSize = IntSize.Zero
@@ -144,6 +146,7 @@ class HomeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setDecorFitsSystemWindows(false)
+        ShortcutStore.listeners += shortcutsChanged
         nowPlaying = NowPlaying(this)
         savedInstanceState?.takeIf { it.containsKey(STATE_DRAWER) }?.let { openDrawer(it.getInt(STATE_DRAWER)) }
 
@@ -162,6 +165,7 @@ class HomeActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        ShortcutStore.listeners -= shortcutsChanged
         WallpaperManager.getInstance(this).removeOnColorsChangedListener(wallpaperChanged)
         onBackInvokedDispatcher.unregisterOnBackInvokedCallback(swallowBack)
         onBackInvokedDispatcher.unregisterOnBackInvokedCallback(leavePreview)

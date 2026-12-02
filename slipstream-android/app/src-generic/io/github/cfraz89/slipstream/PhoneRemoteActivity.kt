@@ -107,6 +107,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.Dialog
 import io.github.cfraz89.slipstream.ui.R as UiR
+import io.github.cfraz89.slipstream.launcher.R as LauncherR
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
@@ -192,6 +197,13 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     /** Every app, from the cache so the drawer opens at once. */
     private var allApps by mutableStateOf(appsCache.orEmpty())
     private var drawerOpen by mutableStateOf(false)
+    /** The slot the drawer is picking an app for; null when it's for opening one. */
+    private var pickingSlot by mutableStateOf<Int?>(null)
+    /** A filled slot long-pressed: its index and label. */
+    private var slotMenu by mutableStateOf<Pair<Int, String>?>(null)
+    private val shortcutsChanged: () -> Unit = {
+        if (!background.isShutdown) background.execute { refreshLauncher() }
+    }
     /** The session's profile, shown and picked in the header. */
     private var profile by mutableStateOf<Profile?>(null)
     private var profiles by mutableStateOf(emptyList<Profile>())
@@ -230,6 +242,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         // Cheap reads, so the switch and device list start right; setup issues need the poll.
         listening = SlipstreamMode.isListening(this)
         listenedFor = listenedFor()
+        ShortcutStore.listeners += shortcutsChanged
         setContent { PhoneRemote() }
     }
 
@@ -292,6 +305,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
     override fun onDestroy() {
         if (current.get() === this) current = WeakReference(null)
+        ShortcutStore.listeners -= shortcutsChanged
         background.shutdown()
         super.onDestroy()
     }
@@ -322,8 +336,9 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             finish()
             return
         }
+        // Shows the connection screen.
+        shownRemote = false
         startService(Intent(this, SlipstreamService::class.java).setAction(SlipstreamService.ACTION_STOP))
-        finish()
     }
 
     /** The head units of the enabled profiles, by name; [ANY_OTHER] where the default's enabled. */
@@ -380,6 +395,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 ) {
                     AllApps()
                 }
+                slotMenu?.let { (index, label) -> SlotMenu(index, label) }
             }
         }
     }
@@ -393,29 +409,31 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
             val width = columns.coerceAtLeast(1)
             val rows = slots.chunked(width)
-            val gridHeight = maxHeight - TASKBAR - 12.dp
-            val cellHeight = gridHeight / rows.size.coerceAtLeast(1)
+            val rowCount = rows.size.coerceAtLeast(1)
+            val gridHeight = maxHeight - TASKBAR - TASKBAR_GAP - ROW_GAP * (rowCount - 1)
+            val cellHeight = gridHeight / rowCount
             val icon = minOf(maxWidth / width * 0.6f, cellHeight - 40.dp, 72.dp).coerceAtLeast(28.dp)
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Column(Modifier.fillMaxWidth()) {
-                    for (row in rows) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ROW_GAP)) {
+                    rows.forEachIndexed { r, row ->
                         Row(Modifier.fillMaxWidth()) {
-                            for (entry in row) {
+                            row.forEachIndexed { c, entry ->
+                                val index = r * width + c
                                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                                     if (entry == null) {
-                                        Box(
-                                            Modifier.size(icon)
-                                                .border(1.5.dp, onSurfaceVariant.copy(alpha = 0.25f), CircleShape),
-                                        )
+                                        EmptySlot(icon) { pick(index) }
                                     } else {
-                                        AppCell(entry.icon, entry.label, icon, Modifier.fillMaxWidth()) { open(entry) }
+                                        AppCell(
+                                            entry.icon, entry.label, icon, Modifier.fillMaxWidth(),
+                                            onLongClick = { slotMenu = index to entry.label },
+                                        ) { open(entry) }
                                     }
                                 }
                             }
                         }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(TASKBAR_GAP))
                 Taskbar()
             }
         }
@@ -442,13 +460,66 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
+    /** The drawer, to put an app in slot [index]. */
+    private fun pick(index: Int) {
+        pickingSlot = index
+        drawerOpen = true
+    }
+
+    /** As the launcher's: a ringed plus. */
+    @Composable
+    private fun EmptySlot(size: Dp, onTap: () -> Unit) {
+        Box(
+            Modifier.size(size).tappable(CircleShape, onClick = onTap).alpha(0.75f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(painterResource(LauncherR.drawable.ic_add_slot), "Empty slot", Modifier.fillMaxSize(0.8f))
+        }
+    }
+
+    /** As the launcher's: change the app, or remove it. */
+    @Composable
+    private fun SlotMenu(index: Int, label: String) {
+        AlertDialog(
+            onDismissRequest = { slotMenu = null },
+            title = { Text(label) },
+            confirmButton = {
+                TextButton(onClick = {
+                    slotMenu = null
+                    pick(index)
+                }) { Text(stringResource(LauncherR.string.change_app)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    slotMenu = null
+                    ShortcutStore.clear(this, index)
+                }) { Text(stringResource(LauncherR.string.remove_shortcut)) }
+            },
+        )
+    }
+
     /** An app's icon and name. */
     @Composable
-    private fun AppCell(icon: Drawable, label: String, size: Dp, modifier: Modifier = Modifier, onTap: () -> Unit) {
+    private fun AppCell(
+        icon: Drawable,
+        label: String,
+        size: Dp,
+        modifier: Modifier = Modifier,
+        onLongClick: (() -> Unit)? = null,
+        onTap: () -> Unit,
+    ) {
         val view = LocalView.current
         Column(
             modifier
-                .tappable(RoundedCornerShape(16.dp)) {
+                .tappable(
+                    RoundedCornerShape(16.dp),
+                    onLongClick = onLongClick?.let { long ->
+                        {
+                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            long()
+                        }
+                    },
+                ) {
                     view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                     onTap()
                 }
@@ -467,10 +538,22 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** Every app, on a sheet up over the remote; one picked opens on the head unit, and it closes. */
+    private fun closeDrawer() {
+        drawerOpen = false
+        pickingSlot = null
+    }
+
+    /** Opens the app on the head unit, or puts it in [pickingSlot]. */
+    private fun choose(entry: AppEntry) {
+        val slot = pickingSlot
+        if (slot != null) ShortcutStore.set(this, slot, entry.component) else open(entry)
+        closeDrawer()
+    }
+
+    /** Every app, on a sheet over the remote. */
     @Composable
     private fun AllApps() {
-        BackHandler { drawerOpen = false }
+        BackHandler { closeDrawer() }
         Column(
             Modifier
                 .fillMaxSize()
@@ -481,13 +564,16 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         ) {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(48.dp).tappable(CircleShape) { drawerOpen = false },
+                    Modifier.size(48.dp).tappable(CircleShape) { closeDrawer() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(painterResource(R.drawable.ic_sl_close), "Close", tint = onSurface, modifier = Modifier.size(24.dp))
                 }
                 Spacer(Modifier.width(8.dp))
-                Text("All apps", style = hudText(22.sp, FontWeight.SemiBold, onSurface))
+                Text(
+                    if (pickingSlot != null) stringResource(LauncherR.string.pick_an_app) else "All apps",
+                    style = hudText(22.sp, FontWeight.SemiBold, onSurface),
+                )
             }
             val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             LazyVerticalGrid(
@@ -496,10 +582,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
                 items(allApps, key = { it.component.flattenToString() }) { entry ->
-                    AppCell(entry.icon, entry.label, APP_ICON) {
-                        open(entry)
-                        drawerOpen = false
-                    }
+                    AppCell(entry.icon, entry.label, APP_ICON) { choose(entry) }
                 }
             }
         }
@@ -565,7 +648,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             Column(
                 Modifier.fillMaxWidth().padding(top = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Text(
                     unitName?.let { "Connected to $it" } ?: "Connected",
@@ -1119,6 +1202,9 @@ private val APP_CELL = 80.dp
 private val APP_ICON = 48.dp
 /** The launcher's taskbar, and the d-pad beside it. */
 private val TASKBAR = 64.dp
+/** Between the launcher's rows, and between them and the taskbar. */
+private val ROW_GAP = 12.dp
+private val TASKBAR_GAP = 24.dp
 
 /** Between the remote's modules: the launcher, the media keys, the d-pad, back and home. */
 private val MODULE_GAP = 32.dp
