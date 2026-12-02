@@ -99,9 +99,13 @@
   .shot strong { color: var(--text); font-size: 15px; }
   .shot code { font-size: 12px; }
   img.photo { width: 100%; height: auto; border-radius: 14px; display: block; }
-  .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
-  .gallery figure { margin: 0; }
-  .gallery figcaption { color: var(--muted); font-size: 15px; margin-top: 8px; text-align: center; }
+  .gallery { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; }
+  /* Table layout sizes each figure to its image, so captions wrap to it. */
+  .gallery figure { margin: 0; display: table; }
+  /* One height, so the narrower phone shot sits in the row with the dash ones. */
+  .gallery img.photo { width: auto; height: 340px; border: 1px solid var(--line); }
+  @media (max-width: 720px) { .gallery img.photo { height: 300px; } }
+  .gallery figcaption { color: var(--muted); font-size: 15px; margin-top: 8px; text-align: center; display: table-caption; caption-side: bottom; }
   .step-grid img.photo { max-width: 260px; border: 1px solid var(--line); }
   @media (max-width: 720px) { .step-grid img.photo { max-width: 200px; } }
   .hero .shot { margin-top: 44px; aspect-ratio: 21 / 9; }
@@ -257,11 +261,12 @@
 <section id="gallery">
   <div class="wrap">
     <h2>Screenshots</h2>
-    <p class="sub">As the CFMOTO 1000MT-X's dash shows them.</p>
+    <p class="sub">On the CFMOTO 1000MT-X's dash, and the phone remote alongside.</p>
     <div class="gallery">
       <figure><img class="photo" src="images/dash-home.webp" width="800" height="1056" alt="Slipstream's home screen on the dash: clock, weather, app shortcuts and the system bar"><figcaption>Home screen</figcaption></figure>
       <figure><img class="photo" src="images/dash-gpx.webp" width="800" height="1056" alt="DMD2 on the dash, following an off-road GPX route"><figcaption>Off-road navigation with a GPX route</figcaption></figure>
       <figure><img class="photo" src="images/dash-drawer.webp" width="800" height="1056" alt="All apps on the dash"><figcaption>Every app on the phone</figcaption></figure>
+      <figure><img class="photo" src="images/phone-remote.webp" width="600" height="1211" alt="The phone remote: profile picker, the dash's app shortcuts, all apps, back and home"><figcaption>Phone remote</figcaption></figure>
     </div>
   </div>
 </section>

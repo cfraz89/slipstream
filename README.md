@@ -16,6 +16,7 @@ including a proper off-road navigation app with GPX routes.
   <img src="site/images/dash-home.webp" width="260" alt="Slipstream's home screen on the dash">
   <img src="site/images/dash-gpx.webp" width="260" alt="DMD2 following an off-road GPX route on the dash">
   <img src="site/images/dash-drawer.webp" width="260" alt="All apps on the dash">
+  <img src="site/images/phone-remote.webp" width="170" alt="The phone remote">
 </p>
 
 The Android app, Slipstream, is where I'm doing most of the work now. I haven't needed the Linux app
