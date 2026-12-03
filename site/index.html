@@ -109,6 +109,13 @@
   .step-grid img.photo { max-width: 260px; border: 1px solid var(--line); }
   @media (max-width: 720px) { .step-grid img.photo { max-width: 200px; } }
   .hero .shot { margin-top: 44px; aspect-ratio: 21 / 9; }
+  .hero-grid { display: grid; grid-template-columns: 1fr minmax(0, 380px); gap: 48px; align-items: center; }
+  .hero img.photo { max-width: 380px; box-shadow: 0 18px 48px rgba(0,0,0,.45); }
+  @media (max-width: 820px) {
+    .hero-grid { grid-template-columns: 1fr; gap: 36px; }
+    .hero img.photo { margin: 0 auto; max-width: 340px; }
+  }
+  .feature img.photo { aspect-ratio: 4 / 3; object-fit: cover; border-radius: 0; }
 
   section { padding: 56px 0; border-top: 1px solid var(--line); }
   h2 { font-size: clamp(28px, 4vw, 38px); margin: 0 0 12px; letter-spacing: -0.01em; }
@@ -200,16 +207,18 @@
       <path stroke-width="3" stroke-opacity="0.15" d="M100,330 C300,330 420,260 640,250 C760,245 840,255 960,240"/>
     </g>
   </svg>
-  <div class="wrap">
-    <img class="logo" src="logo.svg" alt="Slipstream logo">
-    <h1>Your whole Android phone,<br>on your <span>dash</span>.</h1>
-    <p class="lede">Slipstream puts your Android phone on the screen in your motorcycle or car. You can run any Android app there, and the touchscreen works.</p>
-    <div class="buttons">
-      <a class="btn primary" href="#install">Install</a>
-      <a class="btn secondary" href="https://github.com/cfraz89/slipstream/releases">Download APK</a>
+  <div class="wrap hero-grid">
+    <div>
+      <img class="logo" src="logo.svg" alt="Slipstream logo">
+      <h1>The ultimate <span>Android</span> experience for CarPlay</h1>
+      <p class="lede">Slipstream puts your Android phone on the screen in your motorcycle or car. You can run any Android app there, and the touchscreen works.</p>
+      <div class="buttons">
+        <a class="btn primary" href="#install">Install</a>
+        <a class="btn secondary" href="https://github.com/cfraz89/slipstream/releases">Download APK</a>
+      </div>
     </div>
-    <!-- Replace with: <img class="photo" src="images/hero.jpg" alt="Slipstream running on a motorcycle dash"> -->
-    <div class="shot"><strong>Photo: Slipstream on the dash</strong><code>images/hero.jpg</code></div>
+    <img class="photo" src="images/hero.webp" width="1000" height="1333" alt="Slipstream's home screen on a CFMOTO 1000MT-X dash, below the bike's own gauges">
+
   </div>
 </header>
 
@@ -228,8 +237,8 @@
         </div>
       </article>
       <article class="feature">
-        <!-- Replace with: <img class="photo" src="images/second-screen.jpg" alt="..."> -->
-        <div class="shot"><strong>Photo: phone and dash showing different apps</strong><code>images/second-screen.jpg</code></div>
+        <img class="photo" src="images/bike-youtube.webp" width="1000" height="1333" alt="YouTube playing on the dash, under the bike's gauges">
+
         <div class="body">
           <h3>Full Android on a second screen</h3>
           <p>In Slipstream mode, the dash works as a separate screen with its own home screen. You can run any app on it, not just apps made for cars. Your phone can show something different at the same time, or stay in your pocket.</p>
@@ -266,6 +275,7 @@
       <figure><img class="photo" src="images/dash-home.webp" width="800" height="1056" alt="Slipstream's home screen on the dash: clock, weather, app shortcuts and the system bar"><figcaption>Home screen</figcaption></figure>
       <figure><img class="photo" src="images/dash-gpx.webp" width="800" height="1056" alt="DMD2 on the dash, following an off-road GPX route"><figcaption>Off-road navigation with a GPX route</figcaption></figure>
       <figure><img class="photo" src="images/dash-drawer.webp" width="800" height="1056" alt="All apps on the dash"><figcaption>Every app on the phone</figcaption></figure>
+      <figure><img class="photo" src="images/bike-apps.webp" width="1000" height="1333" alt="All apps on the dash, photographed on the bike"><figcaption>All apps, on the bike</figcaption></figure>
       <figure><img class="photo" src="images/phone-remote.webp" width="600" height="1211" alt="The phone remote: profile picker, the dash's app shortcuts, all apps, back and home"><figcaption>Phone remote</figcaption></figure>
     </div>
   </div>
@@ -314,10 +324,10 @@
             <h3>Install and start Shizuku-Next</h3>
             <p>Shizuku gives Slipstream extra permissions that normal apps don't get. Slipstream needs them to create the second screen, send touches to it, and connect to the dash's Wi-Fi. <a href="https://github.com/rushiranpise/Shizuku-Next">Shizuku-Next</a> is a maintained version of Shizuku. It's free, open source and doesn't need root.</p>
             <ol>
-              <li>If you already have the official Shizuku, uninstall it first. Shizuku-Next can't install over it.</li>
               <li>Open Slipstream and tap <strong>Install</strong> next to <em>Shizuku not installed</em>. This opens <a href="https://github.com/rushiranpise/Shizuku-Next/releases/latest">Shizuku-Next's latest release</a>. Download the APK and open it. Or add <code>https://github.com/rushiranpise/Shizuku-Next</code> in Obtainium, the same way as Slipstream, to get its updates too.</li>
               <li>Connect your phone to Wi-Fi. Shizuku-Next needs it to start.</li>
-              <li>Open Shizuku-Next and start it with <strong>Wireless debugging</strong>. If it asks, turn on <em>Wireless debugging</em> in Developer options.</li>
+              <li>Turn on wireless debugging. In Android's Settings, open <strong>About phone</strong> and tap <strong>Build number</strong> seven times to turn on Developer options. Then open <strong>System</strong>, then <strong>Developer options</strong>, and turn on <strong>Wireless debugging</strong>.</li>
+              <li>Open Shizuku-Next and start it with <strong>Wireless debugging</strong>.</li>
               <li>Go back to Slipstream. The Shizuku step will be gone once Shizuku-Next is running.</li>
             </ol>
           </div>
@@ -327,13 +337,13 @@
       <li>
         <div class="step-grid">
           <div>
-            <h3>Let Shizuku-Next start without Wi-Fi</h3>
-            <p>On the bike there's usually no Wi-Fi, so let Shizuku-Next start without it.</p>
+            <h3>Let Shizuku-Next start on its own</h3>
+            <p>So Shizuku-Next is running whenever you ride, let it start with the phone and without Wi-Fi.</p>
             <ol>
               <li>In Shizuku-Next, open <strong>Settings</strong>, then <strong>Startup</strong>.</li>
+              <li>Turn on <strong>Start on boot</strong>.</li>
               <li>Turn on <strong>Start without Wi-Fi (experimental)</strong>.</li>
             </ol>
-            <div class="note">Shizuku-Next stops when your phone restarts, unless it's set to start on boot. To start it again, open Shizuku-Next and tap <strong>Start</strong>. Slipstream will remind you if it isn't running.</div>
           </div>
           <img class="photo" src="images/step-nowifi.webp" width="1080" height="2180" alt="Shizuku-Next's Startup settings, with Start without Wi-Fi turned on">
         </div>
@@ -419,11 +429,6 @@
         <p><strong>Slipstream mode</strong> lets you use any app on your phone, with Slipstream's home screen. Shizuku must be running.</p>
         <p><strong>Android Auto</strong> is Google's car interface, and only some apps work with it. Android Auto's head unit server must be running, but Shizuku doesn't need to be once setup is done. You can switch between the two at any time.</p>
       </div>
-    </details>
-
-    <details>
-      <summary>Why do I have to start Shizuku again after restarting my phone?</summary>
-      <div><p>Shizuku starts using wireless debugging, which Android turns off when the phone restarts. Open Shizuku and tap Start. You need to be on Wi-Fi to start it, but not after that.</p></div>
     </details>
 
     <details>
