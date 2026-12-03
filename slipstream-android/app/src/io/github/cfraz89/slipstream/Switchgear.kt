@@ -5,14 +5,14 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.view.KeyEvent
 
-/** The head unit's switchgear in Slipstream mode, as the profile's [Mappings] mapping maps it. */
+/** Switchgear keys in Slipstream mode, through the profile's mapping. */
 object Switchgear {
-    /** The head unit lets go of select within a few ms; held a moment, the press shows. */
+    /** The unit releases select within a few ms, too fast for the press to show. */
     private const val SELECT_HOLD_MS = 150L
 
-    /** Keys arrive on the core's threads: all of them here, in order. */
+    /** Serialises keys from the core's threads. */
     private val handler = Handler(HandlerThread("slipstream-switchgear").apply { start() }.looper)
-    /** Set on this thread before each press, for [presses] to act with. */
+    /** For [presses]; set before each press. */
     private var context: Context? = null
     private val presses = Presses(handler) { action, down -> context?.let { perform(it, action, down) } }
 
@@ -28,10 +28,7 @@ object Switchgear {
         }
     }
 
-    /**
-     * The phone remote's keys, whatever the unit's mapping: the d-pad and back from the remote's
-     * own input device, so apps can tell it from the switchgear.
-     */
+    /** Unmapped. The d-pad and back come from the remote's own input device. */
     fun remote(context: Context, code: Int, down: Boolean) {
         handler.post {
             when (code) {
@@ -49,8 +46,7 @@ object Switchgear {
 
     private fun perform(context: Context, action: Action, down: Boolean) {
         when (action) {
-            // Focus then visits everything on the screen in reading order, wrapping round, where
-            // the arrows only reach what lies above or below.
+            // Tab reaches everything in order, wrapping; arrows only reach neighbours.
             Action.NEXT -> Variant.inject(KeyEvent.KEYCODE_TAB, down, 0)
             Action.PREVIOUS -> Variant.inject(
                 KeyEvent.KEYCODE_TAB, down, KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON,
@@ -70,7 +66,7 @@ object Switchgear {
         }
     }
 
-    /** Sent whole at release, held long enough for the press to show. */
+    /** Sent on release, held [SELECT_HOLD_MS]. */
     private fun select(context: Context, down: Boolean) {
         if (down) return
         ScreenStream.current?.cue(false)

@@ -2,7 +2,6 @@ package io.github.cfraz89.slipstream.aa
 
 import android.util.Log
 
-/** The receiver's log lines, under the app's tag and marked as Android Auto's. */
 object AaLog {
     private const val TAG = "slipstream"
 

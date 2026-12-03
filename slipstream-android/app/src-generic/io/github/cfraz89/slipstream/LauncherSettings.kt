@@ -27,7 +27,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
-/** The head unit launcher's clock, weather and media, grid and wallpaper, for the profile; [onChange] reads afresh. */
 @Composable
 fun LauncherCard(context: Context, onChange: () -> Unit) {
     SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
@@ -55,7 +54,6 @@ fun LauncherCard(context: Context, onChange: () -> Unit) {
     }
 }
 
-/** A setting's label, then − value +. */
 @Composable
 private fun Stepper(label: String, min: Int, max: Int, value: Int, write: (Int) -> Unit) {
     Row(
@@ -79,7 +77,6 @@ private val WALLPAPERS = listOf(
     Wallpapers.PHOTO to "A photo",
 )
 
-/** The wallpaper, picked from the phone's, the built-in one, or a photo through the system picker. */
 @Composable
 private fun WallpaperRow(context: Context, onChange: () -> Unit) {
     var choosing by remember { mutableStateOf(false) }

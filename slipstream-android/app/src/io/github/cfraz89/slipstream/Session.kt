@@ -12,27 +12,25 @@ import java.io.InputStream
 import java.io.OutputStream
 import kotlin.math.roundToInt
 
-/** One CarPlay connection: the core's callbacks, answered with the platform's pieces. */
+/** One CarPlay session: implements the core's callbacks. */
 class Session(
     private val context: Context,
     private val handler: Handler,
     private val socket: BluetoothSocket,
     private val wifi: AccessoryWifi,
-    /** Where the session is up to, for the notification. */
     private val status: (String) -> Unit,
-    /** Whether video is streaming to the head unit. */
     private val streaming: (Boolean) -> Unit,
     private val listener: (Session) -> Unit,
 ) : Native.Callbacks {
     companion object {
         private const val TAG = "slipstream"
 
-        /** The session with video up, for settings that change its layout; null between them. */
+        /** Set while video is up, for settings changes. */
         @Volatile var current: Session? = null
             private set
     }
 
-    /** What [startVideo] was given, to build the stream again from. */
+    /** [startVideo]'s arguments, for rebuilding the stream. */
     private class Video(
         val width: Int, val height: Int, val fps: Int, val viewX: Int, val viewY: Int,
         val viewWidth: Int, val viewHeight: Int, val hevc: Boolean, val dpi: Float,
@@ -40,16 +38,16 @@ class Session(
 
     @Volatile private var handle = 0L
     private var video: Video? = null
-    /** The [SystemBar]'s height in the stream as built; 0 for none. */
+    /** 0 for none. */
     private var bar = 0
     private var stream: ScreenStream? = null
     @Volatile private var touch: Touch? = null
     @Volatile private var headUnit: HeadUnit? = null
-    /** Video got as far as starting. */
+    /** Video started at some point. */
     @Volatile var streamed = false
         private set
 
-    /** Relays the RFCOMM channel through a socket pair, since the core wants a plain fd. */
+    /** RFCOMM is relayed through a socket pair: the core needs a plain fd. */
     fun start(name: String?, address: String?, codec: Int) {
         val pair = ParcelFileDescriptor.createSocketPair()
         val ours = pair[0]
@@ -94,7 +92,7 @@ class Session(
         Mappings.identified(context, unit)
     }
 
-    /** After another profile's selected mid-session: its mappings, for this unit, and its layout. */
+    /** After a mid-session profile switch. */
     fun profileChanged() {
         headUnit?.let { Mappings.identified(context, it) }
         layoutChanged()
@@ -139,7 +137,7 @@ class Session(
     }
 
     private fun open(v: Video) {
-        // The system bar, where wanted, takes the bottom of the view from the display.
+        // The bar takes the bottom of the view from the display.
         bar = SystemBar.height(context, v.viewHeight, v.dpi)
         val displayHeight = v.viewHeight - bar
         touch = touchFor(v, displayHeight)
@@ -168,10 +166,7 @@ class Session(
         )
     }
 
-    /**
-     * After a change to the mode or the system bar: the stream built again where the bar comes or
-     * goes, since it takes its height from the display; else just what's shown swapped or redrawn.
-     */
+    /** Rebuilds the stream if the bar appears or disappears, since it resizes the display. */
     fun layoutChanged() {
         handler.post {
             val v = video ?: return@post
@@ -187,7 +182,6 @@ class Session(
         }
     }
 
-    /** After a change to what the system bar shows, or whether it shows at all. */
     fun systemBarChanged() {
         handler.post {
             val v = video ?: return@post
@@ -228,7 +222,7 @@ class Session(
             Bluetooth.closeQuietly(socket)
             listener(this)
         }
-        // The service's thread quits as it stops, which would drop this.
+        // The service's thread may already have quit.
         if (!handler.post(cleanup)) cleanup.run()
     }
 }

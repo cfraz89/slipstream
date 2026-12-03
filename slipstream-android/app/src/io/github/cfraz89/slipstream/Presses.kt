@@ -3,10 +3,8 @@ package io.github.cfraz89.slipstream
 import android.os.Handler
 
 /**
- * Presses of a switchgear input told apart where its mapping gives it a double or long press: a
- * single press then waits out [DOUBLE_MS] for a second, and each comes as a tap, down then up. An
- * input with neither acts as it's pressed, held for as long as it's held. Each call on [handler]'s
- * thread, and [perform] is called there.
+ * Distinguishes single, double and long presses for inputs that map them; a single press then waits
+ * [DOUBLE_MS] and fires as a tap. Other inputs pass through as held. Runs on [handler]'s thread.
  */
 class Presses(private val handler: Handler, private val perform: (Action, Boolean) -> Unit) {
     private companion object {
@@ -14,11 +12,11 @@ class Presses(private val handler: Handler, private val perform: (Action, Boolea
         const val LONG_MS = 600L
     }
 
-    /** Released once, waiting for a second press. */
+    /** Awaiting a second press. */
     private var waiting: Input? = null
     private var single: Runnable? = null
     private var long: Runnable? = null
-    /** The held press already acted on, as a double or a long press: its release does nothing. */
+    /** Already fired as a double or long press, so its release is ignored. */
     private var consumed = false
 
     fun press(mapping: Mapping, input: Input, down: Boolean) {
@@ -39,7 +37,7 @@ class Presses(private val handler: Handler, private val perform: (Action, Boolea
                 tap(double)
                 return
             }
-            // Another input's single press goes now rather than wait.
+            // A different input flushes the pending single press.
             single?.let {
                 handler.removeCallbacks(it)
                 it.run()

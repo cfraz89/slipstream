@@ -8,14 +8,11 @@ import android.os.SystemClock
 import android.view.Surface
 import java.nio.ByteBuffer
 
-/**
- * Android Auto's H.264, reassembled from the video channel's fragments and decoded onto [surface],
- * at the size Android Auto was asked for.
- */
+/** Reassembles Android Auto's H.264 fragments and decodes onto [surface]. */
 class VideoDecoder(private val surface: Surface, private val width: Int, private val height: Int) {
     private companion object {
         const val TIMEOUT_US = 10_000L
-        /** The video channel's fragment flags, on top of encrypted: only, first, middle, last. */
+        /** Fragment flags, including the encrypted bit. */
         const val ONLY = 11
         const val FIRST = 9
         const val MIDDLE = 8
@@ -31,10 +28,10 @@ class VideoDecoder(private val surface: Surface, private val width: Int, private
     @Volatile private var lastInputMs = 0L
     private var startNs = 0L
 
-    /** Asked when the stream needs a fresh keyframe: after a lost fragment, or a stall. */
+    /** After a lost fragment or a stall. */
     var onNeedKeyframe: (() -> Unit)? = null
 
-    /** A video channel message; false for one that isn't video data. */
+    /** False if not video data. */
     fun process(message: AapMessage): Boolean {
         val buf = message.data
         val len = message.size
@@ -71,10 +68,7 @@ class VideoDecoder(private val surface: Surface, private val width: Int, private
         return true
     }
 
-    /**
-     * Where the H.264 starts: past the type and a timestamp (10 bytes) for data, past the type
-     * alone (2) for codec config. Null for a message that's neither.
-     */
+    /** Skips type and timestamp (10 bytes) for data, type only (2) for config. */
     private fun payloadStart(buf: ByteArray, len: Int): Int? {
         for (start in intArrayOf(10, 2)) {
             if (len > start + 4 && buf[start].toInt() == 0 && buf[start + 1].toInt() == 0 &&
@@ -111,7 +105,7 @@ class VideoDecoder(private val surface: Surface, private val width: Int, private
         }
     }
 
-    /** SPS or PPS first: codec config. */
+    /** Starts with SPS or PPS. */
     private fun isConfig(buf: ByteArray, offset: Int, size: Int): Boolean {
         val nal = if (size > 4 && buf[offset + 2].toInt() == 1) offset + 3 else offset + 4
         if (nal >= offset + size) return false
@@ -133,7 +127,7 @@ class VideoDecoder(private val surface: Surface, private val width: Int, private
             }
             val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height)
             format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 2 * 1024 * 1024)
-            // Otherwise a stream that doesn't bound its reordering is held back a dozen frames or so.
+            // The stream doesn't bound reordering, so decoders buffer a dozen frames without this.
             format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
             format.setInteger(MediaFormat.KEY_PRIORITY, 0)
             c.configure(format, surface, null, 0)
@@ -151,7 +145,7 @@ class VideoDecoder(private val surface: Surface, private val width: Int, private
         }
     }
 
-    /** Renders each decoded frame; a decoder taking input but giving nothing back is restarted. */
+    /** Restarts a decoder that takes input but outputs nothing. */
     private fun drain() {
         val info = MediaCodec.BufferInfo()
         var lastOutputMs = SystemClock.elapsedRealtime()
@@ -160,8 +154,7 @@ class VideoDecoder(private val surface: Surface, private val width: Int, private
             try {
                 val index = c.dequeueOutputBuffer(info, TIMEOUT_US)
                 if (index >= 0) {
-                    // On the relay's clock: a frame stamped by the stream's own runs behind the
-                    // relay's redraws, and the encoder drops it.
+                    // On the relay's clock, or the encoder drops it as older than the redraws.
                     c.releaseOutputBuffer(index, System.nanoTime())
                     lastOutputMs = SystemClock.elapsedRealtime()
                 }

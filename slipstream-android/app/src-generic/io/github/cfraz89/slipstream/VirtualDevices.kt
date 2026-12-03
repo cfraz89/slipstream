@@ -13,18 +13,14 @@ import android.util.Log
 import android.view.Surface
 
 /**
- * A display made by a VirtualDevice, which gets a display group and power group of its own -
- * awake while the phone's screen is off, its touches still taken - and with the device always
- * unlocked, no lock screen. Android 17 puts any other virtual display in the phone's group
- * (`separate_timeouts`), asleep and locked with it. A VirtualDevice needs a companion association;
- * the shell has none, so `cmd companiondevice` makes it one for a made-up MAC. Runs as the shell,
- * which holds CREATE_VIRTUAL_DEVICE and ADD_ALWAYS_UNLOCKED_DISPLAY. Hidden APIs by reflection.
+ * A VirtualDevice display has its own display and power group, so it stays awake and unlocked
+ * with the phone's screen off; on Android 17 other virtual displays sleep and lock with the phone.
+ * Needs a companion association, made for a fake MAC with `cmd companiondevice`. Runs as shell.
  */
 class VirtualDevices(private val context: Context) {
-    /** The display, its device, and what closes the device, and the display with it. */
+    /** [close] closes the device and its display. */
     class Created(val display: VirtualDisplay, val device: Any, val close: () -> Unit)
 
-    /** A d-pad input device on [device]'s display: what sends it a key code going down or up. */
     class Dpad(private val send: (Int, Boolean) -> Unit) {
         fun key(code: Int, down: Boolean) = send(code, down)
 
@@ -89,10 +85,7 @@ class VirtualDevices(private val context: Context) {
 
     private val userId = Process.myUid() / PER_USER_RANGE
 
-    /**
-     * The display, or null where this Android can't make one this way; the caller falls back to
-     * an ordinary virtual display.
-     */
+    /** Null if unsupported; the caller falls back to a plain virtual display. */
     fun create(name: String, width: Int, height: Int, density: Int, surface: Surface, flags: Int): Created? = try {
         val association = association() ?: associate()
         if (association == null) {
@@ -125,7 +118,7 @@ class VirtualDevices(private val context: Context) {
         val builderClass = Class.forName("android.companion.virtual.VirtualDeviceParams\$Builder")
         val builder = builderClass.getConstructor().newInstance()
         builderClass.getMethod("setLockState", Int::class.javaPrimitiveType).invoke(builder, LOCK_STATE_ALWAYS_UNLOCKED)
-        // Its tasks kept out of the phone's Recents, where tapping one would pull it onto the phone.
+        // Out of the phone's Recents, where tapping a task would pull it onto the phone.
         builderClass.getMethod("setDevicePolicy", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
             .invoke(builder, POLICY_TYPE_RECENTS, DEVICE_POLICY_CUSTOM)
         val params = builderClass.getMethod("build").invoke(builder)
@@ -156,7 +149,6 @@ class VirtualDevices(private val context: Context) {
         return Created(display, device, close)
     }
 
-    /** The association made for [MAC] before, if any. */
     private fun association(): Int? {
         val cdm = Class.forName("android.companion.ICompanionDeviceManager\$Stub")
             .getMethod("asInterface", IBinder::class.java).invoke(null, binder(Context.COMPANION_DEVICE_SERVICE))!!
@@ -170,7 +162,7 @@ class VirtualDevices(private val context: Context) {
         return null
     }
 
-    /** The command returns before the association is stored, so it's waited for. */
+    /** Polls: the command returns before the association is stored. */
     private fun associate(): Int? {
         val process = ProcessBuilder("cmd", "companiondevice", "associate", userId.toString(), SHELL, MAC, PROFILE, "false")
             .redirectErrorStream(true).start()
@@ -187,7 +179,7 @@ class VirtualDevices(private val context: Context) {
     private fun binder(name: String) = Class.forName("android.os.ServiceManager")
         .getMethod("getService", String::class.java).invoke(null, name) as IBinder
 
-    /** The shell's package, as the VirtualDevice service reads it, whichever way it asks. */
+    /** Reports the shell's package however the VirtualDevice service asks. */
     private class ShellContext(base: Context) : ContextWrapper(base) {
         override fun getPackageName() = SHELL
         override fun getOpPackageName() = SHELL

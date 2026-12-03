@@ -10,7 +10,7 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileNotFoundException
 
-/** Hands a log bundle ([LogBundle]) to the app it's shared with, for that grant only. */
+/** Serves [LogBundle]s to the app they're shared with. */
 class LogsProvider : ContentProvider() {
     companion object {
         const val AUTHORITY = Variant.APP_ID + ".logs"
@@ -19,7 +19,7 @@ class LogsProvider : ContentProvider() {
             .appendPath(bundle.name).build()
     }
 
-    /** Only bundles, by name: no path out of the bundle directory. */
+    /** By name only, so no path escapes the bundle directory. */
     private fun fileFor(uri: Uri): File {
         val name = uri.lastPathSegment
         if (name == null || name.contains("/") || !name.endsWith(".zip")) {

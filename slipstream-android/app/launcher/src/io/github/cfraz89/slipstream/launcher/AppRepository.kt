@@ -19,14 +19,10 @@ object AppRepository {
 
     private const val TAG = "SlipstreamLauncher"
 
-    /**
-     * Set by the app: starts an app on the head unit's display, bringing it over from the phone
-     * where it's running there already, which a launch from here leaves it on; false where it can't.
-     */
+    /** Set by the app: a plain launch would resume an app running on the phone there. */
     @JvmStatic
     var bringOver: ((ComponentName) -> Boolean)? = null
 
-    /** Every launchable activity except our own, sorted by label. */
     fun launchableApps(context: Context): List<AppEntry> {
         val pm = context.packageManager
         val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -48,7 +44,7 @@ object AppRepository {
             .toList()
     }
 
-    /** Null when the component no longer resolves - uninstalled, or disabled. */
+    /** Null if uninstalled or disabled. */
     fun entryFor(context: Context, component: ComponentName): AppEntry? {
         val pm = context.packageManager
         return try {

@@ -3,7 +3,6 @@ package io.github.cfraz89.slipstream.launcher
 import android.content.Context
 import android.content.SharedPreferences
 
-/** What the home screen shows above the apps, each a profile's setting. */
 enum class HomePart(private val pref: String, val title: String) {
     CLOCK("home_clock", "Clock"),
     WEATHER("home_weather", "Weather"),
@@ -16,7 +15,6 @@ enum class HomePart(private val pref: String, val title: String) {
     }
 }
 
-/** Every user-adjustable number, with its bounds. */
 object Prefs {
     private const val FILE = "slipstream_launcher"
 
@@ -34,7 +32,7 @@ object Prefs {
     fun get(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    /** The settings of the profile in use, which the app supplies; the launcher's own until it does. */
+    /** Supplied by the app. */
     @JvmStatic
     var profile: (Context) -> SharedPreferences = ::get
 
@@ -42,11 +40,10 @@ object Prefs {
 
     fun rows(context: Context): Int = int(context, KEY_ROWS, DEFAULT_ROWS)
 
-    /** The profile's value, else the one set before these were a profile's, else [fallback]. */
+    /** Falls back to the launcher's own legacy value. */
     private fun int(context: Context, key: String, fallback: Int) =
         profile(context).getInt(key, get(context).getInt(key, fallback))
 
-    /** Likewise, for a string. */
     fun string(context: Context, key: String, fallback: String): String =
         profile(context).getString(key, null) ?: get(context).getString(key, null) ?: fallback
 

@@ -1,6 +1,6 @@
 package io.github.cfraz89.slipstream
 
-/** What each setup step on the main screen is for, and how to see to it by hand. */
+/** Manual instructions for each setup issue. */
 object SetupHelp {
     val installShizuku = Help(
         "Install Shizuku",
@@ -27,7 +27,6 @@ object SetupHelp {
         ),
     )
 
-    /** On the start screen, where it says what Shizuku is still for. */
     val shizukuStopped = Help(
         "Start Shizuku",
         "Slipstream mode needs Shizuku, to give the head unit a screen of its own. Android Auto doesn't, " +

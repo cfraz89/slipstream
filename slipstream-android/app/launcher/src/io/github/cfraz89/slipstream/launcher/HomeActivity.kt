@@ -88,39 +88,33 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * The home screen: status and the apps button, what's playing, and a grid of shortcut slots; and
- * over it, every app, which doubles as the slot picker.
- */
+/** Status, now playing and shortcut slots, with an app drawer that doubles as the slot picker. */
 class HomeActivity : ComponentActivity() {
 
     private companion object {
-        /** Started with this, it leaves on back, as Slipstream's preview of the head unit wants. */
+        /** For Slipstream's preview. */
         const val EXTRA_EXIT_ON_BACK = "io.github.cfraz89.slipstream.EXIT_ON_BACK"
         const val STATE_DRAWER = "drawer"
         const val WEATHER_REFRESH_MS = 15 * 60 * 1000L
         const val PARTS_REFRESH_MS = 2_000L
         const val BROWSING = -1
         const val DRAWER_MS = 280
-        /** Opening, the drawer comes down from this size to its own, as if landing on the screen. */
         const val DRAWER_START_SCALE = 1.12f
     }
 
     /**
-     * The open drawer: [BROWSING], or the slot it's picking an app for; null when closed. Kept
-     * apart from [drawerShown], which holds the last value while the drawer animates away.
+     * [BROWSING], or the slot being picked for; null when closed. [drawerShown] keeps the last value
+     * during the exit animation.
      */
     private var drawer by mutableStateOf<Int?>(null)
     private var drawerShown by mutableIntStateOf(BROWSING)
     private var apps by mutableStateOf(emptyList<AppEntry>())
 
-    /** While the drawer's open, back closes it. */
     private val closeDrawer = OnBackInvokedCallback { closeDrawer() }
 
-    /** Home is the root of the stack, so back has nowhere to go. */
+    /** Home is the stack's root. */
     private val swallowBack = OnBackInvokedCallback { }
 
-    /** Previewed, back leaves, and tells the preview straight away. */
     private val leavePreview = OnBackInvokedCallback {
         LauncherPreview.onExit?.invoke()
         finish()
@@ -128,7 +122,7 @@ class HomeActivity : ComponentActivity() {
 
     private lateinit var nowPlaying: NowPlaying
     private val handler = Handler(Looper.getMainLooper())
-    /** Slots changed elsewhere, such as from the phone remote. */
+    /** E.g. from the phone remote. */
     private val shortcutsChanged: () -> Unit = { handler.post { if (!isDestroyed) refreshGrid() } }
 
     private var shownWallpaper by mutableStateOf<Drawable?>(null)
@@ -140,7 +134,7 @@ class HomeActivity : ComponentActivity() {
     private var parts by mutableStateOf(HomePart.entries.toSet())
     private var columns by mutableIntStateOf(Prefs.DEFAULT_COLUMNS)
     private var slots by mutableStateOf<List<AppEntry?>>(emptyList())
-    /** The slot whose long-press menu is open, with its app's label. */
+    /** Index and label. */
     private var slotMenu by mutableStateOf<Pair<Int, String>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -150,7 +144,7 @@ class HomeActivity : ComponentActivity() {
         nowPlaying = NowPlaying(this)
         savedInstanceState?.takeIf { it.containsKey(STATE_DRAWER) }?.let { openDrawer(it.getInt(STATE_DRAWER)) }
 
-        // On the phone, back leaves it like any app.
+        // On the phone, back behaves normally.
         if (!SystemBars.onPhone(this)) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT,
@@ -190,7 +184,7 @@ class HomeActivity : ComponentActivity() {
         super.onPause()
     }
 
-    /** What to show, read again every little while: it can change in the profile mid-session. */
+    /** Polled: the profile can change mid-session. */
     private val refreshParts = object : Runnable {
         override fun run() {
             parts = HomePart.entries.filter { it.shown(this@HomeActivity) }.toSet()
@@ -203,13 +197,12 @@ class HomeActivity : ComponentActivity() {
         drawer?.let { outState.putInt(STATE_DRAWER, it) }
     }
 
-    /** Declared in the manifest, so rebuild rather than being recreated. */
+    /** Handled in place, per the manifest. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         refreshGrid()
     }
 
-    /** Off the main thread, and again every quarter hour while home is showing. */
     private val refreshWeather = object : Runnable {
         override fun run() {
             Thread({
@@ -220,7 +213,7 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    /** The slots; a slot whose app has gone becomes addable again. */
+    /** Clears slots whose app was uninstalled. */
     private fun refreshGrid() {
         columns = Prefs.columns(this)
         slots = (0 until Prefs.slotCount(this)).map { index ->
@@ -231,17 +224,14 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * The chosen wallpaper ([Wallpapers]), framed for this screen, so it needs the laid-out size;
-     * read again only when the choice, the phone's wallpaper or the size changes.
-     */
+    /** Needs the laid-out size. Reloads only when the choice, wallpaper or size changes. */
     private fun loadWallpaper() {
         val (width, height) = wallpaperSize
         if (width == 0 || height == 0) return
         val key = "${Wallpapers.stamp(this)} ${width}x$height $wallpaperGeneration"
         if (key == loadedWallpaper) return
         loadedWallpaper = key
-        // Kept across launches: fetching it can take a second, through Shizuku.
+        // Fetching through Shizuku can take a second.
         Wallpapers.cached(key)?.let {
             showWallpaper(it)
             return
@@ -268,7 +258,7 @@ class HomeActivity : ComponentActivity() {
 
     private fun pickFor(index: Int) = openDrawer(index)
 
-    /** Every app, to launch ([BROWSING]) or to put in [slot]; read afresh off the main thread. */
+    /** [slot] is [BROWSING] to launch apps. */
     private fun openDrawer(slot: Int) {
         if (drawer == null) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, closeDrawer)
@@ -287,7 +277,6 @@ class HomeActivity : ComponentActivity() {
         onBackInvokedDispatcher.unregisterOnBackInvokedCallback(closeDrawer)
     }
 
-    /** Picking, into the slot; else launched, the drawer closing once it's away. */
     private fun choose(entry: AppEntry) {
         val slot = drawer ?: return
         if (slot >= 0) {
@@ -302,7 +291,6 @@ class HomeActivity : ComponentActivity() {
     @Composable
     private fun Home() {
         val open = drawer != null
-        // Home itself blurred while the drawer's over it: live, unlike a blurred copy of what was there.
         val blur by animateDpAsState(if (open) 24.dp else 0.dp, tween(DRAWER_MS), label = "blur")
         Box(Modifier.fillMaxSize().background(Palette.background)) {
             Box(Modifier.fillMaxSize().then(if (blur > 0.dp) Modifier.blur(blur) else Modifier)) {
@@ -338,7 +326,6 @@ class HomeActivity : ComponentActivity() {
                     },
                 crop = true,
             )
-            // One tint over the whole wallpaper, deepest at the bottom.
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
@@ -357,10 +344,6 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * Every app over home, landing from the camera as it opens; closed by its button or back.
-     * Picking a slot's app, it says so.
-     */
     @Composable
     private fun Drawer() {
         val corner = dimensionResource(R.dimen.sheet_corner_radius)
@@ -402,7 +385,6 @@ class HomeActivity : ComponentActivity() {
                 )
             }
             val pad = dimensionResource(R.dimen.shortcut_padding)
-            // Adaptive, so the column count follows the head unit rather than being pinned.
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(dimensionResource(R.dimen.app_cell_width)),
                 contentPadding = PaddingValues(pad),
@@ -435,7 +417,6 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    /** All Apps, centred along the bottom. */
     @Composable
     private fun AppsBar() {
         val margin = dimensionResource(R.dimen.taskbar_margin)
@@ -471,7 +452,6 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    /** Time and date; the weather where the phone is (the head unit shows none). */
     @Composable
     private fun Status() {
         val now = rememberMinute()
@@ -497,7 +477,6 @@ class HomeActivity : ComponentActivity() {
         ) {
             if (HomePart.CLOCK !in parts) Spacer(Modifier.weight(1f))
             if (HomePart.CLOCK in parts) Column(Modifier.weight(1f)) {
-                // One line, scaled to fit rather than wrapped.
                 BasicText(
                     time,
                     style = hudText(sp(R.dimen.status_clock_max), FontWeight.SemiBold),
@@ -569,7 +548,6 @@ class HomeActivity : ComponentActivity() {
     @Composable
     private fun Slot(index: Int, entry: AppEntry?, modifier: Modifier) {
         if (entry == null) {
-            // Just the ringed plus, in the middle of the cell: it reads as "add" without a word.
             Box(
                 modifier.tappable(CardShape) { pickFor(index) }.alpha(0.75f),
                 contentAlignment = Alignment.Center,
@@ -591,7 +569,7 @@ class HomeActivity : ComponentActivity() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            // Weighted, so the label keeps its line and the icon gives up the space on a short cell.
+            // The icon shrinks first on a short cell.
             DrawableImage(
                 entry.icon,
                 Modifier
@@ -637,7 +615,6 @@ class HomeActivity : ComponentActivity() {
 
 }
 
-/** The time, ticking over on the minute. */
 @Composable
 private fun rememberMinute(): Long {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }

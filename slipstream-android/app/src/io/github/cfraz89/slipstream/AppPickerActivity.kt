@@ -17,7 +17,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.cfraz89.slipstream.ui.R
 
-/** Every app with a launcher icon, by name, for the head unit to open on connect. */
+/** Picks the app to open on connect. */
 class AppPickerActivity : ComponentActivity(), ProfileEditor {
     override val editingProfile: String? get() = intent.getStringExtra(Profiles.EXTRA_PROFILE)
 
@@ -32,7 +32,6 @@ class AppPickerActivity : ComponentActivity(), ProfileEditor {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setDecorFitsSystemWindows(false)
-        // Off the main thread: a phone's worth of labels and icons takes a moment.
         Thread({
             val found = load()
             runOnUiThread { if (!isDestroyed) apps = found }

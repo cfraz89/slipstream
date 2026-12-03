@@ -17,10 +17,7 @@ import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/**
- * A display of the head unit's own size with apps running on it, made by [DisplayService] through
- * Shizuku. Used in place of the screen mirror where Shizuku is running and has let Slipstream in.
- */
+/** Client for [DisplayService], bound through Shizuku. */
 object ShizukuDisplay {
     private const val TAG = "slipstream"
     private const val BIND_TIMEOUT_S = 10L
@@ -36,7 +33,7 @@ object ShizukuDisplay {
 
     @Volatile private var service: IDisplayService? = null
     private var bound = CountDownLatch(1)
-    /** Set while a display is up; touches go to it. */
+    /** Set while a display is up. */
     @Volatile var active: IDisplayService? = null
 
     private val CONNECTION = object : ServiceConnection {
@@ -52,14 +49,13 @@ object ShizukuDisplay {
         }
     }
 
-    /** Shizuku is running and has granted Slipstream access. */
     fun available(): Boolean = try {
         Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
     } catch (e: RuntimeException) {
         false
     }
 
-    /** What keeps Slipstream from Shizuku, for the user; null where nothing does. */
+    /** User-facing; null when available. */
     fun problem(): String? = try {
         when {
             !Shizuku.pingBinder() -> "Shizuku isn't running"
@@ -71,7 +67,7 @@ object ShizukuDisplay {
         "Shizuku isn't running"
     }
 
-    /** [call] on the service where Shizuku is up; [fallback] where it isn't, or the call fails. */
+    /** [fallback] if Shizuku is down or the call fails. */
     private inline fun <T> withService(fallback: T, call: (IDisplayService) -> T): T {
         val s = (if (available()) bind() else null) ?: return fallback
         return try {
@@ -82,9 +78,8 @@ object ShizukuDisplay {
     }
 
     /**
-     * A display drawing into [target]: the last session's, as it was left, if it's still kept,
-     * else a new one with the app open on the phone moved onto it, or [app] (a component or
-     * package) where there's none. Returns what detaches it, or null where Shizuku can't make one.
+     * Resumes the kept display, else creates one showing the phone's current app or [app]. Returns
+     * what detaches it; null without Shizuku.
      */
     fun open(target: Surface, width: Int, height: Int, density: Int, app: String): Runnable? {
         val s = bind() ?: return null
@@ -110,10 +105,7 @@ object ShizukuDisplay {
         }
     }
 
-    /**
-     * A display of its own for a preview, not one kept for the next session, with [app] asked to
-     * leave on back; the returned Runnable releases it. Null without Shizuku.
-     */
+    /** A throwaway display; [app] is asked to exit on back. Null without Shizuku. */
     fun openPreview(target: Surface, width: Int, height: Int, density: Int, app: String): Runnable? {
         val s = bind() ?: return null
         return try {
@@ -133,7 +125,6 @@ object ShizukuDisplay {
         }
     }
 
-    /** The app showing on the head unit's display, while there is one. */
     fun topPackage(): String? = try {
         active?.topPackage()
     } catch (e: RemoteException) {
@@ -141,7 +132,6 @@ object ShizukuDisplay {
     }
 
 
-    /** [IDisplayService.launch] onto the head unit's display, while there is one. */
     fun launch(component: String) {
         try {
             active?.launch(component)
@@ -149,7 +139,7 @@ object ShizukuDisplay {
         }
     }
 
-    /** [IDisplayService.bringOver], while there's a display: false where there's none. */
+    /** False without a display. */
     fun bringOver(component: ComponentName): Boolean {
         val s = active ?: return false
         Thread {
@@ -161,22 +151,20 @@ object ShizukuDisplay {
         return true
     }
 
-    /** [IDisplayService.launchOnPhone]. Blocks while Shizuku starts the service. */
+    /** Blocks while Shizuku starts the service. */
     fun launchOnPhone(component: String) {
         withService(Unit) { it.launchOnPhone(component) }
     }
 
-    /** Bluetooth off and on through Shizuku; false where Shizuku can't. */
     fun cycleBluetooth(): Boolean = withService(false) {
         it.cycleBluetooth()
         true
     }
 
-    /** A network interface's MAC through Shizuku, or null. */
     fun interfaceMac(iface: String): String? =
         withService(null) { s -> s.interfaceMac(iface)?.takeIf { MAC.matches(it) } }
 
-    /** [IDisplayService.joinPrimary]; false where Shizuku can't. Blocks up to ~20 s. */
+    /** Blocks up to ~20 s. */
     fun joinPrimary(ssid: String, passphrase: String?): Boolean =
         withService(false) { it.joinPrimary(ssid, passphrase) }
 
@@ -184,10 +172,7 @@ object ShizukuDisplay {
         withService(Unit) { it.leavePrimary(ssid) }
     }
 
-    /**
-     * The phone's wallpaper as the system would frame it for a [width]x[height] display, about
-     * that size; null where Shizuku can't read it (a live wallpaper, say). Blocks.
-     */
+    /** Cropped as the system would for this size. Null for live wallpapers or without Shizuku. Blocks. */
     fun framedWallpaper(width: Int, height: Int): Bitmap? {
         val s = (if (available()) bind() else null) ?: return null
         return try {
@@ -226,17 +211,12 @@ object ShizukuDisplay {
         }
     }
 
-    /** Part [part] of the phone's system log; null if none, or without Shizuku. */
     fun systemLog(part: Int): ParcelFileDescriptor? = withService(null) { it.systemLog(part) }
 
-    /** The phone's real Bluetooth address through Shizuku, or null. */
     fun bluetoothAddress(): String? =
         withService(null) { s -> s.bluetoothAddress()?.takeIf { MAC.matches(it) } }
 
-    /**
-     * What the user would otherwise be asked for: the app's runtime permissions, and Bluetooth
-     * on. Blocks while Shizuku starts the service, so not on the main thread.
-     */
+    /** Grants permissions and turns Bluetooth on without prompting. Blocks. */
     fun setUp(
         pkg: String, permissions: Array<String>, enableBluetooth: Boolean,
         notificationListener: String?,

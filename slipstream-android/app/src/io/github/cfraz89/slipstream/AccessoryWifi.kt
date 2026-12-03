@@ -21,12 +21,9 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * Joins the accessory's access point and routes this process over it. Where the variant can
- * (Shizuku), the phone's WiFi switches over to it, so the radio isn't time-slicing with another
- * network on another channel; the phone's own traffic stays on mobile data, its default while this
- * network has no internet. Otherwise it's a local-only second network: with STA+STA concurrency
- * the main connection stays up, elsewhere the framework moves its one radio over. Either way only
- * this process uses the accessory's network.
+ * Joins the accessory's AP and binds this process to it. With Shizuku it becomes the primary
+ * network, keeping the radio on one channel; other traffic stays on mobile data. Otherwise it's a
+ * local-only second network.
  */
 class AccessoryWifi(context: Context, private val handler: Handler) {
     interface Result {
@@ -38,28 +35,26 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
     companion object {
         private const val TAG = "slipstream"
         private const val JOIN_TIMEOUT_MS = 30000
-        /** What Android hands apps in place of a MAC address they may not see. */
         private const val HIDDEN_MAC = "02:00:00:00:00:00"
 
-        /** Shell calls, in order: a leave must never land after the next join. */
+        /** Serial, so a leave never lands after the next join. */
         private val SHELL: ExecutorService = Executors.newSingleThreadExecutor()
 
-        /** Runs [then] once the shell calls queued so far are done. */
         fun afterShell(then: Runnable) {
             SHELL.execute(then)
         }
 
-        /** Unlocks network switching, which a session cut short (a crash) may have left locked. */
+        /** A crashed session may have left network switching locked. */
         fun reset() {
             SHELL.execute { Variant.leavePrimary(null) }
         }
 
-        /** IPv4, or an IPv6 link-local one: the accessory's AirPlay can live on either. */
+        /** The accessory's AirPlay may be on IPv4 or IPv6 link-local. */
         private fun hasUsableAddress(link: LinkProperties) = link.linkAddresses.any {
             it.address is Inet4Address || it.address.isLinkLocalAddress
         }
 
-        /** The address the interface joined with, which is randomised per network. */
+        /** Randomised per network. */
         private fun mac(iface: String, info: WifiInfo?): String {
             try {
                 val mac = File("/sys/class/net/$iface/address").readText(Charsets.US_ASCII).trim()
@@ -87,16 +82,14 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
     private var multicast: WifiManager.MulticastLock? = null
     private var callback: ConnectivityManager.NetworkCallback? = null
     private var pending: Result? = null
-    /** The head unit's AP while the phone's WiFi is switched over to it, for leave() to undo. */
     private var primarySsid: String? = null
 
-    /** Runs on the handler; [result] is answered there once. */
+    /** [result] is called once, on the handler. */
     fun join(ssid: String, passphrase: String?, bssid: String?, result: Result) {
         leave()
         pending = result
         @Suppress("DEPRECATION")
         if (!wifi.isWifiEnabled) wifi.isWifiEnabled = true
-        // The phone's WiFi switched over where the variant can, else a local-only second network.
         SHELL.execute {
             val primary = Variant.joinPrimary(ssid, passphrase)
             handler.post {
@@ -124,8 +117,7 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
         if (bssid != null) {
             try {
                 val address = MacAddress.fromString(bssid)
-                // The CFMOTO sends a multicast one (3D:...), no AP's; Android refuses a request
-                // pinned to it outright, so the SSID alone has to do.
+                // The CFMOTO sends a multicast BSSID, which Android rejects in a request.
                 if (address.addressType == MacAddress.TYPE_UNICAST) {
                     spec.setBssid(address)
                 } else {
@@ -145,10 +137,7 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
         )
     }
 
-    /**
-     * Holds [request] for the session: switched over, it also keeps the framework from tearing
-     * down a network nothing else wants, having no internet.
-     */
+    /** Held for the session, so the framework doesn't tear down a network without internet. */
     private fun request(request: NetworkRequest) {
         val cb = object : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
@@ -192,7 +181,7 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
         }
     }
 
-    /** Release the accessory's network; the framework drops the connection with the request. */
+    /** Releasing the request drops the connection. */
     fun leave() {
         pending = null
         connectivity.bindProcessToNetwork(null)

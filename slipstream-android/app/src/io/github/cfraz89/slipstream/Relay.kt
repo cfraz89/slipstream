@@ -22,9 +22,8 @@ import java.nio.FloatBuffer
 import java.util.concurrent.CountDownLatch
 
 /**
- * Draws the display's frames into the encoder's input: into part of it, for an accessory that keeps
- * a strip of its panel for itself (the stream covers the whole panel, the picture only the view),
- * and again on a still screen, which would otherwise leave the encoder with nothing to send.
+ * GL copy from the display into the encoder: places the picture in the view rectangle of the
+ * panel, draws the bar and cues, and redraws a still screen so the encoder keeps producing frames.
  */
 class Relay(
     private val output: Surface,
@@ -34,7 +33,7 @@ class Relay(
     private val viewY: Int,
     private val viewWidth: Int,
     private val viewHeight: Int,
-    /** Under the view, where wanted; null for none. */
+    /** Drawn under the view. */
     private val bar: Bitmap?,
 ) {
     private companion object {
@@ -55,7 +54,7 @@ varying vec2 uv;
 void main() { gl_FragColor = texture2D(frame, uv); }
 """
         val QUAD = floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
-        /** The [SystemBar]: a plain bitmap texture, rows top down as a Bitmap has them. */
+        /** Flips y: Bitmap rows run top down. */
         const val BAR_VERTEX = """
 attribute vec2 pos;
 varying vec2 uv;
@@ -70,7 +69,7 @@ uniform sampler2D bar;
 varying vec2 uv;
 void main() { gl_FragColor = texture2D(bar, uv); }
 """
-        /** A [Cues] badge, faded by alpha; the bitmap uploads premultiplied. */
+        /** The bitmap uploads premultiplied, so alpha scales every channel. */
         const val CUE_FRAGMENT = """
 precision mediump float;
 uniform sampler2D cue;
@@ -129,10 +128,10 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
     private var cueWidth = 0
     private var cueHeight = 0
     private var cueMs = CUE_MS
-    /** When the showing cue started; 0 for none. */
+    /** 0 for none. */
     private var cueStartMs = 0L
 
-    /** Returns the surface the display should render into. */
+    /** Returns the display's surface. */
     fun start(): Surface {
         thread.start()
         handler = Handler(thread.looper)
@@ -180,7 +179,7 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
         attachQuad(program)
 
         if (bar != null) {
-            // On texture unit 1, so the display's frame keeps unit 0 to itself.
+            // Texture unit 1; the frame has unit 0.
             barProgram = link(BAR_VERTEX, BAR_FRAGMENT)
             val barTexture = IntArray(1)
             GLES20.glGenTextures(1, barTexture, 0)
@@ -194,7 +193,7 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
             attachQuad(barProgram)
         }
 
-        // Texture unit 2, beside the bar's.
+        // Texture unit 2.
         cueProgram = link(BAR_VERTEX, CUE_FRAGMENT)
         val cueTextures = IntArray(1)
         GLES20.glGenTextures(1, cueTextures, 0)
@@ -209,10 +208,7 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
         GLES20.glUseProgram(program)
     }
 
-    /**
-     * A new surface to draw from, the last one dropped: a source that's let go of its surface,
-     * such as a released decoder, may still hold it, and another can't connect to it.
-     */
+    /** A released producer, like a decoder, may still hold the old surface and block a new one. */
     fun newInputSurface(): Surface {
         val ready = CountDownLatch(1)
         handler.post {
@@ -253,11 +249,11 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
         GLES20.glVertexAttribPointer(pos, 2, GLES20.GL_FLOAT, false, 0, quad)
     }
 
-    /** The bar redrawn as [image], of the same size: one of its buttons shown pressed, say. */
+    /** Same size as the original. */
     fun bar(image: Bitmap) {
         handler.post {
             if (texture == null || bar == null) return@post
-            // Unit 1 keeps the bar's texture bound from setUp.
+            // Unit 1 still has the bar's texture bound.
             GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
             GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, image, 0)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -265,7 +261,7 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
         }
     }
 
-    /** Flashes [badge] low in the middle of the view, fading out over [ms]. */
+    /** Fades out over [ms]. */
     fun cue(badge: Bitmap, ms: Long = CUE_MS) {
         handler.post {
             if (texture == null) return@post
@@ -282,7 +278,7 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
         }
     }
 
-    /** A still screen sends no frames, so the fade draws its own. */
+    /** Drives the fade on a still screen. */
     private val cueFrame = object : Runnable {
         override fun run() {
             if (texture == null || cueStartMs == 0L) return
@@ -299,24 +295,17 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
         render(t.timestamp)
     }
 
-    /**
-     * A still screen stops producing frames, and the encoder repeats the last one only a few
-     * times; a unit left without frames shows black. So the last frame is drawn again when the
-     * display has been idle a while.
-     */
+    /** The encoder only repeats a few frames, and units go black without frames. */
     private val idleRedraw = object : Runnable {
         override fun run() {
             if (texture == null) return
-            // Before the display's first frame too: black, but the session can start on it.
+            // Even before the first frame: black lets the session start.
             if (SystemClock.uptimeMillis() - lastDrawMs >= IDLE_REDRAW_MS) render(System.nanoTime())
             handler.postDelayed(this, IDLE_REDRAW_MS)
         }
     }
 
-    /**
-     * Only the middle [width] by [height] of each frame drawn, as fractions of it, filling the view:
-     * for a source that letterboxes its picture in a frame of another shape. 1, 1 for all of it.
-     */
+    /** Draws only the centre fraction of each frame, for letterboxed sources. 1, 1 for all. */
     fun crop(width: Float, height: Float) {
         handler.post {
             android.opengl.Matrix.setIdentityM(crop, 0)
@@ -325,7 +314,7 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
         }
     }
 
-    /** The picture as the head unit next gets it, [CAPTURE_WIDTH] wide, to [sink]. */
+    /** The next frame, scaled to [CAPTURE_WIDTH]. */
     fun capture(sink: (Bitmap) -> Unit) {
         handler.post {
             if (texture == null || !haveFrame) return@post
@@ -334,7 +323,7 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
         }
     }
 
-    /** The view, the right way up: GL's rows run bottom to top. */
+    /** Flipped: GL rows run bottom to top. */
     private fun readView(): Bitmap {
         val pixels = ByteBuffer.allocateDirect(viewWidth * viewHeight * 4)
         GLES20.glReadPixels(
@@ -351,16 +340,15 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
     }
 
     private fun render(timestamp: Long) {
-        // Strictly increasing, whether the time came from the display or the clock.
+        // Must strictly increase across display and clock timestamps.
         val timestampNs = maxOf(timestamp, lastTimestampNs + 1)
         lastTimestampNs = timestampNs
         lastDrawMs = SystemClock.uptimeMillis()
         GLES20.glViewport(0, 0, width, height)
         GLES20.glClearColor(0f, 0f, 0f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
-        // Without a frame from the display yet, the texture holds nothing to draw.
         if (haveFrame) {
-            // GL's origin is bottom left; the view's is top left.
+            // GL's origin is bottom left.
             GLES20.glViewport(viewX, height - viewY - viewHeight, viewWidth, viewHeight)
             android.opengl.Matrix.multiplyMM(drawn, 0, matrix, 0, crop, 0)
             GLES20.glUniformMatrix4fv(

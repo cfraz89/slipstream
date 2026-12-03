@@ -15,20 +15,16 @@ import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 
-/**
- * Crash and error reports, and sent logs, through Sentry: on unless turned off, and only with a
- * DSN built in (res/values/sentry.xml).
- */
+/** Sentry crash reports and log uploads. Needs a DSN in res/values/sentry.xml. */
 object Reports {
     private const val TAG = "slipstream"
     const val PREF = "crash_reports"
-    /** Above any log bundle seen; a bigger one goes by email. */
+    /** Larger bundles go by email. */
     const val MAX_ATTACHMENT = 40L shl 20
-    /** Of Slipstream's log, with each error: enough for the minutes before it. */
+    /** Log attached to each error: a few minutes' worth. */
     private const val LOG_TAIL = 256 shl 10
     private const val PANIC_FLUSH_MS = 2000L
 
-    /** Starts or stops reporting, to match the switch. */
     fun apply(context: Context) {
         val app = context.applicationContext
         if (!configured(app) || !Profiles.global(app).getBoolean(PREF, true)) {
@@ -48,12 +44,11 @@ object Reports {
         }
     }
 
-    /** Whether this build has somewhere to send reports. */
     fun configured(context: Context) = context.getString(R.string.sentry_dsn).isNotEmpty()
 
     fun on() = Sentry.isEnabled()
 
-    /** Info and warnings as logs and breadcrumbs; errors and panics as events too. */
+    /** Errors and panics also become events. */
     val CORE = Native.Reporter { priority, target, message ->
         if (!Sentry.isEnabled()) return@Reporter
         val level = when {
@@ -83,7 +78,7 @@ object Reports {
         if (priority >= 7) Sentry.flush(PANIC_FLUSH_MS)
     }
 
-    /** A log bundle as user feedback, with what the sender said happened. */
+    /** As user feedback. */
     fun sendLogs(bundle: File, description: String) {
         val feedback = Feedback(description.ifEmpty { "Logs sent" })
         Sentry.captureFeedback(

@@ -6,7 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-/** A switchgear input, as the core reports it: an Android key code. */
+/** Key codes as the core reports them. */
 enum class Input(val code: Int, val title: String) {
     UP(19, "Up"),
     DOWN(20, "Down"),
@@ -22,7 +22,6 @@ enum class Input(val code: Int, val title: String) {
     }
 }
 
-/** What an input does, in Slipstream mode and Android Auto alike. */
 enum class Action(val title: String) {
     NEXT("Next item"),
     PREVIOUS("Previous item"),
@@ -37,10 +36,7 @@ enum class Action(val title: String) {
     NONE("Nothing"),
 }
 
-/**
- * Where a unit's inputs physically sit, for drawing a mapping: the d-pad's four arrows and middle,
- * and any buttons beside it.
- */
+/** Physical layout of a unit's inputs, for drawing a mapping. */
 data class Pad(
     val up: Input,
     val down: Input,
@@ -50,21 +46,16 @@ data class Pad(
     val buttons: List<Input>,
 ) {
     companion object {
-        /** Each input where its name says. */
         val STANDARD = Pad(Input.UP, Input.DOWN, Input.LEFT, Input.RIGHT, Input.SELECT, listOf(Input.BACK, Input.HOME, Input.VOICE))
     }
 }
 
-/**
- * Inputs mapped to actions, and to others on a double or long press; see [Presses]. Media keys
- * aren't mapped; they always pass through.
- */
+/** See [Presses]. Media keys always pass through unmapped. */
 data class Mapping(
     val id: String,
     val name: String,
     val actions: Map<Input, Action>,
     val builtIn: Boolean,
-    /** Who it's for, shown under its name. */
     val description: String = "",
     val doublePress: Map<Input, Action> = emptyMap(),
     val longPress: Map<Input, Action> = emptyMap(),
@@ -73,7 +64,7 @@ data class Mapping(
     fun action(input: Input) = actions[input] ?: Action.NONE
 }
 
-/** The head unit as it last identified itself; [vehicle] the name of the vehicle it's in, where it says. */
+/** As the unit identified itself. */
 data class HeadUnit(
     val bluetoothName: String?,
     val name: String?,
@@ -82,17 +73,14 @@ data class HeadUnit(
     val vehicle: String? = null,
 )
 
-/**
- * The switchgear mappings: built in per unit model, and custom ones. A profile gets its unit's
- * model's first built-in mapping unless another is chosen for it in settings.
- */
+/** Built-in mappings per unit model, plus custom ones. Profiles default to their model's first. */
 object Mappings {
     private const val TAG = "slipstream"
     private const val PREF_CUSTOM = "profiles_custom"
     private const val PREF_CHOSEN = "mapping"
     private const val PREF_UNIT = "unit"
 
-    /** Each input as its nearest Android key, for units without a mapping of their own and the phone remote. */
+    /** Each input as its nearest Android key. */
     val direct = Mapping(
         "direct", "Direct",
         mapOf(
@@ -104,19 +92,15 @@ object Mappings {
         true, "Unmapped: each input as its nearest Android key",
     )
 
-    /** A built-in mapping and the units it's for. */
     private class BuiltIn(val mapping: Mapping, val matches: (HeadUnit) -> Boolean)
 
-    /**
-     * The 1000MT-X's dash, by the model it identifies as. Its d-pad reaches CarPlay as a dial for
-     * up and down, select for right and back for left.
-     */
+    /** The 1000MT-X dash. */
     private fun cfmoto(unit: HeadUnit) = unit.model.equals("FA85", ignoreCase = true)
 
-    /** The 1000MT-X's d-pad as it reaches CarPlay: left sends back, right select, the middle voice. */
+    /** Its d-pad sends back for left, select for right and voice for the middle. */
     private val cfmotoPad = Pad(Input.UP, Input.DOWN, Input.BACK, Input.SELECT, Input.VOICE, emptyList())
 
-    /** A unit's first match is its automatic one. */
+    /** A unit's first match is its default. */
     private val builtIns = listOf(
         BuiltIn(
             Mapping(
@@ -148,10 +132,9 @@ object Mappings {
         ),
     )
 
-    /** With the profile it's for: settings reads the profile it's editing, the session its own. */
+    /** Keyed by profile id. */
     @Volatile private var cached: Pair<String, Mapping>? = null
 
-    /** From the session, as the unit identifies itself: remembered, and its mapping picked. */
     fun identified(context: Context, unit: HeadUnit) {
         Log.i(TAG, "Head unit: $unit")
         Variant.prefs(context).edit().putString(
@@ -167,7 +150,7 @@ object Mappings {
         cached = null
     }
 
-    /** The unit last connected, or null before any has. */
+    /** The last unit connected. */
     fun unit(context: Context): HeadUnit? {
         val json = Variant.prefs(context).getString(PREF_UNIT, null) ?: return null
         return try {
@@ -181,20 +164,19 @@ object Mappings {
         }
     }
 
-    /** The mapping in force: cheap, for every key. */
+    /** Cheap: read for every key. */
     fun active(context: Context): Mapping {
         val profile = Profiles.currentId(context)
         cached?.let { (id, mapping) -> if (id == profile) return mapping }
         return resolve(context).also { cached = profile to it }
     }
 
-    /** The built-ins for the last unit's model, its automatic one first; none for an unknown unit. */
+    /** Built-ins for the last unit's model, default first. */
     fun forUnit(context: Context): List<Mapping> {
         val unit = unit(context) ?: return emptyList()
         return builtIns.filter { it.matches(unit) }.map { it.mapping }
     }
 
-    /** What the unit gets without a choice: its model's default, else [direct]. */
     fun automatic(context: Context): Mapping = forUnit(context).firstOrNull() ?: direct
 
     private fun resolve(context: Context): Mapping {
@@ -202,10 +184,9 @@ object Mappings {
         return all(context).firstOrNull { it.id == id } ?: automatic(context)
     }
 
-    /** Direct, the units' built-ins, then custom mappings. */
     fun all(context: Context): List<Mapping> = listOf(direct) + builtIns.map { it.mapping } + custom(context)
 
-    /** The mapping chosen for the profile, by id; null for automatic. */
+    /** Null for automatic. */
     fun chosen(context: Context): String? = Variant.prefs(context).getString(PREF_CHOSEN, null)
 
     fun choose(context: Context, id: String?) {
@@ -213,7 +194,7 @@ object Mappings {
         cached = null
     }
 
-    /** Another profile's settings now: its unit and choice. */
+    /** After a profile switch. */
     fun invalidate() {
         cached = null
     }
@@ -238,7 +219,6 @@ object Mappings {
         }
     }
 
-    /** Adds or replaces [mapping] among the custom ones. */
     fun save(context: Context, mapping: Mapping) {
         writeCustom(context, custom(context).filter { it.id != mapping.id } + mapping.copy(builtIn = false))
     }
@@ -248,7 +228,6 @@ object Mappings {
         writeCustom(context, custom(context).filter { it.id != id })
     }
 
-    /** A custom copy of [from], to edit. */
     fun copyOf(from: Mapping) =
         from.copy(id = UUID.randomUUID().toString(), name = "${from.name} (custom)", builtIn = false, description = "Custom")
 
@@ -274,7 +253,7 @@ object Mappings {
         map.optStringOrNull(input.name)?.let { a -> runCatching { input to Action.valueOf(a) }.getOrNull() }
     }.toMap()
 
-    /** Up, down, left, right, the middle, then the buttons beside the pad. */
+    /** Order: up, down, left, right, centre, buttons. */
     private fun writePad(pad: Pad) = JSONArray(
         (listOf(pad.up, pad.down, pad.left, pad.right, pad.centre) + pad.buttons).map { it.name },
     )

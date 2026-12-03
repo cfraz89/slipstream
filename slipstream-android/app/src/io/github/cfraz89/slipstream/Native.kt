@@ -2,10 +2,7 @@ package io.github.cfraz89.slipstream
 
 import java.nio.ByteBuffer
 
-/**
- * The Rust core (slipstream-android). Its JNI symbols name this class and these methods, so they
- * stay static ([JvmStatic]) with these signatures.
- */
+/** The Rust core. JNI symbols bind to these names and signatures. */
 object Native {
     init {
         System.loadLibrary("slipstream_android")
@@ -13,15 +10,12 @@ object Native {
 
     /** Called from the core's threads; none may block for long. */
     interface Callbacks {
-        /**
-         * What the accessory identified itself as, and the vehicle it's in, just ahead of
-         * [joinWifi]; any may be null.
-         */
+        /** Called just before [joinWifi]. */
         fun identified(name: String?, model: String?, manufacturer: String?, vehicle: String?)
 
         fun joinWifi(ssid: String, passphrase: String?, bssid: String?)
 
-        /** [dpi]: the panel's pixels per inch, 0 where the unit doesn't declare its size. */
+        /** [dpi] is 0 when the unit doesn't report its size. */
         fun startVideo(
             width: Int, height: Int, fps: Int, viewX: Int, viewY: Int, viewWidth: Int,
             viewHeight: Int, hevc: Boolean, dpi: Float,
@@ -29,19 +23,19 @@ object Native {
 
         fun requestKeyframe()
 
-        /** [action]: 0 down, 1 up, 2 move, of finger [pointer]; in panel pixels. */
+        /** [action]: 0 down, 1 up, 2 move. Panel pixels. */
         fun touch(action: Int, pointer: Int, x: Float, y: Float)
 
-        /** A key from the accessory's switchgear: an Android key code, going down or up. */
+        /** Android key code. */
         fun key(code: Int, down: Boolean)
 
         /** [error] is null for a clean end. */
         fun ended(error: String?)
     }
 
-    /** The core's log lines of note, from any of its threads; must not block. */
+    /** Called from any core thread; must not block. */
     fun interface Reporter {
-        /** [priority] as logcat's: 4 info, 5 warning, 6 error, 7 a panic. */
+        /** [priority]: logcat levels, 7 for a panic. */
         fun report(priority: Int, target: String, message: String)
     }
 
@@ -61,7 +55,7 @@ object Native {
     @JvmStatic
     external fun stopSession(handle: Long)
 
-    /** [iface] null reports a failed join, with [detail] the reason; else the MAC. */
+    /** Null [iface] means the join failed, with [detail] the reason; else [detail] is the MAC. */
     @JvmStatic
     external fun wifiJoined(handle: Long, iface: String?, detail: String?)
 

@@ -7,10 +7,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 
-/**
- * The last picture each on-connect choice put on the head unit, for the picker's thumbnails. Keyed by
- * the "app" setting: the launcher, the phone's home app, or a package.
- */
+/** Last head unit screenshot per on-connect choice, for the picker. */
 object Previews {
     private const val TAG = "slipstream"
     const val HOME = "@home"
@@ -24,7 +21,7 @@ object Previews {
         return File(File(context.filesDir, "previews"), "$key.png")
     }
 
-    /** Off the caller's thread: compressing a PNG takes a while. */
+    /** Async: PNG compression is slow. */
     fun save(context: Context, app: String, bitmap: Bitmap) {
         Thread({
             val file = file(context, app)

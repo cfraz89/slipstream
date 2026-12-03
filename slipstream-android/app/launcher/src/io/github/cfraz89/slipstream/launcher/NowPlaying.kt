@@ -34,13 +34,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.cfraz89.slipstream.DrawableImage
 
-/**
- * The home screen's now-playing panel: whichever app is playing (else the most recent session),
- * its title, artist and art, with previous, play/pause and next. Hidden while nothing is, or
- * where [MediaListener] isn't enabled, without which other apps' sessions can't be seen.
- */
+/** The playing session, else the latest. Needs [MediaListener] enabled to see other apps' sessions. */
 class NowPlaying(private val context: Context) {
-    /** What's showing; null hides the panel. */
+    /** Null hides the panel. */
     data class Track(val title: String, val artist: String, val art: Drawable?, val playing: Boolean)
 
     var track by mutableStateOf<Track?>(null)
@@ -67,7 +63,7 @@ class NowPlaying(private val context: Context) {
         try {
             sessions.addOnActiveSessionsChangedListener(sessionsChanged, listener)
         } catch (e: SecurityException) {
-            // The listener isn't enabled (yet): nothing to show.
+            // Listener not enabled.
             track = null
             return
         }

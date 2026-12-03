@@ -4,7 +4,7 @@ import android.hardware.input.InputManager
 import android.hardware.input.InputManagerGlobal
 import android.view.Display
 
-/** The accessory's touches, from its panel's pixels onto the default display. */
+/** Panel pixels onto the default display. */
 class TouchInjector(
     private val viewX: Int,
     private val viewY: Int,
@@ -16,7 +16,7 @@ class TouchInjector(
     override fun touch(action: Int, pointer: Int, panelX: Float, panelY: Float) {
         val x = panelX - viewX
         val y = panelY - viewY
-        // A finger that lands on the accessory's own strip is not ours, nor what it does next.
+        // Gestures starting outside the view belong to the accessory.
         if (action == Touch.DOWN && (x < 0 || y < 0 || x >= viewWidth || y >= viewHeight)) return
         val event = fingers.event(
             action, pointer,

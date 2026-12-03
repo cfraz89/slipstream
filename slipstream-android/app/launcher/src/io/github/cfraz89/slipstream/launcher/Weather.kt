@@ -20,16 +20,12 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
-/**
- * The weather where the phone is, from Open-Meteo (free, no key): the air temperature the head
- * unit doesn't show, and a word for the sky. Approximate location only, and not at all without the
- * permission.
- */
+/** From Open-Meteo (no key), using coarse location only. */
 object Weather {
     private const val TAG = "SlipstreamWeather"
     private const val FRESH_MS = 15 * 60 * 1000L
     private const val LOCATION_STALE_MS = 2 * 60 * 60 * 1000L
-    /** An older fix than [LOCATION_STALE_MS] is still near enough for the temperature, failing a new one. */
+    /** Still good enough for temperature if no fresh fix comes. */
     private const val LOCATION_OLD_MS = 24 * 60 * 60 * 1000L
     private const val TIMEOUT_MS = 10_000
     private const val FIX_WAIT_MS = 10_000L
@@ -40,7 +36,7 @@ object Weather {
     private var fetchedAt = 0L
     private val fixes = Executors.newSingleThreadExecutor()
 
-    /** The current weather, fetched at most every quarter hour. Blocks: off the main thread. */
+    /** Cached for 15 minutes. Blocks. */
     @Synchronized
     fun now(context: Context): Now? {
         val fresh = SystemClock.elapsedRealtime() - fetchedAt < FRESH_MS
@@ -48,7 +44,7 @@ object Weather {
         val location = location(context) ?: return cached.also { Log.w(TAG, "No location for the weather") }
         val networks = internet(context)
         if (networks.isEmpty()) Log.w(TAG, "No network with internet for the weather")
-        // A network the app may not use - a VPN that excludes it, say - refuses the socket: the next is tried.
+        // A VPN excluding the app refuses the socket.
         for (network in networks) {
             try {
                 return fetch(network, location).also {
@@ -62,10 +58,7 @@ object Weather {
         return cached
     }
 
-    /**
-     * Roughly where the phone is: the freshest recent fix any provider has, else a new one, else
-     * an older fix.
-     */
+    /** A recent cached fix, else a new one, else an older cached one. */
     private fun location(context: Context): Location? {
         if (context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
             != PackageManager.PERMISSION_GRANTED
@@ -84,7 +77,7 @@ object Weather {
         }
     }
 
-    /** A new fix from the fused provider, waited for. */
+    /** Blocks. */
     private fun currentFix(manager: LocationManager): Location? {
         if (!manager.isProviderEnabled(LocationManager.FUSED_PROVIDER)) return null
         val latch = CountDownLatch(1)
@@ -99,9 +92,8 @@ object Weather {
     }
 
     /**
-     * The networks with internet, the likeliest to work first: not a VPN, which may exclude the app,
-     * nor a restricted one. Not the process default: during a session the app is bound to the head
-     * unit's WiFi, which has none.
+     * Likeliest first: VPNs and restricted networks last. The process default can't be used: during
+     * a session it's the head unit's WiFi.
      */
     fun internet(context: Context): List<Network> {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)

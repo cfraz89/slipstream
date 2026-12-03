@@ -23,10 +23,8 @@ import java.io.FileNotFoundException
 import java.io.IOException
 
 /**
- * Runs in a process Shizuku starts as the shell user, which may create trusted displays and inject
- * input - what lets Slipstream give the head unit a display of its own resolution with apps running on
- * it, rather than a mirror of the phone. Hidden APIs are reached by reflection; that is allowed
- * here. Shizuku constructs it with a [Context], or with none.
+ * Shizuku user service, running as shell: creates the trusted display and injects input. Shizuku
+ * may construct it with or without a [Context].
  */
 class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     constructor() : this(null)
@@ -35,21 +33,20 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         const val TAG = "slipstream"
         const val SHELL = "com.android.shell"
 
-        // PUBLIC: on a private display only apps with activities there may use it, which shuts
-        // out the keyboard. No SHOULD_SHOW_SYSTEM_DECORATIONS: the launcher brings its own taskbar.
+        // PUBLIC so the IME can show. No system decorations: the launcher has its own taskbar.
         const val FLAGS = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or
             DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or
             (1 shl 6) or // SUPPORTS_TOUCH
             (1 shl 8) or // DESTROY_CONTENT_ON_REMOVAL
             (1 shl 10) or // TRUSTED
-            (1 shl 14) or // OWN_FOCUS: its own input focus, apart from the phone's
-            (1 shl 16) // STEAL_TOP_FOCUS_DISABLED: launches here don't make its task the phone's current one in Recents
+            (1 shl 14) or // OWN_FOCUS
+            (1 shl 16) // STEAL_TOP_FOCUS_DISABLED: keeps its tasks off the top of the phone's Recents
 
-        /** Where the system log goes: Downloads, so it can be sent on without adb or a shell app. */
+        /** In Downloads so users can send it without adb. */
         const val SYSTEM_LOG = "/sdcard/Download/slipstream-system.log"
         val SYSTEM_LOG_SUFFIXES = listOf("", ".1", ".2", ".3")
 
-        /** What logs info worth keeping: Slipstream's own lines, and the parts a session leans on. */
+        /** Logged at info; everything else at warning. */
         val SYSTEM_LOG_TAGS = listOf(
             "slipstream", "AndroidRuntime", "ActivityManager", "ActivityTaskManager", "WindowManager",
             "PowerManagerService", "DisplayManagerService", "DisplayDeviceRepository",
@@ -57,7 +54,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             "WifiConnectivityManager", "WifiNative", "ConnectivityService", "BluetoothAdapter",
             "BluetoothManagerService", "AdapterService", "UserServiceManager", "MediaCodec",
             "CCodec",
-            // DMD2's rescaling when it moves between the phone and the head unit.
+            // DMD2 rescaling between displays.
             "DisplayMetricsGuard", "DisplayUtils",
         )
 
@@ -66,11 +63,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         const val WIFI_ON_MS = 5_000L
         val MAC = Regex("MAC: ([0-9a-fA-F:]{17})")
 
-        /**
-         * The keyboard on this display, for what's typed into here: by default Android shows it
-         * on the phone's (DISPLAY_IME_POLICY_FALLBACK_DISPLAY). Needs INTERNAL_SYSTEM_WINDOW,
-         * which the shell has, and a trusted display, which this is.
-         */
+        /** The IME defaults to the phone's display. Needs INTERNAL_SYSTEM_WINDOW and a trusted display. */
         fun keyboardHere(displayId: Int) {
             try {
                 val binder = Class.forName("android.os.ServiceManager")
@@ -87,7 +80,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             }
         }
 
-        /** Onto [displayId], asynchronously, through the hidden InputManagerGlobal. */
         fun inject(event: InputEvent, displayId: Int) {
             InputEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType)
                 .invoke(event, displayId)
@@ -104,7 +96,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
                 process.waitFor()
                 return out
             } catch (e: IOException) {
-                // Not the arguments: a WiFi join's include the password.
+                // Arguments may hold a WiFi password.
                 Log.w(TAG, "Could not run ${command[0]}", e)
             } catch (e: InterruptedException) {
                 Thread.currentThread().interrupt()
@@ -114,13 +106,10 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     }
 
     private var display: VirtualDisplay? = null
-    /** Closes the VirtualDevice the display came from, where it did. */
     private var closeDevice: (() -> Unit)? = null
-    /** The phone remote's own input device, on that VirtualDevice. */
     private var remote: VirtualDevices.Dpad? = null
-    /** The display's width, height and density. */
+    /** Width, height, density. */
     private var size = Triple(0, 0, 0)
-    /** The phone kept awake while the display is up. */
     private var awake: StayAwake? = null
     private var fingers = Fingers()
     private var systemLog: Process? = null
@@ -131,7 +120,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
 
     private val displayId get() = display?.display?.displayId
 
-    /** The system log's files, for the app to send on. */
     override fun systemLog(part: Int): ParcelFileDescriptor? {
         val suffix = SYSTEM_LOG_SUFFIXES.getOrNull(part) ?: return null
         return try {
@@ -141,14 +129,9 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         }
     }
 
-    /**
-     * The phone's own log - WiFi, connectivity, Bluetooth, power, displays - which the app's log
-     * can't see, while Slipstream is running: warnings from everything, the rest only from what
-     * bears on a session, so days of it fit. Four 8 MB files.
-     */
+    /** System logs the app can't read itself. Four 8 MB files. */
     private fun startSystemLog() {
-        // The last service's logcat outlives it, and two writers would rotate the files over each
-        // other: it goes first. -T keeps the new one from replaying what the last one wrote.
+        // A previous service's logcat outlives it; two writers would rotate over each other.
         run("pkill", "-f", SYSTEM_LOG)
         try {
             val command = listOf(
@@ -161,7 +144,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         }
     }
 
-    /** The shell's package: the display service checks the caller's package against its uid. */
+    /** The display service checks the caller's package against its uid. */
     private fun shellContext(): Context = object : ContextWrapper(context) {
         override fun getPackageName() = SHELL
 
@@ -172,7 +155,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     override fun create(surface: Surface, width: Int, height: Int, density: Int): Int {
         release()
         return try {
-            // A VirtualDevice's where it can: awake and unlocked apart from the phone's screen.
+            // A VirtualDevice display stays awake and unlocked with the phone's screen off.
             val device = VirtualDevices(shellContext()).create("slipstream", width, height, density, surface, FLAGS)
             closeDevice = device?.close
             val created = device?.display ?: DisplayManager::class.java.getDeclaredConstructor(Context::class.java)
@@ -217,7 +200,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         }
     }
 
-    /** Keeps the display for the next session; released when the activation ends. */
+    /** Kept for the next session. */
     @Synchronized
     override fun detach() {
         val d = display ?: return
@@ -244,7 +227,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         run("cmd", "notification", "allow_listener", component)
     }
 
-    /** A key going down or up on the display, for its focused window (or, media keys, the player). */
     @Synchronized
     override fun key(code: Int, down: Boolean, meta: Int) {
         val id = displayId ?: return
@@ -282,7 +264,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         val id = displayId ?: return
         var target = component
         if ("/" !in target) {
-            // A package: its launcher activity, as the last line resolve-activity prints.
+            // A bare package: resolve-activity prints its launcher activity last.
             val resolved = run(
                 "cmd", "package", "resolve-activity", "--brief", "-c",
                 "android.intent.category.LAUNCHER", target,
@@ -293,16 +275,15 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
                 return
             }
         }
-        // A task of the app's left on the phone, as one is when its display goes, takes the launch
-        // there instead.
+        // An existing task on the phone would take the launch there.
         ComponentName.unflattenFromString(target)?.let { moveOver(it.packageName, id) }
         val out = run("am", "start", "--display", id.toString(), "-n", target, *extras)
         if ("Error" in out || "Warning" in out) Log.w(TAG, "Launching $target: ${out.trim()}")
     }
 
-    /** [app]'s full-screen tasks on the phone, onto the display. */
+    /** Moves [app]'s full-screen tasks from the phone to the display. */
     private fun moveOver(app: String, id: Int) {
-        // Slipstream's own tasks are its settings, the phone remote, a preview: the phone's.
+        // Slipstream's own screens belong on the phone.
         if (app == Variant.APP_ID) return
         try {
             val atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)
@@ -313,7 +294,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
                 val base = (task.javaClass.getField("baseActivity").get(task) as? ComponentName)?.packageName
                 val mode = task.javaClass.getMethod("getWindowingMode").invoke(task) as Int
                 val type = task.javaClass.getField("topActivityType").getInt(task)
-                // WINDOWING_MODE_UNDEFINED or FULLSCREEN; ACTIVITY_TYPE_STANDARD, never the phone's home.
+                // WINDOWING_MODE_UNDEFINED or FULLSCREEN; ACTIVITY_TYPE_STANDARD.
                 if (base != app || mode > 1 || type != 1) continue
                 atm.javaClass
                     .getMethod("moveRootTaskToDisplay", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
@@ -331,7 +312,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         run("am", "start", "--display", "0", "-n", component)
     }
 
-    /** Hands-free voice search, an activity, where the assistant key's overlay is the phone's. */
+    /** An activity, since the assistant key's overlay only shows on the phone. */
     @Synchronized
     override fun voice() {
         val id = displayId ?: return
@@ -341,7 +322,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         )
     }
 
-    /** From the activity manager's root tasks on the display, topmost first: the visible one's app. */
     override fun topPackage(): String? {
         val id = displayId ?: return null
         return try {
@@ -368,12 +348,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         }
     }
 
-    /**
-     * The phone's topmost root task moved over, as `am display move-stack` would: only an ordinary
-     * app's (activity type standard), full screen, so never the home screen, the recents, a
-     * picture-in-picture or a split. The phone's screen needn't be on: that's still the app the
-     * user left it in.
-     */
+    /** Moves the phone's top task over if it's a standard full-screen app. */
     @Synchronized
     override fun bringFromPhone(exclude: String): Boolean {
         val id = displayId ?: return false
@@ -403,17 +378,13 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         }
     }
 
-    /**
-     * An app launched on the display finds its running task left where it is, on the phone: so
-     * its full-screen tasks are moved over first, and the launch, full screen and onto the display,
-     * takes one out of picture-in-picture.
-     */
+    /** Moves the app's tasks over first, or the launch would resume it on the phone. */
     @Synchronized
     override fun bringOver(component: String) {
         val id = displayId ?: return
         val app = ComponentName.unflattenFromString(component)?.packageName ?: return
         moveOver(app, id)
-        // NEW_TASK | RESET_TASK_IF_NEEDED, as a launcher starts an app; windowing mode fullscreen.
+        // NEW_TASK | RESET_TASK_IF_NEEDED, as a launcher does; fullscreen also exits PiP.
         run(
             "am", "start", "--display", id.toString(), "--windowingMode", "1", "-f", "0x10200000",
             "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", component,
@@ -434,11 +405,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         for (permission in permissions) run("pm", "grant", pkg, permission)
     }
 
-    /**
-     * From dumpsys wifi, which the shell may read where sysfs is closed to it: each client mode's
-     * `mLinkProperties {InterfaceName: <iface> ...` is followed by its
-     * `mWifiInfo ..., MAC: <the address it joined with>, ...`.
-     */
+    /** Parsed from dumpsys wifi, since sysfs is closed to the shell. */
     override fun interfaceMac(iface: String): String? {
         val prefix = "mLinkProperties {InterfaceName: "
         var inInterface: String? = null
@@ -460,13 +427,11 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     }
 
     /**
-     * The phone's WiFi switched over to the head unit's AP, so the radio stays on its channel rather
-     * than time-slicing with home WiFi on another. Switching to another saved network while
-     * connected is locked out (the associated network selection override); autojoin stays off for
-     * it, so it's never joined outside a session.
+     * Joins the head unit's AP as the primary network, with network switching locked and autojoin
+     * off so it's never joined outside a session.
      */
     override fun joinPrimary(ssid: String, passphrase: String?): Boolean {
-        // The app can't turn WiFi on itself, targeting Android 10 or later.
+        // Apps targeting Q+ can't enable WiFi.
         if ("Wifi is disabled" in run("cmd", "wifi", "status")) {
             Log.i(TAG, "Turning WiFi on")
             run("cmd", "wifi", "set-wifi-enabled", "enabled")
@@ -505,9 +470,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         run("cmd", "wifi", "set-network-selection-config", "enabled", "enabled", "-a", "0")
     }
 
-    // The wallpaper calls below are hidden, and need READ_WALLPAPER_INTERNAL, which the shell has:
-    // they're how a home screen of the head unit's size would frame the phone's wallpaper, from the
-    // original rather than the phone's own portrait crop of it.
+    // Hidden, need READ_WALLPAPER_INTERNAL. For cropping the original wallpaper to the head unit's shape.
 
     override fun wallpaperOriginal(): ParcelFileDescriptor? = try {
         WallpaperManager::class.java

@@ -29,15 +29,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.cfraz89.slipstream.ui.R
 
-// The settings both builds' screens have: each a row showing its current value, opening its
-// choices. [onChange] tells the screen to read its settings afresh.
+// Settings rows shared by both builds. [onChange] makes the screen re-read its settings.
 
-/** Display scales offered, as percentages of the automatic density. */
+/** Percent. */
 private val SCALES = listOf(75, 90, 100, 115, 130, 150, 175)
-/** System bar heights offered, as percentages of its usual height. */
 private val BAR_SIZES = listOf(75, 100, 125, 150, 200)
 
-/** Each paired device that hosts CarPlay, as name and address. */
+/** CarPlay hosts, as name and address. */
 fun pairedDevices(context: Context): List<Pair<String, String>> {
     val devices = mutableListOf<Pair<String, String>>()
     val adapter = context.getSystemService(BluetoothManager::class.java).adapter
@@ -51,16 +49,15 @@ fun pairedDevices(context: Context): List<Pair<String, String>> {
     return devices
 }
 
-/** [id]'s head units, a line each; for the default, every other. */
+/** One per line. */
 fun headUnitsSummary(context: Context, id: String): String {
     if (Profiles.default(context).id == id) return "Other head units"
     return Profiles.devicesOf(context, id).joinToString("\n") { it.name }.ifEmpty { "No head units" }
 }
 
 /**
- * The head units that use the edited profile, picked from the paired ones and any it has that
- * have since been unpaired. Taking one from another profile moves it; leaving one out sends it
- * to the default. Not for the default itself, which takes every head unit without a profile.
+ * Picks from paired units plus any unpaired ones the profile still has. Picking moves a unit from
+ * another profile; unpicking sends it to the default. Not shown for the default.
  */
 @Composable
 fun HeadUnitsRow(onChange: () -> Unit) {
@@ -135,7 +132,7 @@ fun OnConnectRow() {
     ) { context.startActivity(Profiles.editing(context, Intent(context, OnConnectActivity::class.java))) }
 }
 
-/** The head unit display's scale; an older absolute density shows as Custom until one's picked. */
+/** A legacy absolute density shows as Custom. */
 @Composable
 fun ScaleRow(onChange: () -> Unit) {
     val context = LocalContext.current
@@ -147,7 +144,6 @@ fun ScaleRow(onChange: () -> Unit) {
     }
 }
 
-/** The system bar's height. */
 @Composable
 fun BarSizeRow(onChange: () -> Unit) {
     PercentRow(R.drawable.ic_sl_screen, "Height", "System bar height", SystemBar.KEY_SIZE, BAR_SIZES, null) {
@@ -156,7 +152,7 @@ fun BarSizeRow(onChange: () -> Unit) {
     }
 }
 
-/** A percentage setting under [key], 100 unless set, picked from [options]; [shown] in place of the value. */
+/** Defaults to 100. [shown] overrides the displayed value. */
 @Composable
 private fun PercentRow(icon: Int, title: String, dialogTitle: String, key: String, options: List<Int>, shown: String?, onPicked: () -> Unit) {
     val context = LocalContext.current

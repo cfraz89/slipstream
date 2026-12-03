@@ -1,6 +1,6 @@
 package io.github.cfraz89.slipstream
 
-/** Where the accessory's touches go, in its panel's pixels, a pointer id per finger. */
+/** Panel pixels. */
 fun interface Touch {
     fun touch(action: Int, pointer: Int, panelX: Float, panelY: Float)
 

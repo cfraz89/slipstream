@@ -22,11 +22,7 @@ import io.github.cfraz89.slipstream.aa.AndroidAuto
 import java.io.File
 import java.io.IOException
 
-/**
- * The generic build: an ordinary app on someone's phone, with Shizuku standing in for the
- * privileges the platform build has - the head unit's display, touch on it, Bluetooth cycling and the
- * phone's Bluetooth address. Permissions and pairing are asked of the user.
- */
+/** The generic build: a normal app, using Shizuku for what the platform build gets as a system app. */
 object Variant {
     private const val TAG = "slipstream"
 
@@ -34,16 +30,12 @@ object Variant {
     val NOTIFICATION_ICON = R.drawable.ic_sl_notify
     const val LOG_FILE = "slipstream.log"
     val REPORTER: Native.Reporter? get() = Reports.CORE
-    /** The installed app's ID, for Shizuku's service component, which is built statically. */
+    /** Shizuku's service component is built statically. */
     const val APP_ID = "io.github.cfraz89.slipstream"
 
     private var logcat: java.lang.Process? = null
 
-    /**
-     * Our own log, kept in files/slipstream.log (and .1-.9) under Android/data, so a session away
-     * from adb can be read afterwards - days later: info and up only, the core's chatter trimmed,
-     * 40 MB in all. -T: from now, not the whole ring buffer again after each restart.
-     */
+    /** Logs to Android/data/.../files/slipstream.log*, 40 MB in all, for reading after a ride. */
     fun prepare(context: Context) {
         Profiles.global(context).edit().putBoolean("linked", false).apply()
         val dir = context.getExternalFilesDir(null)
@@ -60,25 +52,21 @@ object Variant {
 
     fun foregroundServiceTypes() = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
 
-    /** Restarted: it listens until turned off ([SlipstreamMode]). */
+    /** Sticky: it listens until turned off. */
     fun onStartCommand(service: Service, intent: Intent?) = Service.START_STICKY
 
-    /** For the tile and the phone remote, with Retry where it applies. */
     fun onStatus(context: Context, text: String, retryable: Boolean) {
         Profiles.global(context).edit().putString("status", text).putBoolean("retryable", retryable).apply()
         PhoneRemoteActivity.status = text
         PhoneRemoteActivity.retryable = retryable
     }
 
-    /** Whether a unit's link is up, for [SettingsActivity]'s Bluetooth shortcut. */
     fun onLinked(context: Context, linked: Boolean) {
         Profiles.global(context).edit().putBoolean("linked", linked).apply()
     }
 
-    /** The phone's screen during a session. */
     private const val PHONE_REMOTE = "$APP_ID/$APP_ID.PhoneRemoteActivity"
 
-    /** Disconnect turns Slipstream off. */
     fun onStopRequested(context: Context) {
         SlipstreamMode.setListening(context, false)
     }
@@ -87,14 +75,11 @@ object Variant {
         context, 0, Intent(context, PhoneRemoteActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
     )
 
-    /** How long the service's own teardown gets before the process goes. */
     private const val STOP_GRACE_MS = 1500L
 
     /**
-     * Stop means stopped: the phone remote closes, and once the teardown has had its
-     * moment the process ends, taking the native session, the listeners and any network request
-     * with it - unless one of its screens is up, which would look like a crash. Shizuku goes only
-     * once the WiFi is handed back.
+     * Kills the process after teardown, to drop the native session, listeners and network
+     * requests, unless one of its screens is showing. Shizuku is unbound after the WiFi is released.
      */
     fun onServiceDestroyed(service: Service) {
         PhoneRemoteActivity.close()
@@ -118,41 +103,35 @@ object Variant {
     /** The selected profile's settings. */
     fun prefs(context: Context): SharedPreferences = Profiles.prefs(context)
 
-    /** Asked for from [SettingsActivity], for as long as Android allows. */
+    /** The user does this from settings. */
     fun makeDiscoverable(adapter: BluetoothAdapter) {}
 
-    /** The user answers the system's dialog. */
+    /** The user confirms in the system dialog. */
     fun confirmPairing(device: BluetoothDevice, intent: Intent): Boolean {
         Log.i(TAG, "Pairing request from ${device.address}; the user confirms it")
         PhoneRemoteActivity.pairing = device
         return false
     }
 
-    /** No paging for apps: Slipstream dials the head unit's iAP service instead. */
+    /** Apps can't page; Slipstream dials the head unit's iAP service. */
     fun canPage() = false
 
-    /** An unpaired head unit nearby, from a scan: the phone remote offers to pair with it. */
     fun carPlayFound(device: BluetoothDevice) {
         PhoneRemoteActivity.discovered = device
     }
 
-    /**
-     * Apps can neither see the link nor page a device, so it is taken as up and left to the
-     * phone's own profiles, which reconnect a bonded unit.
-     */
+    /** Apps can't see the ACL link; the phone's own profiles reconnect a bonded unit. */
     fun isConnected(device: BluetoothDevice) = true
 
-    /** Apps can't page a device; the phone's own profiles reconnect it. */
     fun connect(device: BluetoothDevice) = false
 
     fun disconnect(device: BluetoothDevice) {}
 
-    /** Bluetooth off and on, for a fresh link. */
     fun cycleBluetooth() = ShizukuDisplay.cycleBluetooth()
 
     /**
-     * Apps only see a placeholder for their own address; Shizuku reads the real one, which some
-     * units (the CFMOTO) need in CarPlayAvailability. Kept, so Android Auto can do without Shizuku.
+     * Apps get a placeholder address; the CFMOTO checks the real one in CarPlayAvailability. Cached
+     * so Android Auto works without Shizuku.
      */
     fun bluetoothAddress(context: Context, adapter: BluetoothAdapter): String? {
         rememberBluetoothAddress(context)?.let { return it }
@@ -160,7 +139,7 @@ object Variant {
         return adapter.address
     }
 
-    /** The real Bluetooth address, read through Shizuku where it's up, else as last read. Blocks. */
+    /** Blocks. */
     fun rememberBluetoothAddress(context: Context): String? {
         val read = ShizukuDisplay.bluetoothAddress()
         if (read != null) {
@@ -172,13 +151,12 @@ object Variant {
 
     fun knowsBluetoothAddress(context: Context) = Profiles.global(context).contains("bluetooth_address")
 
-    /**
-     * What keeps a session from starting, or null: without Shizuku Slipstream mode has no display, and
-     * units that check the Bluetooth address (the CFMOTO) never answer until it's been read once.
-     */
-    /** What's left to set up, for the notification. */
     fun setupIssues(context: Context) = SetupIssue.of(context).map { it.text }
 
+    /**
+     * Why a session can't start: Slipstream mode needs Shizuku for the display, and the CFMOTO
+     * won't answer until the real Bluetooth address has been read once.
+     */
     fun blocker(context: Context): String? {
         val problem = ShizukuDisplay.problem() ?: return null
         return when {
@@ -188,37 +166,28 @@ object Variant {
         }
     }
 
-    /**
-     * The MAC [iface] joined with, which apps can't read and the head unit may check against the
-     * station on its AP; null without Shizuku.
-     */
+    /** The head unit may check it against its AP's station list. Null without Shizuku. */
     fun interfaceMac(iface: String) = ShizukuDisplay.interfaceMac(iface)
 
     /**
-     * The phone's WiFi switched over to the head unit's AP, through Shizuku: one channel for the radio
-     * rather than two time-sliced. False where it can't, for the local-only request instead.
-     * Blocks.
+     * Joins the head unit's AP as the primary network, so the radio stays on one channel. False
+     * where it can't, for a local-only request instead. Blocks.
      */
     fun joinPrimary(ssid: String, passphrase: String?) = ShizukuDisplay.joinPrimary(ssid, passphrase)
 
-    /** Back off the head unit's AP; with a null SSID, just unlocks switching. Blocks. */
+    /** A null SSID only unlocks switching. Blocks. */
     fun leavePrimary(ssid: String?) {
         ShizukuDisplay.leavePrimary(ssid)
     }
 
-    /** The built-in launcher's home screen, which the head unit gets unless another app is chosen. */
     private const val LAUNCHER = "$APP_ID/$APP_ID.launcher.HomeActivity"
 
-    /** What the head unit can open on connect besides an app, the first by default. */
-    /**
-     * Not the phone's home screen: Pixel Launcher's home crashes on the head unit's display and its
-     * second-screen home draws nothing there.
-     */
+    /** The phone's home isn't offered: Pixel Launcher crashes or draws nothing on a second display. */
     val ON_CONNECT = listOf(Choices.LAUNCHER)
 
     fun launcherIcon(context: Context): Drawable? = context.getDrawable(R.drawable.ic_launcher)
 
-    /** The chosen app while it's still installed, else the launcher. */
+    /** Falls back to the launcher if the chosen app is uninstalled. */
     private fun appFor(context: Context): String {
         val app = Choices.current(context)
         if (app.isEmpty()) return LAUNCHER
@@ -231,10 +200,7 @@ object Variant {
         }
     }
 
-    /**
-     * In Slipstream mode a display of the head unit's own size with the chosen app on it, or null
-     * without Shizuku; otherwise Android Auto.
-     */
+    /** Null without Shizuku in Slipstream mode. */
     fun openDisplay(context: Context, width: Int, height: Int, density: Int, target: Surface): Runnable? {
         if (!SlipstreamMode.isOn(context)) {
             val close = AndroidAuto.open(context, width, height, target)
@@ -256,17 +222,17 @@ object Variant {
         }
     }
 
-    /** How long the phone remote waits, once the display's gone, for a mode change to bring one back. */
+    /** Long enough for a mode change to bring the display back. */
     private const val REMOTE_LINGER_MS = 500L
 
-    /** Not again where it's up: the display reopening mid-session would close settings open over it. */
+    /** Skipped if already open, which would close settings open over it. */
     private fun showRemote(context: Context) {
         PhoneRemoteActivity.connected = true
         if (PhoneRemoteActivity.open) return
         if (ShizukuDisplay.available()) {
             ShizukuDisplay.launchOnPhone(PHONE_REMOTE)
         } else {
-            // Without Shizuku Android may refuse a start from the background; the notification opens it.
+            // Background activity starts may be refused; the notification opens it then.
             try {
                 context.startActivity(
                     Intent(context, PhoneRemoteActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -284,11 +250,10 @@ object Variant {
         )
     }
 
-    /** Slipstream mode's display with the chosen app, for [PreviewActivity]; null without Shizuku. */
+    /** Null without Shizuku. */
     fun openPreview(context: Context, width: Int, height: Int, density: Int, target: Surface): Runnable? =
         ShizukuDisplay.openPreview(target, width, height, density, appFor(context))
 
-    /** Onto the display, 1:1, or to Android Auto, whichever is showing. */
     fun touch(context: Context, viewX: Int, viewY: Int, viewWidth: Int, viewHeight: Int) =
         Touch { action, pointer, panelX, panelY ->
             if (AndroidAuto.active) {
@@ -303,32 +268,26 @@ object Variant {
             }
         }
 
-    /** The app showing on the head unit's display, for [Switchgear]. */
     fun topPackage() = ShizukuDisplay.topPackage()
 
     private const val KEYCODE_HOME = 3
 
-    /** A key from the head unit's switchgear, through its mode ([Switchgear]), or to Android Auto. */
     fun switchgear(context: Context, code: Int, down: Boolean) {
         if (AndroidAuto.active) AndroidAuto.key(context, code, down) else Switchgear.key(context, code, down)
     }
 
-    /** Whether the head unit gets Android's own display, which the system bar is for: Slipstream mode. */
+    /** Whether the system bar is drawn: Slipstream mode. */
     fun showsAndroid(context: Context) = SlipstreamMode.isOn(context)
 
-    /** The temperature outside, for the system bar, as the launcher's weather has it. Blocks. */
+    /** Blocks. */
     fun temperature(context: Context): String? =
         io.github.cfraz89.slipstream.launcher.Weather.now(context)?.let { "${it.temperature}${it.unit}" }
 
-    /** A key from the phone remote, unmapped, to Slipstream mode or Android Auto. */
     fun remote(context: Context, code: Int, down: Boolean) {
         if (AndroidAuto.active) AndroidAuto.remote(code, down) else Switchgear.remote(context, code, down)
     }
 
-    /**
-     * A key onto the display. Home isn't sent as a key: on a display without system decorations
-     * that's the phone's own home; it reopens what the head unit opens on connect instead.
-     */
+    /** Home as a key would go to the phone's home on an undecorated display, so it relaunches instead. */
     fun key(context: Context, code: Int, down: Boolean) {
         when (code) {
             KEYCODE_HOME -> if (down) goHome(context)
@@ -346,7 +305,7 @@ object Variant {
         }
     }
 
-    /** A d-pad key or back from the phone remote, on its own input device where there is one. */
+    /** From the remote's own input device where there is one. */
     fun remoteKey(code: Int, down: Boolean) {
         val display = ShizukuDisplay.active ?: return
         try {
@@ -365,21 +324,17 @@ object Variant {
         }
     }
 
-    /** A press and release. */
     fun key(context: Context, code: Int) {
         key(context, code, true)
         key(context, code, false)
     }
 
-    /** Whether the head unit opens the built-in launcher on connect. */
     fun opensLauncher(context: Context) = appFor(context) == LAUNCHER
 
-    /** The built-in launcher on the head unit, whatever it opens on connect. */
     fun openLauncher() {
         ShizukuDisplay.launch(LAUNCHER)
     }
 
-    /** What the head unit opens on connect, brought back to the front. */
     fun goHome(context: Context) {
         val display = ShizukuDisplay.active ?: return
         try {

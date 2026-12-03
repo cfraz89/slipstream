@@ -8,7 +8,7 @@ import io.github.cfraz89.slipstream.aa.proto.Control
 import io.github.cfraz89.slipstream.aa.proto.Media
 import io.github.cfraz89.slipstream.aa.proto.Sensors
 
-/** Android Auto's channels: one per service the head unit offers in discovery. */
+/** One per service offered in discovery. */
 object Channel {
     const val CONTROL = 0
     const val SENSOR = 1
@@ -22,10 +22,7 @@ object Channel {
     fun isAudio(channel: Int) = channel == AUDIO || channel == AUDIO1 || channel == AUDIO2
 }
 
-/**
- * One message on the wire: channel, flags, a 16-bit length, then a 16-bit type and the protobuf.
- * Built from a proto to send, or decrypted from what Android Auto sent.
- */
+/** Wire format: channel, flags, 16-bit length, 16-bit type, protobuf. */
 open class AapMessage(
     val channel: Int,
     val flags: Byte,
@@ -53,12 +50,12 @@ open class AapMessage(
     companion object {
         const val HEADER_SIZE = 4
         const val TYPE_SIZE = 2
-        /** Big enough for any one message's encrypted body. */
+        /** Fits any encrypted body. */
         const val BUFFER_LENGTH = 131080
 
         private fun size(proto: MessageLite) = proto.serializedSize + TYPE_SIZE + HEADER_SIZE
 
-        /** A control-type message on a channel other than control is flagged as such. */
+        /** Control-type messages off the control channel get a flag. */
         private fun flags(type: Int, channel: Int): Byte =
             if (channel != Channel.CONTROL && type in 1..26) 0x0f else 0x0b
 
@@ -70,7 +67,7 @@ open class AapMessage(
         fun getShort(buf: ByteArray, offset: Int) =
             ((buf[offset].toInt() and 0xFF) shl 8) or (buf[offset + 1].toInt() and 0xFF)
 
-        /** A plaintext message, as the version exchange and the TLS handshake go. */
+        /** Plaintext, for the version exchange and TLS handshake. */
         fun raw(channel: Int, flags: Int, type: Int, payload: ByteArray): ByteArray {
             val buf = ByteArray(6 + payload.size)
             buf[0] = channel.toByte()
@@ -83,7 +80,7 @@ open class AapMessage(
 
         /** Protocol 1.2. */
         val VERSION_REQUEST = raw(0, 3, 1, byteArrayOf(0, 1, 0, 2))
-        /** Authentication done, status OK. */
+        /** Status OK. */
         val AUTH_COMPLETE = raw(0, 3, 4, byteArrayOf(8, 0))
     }
 }

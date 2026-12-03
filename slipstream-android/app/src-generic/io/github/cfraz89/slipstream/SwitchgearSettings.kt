@@ -47,15 +47,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.cfraz89.slipstream.ui.R as UiR
 
-/** A mapping open in the editor; [new] until it's first saved. */
+/** [new] until first saved. */
 private class Editing(val mapping: Mapping, val new: Boolean)
 
-/** The mapping the switchgear follows, for the unit last connected; tapped, the screen to change it. */
 @Composable
 fun SwitchgearCard(context: Context) {
     var revision by remember { mutableIntStateOf(0) }
     var open by remember { mutableStateOf(false) }
-    // Read so a change made on the screen recomposes the row.
+    // Read so changes recompose the row.
     @Suppress("UNUSED_EXPRESSION") revision
     val automatic = Mappings.chosen(context) == null
     SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
@@ -74,7 +73,6 @@ fun SwitchgearCard(context: Context) {
     }
 }
 
-/** The unit's own mappings first, then every mapping, searchable. */
 @Composable
 private fun SwitchgearScreen(context: Context, onClose: () -> Unit) {
     var revision by remember { mutableIntStateOf(0) }
@@ -189,7 +187,6 @@ private fun MappingRow(
     if (showing) MappingDiagram(mapping) { showing = false }
 }
 
-/** [mapping] drawn on the unit's d-pad, each button with what it does; the buttons beside it below. */
 @Composable
 private fun MappingDiagram(mapping: Mapping, onClose: () -> Unit) {
     val pad = mapping.pad
@@ -210,16 +207,11 @@ private fun MappingDiagram(mapping: Mapping, onClose: () -> Unit) {
     )
 }
 
-/** The d-pad's ring, its middle button, and the room either side for the arrows' labels. */
 private val PAD_RING = 72.dp
 private val PAD_CENTRE = 34.dp
 private val PAD_LABEL = 68.dp
 private val LINE = 2.5.dp
 
-/**
- * The d-pad in line art - a ring with a chevron on each side round a middle button - each arrow's
- * action beside it, the middle's inside it.
- */
 @Composable
 private fun PadDrawing(mapping: Mapping, pad: Pad) {
     val line = MaterialTheme.colorScheme.onSurface
@@ -230,7 +222,7 @@ private fun PadDrawing(mapping: Mapping, pad: Pad) {
             val middle = PAD_CENTRE.toPx()
             drawCircle(line, ring, center, style = stroke)
             drawCircle(line, middle, center, style = stroke)
-            // An up chevron midway between the middle and the ring, turned for each arrow.
+            // Up chevron, rotated for each arrow.
             val at = center.y - (ring + middle) / 2
             val half = 7.dp.toPx()
             val chevron = Path().apply {
@@ -250,7 +242,6 @@ private fun PadDrawing(mapping: Mapping, pad: Pad) {
     }
 }
 
-/** A button beside the pad, outlined with its icon, its name and what it does under it. */
 @Composable
 private fun SideButton(mapping: Mapping, input: Input) {
     val colors = MaterialTheme.colorScheme
@@ -268,7 +259,6 @@ private fun SideButton(mapping: Mapping, input: Input) {
     }
 }
 
-/** [input]'s action, then its double-press and hold actions where it has them. */
 @Composable
 private fun PadLabel(mapping: Mapping, input: Input, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
@@ -289,10 +279,8 @@ private fun PadLabel(mapping: Mapping, input: Input, modifier: Modifier) {
     }
 }
 
-/** Which of a mapping's presses an action is picked for. */
 private enum class Press(val title: String) { SINGLE("Inputs"), DOUBLE("Double press"), LONG("Long press") }
 
-/** A custom mapping's name and each input's action, on a press, a double press and a long one, kept on Save. */
 @Composable
 private fun MappingEditor(editing: Editing, onSave: (Mapping) -> Unit, onDelete: () -> Unit, onClose: () -> Unit) {
     val mapping = editing.mapping
@@ -324,7 +312,7 @@ private fun MappingEditor(editing: Editing, onSave: (Mapping) -> Unit, onDelete:
             }
             Row(Modifier.padding(start = 16.dp, top = 12.dp)) {
                 FilledButton("Save") {
-                    // Nothing on a double or long press leaves the input acting as it's pressed.
+                    // Without double or long actions the input fires on press, undelayed.
                     fun gestures(press: Press) = actions.getValue(press).filterValues { it != Action.NONE }
                     onSave(
                         mapping.copy(

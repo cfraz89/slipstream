@@ -11,10 +11,7 @@ import io.github.cfraz89.slipstream.aa.proto.Media
 import io.github.cfraz89.slipstream.aa.proto.Sensors
 import io.github.cfraz89.slipstream.aa.proto.Control.Service.MediaSinkService.VideoConfiguration
 
-/**
- * What the head unit asks Android Auto for: a coded frame of [frameWidth]x[frameHeight] whose
- * centre, short of the margins, is the head unit's picture.
- */
+/** The coded frame requested from Android Auto; the picture is its centre inside the margins. */
 class AaGeometry(
     val resolution: VideoConfiguration.VideoCodecResolutionType,
     val frameWidth: Int,
@@ -25,9 +22,8 @@ class AaGeometry(
 )
 
 /**
- * One Android Auto connection, with Slipstream as the head unit: answers its control messages,
- * offers video, touch, keys, sensors and the audio and microphone it won't start without, and
- * hands the video to [decoder]. Audio isn't played: it stays on the phone.
+ * One Android Auto connection with Slipstream as the head unit. Offers audio and a microphone,
+ * which AA requires, but audio actually plays on the phone.
  */
 class AaSession(
     private val link: AapLink,
@@ -36,14 +32,14 @@ class AaSession(
     private val onEnded: () -> Unit,
 ) {
     companion object {
-        /** Android keycodes, which Android Auto takes as they are. */
+        /** Android Auto takes Android keycodes. */
         val KEYCODES = intArrayOf(3, 4, 19, 20, 21, 22, 23, 84, 85, 87, 88, 126, 127)
         private const val SENSOR_NIGHT = 10
     }
 
     private val sessionIds = SparseIntArray()
     @Volatile private var running = false
-    /** Down pointers in the order they went down, with their last position. */
+    /** In press order, with last positions. */
     private val pointers = LinkedHashMap<Int, Pair<Int, Int>>()
 
     fun start() {
@@ -85,7 +81,7 @@ class AaSession(
         if (running) link.sendEncrypted(message)
     }
 
-    /** Video focus dropped and taken back, which Android Auto answers with a keyframe. */
+    /** Toggling video focus makes Android Auto send a keyframe. */
     private fun refocus() {
         send(videoFocus(gain = false, unsolicited = false))
         Thread {
@@ -102,7 +98,7 @@ class AaSession(
             }
             return
         }
-        // Acked so its window never fills, and dropped.
+        // Acked so the window never fills, then dropped.
         if (Channel.isAudio(message.channel) && (type == 0 || type == 1)) {
             send(mediaAck(message.channel, sessionIds.get(message.channel)))
             return
@@ -167,7 +163,7 @@ class AaSession(
             }
             Control.ControlMsgType.MESSAGE_BYEBYE_RESPONSE_VALUE -> end()
             Control.ControlMsgType.MESSAGE_AUDIO_FOCUS_REQUEST_VALUE -> {
-                // Always granted: the phone plays it, but must believe the head unit has focus.
+                // Always granted; the phone plays it regardless.
                 val request = message.parse(Control.AudioFocusRequestNotification.newBuilder()).build()
                 val state = when (request.request) {
                     Control.AudioFocusRequestNotification.AudioFocusRequestType.GAIN ->
@@ -213,7 +209,7 @@ class AaSession(
                             .build(),
                     ),
                 )
-                // No projection screen to wait for: the encoder's surface is always ready.
+                // The encoder's surface is always ready.
                 if (message.channel == Channel.VIDEO) send(videoFocus(gain = true, unsolicited = true))
             }
             Media.MsgType.MEDIA_MESSAGE_START_VALUE -> {
@@ -223,7 +219,7 @@ class AaSession(
             Media.MsgType.MEDIA_MESSAGE_VIDEO_FOCUS_REQUEST_VALUE -> {
                 val request = message.parse(Media.VideoFocusRequestNotification.newBuilder()).build()
                 when (request.mode) {
-                    // Exit, in Android Auto.
+                    // Android Auto's Exit.
                     Media.VideoFocusMode.VIDEO_FOCUS_NATIVE -> {
                         AaLog.i("Android Auto exited")
                         stop()
@@ -303,7 +299,6 @@ class AaSession(
         )
     }
 
-    /** A key press or release, as an Android keycode. */
     fun key(code: Int, down: Boolean) {
         if (code !in KEYCODES) return
         val keys = Input.KeyEvent.newBuilder()
@@ -311,11 +306,7 @@ class AaSession(
         send(input(Input.InputReport.newBuilder().setKeyEvent(keys)))
     }
 
-    /**
-     * A finger in the coded frame's pixels, [action] a [io.github.cfraz89.slipstream.Touch] one.
-     * Every event carries every finger down, the second and later going down and up as pointer
-     * actions, so Maps can pinch.
-     */
+    /** In coded frame pixels. Every event carries all pointers, so Maps can pinch. */
     @Synchronized
     fun touch(action: Int, pointer: Int, x: Int, y: Int) {
         val pointerAction = when (action) {
@@ -349,7 +340,7 @@ class AaSession(
         send(input(Input.InputReport.newBuilder().setTouchEvent(event)))
     }
 
-    /** Stamped in nanoseconds since boot; in microseconds every event looks long stale. */
+    /** Nanoseconds since boot; microseconds look stale to AA. */
     private fun input(report: Input.InputReport.Builder) = AapMessage(
         Channel.INPUT, Input.MsgType.EVENT_VALUE,
         report.setTimestamp(SystemClock.elapsedRealtimeNanos()).build(),

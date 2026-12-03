@@ -131,28 +131,19 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
 
 /**
- * The app's own screen. Waiting, where the connection's up to, and what's left to set up; once a
- * session's up, in either mode, a remote for the head unit - the controls chosen in settings
- * ([RemoteControl]), sending what its switchgear would - and the swipe that disconnects. It keeps
- * the phone awake while it's showing, so it can be opened ahead of the head unit; the head unit
- * carries on with the phone locked and its screen off all the same.
+ * The main screen: connection state and setup issues while waiting, a remote for the head unit
+ * during a session. Keeps the screen on while showing.
  */
 open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
-    /** A preview shows the profile settings opened it from; the remote itself, the session's. */
     override val editingProfile: String? get() = if (preview) intent.getStringExtra(Profiles.EXTRA_PROFILE) else null
 
     companion object {
-        /** A session is up, its display on the head unit. */
         var connected by mutableStateOf(false)
-        /** Where things are up to, as the service says, and whether it's given up until a retry. */
         var status by mutableStateOf(SlipstreamService.WAITING)
         var retryable by mutableStateOf(false)
-        /** An unpaired head unit a scan found nearby, offered to pair with. */
+        /** An unpaired head unit found nearby. */
         var discovered by mutableStateOf<BluetoothDevice?>(null)
-        /**
-         * A head unit pairing, until the pairing ends either way: started from here, or by the head
-         * unit itself, which some do once a service lookup has reached them.
-         */
+        /** Set until pairing ends; the head unit may start it itself after an SDP lookup. */
         var pairing by mutableStateOf<BluetoothDevice?>(null)
 
         private const val HEAD_UNIT_MS = 2_000L
@@ -161,18 +152,15 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         private const val EXTRA_PREVIEW = "io.github.cfraz89.slipstream.remote.PREVIEW"
 
         private var current = WeakReference<PhoneRemoteActivity>(null)
-        /** Every app as last read, for the drawer: reading them, icons and all, takes a while. */
+        /** Loading apps with icons is slow. */
         @Volatile private var appsCache: List<AppEntry>? = null
 
-        /** The phone remote as a session would show it, its controls going nowhere; the remote itself during one. */
+        /** The remote with inert controls; the live remote during a session. */
         fun preview(context: Context) {
-            // Its own screen: the remote's is one of a kind, and reused would be neither a preview nor the profile's.
             val screen = if (connected) PhoneRemoteActivity::class.java else PhoneRemotePreviewActivity::class.java
             context.startActivity(Profiles.editing(context, Intent(context, screen).putExtra(EXTRA_PREVIEW, true)))
         }
 
-        /** At a session's end; waiting for one, it stays. */
-        /** Whether the remote's up, under whatever's on top of it in its task. */
         val open get() = current.get()?.isFinishing == false
 
         fun close() {
@@ -180,43 +168,38 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** The remote's been up: it stays, through a mode change's moment without a display, until it closes. */
+    /** Keeps the remote up across a mode change, when the display briefly goes. */
     private var shownRemote by mutableStateOf(false)
     private var listening by mutableStateOf(true)
     private var issues by mutableStateOf(emptyList<SetupStep>())
     private var help by mutableStateOf<Help?>(null)
     private val shizukuResult = Shizuku.OnRequestPermissionResultListener { _, _ -> runOnUiThread(::recheck) }
-    /** The first poll is in: until then the state shown would be a guess. */
     private var loaded by mutableStateOf(false)
 
     private val main = Handler(Looper.getMainLooper())
     private val background = Executors.newSingleThreadExecutor()
 
     private var controls by mutableStateOf(emptySet<RemoteControl>())
-    /** The head unit launcher's grid: its slots in order, null where empty, and its width. */
+    /** The head unit launcher's shortcut slots, null where empty. */
     private var slots by mutableStateOf(emptyList<AppEntry?>())
     private var columns by mutableStateOf(Prefs.DEFAULT_COLUMNS)
-    /** Its taskbar's recent apps. */
-    /** Every app, from the cache so the drawer opens at once. */
     private var allApps by mutableStateOf(appsCache.orEmpty())
     private var drawerOpen by mutableStateOf(false)
-    /** The slot the drawer is picking an app for; null when it's for opening one. */
+    /** Null when the drawer opens apps instead. */
     private var pickingSlot by mutableStateOf<Int?>(null)
-    /** A filled slot long-pressed: its index and label. */
+    /** Index and label. */
     private var slotMenu by mutableStateOf<Pair<Int, String>?>(null)
     private val shortcutsChanged: () -> Unit = {
         if (!background.isShutdown) background.execute { refreshLauncher() }
     }
-    /** The session's profile, shown and picked in the header. */
     private var profile by mutableStateOf<Profile?>(null)
     private var profiles by mutableStateOf(emptyList<Profile>())
     private var pickingProfile by mutableStateOf(false)
-    /** The head unit's name, for the header; null between sessions. */
     private var unitName by mutableStateOf<String?>(null)
-    /** Opened from settings without a session: no picture-in-picture, settings or status. */
+    /** Opened from settings outside a session. */
     private var preview = false
 
-    /** Slipstream's own colours (res/values-night), dark whatever the phone is set to. */
+    /** Always dark (res/values-night). */
     private val night by lazy {
         createConfigurationContext(
             Configuration(resources.configuration).apply {
@@ -238,11 +221,10 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         preview = intent.getBooleanExtra(EXTRA_PREVIEW, false) && !connected
-        // A preview isn't the remote, for whether it's up or to close.
         if (!preview) current = WeakReference(this)
         window.setDecorFitsSystemWindows(false)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        // Cheap reads, so the switch and device list start right; setup issues need the poll.
+        // Cheap enough to read up front; setup issues wait for the poll.
         listening = SlipstreamMode.isListening(this)
         listenedFor = listenedFor()
         ShortcutStore.listeners += shortcutsChanged
@@ -256,7 +238,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         main.post(pollHeadUnit)
     }
 
-    /** The controls afresh: they may have been changed in settings, opened from here. */
+    /** Settings opened from here may have changed things. */
     override fun onResume() {
         super.onResume()
         SlipstreamMode.listen(this)
@@ -270,7 +252,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** The profile and its controls afresh. */
     private fun refreshProfile() {
         unitName = Profiles.activeUnitName()
         profile = Profiles.current(this)
@@ -278,7 +259,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         controls = RemoteControl.shown(this)
     }
 
-    /** The head unit launcher's grid afresh. Off the main thread. */
+    /** Background thread. */
     private fun refreshLauncher() {
         val width = Prefs.columns(this)
         val entries = (0 until Prefs.slotCount(this)).map { index ->
@@ -290,10 +271,8 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** Apps go to the head unit in Slipstream mode, its launcher's shortcuts with them. */
     private val showsApps get() = RemoteControl.APPS in controls && SlipstreamMode.isOn(this)
 
-    /** [entry] onto the head unit's display, brought over where it's running on the phone. */
     private fun open(entry: AppEntry) {
         if (preview) return
         AppRepository.bringOver?.invoke(entry.component)
@@ -316,10 +295,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         super.onDestroy()
     }
 
-    /**
-     * A key as the head unit's switchgear would send it, so it goes where the switchgear's does;
-     * back and home, the remote's own buttons, as they are.
-     */
     private fun send(code: Int, down: Boolean) {
         if (preview) return
         background.execute { Variant.remote(this, code, down) }
@@ -330,19 +305,17 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         send(code, false)
     }
 
-    /** Disconnect: turns Slipstream off, as the notification's does. */
+    /** Turns Slipstream off and returns to the connection screen. */
     private fun end() {
         if (preview) {
             finish()
             return
         }
-        // Shows the connection screen.
         shownRemote = false
         startService(Intent(this, SlipstreamService::class.java).setAction(SlipstreamService.ACTION_STOP))
     }
 
-    /** The head units of the enabled profiles, by name; [ANY_OTHER] where the default's enabled. */
-    /** Null until first read. */
+    /** Names of the enabled profiles' units, plus [ANY_OTHER] if the default is enabled. Null until read. */
     private var listenedFor by mutableStateOf<List<String>?>(null)
 
     private fun listenedFor(): List<String> {
@@ -351,7 +324,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         return if (Profiles.enabled(this, default)) units + ANY_OTHER else units
     }
 
-    /** After a grant: set up what Shizuku now allows, and read the issues again. */
+    /** After a grant. */
     private fun recheck() {
         if (preview) return
         SetupActions.autoSetUp(this, ::repoll)
@@ -369,7 +342,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         recheck()
     }
 
-    /** Waiting: whether Slipstream's on and what's left to set up. */
     private val pollHeadUnit = object : Runnable {
         override fun run() {
             background.execute {
@@ -419,10 +391,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /**
-     * The head unit launcher's grid as it's laid out there, empty slots and all, and its taskbar:
-     * all apps, then the recent apps.
-     */
+    /** Mirrors the head unit launcher's grid and taskbar. */
     @Composable
     private fun Launcher(modifier: Modifier) {
         BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
@@ -479,13 +448,11 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** The drawer, to put an app in slot [index]. */
     private fun pick(index: Int) {
         pickingSlot = index
         drawerOpen = true
     }
 
-    /** As the launcher's: a ringed plus. */
     @Composable
     private fun EmptySlot(size: Dp, onTap: () -> Unit) {
         Box(
@@ -496,7 +463,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** As the launcher's: change the app, or remove it. */
+    /** Matches the launcher's long-press menu. */
     @Composable
     private fun SlotMenu(index: Int, label: String) {
         AlertDialog(
@@ -517,7 +484,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         )
     }
 
-    /** An app's icon and name. */
     @Composable
     private fun AppCell(
         icon: Drawable,
@@ -562,14 +528,12 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         pickingSlot = null
     }
 
-    /** Opens the app on the head unit, or puts it in [pickingSlot]. */
     private fun choose(entry: AppEntry) {
         val slot = pickingSlot
         if (slot != null) ShortcutStore.set(this, slot, entry.component) else open(entry)
         closeDrawer()
     }
 
-    /** Every app, on a sheet over the remote. */
     @Composable
     private fun AllApps() {
         BackHandler { closeDrawer() }
@@ -607,10 +571,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /**
-     * The title and settings; the launcher, large, beside or over a smaller remote where apps are
-     * shown, else the remote, large; then disconnecting, below, or at the side in landscape.
-     */
+    /** The remote, with the launcher beside or above it when apps are shown. */
     @Composable
     private fun Controls(shared: Shared) {
         val launcher = showsApps
@@ -684,7 +645,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         if (pickingProfile) ProfilePicker()
     }
 
-    /** The session's profile, as a drop-down: tapped, the profiles to switch to. */
     @Composable
     private fun ProfileSelector(modifier: Modifier) {
         val shown = profile ?: return
@@ -751,7 +711,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
     @Composable
     private fun Title(shared: Shared) {
-        // Yellowtail (Apache 2.0, res/font): a fast script, shaded pink into blue like a trail.
+        // Yellowtail, Apache 2.0.
         Text(
             "Slipstream",
             style = TextStyle(
@@ -764,11 +724,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         )
     }
 
-    /**
-     * Waiting for the head unit: the title and settings, and in the middle a calm pulse round the
-     * logo while Slipstream listens, quickening while it connects, with where things are up to;
-     * what's left to set up, and Slipstream turned off, with what sees to them.
-     */
     @Composable
     private fun Connect(shared: Shared) {
         val wait = when {
@@ -817,7 +772,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** Where things are up to, and what to do about it. */
     @Composable
     private fun Waiting(wait: Wait, shared: Shared) {
         val headline = when {
@@ -901,7 +855,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         device.address
     }
 
-    /** A highlighted box about pairing, the whole box tappable where there's [onTap]. */
     @Composable
     private fun Notice(text: String, onTap: (() -> Unit)? = null) {
         Spacer(Modifier.height(24.dp))
@@ -919,7 +872,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** Whether Slipstream listens for the head unit at all. */
     @Composable
     private fun EnabledSwitch() {
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -963,7 +915,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** Rings spreading from the logo: slow while listening, quick while connecting, gone otherwise. */
+    /** Slow while listening, quick while connecting. */
     @Composable
     private fun Pulse(wait: Wait, shared: Shared, modifier: Modifier) {
         val speed by animateFloatAsState(
@@ -1015,17 +967,10 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** The profiles, on top of the remote in its task, back returning to it. */
     private fun openSettings() {
         startActivity(Intent(this, SettingsActivity::class.java))
     }
 
-    /**
-     * The chosen controls, the media keys always in a row. [RemoteLayout.COLUMN]: media keys
-     * above, the d-pad, back and home below; [RemoteLayout.SIDE] the same, smaller, beside the
-     * launcher; [RemoteLayout.ROW], under the launcher, the d-pad beside the media keys over back
-     * and home; [RemoteLayout.WIDE], landscape, back and home, the d-pad and the media keys side by side.
-     */
     @Composable
     private fun Remote(modifier: Modifier, layout: RemoteLayout) {
         if (layout == RemoteLayout.SIDE) {
@@ -1121,7 +1066,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** Back and home, side by side, as the head unit's system bar draws them. */
     @Composable
     private fun NavButtons(size: Dp, gap: Dp) {
         Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -1130,7 +1074,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** Up, down, left and right round select, each held as long as the finger is. */
     @Composable
     private fun DPad() {
         BoxWithConstraints(Modifier.fillMaxSize().clip(CircleShape).background(neutral)) {
@@ -1147,7 +1090,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** A key held down as long as the finger is, as a head unit's button: select's long press counts. */
+    /** Held while the finger is down, so long presses work. */
     @Composable
     private fun KeyButton(
         code: Int,
@@ -1191,7 +1134,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             }
     }
 
-    /** Slipstream's settings; over this as picture-in-picture during a session. */
     @Composable
     private fun SettingsButton() {
         Box(
@@ -1202,7 +1144,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** Ends the session. */
     @Composable
     private fun DisconnectButton() {
         Box(
@@ -1219,32 +1160,27 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     }
 }
 
-/** The remote previewed from a profile's settings, opened fresh over them. */
+/** Separate so a preview opens fresh over settings. */
 class PhoneRemotePreviewActivity : PhoneRemoteActivity()
 
-/** The app drawer's cells, and their icons. */
 private val APP_CELL = 80.dp
 private val APP_ICON = 48.dp
-/** The launcher's taskbar, and the d-pad beside it. */
 private val TASKBAR = 64.dp
-/** Between the launcher's rows, and between them and the taskbar. */
 private val ROW_GAP = 12.dp
 private val TASKBAR_GAP = 24.dp
 
-/** Between the remote's modules: the launcher, the media keys, the d-pad, back and home. */
 private val MODULE_GAP = 32.dp
 private val COMPACT_DPAD = 168.dp
 
-/** The waiting screen's pulse, the logo in its middle, and how long a ring takes to spread at the slow pace. */
 private val PULSE = 280.dp
 private val PULSE_LOGO = 96.dp
 private const val RINGS = 3
+/** At the listening pace. */
 private const val RING_PERIOD_S = 3.6f
 private const val PULSE_EASE_MS = 800
-/** The waiting screen giving way to the remote. */
 private const val SCREEN_MS = 500
 
-/** The shared elements' keys, between the waiting screen and the remote. */
+/** Shared element keys. */
 private const val LOGO = "logo"
 private const val TITLE = "title"
 private const val STATUS = "status"
@@ -1255,7 +1191,6 @@ private const val ANY_OTHER = "Any other head unit"
 
 private enum class RemoteLayout { COLUMN, ROW, SIDE, WIDE }
 
-/** What an element shared between the waiting screen and the remote moves within. */
 @OptIn(ExperimentalSharedTransitionApi::class)
 private class Shared(val scope: SharedTransitionScope, val visibility: AnimatedVisibilityScope)
 

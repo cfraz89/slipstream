@@ -14,24 +14,16 @@ import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/**
- * Everything a report needs, zipped for sending: Slipstream's own log, the phone's system log
- * (which only Shizuku's shell can reach), and what phone and settings it ran on.
- */
+/** Zips the app log, the system log, device info and settings for a report. */
 object LogBundle {
     private const val TAG = "slipstream"
-    /** Where reports go; the share sheet still lets the sender pick another. */
     const val REPORT_EMAIL = "cfraz89@gmail.com"
-    /** The system log's file suffixes, by [ShizukuDisplay.systemLog] part. */
+    /** Indexed by [ShizukuDisplay.systemLog] part. */
     private val SYSTEM_LOG_PARTS = listOf("", ".1", ".2", ".3")
 
     fun dir(context: Context) = File(context.cacheDir, "logs")
 
-    /**
-     * Builds a bundle and sends it through [Reports], returning null; or, with reports off or a
-     * bundle too big for them, returns the share sheet to send it with. Blocks: not on the UI
-     * thread.
-     */
+    /** Sends through [Reports] and returns null, else returns a share intent. Blocks. */
     fun send(context: Context, description: String, email: Boolean): Intent? {
         val out = build(context)
         if (!email && Reports.on() && out.length() <= Reports.MAX_ATTACHMENT) {
@@ -51,7 +43,7 @@ object LogBundle {
     private fun build(context: Context): File {
         val dir = dir(context)
         dir.mkdirs()
-        // One bundle at a time: they're tens of megabytes.
+        // Bundles are tens of MB; keep one.
         dir.listFiles()?.forEach { it.delete() }
         val external = context.getExternalFilesDir(null)
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
@@ -61,7 +53,7 @@ object LogBundle {
             external?.listFiles { _, name -> name.startsWith(Variant.LOG_FILE) }?.forEach { file ->
                 file.inputStream().use { addLog(zip, file.name, it) }
             }
-            // Read over Shizuku, not copied here by its shell: MediaProvider aborts on that.
+            // Streamed over Shizuku: a shell copy makes MediaProvider abort.
             SYSTEM_LOG_PARTS.forEachIndexed { part, suffix ->
                 ShizukuDisplay.systemLog(part)?.let { log ->
                     ParcelFileDescriptor.AutoCloseInputStream(log).use {
@@ -76,7 +68,7 @@ object LogBundle {
 
     private fun addLog(zip: ZipOutputStream, name: String, log: InputStream) {
         zip.putNextEntry(ZipEntry(name))
-        // Not closed: that would close the zip.
+        // Closing it would close the zip.
         val out = zip.writer()
         log.bufferedReader().lineSequence().filterNot(::secret).forEach {
             out.write(it)
@@ -86,7 +78,7 @@ object LogBundle {
         zip.closeEntry()
     }
 
-    /** Lines that may carry the head unit's WiFi password. */
+    /** May contain the WiFi password. */
     private fun secret(line: String) = "passphrase=" in line || "connect-network" in line
 
     private fun add(zip: ZipOutputStream, name: String, bytes: ByteArray) {

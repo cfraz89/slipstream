@@ -30,7 +30,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.cfraz89.slipstream.ui.R as UiR
 
-/** Each profile with its head units, a tap opening it, [onOpen]; and a new one to add, opened. */
 @Composable
 fun ProfilesSection(context: Context, onOpen: (String) -> Unit) {
     Heading("Profiles")
@@ -62,11 +61,7 @@ fun ProfilesSection(context: Context, onOpen: (String) -> Unit) {
     }
 }
 
-/**
- * [profile]'s name and icon, and deleting it; not for the default, which keeps its own. The name
- * is saved as it's typed, [onRenamed] telling the screen; [onChange] has the screen read afresh,
- * and [onDeleted] leave it.
- */
+/** Not for the default. The name saves as it's typed. */
 @Composable
 fun ProfileIdentity(
     context: Context,

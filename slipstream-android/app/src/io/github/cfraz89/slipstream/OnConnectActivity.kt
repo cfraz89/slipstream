@@ -40,15 +40,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.cfraz89.slipstream.ui.R
 
-/**
- * What the head unit opens on connect, picked like a wallpaper: a large thumbnail per choice, the last
- * picture that choice put on the head unit, or its icon until it has been shown there.
- */
+/** Picker for what opens on connect, showing each choice's last head unit screenshot. */
 class OnConnectActivity : ComponentActivity(), ProfileEditor {
     override val editingProfile: String? get() = intent.getStringExtra(Profiles.EXTRA_PROFILE)
 
     private companion object {
-        /** The head unit's picture, which the thumbnails keep the shape of. */
+        /** Thumbnail shape. */
         const val ASPECT = 800f / 1056f
     }
 
@@ -97,7 +94,7 @@ class OnConnectActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** One choice; null is "an app", not yet chosen. */
+    /** Null is "an app", not yet chosen. */
     @Composable
     private fun Card(choice: String?, current: String) {
         val context = this
@@ -184,7 +181,6 @@ class OnConnectActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** The choice's own icon; a plain glyph, in the accent, where it has none. */
     @Composable
     private fun ChoiceIcon(choice: String?, modifier: Modifier) {
         val primary = MaterialTheme.colorScheme.primary

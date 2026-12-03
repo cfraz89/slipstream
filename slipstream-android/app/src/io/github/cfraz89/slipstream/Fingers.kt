@@ -5,21 +5,13 @@ import android.util.SparseArray
 import android.view.InputDevice
 import android.view.MotionEvent
 
-/**
- * The accessory's fingers, turned into Android's multi-pointer events: the first finger down is
- * ACTION_DOWN and the last up ACTION_UP, the others POINTER_DOWN/POINTER_UP, and every event
- * carries every finger that is down.
- */
+/** Builds Android multi-pointer MotionEvents from per-finger touches. */
 class Fingers {
-    /** Each finger down, by pointer id, as {x, y}. */
+    /** {x, y} by pointer id. */
     private val down = SparseArray<FloatArray>()
     private var downTime = 0L
 
-    /**
-     * The event for [pointer] doing [action] at (x, y), in the display's pixels; null for one
-     * that changes nothing, such as a move of a finger that isn't down. The caller sets its
-     * display, injects it and recycles it.
-     */
+    /** Null if nothing changes. The caller sets the display, injects and recycles it. */
     fun event(action: Int, pointer: Int, x: Float, y: Float): MotionEvent? {
         val now = SystemClock.uptimeMillis()
         val masked = when (action) {

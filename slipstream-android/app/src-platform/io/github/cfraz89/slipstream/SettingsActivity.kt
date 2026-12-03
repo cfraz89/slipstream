@@ -9,15 +9,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 
-/**
- * The board's settings, opened on the head unit itself: those of Slipstream's that apply where the
- * board is the phone. The system bar already has back and home, so there's no bar of slipstream's own.
- */
+/** The board's settings, shown on the head unit. No system bar setting: the board has its own. */
 class SettingsActivity : ComponentActivity(), ProfileEditor {
-    /** The board has no profile picker: its settings are the default profile's. */
+    /** No profile picker on the board. */
     override val editingProfile: String get() = Profiles.default(this).id
 
-    /** Bumped to read everything afresh from settings. */
+    /** Bumped to re-read settings. */
     private var revision by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,7 +36,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** Back from a choice's own screen. */
     override fun onResume() {
         super.onResume()
         revision++

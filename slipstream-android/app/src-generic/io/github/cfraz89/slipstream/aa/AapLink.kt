@@ -22,18 +22,14 @@ import javax.net.ssl.SSLEngineResult.HandshakeStatus
 import javax.net.ssl.SSLEngineResult.Status
 import javax.net.ssl.X509TrustManager
 
-/**
- * The TCP connection to Android Auto, and the TLS it runs inside its own messages: plaintext
- * version exchange, a handshake carried in ENCAPSULATED_SSL messages with the head unit as the TLS
- * client, then every message's body encrypted.
- */
+/** AAP over TCP, with TLS carried in ENCAPSULATED_SSL messages; the head unit is the TLS client. */
 class AapLink(private val socket: Socket, context: Context) {
     private companion object {
         const val READ_TIMEOUT_MS = 15_000
         const val HANDSHAKE_TIMEOUT_MS = 15_000L
         const val TYPE_ENCAPSULATED_SSL = 3
         const val TYPE_VERSION_RESPONSE = 2
-        /** First, middle, last and only fragment of a message too big for one frame. */
+        /** Fragment flags. */
         const val FLAG_FIRST = 0x09
         const val FLAG_ENCRYPTED = 0x08
     }
@@ -54,7 +50,7 @@ class AapLink(private val socket: Socket, context: Context) {
         socket.keepAlive = true
     }
 
-    /** Version exchange, TLS, then authentication complete. False on any failure. */
+    /** Version exchange, TLS, auth complete. */
     fun handshake(): Boolean {
         send(AapMessage.VERSION_REQUEST, AapMessage.VERSION_REQUEST.size)
         val response = readPlain() ?: return false
@@ -110,7 +106,6 @@ class AapLink(private val socket: Socket, context: Context) {
         return true
     }
 
-    /** One plaintext message: its type and payload. */
     private fun readPlain(): Pair<Int, ByteArray>? {
         val head = ByteArray(6)
         if (!readFully(head, 6)) return null
@@ -138,7 +133,6 @@ class AapLink(private val socket: Socket, context: Context) {
         false
     }
 
-    /** [message] with its body encrypted. */
     fun sendEncrypted(message: AapMessage): Boolean {
         val encrypted = synchronized(engine) {
             netBuffer.clear()
@@ -160,17 +154,14 @@ class AapLink(private val socket: Socket, context: Context) {
         return send(encrypted, encrypted.size)
     }
 
-    /**
-     * The next message, decrypted; null when the connection is gone. A message that can't be
-     * read is skipped.
-     */
+    /** Null when the connection is gone; unreadable messages are skipped. */
     fun read(): AapMessage? {
         while (true) {
             if (!readFully(header, 4)) return null
             val channel = header[0].toInt()
             val flags = header[1].toInt()
             val length = AapMessage.getShort(header, 2)
-            // A fragmented message's first frame carries its total size too.
+            // A first fragment also carries the total size.
             if (flags and 0xff == FLAG_FIRST && !readFully(skip, 4)) return null
             if (length > body.size) {
                 AaLog.e("Message of $length bytes is too big")
@@ -217,7 +208,7 @@ class AapLink(private val socket: Socket, context: Context) {
         }
     }
 
-    /** Presents the head unit certificate every open head unit uses; trusts the phone blindly. */
+    /** Presents the shared open-source head unit certificate; trusts any phone. */
     private fun sslContext(context: Context): SSLContext {
         val cert = context.resources.openRawResource(R.raw.aa_cert).use {
             CertificateFactory.getInstance("X.509").generateCertificate(it) as X509Certificate

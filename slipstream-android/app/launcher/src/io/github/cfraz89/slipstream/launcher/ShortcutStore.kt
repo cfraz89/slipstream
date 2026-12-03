@@ -4,15 +4,12 @@ import android.content.ComponentName
 import android.content.Context
 import java.util.concurrent.CopyOnWriteArraySet
 
-/**
- * Slot index -> component. Slots are addressed by grid position, so changing the
- * grid dimensions keeps whatever still fits and leaves the rest stored but unshown.
- */
+/** Slot index to component. Shrinking the grid hides slots without clearing them. */
 object ShortcutStore {
 
     private fun key(index: Int) = "shortcut_$index"
 
-    /** Told of every change, so the head unit and the phone remote stay in step. */
+    /** Keeps the head unit and phone remote in sync. */
     val listeners: MutableSet<() -> Unit> = CopyOnWriteArraySet()
 
     fun get(context: Context, index: Int): ComponentName? =
@@ -29,7 +26,7 @@ object ShortcutStore {
         listeners.forEach { it() }
     }
 
-    /** Components currently pinned to a visible slot. */
+    /** In visible slots only. */
     fun pinned(context: Context): Set<ComponentName> {
         val result = mutableSetOf<ComponentName>()
         for (index in 0 until Prefs.slotCount(context)) {

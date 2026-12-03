@@ -23,12 +23,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import io.github.cfraz89.slipstream.launcher.LauncherPreview
 import java.util.concurrent.Executors
 
-/**
- * Slipstream mode's display here on the phone, as a session would build it for the head unit - the scale,
- * the chosen app, the system bar, touch - but the size of the space under the title bar. It
- * closes once the app on it has gone: Slipstream's launcher is asked to leave on back. Not during
- * a session, which has the display.
- */
+/** Slipstream mode's display rendered on the phone. Closes when its app exits. */
 class PreviewActivity : ComponentActivity(), ProfileEditor {
     override val editingProfile: String?
         get() = intent.getStringExtra(Profiles.EXTRA_PROFILE)
@@ -36,21 +31,20 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
 
     private companion object {
         const val WATCH_MS = 500L
-        /** A head unit's panel to preview, for screenshots: `am start --ei width 1080 --ei height 600 --ef dpi 121.92`. */
+        /** For screenshots: `am start --ei width 1080 --ei height 600 --ef dpi 121.92`. */
         const val EXTRA_WIDTH = "width"
         const val EXTRA_HEIGHT = "height"
         const val EXTRA_DPI = "dpi"
-        /** Likewise, the profile by name: `--es profile Barbie`. */
+        /** `--es profile Barbie`. */
         const val EXTRA_PROFILE_NAME = "profile"
     }
 
-    /** The panel given, else none: the view's own size. */
+    /** Defaults to the view's size. */
     private val panel by lazy {
         val w = intent.getIntExtra(EXTRA_WIDTH, 0)
         val h = intent.getIntExtra(EXTRA_HEIGHT, 0)
         if (w > 0 && h > 0) Triple(w, h, intent.getFloatExtra(EXTRA_DPI, 0f)) else null
     }
-    /** The view's size, which the panel's scaled to for touch. */
     private var viewSize = 0 to 0
 
     private val main = Handler(Looper.getMainLooper())
@@ -59,7 +53,7 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
     private var relay: Relay? = null
     private var closeDisplay: Runnable? = null
     private var touch: Touch? = null
-    /** An app has been seen on the display, so its going is the app leaving. */
+    /** Distinguishes the app exiting from it not having started. */
     private var seenApp = false
 
     @SuppressLint("ClickableViewAccessibility")
@@ -132,7 +126,7 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
                         { r.bar(SystemBar.render(width, bar, parts, SystemBar.status(this@PreviewActivity), it)) },
                     )
                 }
-                // Then the temperature, which may wait on the network.
+                // Temperature may wait on the network.
                 if (bar != 0 && SystemBar.Part.TEMPERATURE in parts) {
                     SystemBar.refreshTemperature(this@PreviewActivity)
                     r.bar(SystemBar.render(width, bar, parts, SystemBar.status(this@PreviewActivity)))
@@ -143,14 +137,11 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
 
         override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {}
 
-        /**
-         * Not waited for: the relay may be held up in a frame only this thread takes in. The texture
-         * going (returning true) fails that frame, and the relay stops.
-         */
+        /** Not waited on: the relay may be blocked on a frame only this thread delivers. */
         override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
             main.removeCallbacks(watchApp)
             touch = null
-            // On the opening's thread, after it: a display still opening is closed too.
+            // Queued after the open, so a display still opening gets closed too.
             background.execute {
                 closeDisplay?.run()
                 closeDisplay = null
@@ -165,10 +156,10 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
         override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {}
     }
 
-    /** Closes once the app the display showed has gone from it; the launcher says so itself, sooner. */
+    /** The launcher reports its own exit sooner. */
     private val watchApp = object : Runnable {
         override fun run() {
-            // A check already under way when the preview closed comes back after it.
+            // A check in flight may return after the preview closed.
             if (isDestroyed || background.isShutdown) return
             background.execute {
                 val top = ShizukuDisplay.topPackage()
@@ -186,7 +177,7 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** The phone's fingers as the head unit's, scaled from the view to the panel. */
+    /** Scaled from the view to the panel. */
     private fun touched(event: MotionEvent): Boolean {
         val t = touch ?: return true
         val (vw, vh) = viewSize

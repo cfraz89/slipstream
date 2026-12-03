@@ -38,14 +38,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 
-/** Rajdhani, the instrument-cluster face the launcher is set in (res/font, OFL). */
+/** Rajdhani, OFL. */
 val Hud = FontFamily(
     Font(R.font.hud_light, FontWeight.Light),
     Font(R.font.hud_medium, FontWeight.Medium),
     Font(R.font.hud_semibold, FontWeight.SemiBold),
 )
 
-/** The launcher's palette: Material You's dark tones, from res/values/colors.xml and res/color. */
+/** From res/values/colors.xml and res/color. */
 object Palette {
     val background @Composable get() = colorResource(R.color.background)
     val text @Composable get() = colorResource(R.color.text_primary)
@@ -78,7 +78,7 @@ fun LauncherTheme(content: @Composable () -> Unit) {
     )
 }
 
-/** Text straight on the wallpaper: a soft shadow keeps it legible on a light one. */
+/** Shadowed to stay legible on light wallpapers. */
 @Composable
 fun hudText(size: TextUnit, weight: FontWeight = FontWeight.Medium, color: Color = Palette.text) =
     TextStyle(
@@ -89,22 +89,19 @@ fun hudText(size: TextUnit, weight: FontWeight = FontWeight.Medium, color: Color
         shadow = Shadow(Color(0x99000000), Offset(0f, 1f), 6f),
     )
 
-/** Date, weather and such: small, spaced capitals. */
 @Composable
 fun hudCaption(): TextStyle =
     hudText(sp(R.dimen.status_detail_size), color = Palette.textSecondary)
         .copy(letterSpacing = 0.12.em)
 
-/** A text size given in dimens.xml. */
 @Composable
 fun sp(id: Int): TextUnit = with(LocalDensity.current) { dimensionResource(id).toSp() }
 
 val CardShape @Composable get() = RoundedCornerShape(dimensionResource(R.dimen.corner_radius))
 
 /**
- * Tappable, the launcher's way: a ripple, a shrink that shows at once even when the stream to
- * the head unit lags the touch, and an accent ring while the head unit's switchgear has it focused - the
- * ripple's own focus tint is too faint to find on a wallpaper at a glance.
+ * Shrinks on press, so feedback shows despite stream lag, and draws an accent ring when focused;
+ * the ripple's focus tint is too faint on a wallpaper.
  */
 @OptIn(ExperimentalFoundationApi::class)
 fun Modifier.tappable(

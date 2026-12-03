@@ -8,7 +8,7 @@ import android.net.NetworkCapabilities
 import io.github.cfraz89.slipstream.aa.AndroidAuto
 import rikka.shizuku.Shizuku
 
-/** What's keeping Slipstream from a session, as settings and the connection screen list them. */
+/** Problems that prevent a session. */
 enum class SetupIssue(val text: String) {
     SHIZUKU_MISSING("Shizuku not installed"),
     SHIZUKU_STOPPED("Shizuku not running"),
@@ -40,12 +40,12 @@ enum class SetupIssue(val text: String) {
                     issues += ANDROID_AUTO_SERVER
                 }
             }
-            // With Shizuku, settings grants these and turns Bluetooth on itself.
+            // With Shizuku these are fixed automatically.
             if (!ShizukuDisplay.available()) {
                 if (!permissionsGranted(context)) issues += PERMISSIONS
                 if (!bluetoothOn(context)) issues += BLUETOOTH_OFF
             }
-            // An app inside a VPN can't reach the head unit's Wi-Fi: the stream times out.
+            // Inside a VPN the app can't reach the head unit's WiFi.
             if (inVpn(context)) {
                 issues += if (pm.getLaunchIntentForPackage(TAILSCALE_PACKAGE) != null) TAILSCALE else VPN
             }

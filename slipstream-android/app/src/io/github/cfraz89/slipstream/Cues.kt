@@ -6,12 +6,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 
-/**
- * Badges the [Relay] flashes over the picture when the head unit's switchgear goes back or selects: in
- * an app that shows no focus, nothing else would answer the press.
- */
+/** Flashed for switchgear back and select, since apps without visible focus give no feedback. */
 object Cues {
-    /** A left-pointing chevron on a dark disc. */
     fun back(size: Int): Bitmap {
         val badge = disc(size)
         val c = size / 2f
@@ -25,7 +21,6 @@ object Cues {
         return badge
     }
 
-    /** A filled dot in a ring on a dark disc. */
     fun select(size: Int): Bitmap {
         val badge = disc(size)
         val canvas = Canvas(badge)
@@ -37,7 +32,6 @@ object Cues {
         return badge
     }
 
-    /** [text] on a dark pill [height] tall, as wide as the text needs. */
     fun label(text: String, height: Int): Bitmap {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(0xe2, 0xe2, 0xe9)

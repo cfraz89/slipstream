@@ -7,14 +7,11 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import io.github.cfraz89.slipstream.ui.R
 
-/**
- * What the head unit opens on connect, as the "app" setting holds it: "" for the built-in launcher,
- * [Previews.HOME] for the home app, else a package. Names and icons for the UI.
- */
+/** The on-connect choice: "" for the built-in launcher, [Previews.HOME] for the home app, else a package. */
 object Choices {
     const val LAUNCHER = ""
 
-    /** A stored choice this build doesn't offer gets its first. */
+    /** Falls back to the first offered choice. */
     fun current(context: Context): String {
         val app = Variant.setting(context, "app", Variant.ON_CONNECT.first())
         return if (!isApp(app) && app !in Variant.ON_CONNECT) Variant.ON_CONNECT.first() else app
@@ -32,7 +29,6 @@ object Choices {
         else -> appLabel(context, app)
     }
 
-    /** The detail under the name: whose home screen, or nothing. */
     fun detail(context: Context, app: String): String? {
         if (app != Previews.HOME) return null
         val home = homeApp(context)
@@ -53,13 +49,13 @@ object Choices {
         return context.getDrawable(if (app == Previews.HOME) R.drawable.ic_sl_home else R.drawable.ic_sl_apps)
     }
 
-    /** The device's own home app, or null where none is set as the default. */
+    /** Null when no default is set. */
     fun homeApp(context: Context): ComponentName? {
         val info = context.packageManager.resolveActivity(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
             PackageManager.MATCH_DEFAULT_ONLY,
         )
-        // With no default, the chooser resolves; it isn't a home app.
+        // Without a default this resolves to the chooser.
         val activity = info?.activityInfo ?: return null
         if (activity.packageName == "android") return null
         return ComponentName(activity.packageName, activity.name)

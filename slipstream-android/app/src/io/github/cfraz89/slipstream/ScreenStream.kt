@@ -22,53 +22,42 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/**
- * The display the [Variant] provides, sized to the part of the accessory's panel it gets, into a
- * hardware encoder whose output goes to the core.
- */
+/** Encodes the [Variant]'s display for the core. */
 class ScreenStream(
     private val context: Context,
     private val session: Long,
     private val onError: Runnable,
 ) {
     companion object {
-        /** The stream running now, for the switchgear's cues; null between sessions. */
         @Volatile var current: ScreenStream? = null
             private set
 
         private const val TAG = "slipstream"
-        /** The UI's smallest width, in dp, unless the `density` setting says otherwise. */
         const val SMALLEST_WIDTH_DP = 480
         const val REPEAT_FRAME_US = 100_000L
         const val DEFAULT_BITRATE = 8_000_000
-        /** What the Linux build gives the CFMOTO, which shows its HEVC: 3 Mbit/s VBR, IDR every 2 s. */
+        /** Matches what the Linux build sends the CFMOTO. */
         const val HEVC_BITRATE = 3_000_000
         const val STALL_MS = 10_000L
         const val WATCHDOG_INTERVAL_MS = 2_000L
         const val FIRST_PREVIEW_MS = 6_000L
         const val PREVIEW_INTERVAL_MS = 60_000L
-        /** A cue badge's size, as a fraction of the view's height. */
+        /** Fractions of the view's height. */
         const val CUE_FRACTION = 0.14f
-        /** A flashed label's height, likewise, and how long it shows. */
         const val LABEL_FRACTION = 0.09f
         const val FLASH_MS = 1200L
-        /** The least a system bar button shows pressed. */
+        /** So a quick tap still shows. */
         const val BAR_LIT_MS = 150L
-        /** How often the system bar's signal, battery and temperature are read again. */
         const val BAR_REFRESH_MS = 10_000L
-        /** How much of each session's start is kept, in encoder buffers: the config and ~6 s. */
+        /** Encoder buffers saved from each session's start: the config and ~6 s. */
         const val SAMPLE_BUFFERS = 60
         const val KEPT_SAMPLES = 6
 
-        /** The profile's scale, a percentage of the automatic density. */
+        /** Percent of the automatic density. */
         const val KEY_SCALE = "scale"
-        /** An absolute density, set before scales were percentages; [KEY_SCALE] takes over once set. */
+        /** Legacy absolute density, overridden by [KEY_SCALE]. */
         const val KEY_DENSITY = "density"
 
-        /**
-         * The display's density for a view this size: [SMALLEST_WIDTH_DP]'s, scaled by the
-         * profile's [KEY_SCALE]; else an older [KEY_DENSITY].
-         */
         fun density(context: Context, viewWidth: Int, viewHeight: Int): Int {
             val automatic = maxOf(120, minOf(viewWidth, viewHeight) * 160 / SMALLEST_WIDTH_DP)
             Variant.setting(context, KEY_SCALE, "").toIntOrNull()?.let { return automatic * it / 100 }
@@ -76,10 +65,8 @@ class ScreenStream(
         }
 
         /**
-         * Ask for what head units decode: HEVC Main at a variable bitrate, as the Linux build
-         * sends it, and H.264 Constrained Baseline (else Baseline) at a constant one, rather than
-         * the High profile phone encoders default to. A unit handed a profile it can't decode
-         * stops reading the stream. Each only where the encoder offers it.
+         * HEVC Main VBR, or H.264 Constrained Baseline CBR. Phone encoders default to High, which
+         * head units stop reading.
          */
         fun applyProfile(
             format: MediaFormat, caps: MediaCodecInfo.CodecCapabilities, hevc: Boolean,
@@ -104,11 +91,7 @@ class ScreenStream(
             }
         }
 
-        /**
-         * A hardware encoder that takes this exact size, else any encoder that does; null leaves
-         * the choice to the platform. A panel like 1080x600 isn't 16-line aligned, which some
-         * reject.
-         */
+        /** Some encoders reject sizes that aren't 16-aligned, like 1080x600. Prefers hardware. */
         fun pickEncoder(mime: String, width: Int, height: Int): String? {
             var fallback: String? = null
             for (info in MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos) {
@@ -128,10 +111,9 @@ class ScreenStream(
 
     private val thread = HandlerThread("slipstream-encoder")
     @Volatile private var codec: MediaCodec? = null
-    /** Closes the display the [Variant] opened. */
     private var closeDisplay: Runnable? = null
     private var relay: Relay? = null
-    /** Off the encoder's thread, which is what the watchdog watches. */
+    /** Off the encoder thread, which it watches. */
     private val watchdogHandler = Handler(Looper.getMainLooper())
     @Volatile private var lastOutput = 0L
     private var backCue: Bitmap? = null
@@ -139,10 +121,7 @@ class ScreenStream(
     private var sampled = 0
     private var sample: FileOutputStream? = null
 
-    /**
-     * The panel is [width]x[height]; the display shows in the view rectangle, with [SystemBar]
-     * [barHeight] high under it (0 for none).
-     */
+    /** The display fills the view rectangle of the panel, with the system bar below it if [barHeight] > 0. */
     fun start(
         width: Int, height: Int, fps: Int, viewX: Int, viewY: Int, viewWidth: Int,
         viewHeight: Int, barHeight: Int, hevc: Boolean,
@@ -159,8 +138,7 @@ class ScreenStream(
             )
             setInteger(MediaFormat.KEY_FRAME_RATE, fps)
             setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, fps.toFloat())
-            // The accessory asks for a keyframe when it needs one; a busy picture makes each a
-            // quarter megabyte, which every two seconds swamps the link.
+            // The accessory requests keyframes; at ~250 KB each, frequent ones swamp the link.
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 10)
             // A still screen still has to answer keyframe requests.
             setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, REPEAT_FRAME_US)
@@ -186,7 +164,7 @@ class ScreenStream(
         val input = c.createInputSurface()
         c.start()
 
-        // Always through the relay: besides placing the view, it keeps a still screen sending.
+        // The relay also keeps a still screen sending.
         val r = Relay(
             input, width, height, viewX, viewY, viewWidth, viewHeight,
             if (barHeight == 0) null else SystemBar.render(viewWidth, barHeight, SystemBar.parts(context), SystemBar.status(context)),
@@ -204,10 +182,10 @@ class ScreenStream(
             closeDisplay?.run()
             closeDisplay = null
             r.crop(1f, 1f)
-            // Android Auto's decoder may not let go of the last surface in time for the display.
+            // A fresh surface: Android Auto's decoder may still hold the last one.
             closeDisplay = Variant.openDisplay(context, viewWidth, viewHeight, density, r.newInputSurface())
         }
-        // Before the display opens: Android Auto crops through it as soon as it's connected.
+        // Set before opening: Android Auto crops through it on connect.
         current = this
         reopen?.invoke()
         lastOutput = SystemClock.uptimeMillis()
@@ -217,20 +195,18 @@ class ScreenStream(
 
     private var reopen: (() -> Unit)? = null
 
-    /** Closes what the [Variant] shows and opens whatever it picks. Off the caller's thread. */
+    /** Reopens the display, e.g. after a mode change. Async. */
     fun reopen() {
         Handler(thread.looper).post { reopen?.invoke() }
     }
 
-    /** [Relay.newInputSurface], while streaming. */
     fun newInputSurface(): Surface? = relay?.newInputSurface()
 
-    /** See [Relay.crop]. */
     fun crop(width: Float, height: Float) {
         relay?.crop(width, height)
     }
 
-    /** Answers the switchgear's back and select on the picture itself; see [Cues]. */
+    /** Badges the picture for switchgear back and select; see [Cues]. */
     fun cue(back: Boolean) {
         val badge = (if (back) backCue else selectCue) ?: return
         relay?.cue(badge)
@@ -240,7 +216,7 @@ class ScreenStream(
     private var barWidth = 0
     private var barHeight = 0
     private var barLitAt = 0L
-    /** The button the system bar shows pressed, and what it last reported; main thread. */
+    /** Main thread. */
     private var barPressed = SystemBar.NONE
     private var barStatus: SystemBar.Status? = null
 
@@ -255,7 +231,7 @@ class ScreenStream(
         drawBar()
     }
 
-    /** The battery and temperature, read again and drawn; the temperature off this thread. */
+    /** Temperature is read off the main thread. */
     private val refreshBar = object : Runnable {
         override fun run() {
             barStatus = SystemBar.status(context)
@@ -273,15 +249,11 @@ class ScreenStream(
         }
     }
 
-    /** After a change to what the system bar shows. */
     fun redrawBar() {
         watchdogHandler.post(refreshBar.also { watchdogHandler.removeCallbacks(it) })
     }
 
-    /**
-     * The system bar with [button] lit, or none: held lit a moment after a quick tap, which would
-     * otherwise come and go between frames.
-     */
+    /** Held for [BAR_LIT_MS] so a quick tap shows. */
     fun showBar(button: Int) {
         watchdogHandler.post {
             if (barHeight == 0) return@post
@@ -297,13 +269,12 @@ class ScreenStream(
         }
     }
 
-    /** [text] in a pill low on the picture, for a moment. */
     fun flash(text: String) {
         if (labelHeight == 0) return
         relay?.cue(Cues.label(text, labelHeight), FLASH_MS)
     }
 
-    /** What the head unit shows, now and then, as the on-connect picker's thumbnail. */
+    /** Thumbnails for the on-connect picker. */
     private val preview = object : Runnable {
         override fun run() {
             val r = relay ?: return
@@ -316,10 +287,7 @@ class ScreenStream(
     private fun intSetting(key: String, fallback: Int): Int =
         Variant.setting(context, key, fallback.toString()).toIntOrNull() ?: fallback
 
-    /**
-     * The relay redraws a still screen twice a second, so a long silence means the pipeline has
-     * wedged; the session ends rather than leaving the head unit on a frozen picture.
-     */
+    /** The relay redraws a still screen twice a second, so silence means the pipeline is wedged. */
     private val watchdog = object : Runnable {
         override fun run() {
             val silent = SystemClock.uptimeMillis() - lastOutput
@@ -363,10 +331,7 @@ class ScreenStream(
         thread.quitSafely()
     }
 
-    /**
-     * The start of the stream as the head unit gets it, in files/stream-HHmmss.hevc (or .h264) beside
-     * the log: playable, so what a unit shows black for can be looked at.
-     */
+    /** Saves the stream's start as a playable file beside the log, for debugging black screens. */
     private fun sample(buffer: ByteBuffer, info: MediaCodec.BufferInfo) {
         try {
             var out = sample
@@ -376,7 +341,6 @@ class ScreenStream(
                     sampled = SAMPLE_BUFFERS
                     return
                 }
-                // One per session, by start time, the last few kept.
                 val name = "stream-" + SimpleDateFormat("HHmmss", Locale.ROOT).format(Date()) +
                     if (codec?.name?.contains("hevc") == true) ".hevc" else ".h264"
                 val old = dir.listFiles { _, n -> n.startsWith("stream-") }

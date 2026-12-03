@@ -4,7 +4,7 @@ import android.content.SharedPreferences
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 
-/** The mode switched from Quick Settings - on is Slipstream mode - with where the listening is up to beneath. */
+/** On is Slipstream mode; the subtitle shows the status. */
 class SlipstreamTile : TileService() {
     private val changed = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "mode" || key == "status" || key == "listening") show()
@@ -22,7 +22,7 @@ class SlipstreamTile : TileService() {
         profile = null
     }
 
-    /** The selected profile's settings, as listened to: the mode's in them. */
+    /** The mode lives in the profile's settings. */
     private var profile: android.content.SharedPreferences? = null
 
     override fun onClick() {

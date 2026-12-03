@@ -62,7 +62,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Material 3 in Slipstream's palette (ui/res/values/colors.xml, dark in values-night). */
+/** Colours from ui/res/values/colors.xml and values-night. */
 @Composable
 fun SlipstreamTheme(content: @Composable () -> Unit) {
     val primary = colorResource(R.color.sl_primary)
@@ -107,10 +107,10 @@ fun SlipstreamTheme(content: @Composable () -> Unit) {
     )
 }
 
-/** A scrolling page drawn edge to edge, kept clear of the system bars, the camera and the keyboard. */
+/** Edge to edge, padded clear of system bars, cutout and IME. */
 @Composable
 fun Page(scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
-    // A Surface, not just a background: it also sets the text and icon colour beneath it.
+    // Surface also sets the content colour.
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(
             Modifier
@@ -123,10 +123,8 @@ fun Page(scroll: ScrollState = rememberScrollState(), content: @Composable Colum
     }
 }
 
-/** A setup step's explanation: what it's for, what to do step by step, then what to heed. */
 class Help(val title: String, val why: String, val steps: List<String>, val warning: String? = null)
 
-/** [help] as a screen of its own, over whatever opened it. */
 @Composable
 fun HelpScreen(help: Help, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -177,7 +175,6 @@ fun HelpScreen(help: Help, onClose: () -> Unit) {
     }
 }
 
-/** M3's small top app bar: back, then the title. */
 @Composable
 fun TopBar(title: String, onBack: () -> Unit) {
     Row(Modifier.heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -200,7 +197,7 @@ fun Heading(text: String) {
     )
 }
 
-/** A line under a [Heading] saying what its section is for. */
+/** Goes under a [Heading]. */
 @Composable
 fun HeadingNote(text: String) {
     Text(
@@ -211,7 +208,6 @@ fun HeadingNote(text: String) {
     )
 }
 
-/** A filled card, extra-large rounded. */
 @Composable
 fun SectionCard(
     color: Color,
@@ -229,16 +225,12 @@ fun SectionCard(
     )
 }
 
-/** What leads a [ListRow]: a glyph in a tonal circle, or an app's own icon. */
 sealed interface Leading {
     data class Glyph(val res: Int) : Leading
     data class Picture(val drawable: Drawable?, val tinted: Boolean = false) : Leading
 }
 
-/**
- * A list row: a leading icon, a title over a supporting line ([supportingIcon] before it), and an
- * optional trailing part. [selected] shades it, as a long press picks rows to act on.
- */
+/** [selected] shades the row, for long-press multi-select. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ListRow(
@@ -296,10 +288,7 @@ fun ListRow(
     }
 }
 
-/**
- * A [Drawable] - an app's icon, the wallpaper - drawn as it is: fitted inside, or with [crop]
- * filling and centred. [tint] recolours it.
- */
+/** Fits inside, or with [crop] fills and centres. */
 @Composable
 fun DrawableImage(
     drawable: Drawable?,
@@ -356,7 +345,7 @@ fun Chevron() {
     )
 }
 
-/** A row's switch: the row itself takes the tap. */
+/** The row takes the tap. */
 @Composable
 fun RowSwitch(checked: Boolean) {
     Switch(
@@ -379,7 +368,6 @@ fun PlainButton(label: String, onClick: () -> Unit) {
     TextButton(onClick = onClick) { Text(label) }
 }
 
-/** A titled list of options, one picked; picking closes it. */
 @Composable
 fun ChoiceDialog(
     title: String,

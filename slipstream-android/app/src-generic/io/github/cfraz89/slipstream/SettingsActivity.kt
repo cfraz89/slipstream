@@ -70,13 +70,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import rikka.shizuku.Shizuku
 
-/**
- * The app's screen: the mode, what's left to set up, and the choices; the phone remote instead during
- * a session. Opening it restarts the listening.
- */
+/** Profiles and their settings. */
 class SettingsActivity : ComponentActivity(), ProfileEditor {
 
-    /** The profile open, whose settings the screen shows and changes; null for the list of them. */
+    /** Null for the profile list. */
     private var editing by mutableStateOf<String?>(null)
     override val editingProfile: String? get() = editing
 
@@ -91,7 +88,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             Manifest.permission.BLUETOOTH_ADVERTISE,
             Manifest.permission.NEARBY_WIFI_DEVICES,
             Manifest.permission.POST_NOTIFICATIONS,
-            // The phone's wallpaper, for the launcher on the head unit.
+            // The launcher shows the phone's wallpaper.
             Manifest.permission.READ_MEDIA_IMAGES,
         )
     }
@@ -100,7 +97,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
 
     private var help by mutableStateOf<Help?>(null)
 
-    /** Bumped by [refresh]: the screen reads everything afresh from settings and the system. */
+    /** Bumped by [refresh] to re-read everything. */
     private var revision by mutableIntStateOf(0)
     private var dialog by mutableStateOf<Dialog?>(null)
 
@@ -125,9 +122,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     private val shizukuResult =
         Shizuku.OnRequestPermissionResultListener { _, _ -> runOnUiThread(::refresh) }
 
-    /** Whether a unit's link is up, for the Bluetooth shortcut. */
     private val prefsChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        // And the session's profile, which a connecting head unit or the phone remote changes.
         if (key == "linked" || key == Profiles.KEY_ACTIVE || key == "listening") {
             runOnUiThread { revision++ }
         }
@@ -165,12 +160,11 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     @Composable
     private fun Screen() {
         val open = editing?.takeIf { id -> Profiles.all(this).any { it.id == id } }
-        // Out here, so coming back from a profile keeps the list where it was.
+        // Hoisted so the list keeps its position.
         val listScroll = rememberScrollState()
         AnimatedContent(
             open,
             transitionSpec = {
-                // A profile slides in over the list, and back out the way it came.
                 val forward = targetState != null
                 (slideInHorizontally { if (forward) it else -it / 4 } + fadeIn()) togetherWith
                     (slideOutHorizontally { if (forward) -it / 4 else it } + fadeOut())
@@ -186,12 +180,10 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         help?.let { HelpScreen(it) { help = null } }
     }
 
-    /** What's left to set up, and the profiles to pick one from. */
     @Composable
     private fun ProfileList(scroll: ScrollState) {
         key(revision) { Page(scroll) {
             TopBar("Profiles", ::finish)
-            // Pairing has a card of its own, once there's Bluetooth to pair with.
             val unpaired = permissionsGranted() && bluetoothOn() && pairedDevices(this@SettingsActivity).isEmpty()
             if (unpaired) {
                 Spacer(Modifier.height(12.dp))
@@ -203,18 +195,18 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         } }
     }
 
-    /** Profile [id]'s settings; a change to the session's profile takes effect mid-session. */
+    /** Changes to the session's profile apply mid-session. */
     @Composable
     private fun ProfileScreen(id: String) {
         BackHandler { editing = null }
         val scroll = rememberScrollState()
         fun read() = Profiles.all(this).firstOrNull { it.id == id }
-        // Outside the key, so typing the name doesn't rebuild the screen under the text field.
+        // Outside the key, so typing doesn't rebuild under the text field.
         var title by remember(id) { mutableStateOf(read()?.name.orEmpty()) }
-        // Likewise, so the dimming carries on through the rebuild that toggling brings.
+        // Outside the key, so the dim animation survives the rebuild.
         val enabled = revision.let { Profiles.enabled(this, id) }
         val dim by animateFloatAsState(if (enabled) 1f else 0.38f, label = "dim")
-        // Read afresh with each rebuild: an icon or name just saved shows, and isn't saved over.
+        // Re-read each rebuild so a just-saved name or icon isn't overwritten.
         key(revision, id) { read()?.let { profile -> Page(scroll) {
             val isDefault = Profiles.default(this@SettingsActivity).id == profile.id
             TopBar(if (isDefault) profile.name else title.ifBlank { profile.name }) { editing = null }
@@ -258,7 +250,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         } } }
     }
 
-    /** Taps kept from what's inside; scrolling past still works. */
+    /** Blocks taps but not scrolling. */
     private fun Modifier.noTaps(): Modifier = pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {
@@ -267,7 +259,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** What the head unit gets; a change takes effect mid-session. */
     @Composable
     private fun ModeCard() {
         val slipstream = SlipstreamMode.isOn(this)
@@ -297,7 +288,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** First-time pairing, step by step: the head unit searches, the phone is found, codes match. */
     @Composable
     private fun PairCard() {
         val colors = MaterialTheme.colorScheme
@@ -351,7 +341,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** Each a row showing its current value, opening its choices. */
     @Composable
     private fun SettingsCard() {
         SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
@@ -359,7 +348,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** Whether profile [id]'s head units connect at all; the default's being any without a profile. */
     @Composable
     private fun EnabledSwitch(id: String, isDefault: Boolean) {
         val context = this
@@ -388,7 +376,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** Which controls the phone remote shows during a session, in either mode. */
     @Composable
     private fun RemoteCard() {
         val context = this
@@ -404,7 +391,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** The profile's head unit display and phone remote, previewed on the phone. */
     @Composable
     private fun PreviewButtons() {
         val context = this
@@ -416,7 +402,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** What only Slipstream mode uses: the head unit's screen, its apps and its controls. */
+    /** Slipstream mode only. */
     @Composable
     private fun SlipstreamModeCard() {
         SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
@@ -425,7 +411,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** Whether the [SystemBar] shows, and what's on it. */
     @Composable
     private fun SystemBarCard() {
         val context = this
@@ -493,7 +478,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** The logs say more than their name suggests, so the sender knows before they go. */
+    /** Says what the logs contain before sending. */
     @Composable
     private fun SendLogsDialog() {
         val upload = remember { Reports.on() }

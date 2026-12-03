@@ -29,14 +29,11 @@ import android.view.Surface
 import android.view.WindowManagerGlobal
 import java.time.Duration
 
-/**
- * The platform build: platform-signed and preinstalled, on a board with nobody at the screen, so
- * everything a user would be asked for is done directly.
- */
+/** The platform build: preinstalled and platform-signed on a headless board, so it never prompts. */
 object Variant {
     private const val TAG = "slipstream"
 
-    /** Runtime permissions granted to ourselves, since nobody is there to answer a prompt. */
+    /** Self-granted. */
     private val RUNTIME_PERMISSIONS = arrayOf(
         Manifest.permission.BLUETOOTH_CONNECT,
         Manifest.permission.BLUETOOTH_SCAN,
@@ -64,31 +61,28 @@ object Variant {
         }
     }
 
-    /** The platform build carries no resources of its own. */
+    /** No resources of its own. */
     val NOTIFICATION_ICON = android.R.drawable.stat_sys_data_bluetooth
 
-    /** No crash reporting on the board: logcat has it all. */
     val REPORTER: Native.Reporter? = null
 
     fun foregroundServiceTypes() = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
 
-    /** Started from boot, and restarted if it dies. */
     fun onStartCommand(service: Service, intent: Intent?) = Service.START_STICKY
 
-    /** The platform app reads sysfs itself. */
+    /** Read from sysfs directly. */
     fun interfaceMac(iface: String): String? = null
 
-    /** The board keeps its own STA+STA local-only join. */
+    /** Uses the STA+STA local-only join. */
     fun joinPrimary(ssid: String, passphrase: String?) = false
 
     fun leavePrimary(ssid: String?) {}
 
-    /** No app screen to show these on. */
     fun onStatus(context: Context, text: String, retryable: Boolean) {}
 
     fun onLinked(context: Context, linked: Boolean) {}
 
-    /** Stopped until the next boot. */
+    /** Stays stopped until the next boot. */
     fun onStopRequested(context: Context) {}
 
     fun openApp(context: Context): PendingIntent? = PendingIntent.getActivity(
@@ -99,26 +93,23 @@ object Variant {
 
     const val PREFS = "slipstream"
 
-    /** As chosen in [SettingsActivity], else `persist.slipstream.<key>`, which the product may set. */
+    /** Falls back to the `persist.slipstream.<key>` property, which the product may set. */
     fun setting(context: Context, key: String, fallback: String): String =
         prefs(context).getString(key, null) ?: SystemProperties.get("persist.slipstream.$key", fallback)
 
-    /** The selected profile's settings. */
     fun prefs(context: Context): SharedPreferences = Profiles.prefs(context)
 
-    /** What the head unit can open on connect besides an app, the first by default. */
     val ON_CONNECT = listOf(Previews.HOME)
 
-    /** No built-in launcher on the board. */
     fun launcherIcon(context: Context): Drawable? = null
 
     fun makeDiscoverable(adapter: BluetoothAdapter) {
-        // Zero is "never times out".
+        // Zero never times out.
         adapter.setDiscoverableTimeout(Duration.ZERO)
         adapter.setScanMode(BluetoothAdapter.SCAN_MODE_CONNECTABLE_DISCOVERABLE)
     }
 
-    /** Answers the pairing itself; true means the system's dialog is not needed. */
+    /** True: handled, no system dialog. */
     fun confirmPairing(device: BluetoothDevice, intent: Intent): Boolean {
         val variant = intent.getIntExtra(BluetoothDevice.EXTRA_PAIRING_VARIANT, -1)
         Log.i(TAG, "Pairing request from ${device.address}, variant $variant")
@@ -132,12 +123,11 @@ object Variant {
 
     fun canPage() = true
 
-    /** Unused: where it can page, [Bluetooth] pairs a found head unit itself. */
+    /** [Bluetooth] pairs directly here. */
     fun carPlayFound(device: BluetoothDevice) {}
 
     fun isConnected(device: BluetoothDevice) = device.isConnected
 
-    /** Page the head unit; false where this build can't. */
     fun connect(device: BluetoothDevice): Boolean = try {
         device.connect()
         true
@@ -154,7 +144,7 @@ object Variant {
         }
     }
 
-    /** Never needed: this build pages the head unit. */
+    /** Paging makes it unnecessary. */
     fun cycleBluetooth() = false
 
     fun bluetoothAddress(context: Context, adapter: BluetoothAdapter): String? = adapter.address
@@ -163,16 +153,13 @@ object Variant {
 
     fun setupIssues(context: Context) = emptyList<String>()
 
-    /** How long the screen is left as a dropped session had it, rather than opened afresh. */
+    /** A session back within this resumes the screen as it was. */
     private const val KEEP_MS = 5 * 60_000L
 
-    /** When the last session's display closed, by elapsedRealtime; 0 for none yet. */
+    /** elapsedRealtime; 0 for never. */
     private var closedAt = 0L
 
-    /**
-     * The display the stream shows: the default one, resized to the part of the panel it gets and
-     * mirrored 1:1 into [target], with what the head unit opens on connect.
-     */
+    /** The default display, resized to the view and mirrored 1:1 into [target]. */
     fun openDisplay(context: Context, width: Int, height: Int, density: Int, target: Surface): Runnable {
         try {
             val wm = WindowManagerGlobal.getWindowManagerService()
@@ -213,27 +200,21 @@ object Variant {
         }
     }
 
-    /** Touches in the view rectangle land 1:1 on the resized default display. */
     fun touch(context: Context, viewX: Int, viewY: Int, viewWidth: Int, viewHeight: Int): Touch =
         TouchInjector(viewX, viewY, viewWidth, viewHeight)
 
-    /** A key from the head unit's switchgear, through its mode; see [Switchgear]. */
     fun switchgear(context: Context, code: Int, down: Boolean) {
         Switchgear.key(context, code, down)
     }
 
-    /** Whether the head unit gets Android's own display, which the system bar is for: always, here. */
     fun showsAndroid(context: Context) = true
 
-    /** No weather here: the system bar shows no temperature. */
     fun temperature(context: Context): String? = null
 
-    /** A key from the phone remote, unmapped; see [Switchgear.remote]. */
     fun remote(context: Context, code: Int, down: Boolean) {
         Switchgear.remote(context, code, down)
     }
 
-    /** The app in front on the board's display, for [Switchgear]. */
     fun topPackage(): String? = try {
         ActivityTaskManager.getService().focusedRootTaskInfo?.topActivity?.packageName
     } catch (e: RemoteException) {
@@ -243,12 +224,11 @@ object Variant {
         null
     }
 
-    /** A key onto the board's own display, which is what the head unit mirrors; Home included. */
+    /** The head unit mirrors the default display, so Home goes there too. */
     fun key(context: Context, code: Int, down: Boolean) {
         inject(code, down, 0)
     }
 
-    /** A key going down or up, with KeyEvent meta state. */
     fun inject(code: Int, down: Boolean, meta: Int) {
         val now = SystemClock.uptimeMillis()
         val event = KeyEvent(
@@ -265,7 +245,6 @@ object Variant {
         }
     }
 
-    /** A d-pad key or back from the phone remote; no input device of its own here. */
     fun remoteKey(code: Int, down: Boolean) {
         inject(code, down, 0)
     }

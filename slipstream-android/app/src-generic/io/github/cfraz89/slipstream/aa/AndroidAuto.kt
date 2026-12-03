@@ -29,16 +29,14 @@ import java.net.Socket
 import kotlin.math.roundToInt
 
 /**
- * Android Auto on the head unit, outside Slipstream mode: Slipstream connects to the head unit server
- * Android Auto runs on the phone and plays the car, its video decoded into the stream and the head
- * unit's touches and keys sent back. Works with the phone locked and its screen off. Android Auto's
- * developer settings have to have started the server since the phone last booted.
+ * Acts as the car to Android Auto's head unit server, decoding its video into the stream and
+ * sending input back. The server must be started from AA's developer settings after each boot.
  */
 object AndroidAuto {
     private const val PORT = 5277
     private const val CONNECT_TIMEOUT_MS = 800
     private const val RETRY_MS = 2_000L
-    /** How often a missing server is logged, in tries. */
+    /** In tries. */
     private const val LOG_EVERY = 15
 
     @Volatile private var running = false
@@ -50,12 +48,10 @@ object AndroidAuto {
     private var contentWidth = 0
     private var contentHeight = 0
 
-    /** Whether it's what the head unit shows, so touches and keys go to it. */
     val active get() = running
 
     const val PACKAGE = "com.google.android.projection.gearhead"
 
-    /** Android Auto's own settings, where its developer settings and the server's switch are. */
     fun settings(): Intent = Intent("$PACKAGE.SETTINGS").setPackage(PACKAGE)
 
     fun installed(context: Context) = try {
@@ -66,8 +62,8 @@ object AndroidAuto {
     }
 
     /**
-     * Whether the last try at Android Auto's head unit server found it: null before any. Not probed
-     * for: a connection hung up unused leaves the server taking no more until it's restarted.
+     * From the last connection attempt; null before any. Never probed: an unused connection leaves
+     * the server refusing more until restarted.
      */
     fun serverFound(context: Context): Boolean? {
         val prefs = Profiles.global(context)
@@ -80,10 +76,7 @@ object AndroidAuto {
         Profiles.global(context).edit().putBoolean(SERVER_FOUND, found).apply()
     }
 
-    /**
-     * Android Auto into [target], a [width]x[height] view, until the returned Runnable closes it.
-     * It reconnects whenever its session ends.
-     */
+    /** Reconnects whenever its session ends, until the returned Runnable runs. */
     @Synchronized
     fun open(context: Context, width: Int, height: Int, target: Surface): Runnable {
         val g = geometry(width, height)
@@ -115,7 +108,7 @@ object AndroidAuto {
 
     private fun dial(context: Context, g: AaGeometry, initial: Surface) {
         var target = initial
-        /** The notice drawn into [target], which leaves it taken: a decoder needs a fresh one. */
+        /** Drawing claims [target], so a decoder then needs a fresh surface. */
         var noticeShown = false
         var tries = 0
         try {
@@ -157,10 +150,7 @@ object AndroidAuto {
         }
     }
 
-    /**
-     * What's wrong and how to fix it, on the head unit, while there's no head unit server: else
-     * it shows black. False where the surface can't be drawn on.
-     */
+    /** Explains the missing server on the head unit, which would otherwise show black. */
     private fun showNotice(target: Surface): Boolean {
         val canvas = try {
             target.lockCanvas(null)
@@ -217,7 +207,7 @@ object AndroidAuto {
         }
         val decoder = VideoDecoder(target, g.frameWidth, g.frameHeight)
         lateinit var started: AaSession
-        // Unlocked: close() holds the lock while it ends a session.
+        // Outside the lock: close() holds it while ending a session.
         started = AaSession(AapLink(socket, context), decoder, g) {
             if (session === started) session = null
         }
@@ -226,14 +216,10 @@ object AndroidAuto {
         started.start()
     }
 
-    /**
-     * The coded frame of the head unit's orientation, and the margins that leave its middle the
-     * view's shape. The density puts 480dp across the short side, as the display gets.
-     */
+    /** The coded frame and margins that crop it to the view's shape, at 480dp across the short side. */
     private fun geometry(width: Int, height: Int): AaGeometry {
         val portrait = height > width
         val (frameWidth, frameHeight) = if (portrait) 720 to 1280 else 1280 to 720
-        // The widest box of the view's shape the frame holds.
         val aspect = width.toFloat() / height
         if (aspect > frameWidth.toFloat() / frameHeight) {
             contentWidth = frameWidth
@@ -250,10 +236,7 @@ object AndroidAuto {
         )
     }
 
-    /**
-     * A touch in the view's pixels, [viewX] and [viewY] its corner on the panel, into Android Auto's
-     * content: it takes touches from the content's corner, not the frame's, margins left out.
-     */
+    /** Android Auto takes touches relative to the content, excluding margins. */
     fun touch(action: Int, pointer: Int, panelX: Float, panelY: Float, viewX: Int, viewY: Int, viewWidth: Int, viewHeight: Int) {
         val s = session ?: return
         val x = ((panelX - viewX) * contentWidth / viewWidth).roundToInt()
@@ -261,11 +244,10 @@ object AndroidAuto {
         s.touch(action, pointer, x.coerceIn(0, contentWidth - 1), y.coerceIn(0, contentHeight - 1))
     }
 
-    /** Keys in order, off the caller's thread, for [presses] to time. */
+    /** Serialises keys for [presses]. */
     private val keys = Handler(HandlerThread("slipstream-aa-keys").apply { start() }.looper)
     private val presses = Presses(keys) { action, down -> perform(action, down) }
 
-    /** A switchgear key, as the profile's mapping maps it; media keys as they are. */
     fun key(context: Context, code: Int, down: Boolean) {
         keys.post {
             val input = Input.of(code)
@@ -277,7 +259,7 @@ object AndroidAuto {
         }
     }
 
-    /** The phone remote's keys, through [Mappings.direct] whatever the unit's mapping. */
+    /** Always [Mappings.direct]. */
     fun remote(code: Int, down: Boolean) {
         keys.post {
             val input = Input.of(code)
@@ -288,7 +270,7 @@ object AndroidAuto {
     private fun perform(action: Action, down: Boolean) {
         val s = session ?: return
         val mapped = when (action) {
-            // Without a rotary controller, which moves Android Auto's rail to the bottom.
+            // Not rotary: declaring one moves Android Auto's rail to the bottom.
             Action.NEXT -> KeyEvent.KEYCODE_DPAD_DOWN
             Action.PREVIOUS -> KeyEvent.KEYCODE_DPAD_UP
             Action.UP -> KeyEvent.KEYCODE_DPAD_UP

@@ -7,10 +7,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 
-/**
- * Keeps the phone's CPU from suspending for as long as the head unit has a display, leaving its screen
- * to do as it would. Runs in the Shizuku process, as the shell user.
- */
+/** A partial wake lock while the head unit has a display. Runs as shell. */
 class StayAwake(private val shell: Context) {
     private companion object {
         const val TAG = "slipstream"
@@ -34,7 +31,7 @@ class StayAwake(private val shell: Context) {
         wakeLock = null
     }
 
-    /** One that names the shell, which the wake lock is attributed to. */
+    /** Attributed to the shell. */
     private fun powerManager(): PowerManager {
         val binder = Class.forName("android.os.ServiceManager")
             .getMethod("getService", String::class.java)

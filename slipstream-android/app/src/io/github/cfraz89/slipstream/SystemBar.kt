@@ -18,28 +18,24 @@ import android.util.Log
 import kotlin.math.roundToInt
 
 /**
- * A bar along the bottom of the head unit's picture: back and home, for where its switchgear can't
- * do either, the phone's mobile signal and battery and the temperature outside, each a setting. Drawn into the
- * stream by the [Relay] below the display, rather than as a window on it, so it sits over any app;
- * touches on it are taken before they reach the display.
+ * Back and home buttons, signal, battery and temperature, drawn into the stream below the display
+ * by the [Relay] so no app can cover it. Its touches never reach the display.
  */
 object SystemBar {
     private const val TAG = "SlipstreamBar"
     const val KEYCODE_BACK = 4
-    /** On the panel itself, where the unit declares its size. */
+    /** When the unit reports its panel size. */
     private const val HEIGHT_MM = 10f
-    /** Of the view's height, where it doesn't. */
+    /** When it doesn't. */
     private const val HEIGHT_FRACTION = 1 / 14f
     private const val MIN_HEIGHT = 32
-    /** The bar's height as a percentage of its usual, a profile's setting. */
+    /** Percent. */
     const val KEY_SIZE = "system_bar_size"
 
-    /** No button pressed, for [render]. */
     const val NONE = 0
     const val BACK = 1
     const val HOME = 2
 
-    /** What the bar can show, each a setting, all on by default. */
     enum class Part(val pref: String, val title: String) {
         BUTTONS("system_bar_buttons", "Back and home buttons"),
         SIGNAL("system_bar_signal", "Mobile signal"),
@@ -64,11 +60,7 @@ object SystemBar {
 
     fun parts(context: Context) = Part.entries.filter { it.shown(context) }.toSet()
 
-    /**
-     * The bar's height in panel pixels, [HEIGHT_MM] tall at the panel's [dpi] (0 where unknown)
-     * and the profile's [KEY_SIZE]; 0 where it's off or shows nothing, or where the display isn't
-     * Android's own.
-     */
+    /** Panel pixels; 0 when hidden. [dpi] is 0 when unknown. */
     fun height(context: Context, viewHeight: Int, dpi: Float): Int {
         if (!Variant.showsAndroid(context) || !isOn(context) || parts(context).isEmpty()) return 0
         val size = Variant.setting(context, KEY_SIZE, "100").toIntOrNull() ?: 100
@@ -76,10 +68,7 @@ object SystemBar {
         return maxOf(MIN_HEIGHT, (usual * size / 100).roundToInt())
     }
 
-    /**
-     * What the bar reports: the battery's charge and whether it's charging, the mobile signal's
-     * level (0-4, null without service) and generation, and the temperature.
-     */
+    /** [signal] is 0-4, null without service. */
     data class Status(
         val battery: Int?,
         val charging: Boolean,
@@ -88,15 +77,15 @@ object SystemBar {
         val network: String? = null,
     )
 
-    /** The last temperature read, for drawing without waiting on the network. */
+    /** Cached so drawing doesn't wait on the network. */
     @Volatile private var temperature: String? = null
 
     @Volatile private var signal: Int? = null
-    /** 5G riding on 4G, which the network's own type calls LTE. */
+    /** NSA 5G, which reports as LTE. */
     @Volatile private var nrOverride = false
     private var listening = false
 
-    /** The battery and signal now and the temperature as last read: cheap. */
+    /** Cheap. */
     fun status(context: Context): Status {
         val intent: Intent? = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
@@ -109,7 +98,7 @@ object SystemBar {
         )
     }
 
-    /** Follows the signal and 5G, from the first [status] on, for the process's life. */
+    /** Registers once, for the process's life. */
     @Synchronized
     private fun listen(context: Context) {
         if (listening) return
@@ -138,10 +127,7 @@ object SystemBar {
         }
     }
 
-    /**
-     * The mobile network's generation - 5G, 4G and so on - from its data side, else its voice side;
-     * null where neither is known or it can't be read.
-     */
+    /** Data network type, else voice. */
     private fun network(context: Context): String? {
         val type = try {
             val phone = context.getSystemService(TelephonyManager::class.java) ?: return null
@@ -165,22 +151,17 @@ object SystemBar {
         }
     }
 
-    /** The temperature read afresh where it's due. Blocks: off the main thread. */
+    /** Blocks. */
     fun refreshTemperature(context: Context) {
         Variant.temperature(context)?.let { temperature = it }
     }
 
-    /** Where the back and home buttons' middles sit, in bar heights from its left. */
+    // In bar heights from the left: button centres, then touch boundaries.
     private const val BACK_X = 1.2f
     private const val HOME_X = 3.2f
-    /** Where back's touch ends and home's begins, and where home's ends, in bar heights. */
     private const val BUTTONS_SPLIT = 2.2f
     private const val BUTTONS_END = 4.2f
 
-    /**
-     * The bar as drawn: dark, [parts] on it - back and home left; the signal, battery and
-     * temperature right, in that order - and [pressed] ([BACK] or [HOME]) on a lit pill.
-     */
     fun render(width: Int, height: Int, parts: Set<Part>, status: Status, pressed: Int = NONE): Bitmap {
         val bar = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bar)
@@ -219,7 +200,7 @@ object SystemBar {
             canvas.drawCircle(height * HOME_X, y, size * 0.6f, ring)
         }
 
-        // Right to left from the right edge: temperature, battery, signal.
+        // Laid out right to left.
         val gap = height * 0.4f
         var right = width - margin
         if (Part.TEMPERATURE in parts) {
@@ -249,7 +230,7 @@ object SystemBar {
         return bar
     }
 
-    /** Four rising bars ending at [right], [level] of them lit; none without service. Its width. */
+    /** Returns its width. */
     private fun drawSignal(canvas: Canvas, right: Float, y: Float, height: Int, level: Int?, color: Int): Float {
         val barsHeight = height * 0.38f
         val barWidth = height * 0.075f
@@ -268,10 +249,7 @@ object SystemBar {
         return width
     }
 
-    /**
-     * A battery on its side, [right] its nub's end, filled to its charge, a bolt over it while
-     * charging. Its width.
-     */
+    /** Returns its width. */
     private fun drawBattery(canvas: Canvas, right: Float, y: Float, height: Int, status: Status, color: Int): Float {
         val bodyHeight = height * 0.32f
         val bodyWidth = bodyHeight * 1.9f
@@ -292,7 +270,7 @@ object SystemBar {
         val fill = RectF(body.left + inset, body.top + inset, body.left + inset + (body.width() - 2 * inset) * level, body.bottom - inset)
         if (fill.width() > 0) canvas.drawRect(fill, solid)
         if (status.charging) {
-            // A bolt across the body, cut out of the fill in the bar's own colour, then outlined.
+            // Cut out of the fill, then outlined.
             val cx = body.centerX()
             val h = bodyHeight * 1.1f
             val bolt = Path().apply {
@@ -311,18 +289,16 @@ object SystemBar {
     }
 
     /**
-     * [display] for touches above the bar; on it, back and home where [buttons] shows them - each
-     * button's stretch of the bar's left end - done when the finger lifts where it went down.
-     * [shown] gets the button to show pressed, or [NONE] once it's let go.
+     * Routes touches to [display] or the bar's buttons, which fire on release over the same button.
+     * A pointer stays with whichever it went down on.
      */
     fun touch(
         display: Touch, barX: Int, barY: Int, barWidth: Int, barHeight: Int, buttons: Boolean,
         back: Runnable, home: Runnable, shown: (Int) -> Unit = {},
     ): Touch = object : Touch {
-        /** Per pointer: which button it went down on, or [NONE]; [OFF] for the bar elsewhere. */
+        /** Per pointer; [OFF] for the bar outside the buttons. */
         private val pressed = IntArray(16)
         private val OFF = -1
-        /** Per pointer: down on the display, so its touch goes there. */
         private val onDisplay = BooleanArray(16)
 
         override fun touch(action: Int, pointer: Int, panelX: Float, panelY: Float) {

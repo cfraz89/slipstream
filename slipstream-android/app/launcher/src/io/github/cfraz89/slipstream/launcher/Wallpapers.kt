@@ -11,7 +11,7 @@ import android.util.Log
 import java.io.File
 import kotlin.math.max
 
-/** The launcher's own wallpaper choice: the phone's, the system's built-in one, or a photo. */
+/** The phone's wallpaper, the system default, or a photo. */
 object Wallpapers {
     private const val TAG = "SlipstreamWallpaper"
     private const val KEY = "wallpaper"
@@ -21,17 +21,14 @@ object Wallpapers {
     const val BUILT_IN = "builtin"
     const val PHOTO = "photo"
 
-    /**
-     * Set by the app: the phone's wallpaper as the system would frame it for a display of this
-     * size, or null where it can't say. Called off the main thread.
-     */
+    /** Set by the app. Called off the main thread. */
     @JvmStatic
     var phoneFramed: ((Int, Int) -> Bitmap?)? = null
 
-    /** The profile's choice; the photo itself is one for every profile. */
+    /** Per profile; the photo is shared. */
     fun choice(context: Context): String = Prefs.string(context, KEY, PHONE)
 
-    /** The last wallpaper loaded, by what it was loaded for; dropped when the phone's changes. */
+    /** Keyed by [stamp] and size. */
     private var cache: Pair<String, Drawable>? = null
     private var watching = false
 
@@ -41,7 +38,7 @@ object Wallpapers {
         cache = key to drawable
     }
 
-    /** Once per process: a new phone wallpaper (or colours) outdates the cache. */
+    /** Once per process; clears the cache when the phone's wallpaper changes. */
     fun watch(context: Context) {
         if (watching) return
         watching = true
@@ -51,7 +48,7 @@ object Wallpapers {
         )
     }
 
-    /** Changes whenever what [load] gives would: the choice, or a newly picked photo. */
+    /** Changes whenever [load]'s result would. */
     fun stamp(context: Context): String =
         "${choice(context)} ${File(context.filesDir, PHOTO_FILE).lastModified()}"
 
@@ -59,7 +56,7 @@ object Wallpapers {
         Prefs.profile(context).edit().putString(KEY, value).apply()
     }
 
-    /** Copies the picked photo in, since the picker's grant doesn't outlive the activity. Blocks. */
+    /** Copied: the picker's grant dies with the activity. Blocks. */
     fun savePhoto(context: Context, uri: Uri): Boolean = try {
         context.contentResolver.openInputStream(uri).use { input ->
             File(context.filesDir, PHOTO_FILE).outputStream().use { input!!.copyTo(it) }
@@ -71,7 +68,7 @@ object Wallpapers {
         false
     }
 
-    /** The chosen wallpaper for a [width]x[height] screen. Blocks: run it off the main thread. */
+    /** Blocks. */
     fun load(context: Context, width: Int, height: Int): Drawable {
         val manager = WallpaperManager.getInstance(context)
         val bitmap = when (choice(context)) {
@@ -82,7 +79,7 @@ object Wallpapers {
         return bitmap?.let { BitmapDrawable(context.resources, it) } ?: manager.builtInDrawable
     }
 
-    /** The phone's own crop of its wallpaper, where the app may read it (READ_MEDIA_IMAGES). */
+    /** Needs READ_MEDIA_IMAGES. */
     private fun phoneCropped(manager: WallpaperManager): Bitmap? = try {
         (manager.drawable as? BitmapDrawable)?.bitmap
     } catch (e: SecurityException) {
