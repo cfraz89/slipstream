@@ -245,14 +245,7 @@ pub async fn run_video_stream(
 
     // Before the screen stream, or the unit tears the session down when video arrives.
     let mut modes = ResourceController::from_change_modes(&tx.info_cached().modes);
-    if modes.screen.entity() != EntityEnum::Controller {
-        modes.screen.take_by_controller(&Resource::take(
-            ResourceID::MainScreen,
-            ResourceTransferPriority::UserInitiated,
-            ResourceConstraint::Anytime,
-            ResourceConstraint::Anytime,
-        ));
-    }
+    take_screen(&mut modes);
     tx.assert_modes(modes.serialize_to_state()).await?;
     tracing::info!("Asserted screen modes (controller owns screen)");
 
@@ -449,9 +442,20 @@ async fn wait_for_first_keyframe(
     }
 }
 
+fn take_screen(modes: &mut ResourceController) {
+    if modes.screen.entity() != EntityEnum::Controller {
+        modes.screen.take_by_controller(&Resource::take(
+            ResourceID::MainScreen,
+            ResourceTransferPriority::UserInitiated,
+            ResourceConstraint::Anytime,
+            ResourceConstraint::Anytime,
+        ));
+    }
+}
+
 /// Answer the CarPlay control commands the accessory sends over the AirPlay event channel. With no
 /// real iPhone to proxy to, each command just needs acknowledging: ChangeModes gets a mode-state
-/// response, everything else an OK. Touch arrives here too, as `HidSendReport` reports.
+/// response, RequestUI the screen back, everything else an OK. Touch arrives here too, as `HidSendReport` reports.
 async fn handle_accessory_commands(
     tx: AirPlayTransmitterProxyRef,
     mut modes: ResourceController,
@@ -463,6 +467,7 @@ async fn handle_accessory_commands(
 ) {
     let mut touching = [false; 2];
     let mut voice_down = false;
+    let mut voice_screen_taken = false;
     let mut switchgear = crate::hid::devices(
         tx.info_cached()
             .hid_devices
@@ -547,6 +552,29 @@ async fn handle_accessory_commands(
                 // Some units send only prewarm and up, so prewarm counts as the press.
                 let down = !matches!(siri.siri_action, SiriAction::ButtonUp);
                 tracing::info!(action = ?siri.siri_action, "Accessory voice button");
+                // From the unit's own screen: a press brings CarPlay back, holding also opens the assistant.
+                if modes.screen.entity() != EntityEnum::Controller {
+                    cmd.respond_ok();
+                    take_screen(&mut modes);
+                    if let Err(e) = tx.assert_modes(modes.serialize_to_state()).await {
+                        tracing::warn!(?e, "Couldn't take the screen back");
+                    }
+                    voice_screen_taken = true;
+                    continue;
+                }
+                if voice_screen_taken {
+                    if matches!(siri.siri_action, SiriAction::ButtonDown) {
+                        if let Some(key_tx) = &key_tx {
+                            let _ = key_tx.try_send(crate::hid::assist(true));
+                            let _ = key_tx.try_send(crate::hid::assist(false));
+                        }
+                    }
+                    if matches!(siri.siri_action, SiriAction::ButtonUp) {
+                        voice_screen_taken = false;
+                    }
+                    cmd.respond_ok();
+                    continue;
+                }
                 if down != voice_down {
                     voice_down = down;
                     if let Some(key_tx) = &key_tx {
@@ -554,6 +582,14 @@ async fn handle_accessory_commands(
                     }
                 }
                 cmd.respond_ok();
+            }
+            Command::RequestUI(ui) => {
+                tracing::info!(url = ?ui.url, "Accessory asked for CarPlay back");
+                cmd.respond_ok();
+                take_screen(&mut modes);
+                if let Err(e) = tx.assert_modes(modes.serialize_to_state()).await {
+                    tracing::warn!(?e, "Couldn't take the screen back");
+                }
             }
             _ => cmd.respond_ok(),
         }
