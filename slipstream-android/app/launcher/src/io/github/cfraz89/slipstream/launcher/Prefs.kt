@@ -55,7 +55,9 @@ object Prefs {
     fun setRows(context: Context, value: Int) =
         put(context, KEY_ROWS, value.coerceIn(MIN_ROWS, MAX_ROWS))
 
+    /** The grid changes shape, so the launchers showing it refresh. */
     private fun put(context: Context, key: String, value: Int) {
         profile(context).edit().putInt(key, value).apply()
+        ShortcutStore.listeners.forEach { it() }
     }
 }
