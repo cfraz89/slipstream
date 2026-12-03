@@ -55,7 +55,7 @@ fun LauncherCard(context: Context, onChange: () -> Unit) {
 }
 
 @Composable
-private fun Stepper(label: String, min: Int, max: Int, value: Int, write: (Int) -> Unit) {
+fun Stepper(label: String, min: Int, max: Int, value: Int, write: (Int) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 20.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

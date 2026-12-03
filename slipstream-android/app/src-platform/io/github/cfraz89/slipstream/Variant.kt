@@ -249,6 +249,10 @@ object Variant {
         inject(code, down, 0)
     }
 
+    fun remoteButton(code: Int, down: Boolean) {
+        inject(code, down, 0)
+    }
+
     fun key(context: Context, code: Int) {
         key(context, code, true)
         key(context, code, false)

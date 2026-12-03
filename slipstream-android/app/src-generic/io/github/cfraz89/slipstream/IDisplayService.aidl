@@ -96,6 +96,12 @@ interface IDisplayService {
      */
     boolean remoteKey(int code, boolean down) = 30;
 
+    /** KEYCODE_BUTTON_1 to 16 from the remote buttons, on a controller of their own; false without one. */
+    boolean remoteButton(int code, boolean down) = 31;
+
+    /** Adds or removes the remote buttons' controller. */
+    void setRemoteButtons(boolean on) = 32;
+
     /** Shizuku's teardown call. */
     void destroy() = 16777114;
 }

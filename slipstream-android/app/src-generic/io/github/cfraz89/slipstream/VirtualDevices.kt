@@ -21,7 +21,8 @@ class VirtualDevices(private val context: Context) {
     /** [close] closes the device and its display. */
     class Created(val display: VirtualDisplay, val device: Any, val close: () -> Unit)
 
-    class Dpad(private val send: (Int, Boolean) -> Unit) {
+    /** An input device of the VirtualDevice's own, so apps can tell its keys apart. */
+    class Keys(private val send: (Int, Boolean) -> Unit) {
         fun key(code: Int, down: Boolean) = send(code, down)
 
         companion object {
@@ -30,37 +31,40 @@ class VirtualDevices(private val context: Context) {
             private const val ACTION_UP = 1
             /** Made-up USB ids; "sl". */
             private const val VENDOR = 0x736c
-            private const val PRODUCT = 0x0001
+            private const val DPAD_PRODUCT = 0x0001
 
-            /** Null where this Android has no virtual d-pad. Closes with the device. */
-            fun create(device: Any, name: String, displayId: Int): Dpad? = try {
-                val builderClass = Class.forName("android.hardware.input.VirtualDpadConfig\$Builder")
+            /** D-pad keys and back. Null where this Android has none; closes with the device. */
+            fun dpad(device: Any, name: String, displayId: Int) =
+                create(device, "VirtualDpad", name, DPAD_PRODUCT, displayId)
+
+            private fun create(device: Any, kind: String, name: String, product: Int, displayId: Int): Keys? = try {
+                val builderClass = Class.forName("android.hardware.input.${kind}Config\$Builder")
                 val builder = builderClass.getConstructor().newInstance()
                 builderClass.getMethod("setInputDeviceName", String::class.java).invoke(builder, name)
                 builderClass.getMethod("setVendorId", Int::class.javaPrimitiveType).invoke(builder, VENDOR)
-                builderClass.getMethod("setProductId", Int::class.javaPrimitiveType).invoke(builder, PRODUCT)
+                builderClass.getMethod("setProductId", Int::class.javaPrimitiveType).invoke(builder, product)
                 builderClass.getMethod("setAssociatedDisplayId", Int::class.javaPrimitiveType).invoke(builder, displayId)
                 val config = builderClass.getMethod("build").invoke(builder)
-                val dpad = device.javaClass
-                    .getMethod("createVirtualDpad", Class.forName("android.hardware.input.VirtualDpadConfig"))
+                val input = device.javaClass
+                    .getMethod("create$kind", Class.forName("android.hardware.input.${kind}Config"))
                     .invoke(device, config)!!
                 val eventClass = Class.forName("android.hardware.input.VirtualKeyEvent")
                 val eventBuilder = Class.forName("android.hardware.input.VirtualKeyEvent\$Builder")
                 val setKey = eventBuilder.getMethod("setKeyCode", Int::class.javaPrimitiveType)
                 val setAction = eventBuilder.getMethod("setAction", Int::class.javaPrimitiveType)
                 val build = eventBuilder.getMethod("build")
-                val sendEvent = dpad.javaClass.getMethod("sendKeyEvent", eventClass)
-                Dpad { code, down ->
+                val sendEvent = input.javaClass.getMethod("sendKeyEvent", eventClass)
+                Keys { code, down ->
                     val b = eventBuilder.getConstructor().newInstance()
                     setKey.invoke(b, code)
                     setAction.invoke(b, if (down) ACTION_DOWN else ACTION_UP)
-                    sendEvent.invoke(dpad, build.invoke(b))
+                    sendEvent.invoke(input, build.invoke(b))
                 }
             } catch (e: ReflectiveOperationException) {
-                Log.w(TAG, "No virtual d-pad", e)
+                Log.w(TAG, "No virtual $kind", e)
                 null
             } catch (e: RuntimeException) {
-                Log.w(TAG, "No virtual d-pad", e)
+                Log.w(TAG, "No virtual $kind", e)
                 null
             }
         }

@@ -8,7 +8,8 @@ enum class RemoteControl(private val pref: String, val title: String, val icon: 
     APPS("remote_apps", "Apps", R.drawable.ic_sl_apps, true),
     DPAD("remote_dpad", "D-pad", R.drawable.ic_sl_dpad, true),
     MEDIA("remote_media", "Media buttons", R.drawable.ic_sl_music, true),
-    NAV("remote_nav", "Back and home", R.drawable.ic_sl_home, true);
+    NAV("remote_nav", "Back and home", R.drawable.ic_sl_home, true),
+    BUTTONS("remote_buttons_shown", "Remote buttons", R.drawable.ic_sl_remote, false);
 
     fun shown(context: Context) = Variant.prefs(context).getBoolean(pref, byDefault)
 

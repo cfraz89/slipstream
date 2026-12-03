@@ -180,6 +180,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private val background = Executors.newSingleThreadExecutor()
 
     private var controls by mutableStateOf(emptySet<RemoteControl>())
+    private var buttons by mutableStateOf(RemoteButtons.Grid(0, 0, emptyList()))
     /** The head unit launcher's shortcut slots, null where empty. */
     private var slots by mutableStateOf(emptyList<AppEntry?>())
     private var columns by mutableStateOf(Prefs.DEFAULT_COLUMNS)
@@ -257,6 +258,8 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         profile = Profiles.current(this)
         profiles = Profiles.all(this)
         controls = RemoteControl.shown(this)
+        buttons = RemoteButtons.grid(this)
+        if (!preview) background.execute { Variant.syncRemoteButtons(this) }
     }
 
     /** Background thread. */
@@ -300,7 +303,13 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         background.execute { Variant.remote(this, code, down) }
     }
 
-    private fun press(code: Int) {
+    private fun sendButton(code: Int, down: Boolean) {
+        if (preview) return
+        background.execute { Variant.remoteButton(code, down) }
+    }
+
+    private fun press(code: Int, button: Boolean = false) {
+        val send = if (button) ::sendButton else ::send
         send(code, true)
         send(code, false)
     }
@@ -604,11 +613,11 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     if (launcher) {
                         Header(shared, Modifier.fillMaxWidth().padding(bottom = 16.dp))
                         Launcher(Modifier.weight(1f, fill = false).fillMaxWidth().padding(bottom = MODULE_GAP))
-                        Remote(Modifier.fillMaxWidth().padding(bottom = MODULE_GAP), RemoteLayout.ROW)
+                        Remote(Modifier.fillMaxWidth(), RemoteLayout.ROW)
                         DisconnectButton()
                     } else {
                         Header(shared, Modifier.fillMaxWidth())
-                        Remote(Modifier.weight(1f).fillMaxWidth().padding(vertical = 24.dp), RemoteLayout.COLUMN)
+                        Remote(Modifier.weight(1f).fillMaxWidth().padding(top = 24.dp), RemoteLayout.COLUMN)
                         DisconnectButton()
                     }
                 }
@@ -638,7 +647,10 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.shared(shared, STATUS),
                 )
-                ProfileSelector(Modifier)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ProfileSelector(Modifier.weight(1f, fill = false))
+                    if (!preview) EditProfileButton()
+                }
             }
         }
         LaunchedEffect(connected) { refreshProfile() }
@@ -668,6 +680,19 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             )
             Spacer(Modifier.width(6.dp))
             Icon(painterResource(UiR.drawable.ic_sl_expand), "Change profile", tint = onSurface, modifier = Modifier.size(22.dp))
+        }
+    }
+
+    @Composable
+    private fun EditProfileButton() {
+        val id = profile?.id ?: return
+        Box(
+            Modifier.size(44.dp).tappable(CircleShape) {
+                startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_PROFILE, id))
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(UiR.drawable.ic_sl_profiles), "Edit profile", tint = onSurface, modifier = Modifier.size(22.dp))
         }
     }
 
@@ -971,8 +996,30 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         startActivity(Intent(this, SettingsActivity::class.java))
     }
 
+    /** Back and home stand on the left of the other modules. */
     @Composable
     private fun Remote(modifier: Modifier, layout: RemoteLayout) {
+        val others = RemoteControl.DPAD in controls || RemoteControl.MEDIA in controls || RemoteControl.BUTTONS in controls
+        val (navSize, navGap) = when (layout) {
+            RemoteLayout.SIDE -> 60.dp to 12.dp
+            RemoteLayout.WIDE -> 80.dp to 12.dp
+            RemoteLayout.ROW -> 64.dp to 10.dp
+            RemoteLayout.COLUMN -> 88.dp to 16.dp
+        }
+        Row(
+            modifier,
+            horizontalArrangement = Arrangement.spacedBy(MODULE_GAP, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (RemoteControl.NAV in controls) NavButtons(navSize, navGap)
+            // ROW sits above the launcher, which takes what's left, so it keeps its own height.
+            val height = if (layout == RemoteLayout.ROW) Modifier else Modifier.fillMaxHeight()
+            if (others) Modules(Modifier.weight(1f, fill = false).then(height), layout)
+        }
+    }
+
+    @Composable
+    private fun Modules(modifier: Modifier, layout: RemoteLayout) {
         if (layout == RemoteLayout.SIDE) {
             Column(
                 modifier,
@@ -992,7 +1039,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 if (RemoteControl.DPAD in controls) {
                     Box(Modifier.weight(1f, fill = false).widthIn(max = 220.dp).aspectRatio(1f)) { DPad() }
                 }
-                if (RemoteControl.NAV in controls) NavButtons(72.dp, 12.dp)
+                if (RemoteControl.BUTTONS in controls) ButtonGrid(Modifier.fillMaxWidth(), 64.dp)
             }
             return
         }
@@ -1016,29 +1063,31 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     horizontalArrangement = Arrangement.spacedBy(MODULE_GAP, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (RemoteControl.NAV in controls) NavButtons(96.dp, 10.dp)
                     if (RemoteControl.DPAD in controls) {
                         Box(Modifier.weight(1f, fill = false).widthIn(max = 220.dp).aspectRatio(1f)) { DPad() }
                     }
                     if (RemoteControl.MEDIA in controls) media()
+                    if (RemoteControl.BUTTONS in controls) {
+                        ButtonGrid(Modifier.weight(1f, fill = false).widthIn(max = 360.dp), 72.dp)
+                    }
                 }
                 return
             }
-            Row(
+            Column(
                 modifier,
-                horizontalArrangement = Arrangement.spacedBy(MODULE_GAP, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(MODULE_GAP, Alignment.CenterVertically),
             ) {
-                if (RemoteControl.DPAD in controls) Box(Modifier.size(COMPACT_DPAD)) { DPad() }
-                if (RemoteControl.MEDIA in controls || RemoteControl.NAV in controls) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(MODULE_GAP),
+                if (RemoteControl.DPAD in controls || RemoteControl.MEDIA in controls) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(MODULE_GAP, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        if (RemoteControl.DPAD in controls) Box(Modifier.size(COMPACT_DPAD)) { DPad() }
                         if (RemoteControl.MEDIA in controls) media()
-                        if (RemoteControl.NAV in controls) NavButtons(68.dp, 10.dp)
                     }
                 }
+                if (RemoteControl.BUTTONS in controls) ButtonGrid(Modifier.fillMaxWidth(), 64.dp)
             }
             return
         }
@@ -1062,13 +1111,13 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     DPad()
                 }
             }
-            if (RemoteControl.NAV in controls) NavButtons(108.dp, 20.dp)
+            if (RemoteControl.BUTTONS in controls) ButtonGrid(Modifier.fillMaxWidth(), 80.dp)
         }
     }
 
     @Composable
     private fun NavButtons(size: Dp, gap: Dp) {
-        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             KeyButton(KeyEvent.KEYCODE_BACK, R.drawable.ic_sl_nav_back, "Back", size)
             KeyButton(KEYCODE_HOME, R.drawable.ic_sl_nav_home, "Home", size)
         }
@@ -1110,18 +1159,20 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
+    /** [button] sends from the remote buttons' keyboard. */
     @Composable
-    private fun Modifier.keyPress(code: Int, description: String): Modifier {
+    private fun Modifier.keyPress(code: Int, description: String, button: Boolean = false): Modifier {
         val view = LocalView.current
         var pressed by remember { mutableStateOf(false) }
+        val send = if (button) ::sendButton else ::send
         return this
             .background(if (pressed) onSurface.copy(alpha = 0.16f) else Color.Transparent)
             .semantics {
                 role = Role.Button
                 contentDescription = description
-                onClick { press(code); true }
+                onClick { press(code, button); true }
             }
-            .pointerInput(code) {
+            .pointerInput(code, button) {
                 awaitEachGesture {
                     awaitFirstDown().consume()
                     pressed = true
@@ -1135,19 +1186,49 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     }
 
     @Composable
+    private fun ButtonGrid(modifier: Modifier, height: Dp) {
+        val grid = buttons
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (r in 0 until grid.rows) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (c in 0 until grid.columns) {
+                        val index = r * grid.columns + c
+                        val label = grid.label(index)
+                        Box(
+                            Modifier.weight(1f).height(height).clip(RoundedCornerShape(16.dp)).background(neutral)
+                                .keyPress(RemoteButtons.code(index), label, button = true),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                label,
+                                style = hudText(16.sp, FontWeight.SemiBold, onSurface),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
     private fun SettingsButton() {
         Box(
-            Modifier.size(48.dp).tappable(CircleShape, onClick = ::openSettings).background(neutral),
+            Modifier.size(48.dp).tappable(CircleShape, onClick = ::openSettings),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(UiR.drawable.ic_sl_profiles), "Profiles", tint = onSurface, modifier = Modifier.size(24.dp))
+            Icon(painterResource(UiR.drawable.ic_sl_settings), "Settings", tint = onSurface, modifier = Modifier.size(24.dp))
         }
     }
 
     @Composable
     private fun DisconnectButton() {
+        // The margin is the button's own, so every layout keeps it clear of what's above.
         Box(
             Modifier
+                .padding(top = MODULE_GAP)
                 .height(52.dp)
                 .widthIn(min = 160.dp)
                 .tappable(CircleShape, onClick = ::end)

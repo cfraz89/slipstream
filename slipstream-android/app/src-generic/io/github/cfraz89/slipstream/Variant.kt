@@ -210,11 +210,12 @@ object Variant {
                 hideRemote()
             }
         }
-        val close = ShizukuDisplay.open(target, width, height, density, appFor(context))
+        val close = ShizukuDisplay.open(target, width, height, density, appFor(context), LAUNCHER)
         if (close == null) {
             Log.e(TAG, "No display: Shizuku isn't running or hasn't let Slipstream in")
             return null
         }
+        syncRemoteButtons(context)
         showRemote(context)
         return Runnable {
             hideRemote()
@@ -291,7 +292,7 @@ object Variant {
     fun key(context: Context, code: Int, down: Boolean) {
         when (code) {
             KEYCODE_HOME -> if (down) goHome(context)
-            KeyEvent.KEYCODE_VOICE_ASSIST -> if (down) voice()
+            KeyEvent.KEYCODE_VOICE_ASSIST, KeyEvent.KEYCODE_ASSIST -> if (down) voice()
             else -> inject(code, down, 0)
         }
     }
@@ -310,6 +311,29 @@ object Variant {
         val display = ShizukuDisplay.active ?: return
         try {
             if (!display.remoteKey(code, down)) display.key(code, down, 0)
+        } catch (e: RemoteException) {
+            Log.w(TAG, "Key $code lost", e)
+        }
+    }
+
+    fun syncRemoteButtons(context: Context) {
+        val display = ShizukuDisplay.active ?: return
+        try {
+            display.setRemoteButtons(RemoteControl.BUTTONS.shown(context))
+        } catch (e: RemoteException) {
+            Log.w(TAG, "Couldn't update the remote buttons controller", e)
+        }
+    }
+
+    /** From the remote buttons' controller where there is one. */
+    fun remoteButton(code: Int, down: Boolean) {
+        if (AndroidAuto.active) {
+            AndroidAuto.remote(code, down)
+            return
+        }
+        val display = ShizukuDisplay.active ?: return
+        try {
+            if (!display.remoteButton(code, down)) display.key(code, down, 0)
         } catch (e: RemoteException) {
             Log.w(TAG, "Key $code lost", e)
         }

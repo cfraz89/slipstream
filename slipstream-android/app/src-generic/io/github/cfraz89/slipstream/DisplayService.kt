@@ -39,8 +39,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             (1 shl 6) or // SUPPORTS_TOUCH
             (1 shl 8) or // DESTROY_CONTENT_ON_REMOVAL
             (1 shl 10) or // TRUSTED
-            (1 shl 14) or // OWN_FOCUS
-            (1 shl 16) // STEAL_TOP_FOCUS_DISABLED: keeps its tasks off the top of the phone's Recents
+            (1 shl 14) // OWN_FOCUS
 
         /** In Downloads so users can send it without adb. */
         const val SYSTEM_LOG = "/sdcard/Download/slipstream-system.log"
@@ -61,6 +60,9 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         const val PRIMARY_JOIN_MS = 20_000L
         const val PRIMARY_POLL_MS = 500L
         const val WIFI_ON_MS = 5_000L
+        const val ASSISTANT_WAIT_MS = 3_000L
+        const val BUTTONS_NAME = "Slipstream remote buttons"
+        const val BUTTONS_PORT = "slipstream-buttons"
         val MAC = Regex("MAC: ([0-9a-fA-F:]{17})")
 
         /** The IME defaults to the phone's display. Needs INTERNAL_SYSTEM_WINDOW and a trusted display. */
@@ -107,7 +109,10 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
 
     private var display: VirtualDisplay? = null
     private var closeDevice: (() -> Unit)? = null
-    private var remote: VirtualDevices.Dpad? = null
+    private var remote: VirtualDevices.Keys? = null
+    private var remoteButtons: UhidGamepad? = null
+    /** Its input device id, found once Android has it. */
+    private var buttonsDevice: Int? = null
     /** Width, height, density. */
     private var size = Triple(0, 0, 0)
     private var awake: StayAwake? = null
@@ -167,7 +172,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             fingers = Fingers()
             val id = created.display.displayId
             Log.i(TAG, "Display $id at ${width}x$height, ${density}dpi")
-            remote = device?.let { VirtualDevices.Dpad.create(it.device, "Slipstream remote", id) }
+            remote = device?.let { VirtualDevices.Keys.dpad(it.device, "Slipstream remote", id) }
             awake = StayAwake(shellContext()).also { it.start() }
             keyboardHere(id)
             id
@@ -254,6 +259,46 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         }
     }
 
+    /**
+     * Injected onto the display as the controller's: its own reports, tied to the display, would
+     * move the phone's top focus there each press, stalling input on a transition timeout.
+     */
+    @Synchronized
+    override fun remoteButton(code: Int, down: Boolean): Boolean {
+        if (remoteButtons == null || code - KeyEvent.KEYCODE_BUTTON_1 !in 0 until UhidGamepad.BUTTONS) return false
+        val id = displayId ?: return false
+        val device = buttonsDevice ?: InputDevice.getDeviceIds().firstOrNull {
+            InputDevice.getDevice(it)?.name == BUTTONS_NAME
+        }?.also { buttonsDevice = it } ?: return false
+        val now = SystemClock.uptimeMillis()
+        val event = KeyEvent(
+            now, now, if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, code, 0, 0,
+            device, 0, 0, InputDevice.SOURCE_KEYBOARD,
+        )
+        return try {
+            inject(event, id)
+            true
+        } catch (e: ReflectiveOperationException) {
+            Log.w(TAG, "Remote button $code lost", e)
+            false
+        }
+    }
+
+    @Synchronized
+    override fun setRemoteButtons(on: Boolean) {
+        if (on && remoteButtons == null) {
+            remoteButtons = UhidGamepad.create(BUTTONS_NAME, BUTTONS_PORT)
+        } else if (!on && remoteButtons != null) {
+            dropButtons()
+        }
+    }
+
+    private fun dropButtons() {
+        remoteButtons?.close()
+        remoteButtons = null
+        buttonsDevice = null
+    }
+
     @Synchronized
     override fun launch(component: String) = start(component)
 
@@ -312,14 +357,45 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         run("am", "start", "--display", "0", "-n", component)
     }
 
-    /** An activity, since the assistant key's overlay only shows on the phone. */
-    @Synchronized
+    /** The assistant opens on the phone; its activity is unexported, so it's moved over once up. */
     override fun voice() {
         val id = displayId ?: return
-        run(
-            "am", "start", "--display", id.toString(),
-            "-a", "android.intent.action.VOICE_COMMAND", "-f", "0x10000000",
-        )
+        val assistant = ComponentName.unflattenFromString(run("settings", "get", "secure", "assistant").trim())
+            ?.packageName ?: return
+        run("input", "-d", "0", "keyevent", "KEYCODE_ASSIST")
+        Thread {
+            val deadline = SystemClock.elapsedRealtime() + ASSISTANT_WAIT_MS
+            while (SystemClock.elapsedRealtime() < deadline) {
+                if (moveTopOver(assistant, id)) return@Thread
+                SystemClock.sleep(100)
+            }
+            Log.w(TAG, "The assistant didn't open on the phone")
+        }.start()
+    }
+
+    /** Moves the phone's top task over if [app] owns it. */
+    @Synchronized
+    private fun moveTopOver(app: String, id: Int): Boolean = try {
+        val atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)
+        val top = (atm.javaClass
+            .getMethod("getAllRootTaskInfosOnDisplay", Int::class.javaPrimitiveType)
+            .invoke(atm, 0 /* DEFAULT_DISPLAY */) as List<*>).firstOrNull()
+        val owner = top?.let { (it.javaClass.getField("topActivity").get(it) as? ComponentName)?.packageName }
+        if (owner == app) {
+            atm.javaClass
+                .getMethod("moveRootTaskToDisplay", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+                .invoke(atm, top.javaClass.getField("taskId").getInt(top), id)
+            Log.i(TAG, "Moved the assistant over from the phone")
+            true
+        } else {
+            false
+        }
+    } catch (e: ReflectiveOperationException) {
+        Log.w(TAG, "Couldn't move the assistant over", e)
+        true
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "Couldn't move the assistant over", e)
+        true
     }
 
     override fun topPackage(): String? {
@@ -511,6 +587,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         display?.release()
         display = null
         remote = null
+        dropButtons()
         try {
             closeDevice?.invoke()
         } catch (e: ReflectiveOperationException) {

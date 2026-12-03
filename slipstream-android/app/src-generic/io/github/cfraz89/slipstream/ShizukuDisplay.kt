@@ -78,17 +78,18 @@ object ShizukuDisplay {
     }
 
     /**
-     * Resumes the kept display, else creates one showing the phone's current app or [app]. Returns
-     * what detaches it; null without Shizuku.
+     * Resumes the kept display, else creates one showing the phone's current app or [app], over
+     * [home] so backing out lands there. Returns what detaches it; null without Shizuku.
      */
-    fun open(target: Surface, width: Int, height: Int, density: Int, app: String): Runnable? {
+    fun open(target: Surface, width: Int, height: Int, density: Int, app: String, home: String): Runnable? {
         val s = bind() ?: return null
         return try {
             if (s.resume(target, width, height, density) >= 0) {
                 Log.i(TAG, "Display back as the last session left it")
             } else {
                 if (s.create(target, width, height, density) < 0) return null
-                if (!s.bringFromPhone(Variant.APP_ID)) s.launch(app)
+                s.launch(home)
+                if (!s.bringFromPhone(Variant.APP_ID) && app != home) s.launch(app)
                 Log.i(TAG, "Display up")
             }
             active = s

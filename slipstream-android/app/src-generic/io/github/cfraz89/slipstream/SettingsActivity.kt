@@ -79,6 +79,8 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
 
     companion object {
         private const val STATE_EDITING = "editing"
+        /** A profile id to open straight into; back then closes settings. */
+        const val EXTRA_PROFILE = "io.github.cfraz89.slipstream.settings.PROFILE"
         private const val DISCOVERABLE_SECONDS = 300
         const val SHIZUKU_PACKAGE = SetupIssue.SHIZUKU_PACKAGE
 
@@ -100,10 +102,16 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     /** Bumped by [refresh] to re-read everything. */
     private var revision by mutableIntStateOf(0)
     private var dialog by mutableStateOf<Dialog?>(null)
+    private var direct: String? = null
+
+    private fun closeProfile() {
+        if (editing == direct) finish() else editing = null
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        editing = savedInstanceState?.getString(STATE_EDITING)
+        direct = intent.getStringExtra(EXTRA_PROFILE)
+        editing = savedInstanceState?.getString(STATE_EDITING) ?: direct
         window.setDecorFitsSystemWindows(false)
         Shizuku.addRequestPermissionResultListener(shizukuResult)
         Profiles.global(this).registerOnSharedPreferenceChangeListener(prefsChanged)
@@ -183,7 +191,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     @Composable
     private fun ProfileList(scroll: ScrollState) {
         key(revision) { Page(scroll) {
-            TopBar("Profiles", ::finish)
+            TopBar("Settings", ::finish)
             val unpaired = permissionsGranted() && bluetoothOn() && pairedDevices(this@SettingsActivity).isEmpty()
             if (unpaired) {
                 Spacer(Modifier.height(12.dp))
@@ -198,7 +206,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     /** Changes to the session's profile apply mid-session. */
     @Composable
     private fun ProfileScreen(id: String) {
-        BackHandler { editing = null }
+        BackHandler(onBack = ::closeProfile)
         val scroll = rememberScrollState()
         fun read() = Profiles.all(this).firstOrNull { it.id == id }
         // Outside the key, so typing doesn't rebuild under the text field.
@@ -209,7 +217,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         // Re-read each rebuild so a just-saved name or icon isn't overwritten.
         key(revision, id) { read()?.let { profile -> Page(scroll) {
             val isDefault = Profiles.default(this@SettingsActivity).id == profile.id
-            TopBar(if (isDefault) profile.name else title.ifBlank { profile.name }) { editing = null }
+            TopBar(if (isDefault) profile.name else title.ifBlank { profile.name }, ::closeProfile)
             EnabledSwitch(profile.id, isDefault)
             Column(Modifier.alpha(dim).then(if (enabled) Modifier else Modifier.noTaps())) {
                 PreviewButtons()
@@ -385,8 +393,10 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                 val shown = control.shown(context)
                 ListRow(Leading.Glyph(control.icon), control.title, trailing = { RowSwitch(shown) }) {
                     control.setShown(context, !shown)
+                    if (control == RemoteControl.BUTTONS) Variant.syncRemoteButtons(context)
                     revision++
                 }
+                if (control == RemoteControl.BUTTONS && shown) RemoteButtonsRow(context) { revision++ }
             }
         }
     }
@@ -398,7 +408,8 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             if (SlipstreamMode.isOn(context)) {
                 FilledButton("Preview Display") { startActivity(Profiles.editing(context, Intent(context, PreviewActivity::class.java))) }
             }
-            FilledButton("Preview Phone Remote") { PhoneRemoteActivity.preview(context) }
+            // Opened from the remote, back is the preview.
+            if (direct == null) FilledButton("Preview Phone") { PhoneRemoteActivity.preview(context) }
         }
     }
 
