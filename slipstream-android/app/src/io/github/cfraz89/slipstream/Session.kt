@@ -90,6 +90,9 @@ class Session(
         val unit = HeadUnit(bluetoothName, name, model, manufacturer, vehicle)
         headUnit = unit
         Mappings.identified(context, unit)
+        Variant.reportContext(
+            "head_unit", mapOf("name" to name, "model" to model, "manufacturer" to manufacturer, "vehicle" to vehicle),
+        )
     }
 
     /** After a mid-session profile switch. */
@@ -122,6 +125,13 @@ class Session(
     ) {
         streamed = true
         Log.i(TAG, "Streaming at ${width}x$height, ${dpi.roundToInt()} dpi")
+        Variant.reportContext(
+            "display",
+            mapOf(
+                "width" to width, "height" to height, "fps" to fps, "view_x" to viewX, "view_y" to viewY,
+                "view_width" to viewWidth, "view_height" to viewHeight, "hevc" to hevc, "dpi" to dpi,
+            ),
+        )
         val unit = try {
             socket.remoteDevice.name
         } catch (e: SecurityException) {

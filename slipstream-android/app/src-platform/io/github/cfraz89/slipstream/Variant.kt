@@ -66,6 +66,8 @@ object Variant {
 
     val REPORTER: Native.Reporter? = null
 
+    fun reportContext(name: String, values: Map<String, Any?>) {}
+
     fun foregroundServiceTypes() = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
 
     fun onStartCommand(service: Service, intent: Intent?) = Service.START_STICKY

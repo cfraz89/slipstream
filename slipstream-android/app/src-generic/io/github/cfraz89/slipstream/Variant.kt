@@ -30,6 +30,8 @@ object Variant {
     val NOTIFICATION_ICON = R.drawable.ic_sl_notify
     const val LOG_FILE = "slipstream.log"
     val REPORTER: Native.Reporter? get() = Reports.CORE
+
+    fun reportContext(name: String, values: Map<String, Any?>) = Reports.context(name, values)
     /** Constant for the shell server, which has no app context. */
     const val APP_ID = "io.github.cfraz89.slipstream"
 

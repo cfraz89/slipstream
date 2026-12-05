@@ -24,6 +24,7 @@ object Reports {
     /** Log attached to each error: a few minutes' worth. */
     private const val LOG_TAIL = 256 shl 10
     private const val PANIC_FLUSH_MS = 2000L
+    private const val MAX_CACHE_ITEMS = 1000
 
     fun apply(context: Context) {
         val app = context.applicationContext
@@ -36,6 +37,8 @@ object Reports {
             options.isSendDefaultPii = false
             options.maxBreadcrumbs = 200
             options.maxAttachmentSize = MAX_ATTACHMENT
+            // A ride on the head unit's offline WiFi queues a log envelope every few seconds.
+            options.maxCacheItems = MAX_CACHE_ITEMS
             options.logs.isEnabled = true
             options.beforeSend = SentryOptions.BeforeSendCallback { event, hint ->
                 logTail(app)?.let { hint.addAttachment(Attachment(it, Variant.LOG_FILE, "text/plain")) }
@@ -47,6 +50,16 @@ object Reports {
     fun configured(context: Context) = context.getString(R.string.sentry_dsn).isNotEmpty()
 
     fun on() = Sentry.isEnabled()
+
+    /** On every later event, and as `name.key` attributes on every later log line. */
+    fun context(name: String, values: Map<String, Any?>) {
+        if (!Sentry.isEnabled()) return
+        val set = values.filterValues { it != null }
+        Sentry.configureScope { scope ->
+            scope.setContexts(name, set)
+            set.forEach { (key, value) -> scope.setAttribute("$name.$key", value) }
+        }
+    }
 
     /** Errors and panics also become events. */
     val CORE = Native.Reporter { priority, target, message ->
