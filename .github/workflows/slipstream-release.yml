@@ -1,5 +1,5 @@
 # Slipstream built in slipstream-android/Containerfile, signed with the release key and published as a
-# GitHub release, where Obtainium picks it up. Started by pushing a slipstream-v<versionName> tag:
+# GitHub release, where the app's update check picks it up. Started by pushing a slipstream-v<versionName> tag:
 # `just slipstream-release`. A version with a hyphen (0.7.0-beta1) is a pre-release. Run by hand,
 # it only builds, the APK kept as the run's artifact.
 #
@@ -129,5 +129,7 @@ jobs:
           notes="${notes:-First release}"$'\n\n'"$(cat slipstream-android/known-to-work.md)"
           prerelease=""
           case "$VERSION" in *-*) prerelease=--prerelease ;; esac
-          gh release create "$tag" target/Slipstream-$VERSION.apk --verify-tag \
+          # A fixed name, so releases/latest/download/Slipstream.apk always gets the newest.
+          cp target/Slipstream-$VERSION.apk target/Slipstream.apk
+          gh release create "$tag" target/Slipstream.apk --verify-tag \
             --title "Slipstream $VERSION" --notes "$notes" $prerelease

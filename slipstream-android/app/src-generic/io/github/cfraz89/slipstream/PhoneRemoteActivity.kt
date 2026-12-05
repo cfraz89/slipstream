@@ -799,6 +799,8 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         Column(Modifier.fillMaxSize().background(surface).safeDrawingPadding().padding(24.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { Title(shared) }
+                EnabledSwitch()
+                Spacer(Modifier.width(8.dp))
                 SettingsButton()
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -809,7 +811,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Pulse(wait, shared, Modifier.weight(1f).fillMaxWidth())
-                            EnabledSwitch()
                         }
                         Spacer(Modifier.width(24.dp))
                         Column(
@@ -827,7 +828,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Pulse(wait, shared, Modifier.fillMaxWidth().height(PULSE))
-                        EnabledSwitch()
                         Spacer(Modifier.height(24.dp))
                         Waiting(wait, shared)
                     }
@@ -967,29 +967,33 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
     @Composable
     private fun EnabledSwitch() {
-        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Enabled", style = hudText(17.sp, FontWeight.Medium, onSurface))
-            Spacer(Modifier.width(16.dp))
-            Switch(
-                checked = listening,
-                onCheckedChange = { on ->
-                    SlipstreamMode.setListening(this@PhoneRemoteActivity, on)
-                    if (on) {
-                        SlipstreamMode.listen(this@PhoneRemoteActivity)
-                    } else {
-                        stopService(Intent(this@PhoneRemoteActivity, SlipstreamService::class.java))
-                    }
-                    listening = on
-                },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = onPrimaryContainer,
-                    checkedTrackColor = primaryContainer,
-                    uncheckedThumbColor = onSurfaceVariant,
-                    uncheckedTrackColor = neutral,
-                    uncheckedBorderColor = onSurfaceVariant,
-                ),
-            )
-        }
+        Text("Enabled", style = hudText(15.sp, FontWeight.Medium, onSurfaceVariant))
+        Spacer(Modifier.width(10.dp))
+        Switch(
+            checked = listening,
+            onCheckedChange = { on ->
+                SlipstreamMode.setListening(this@PhoneRemoteActivity, on)
+                if (on) {
+                    SlipstreamMode.listen(this@PhoneRemoteActivity)
+                } else {
+                    stopService(Intent(this@PhoneRemoteActivity, SlipstreamService::class.java))
+                }
+                listening = on
+            },
+            thumbContent = if (listening) {
+                { Icon(painterResource(UiR.drawable.ic_sl_check), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
+            } else {
+                null
+            },
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = onPrimaryContainer,
+                checkedTrackColor = primaryContainer,
+                checkedIconColor = primaryContainer,
+                uncheckedThumbColor = onSurfaceVariant,
+                uncheckedTrackColor = neutral,
+                uncheckedBorderColor = onSurfaceVariant,
+            ),
+        )
     }
 
     @Composable

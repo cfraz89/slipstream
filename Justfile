@@ -150,8 +150,8 @@ motopod: (_gradle ":motopod:motopodApk")
     ls -l target/Motopod.apk
 
 # Slipstream released: tags HEAD slipstream-v<versionName> and pushes the tag, and GitHub Actions
-# (.github/workflows/slipstream-release.yml) builds, signs and publishes it, where Obtainium picks
-# it up. Bump versionCode and versionName in slipstream-android/gradle/slipstream/build.gradle.kts
+# (.github/workflows/slipstream-release.yml) builds, signs and publishes it, where the app's update
+# check picks it up. Bump versionCode and versionName in slipstream-android/gradle/slipstream/build.gradle.kts
 # first; commit and push. A version with a hyphen (0.7.0-beta1) is a pre-release.
 [script('bash')]
 slipstream-release:

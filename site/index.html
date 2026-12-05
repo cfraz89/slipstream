@@ -214,7 +214,7 @@
       <p class="lede">Slipstream puts your Android phone on the screen in your motorcycle or car. You can run any Android app there, and the touchscreen works.</p>
       <div class="buttons">
         <a class="btn primary" href="#install">Install</a>
-        <a class="btn secondary" href="https://github.com/cfraz89/slipstream/releases">Download APK</a>
+        <a class="btn secondary" href="https://github.com/cfraz89/slipstream/releases/latest/download/Slipstream.apk">Download APK</a>
       </div>
     </div>
     <img class="photo" src="images/hero.webp" width="1000" height="1333" alt="Slipstream's home screen on a CFMOTO 1000MT-X dash, below the bike's own gauges">
@@ -295,11 +295,14 @@
         <div class="step-grid">
           <div>
             <h3>Install Slipstream</h3>
+            <div class="buttons">
+              <a class="btn primary" href="https://github.com/cfraz89/slipstream/releases/latest/download/Slipstream.apk">Download Slipstream</a>
+            </div>
             <ol>
-              <li>On your phone, download the APK from <a href="https://github.com/cfraz89/slipstream/releases/latest">Slipstream's latest release</a> and open it.</li>
+              <li>On your phone, tap <strong>Download Slipstream</strong> and open the APK.</li>
               <li>If Android asks, allow your browser to install apps.</li>
             </ol>
-            <p>Slipstream checks for updates itself, and shows an <strong>Update</strong> button on its main screen when there's a new version. If you'd rather use <a href="https://github.com/ImranR98/Obtainium">Obtainium</a>, add <code>https://github.com/cfraz89/slipstream</code> there instead.</p>
+            <p>Slipstream checks for updates itself, and shows an <strong>Update</strong> button on its main screen when there's a new version.</p>
           </div>
         </div>
       </li>
@@ -309,12 +312,13 @@
             <h3>Pair with wireless debugging</h3>
             <p>Slipstream starts a service of its own through Android's wireless debugging, for what normal apps can't do: create the second screen, send touches to it, and connect to the dash's Wi-Fi. It doesn't need root, and you only pair once.</p>
             <ol>
-              <li>Connect your phone to Wi-Fi. Wireless debugging needs it to start.</li>
-              <li>Open Slipstream and tap <strong>Open</strong> next to <em>Developer options off</em>, then tap <strong>Build number</strong> seven times.</li>
-              <li>Go back to Slipstream and tap <strong>Open</strong> next to <em>Wireless debugging off</em>. Turn on <strong>Wireless debugging</strong>.</li>
-              <li>Go back to Slipstream and tap <strong>Pair</strong>. In wireless debugging, tap <strong>Pair device with pairing code</strong>, then pull down Slipstream's notification, tap <strong>Enter code</strong> and type the code.</li>
+              <li>Connect your phone to Wi-Fi. Wireless debugging needs it the first time.</li>
+              <li>Turn on Developer options: in <strong>Settings → About phone</strong>, tap <strong>Build number</strong> seven times.</li>
+              <li>Open Slipstream and tap <strong>Open</strong> next to <em>Wireless debugging off</em>. Turn on <strong>Wireless debugging</strong> and allow it on this network.</li>
+              <li>Go back to Slipstream and tap <strong>Pair</strong>, then <strong>Enable</strong>, and turn on Slipstream's accessibility service. Slipstream opens the pairing dialog and reads the code itself, then turns the accessibility service off again. If the switch is greyed out, open Slipstream's App info, tap <strong>⋮</strong> and allow restricted settings.</li>
             </ol>
-            <p>Slipstream then sets up its other permissions and turns on Bluetooth for you. After a restart it turns wireless debugging back on and starts its service by itself, once the phone is on Wi-Fi.</p>
+            <p>If you'd rather not use the accessibility service, tap <strong>Pair Manually</strong> instead. In wireless debugging, tap <strong>Pair device with pairing code</strong>, then pull down Slipstream's notification, tap <strong>Enter code</strong> and type the code.</p>
+            <p>Slipstream then grants its other permissions and turns on USB debugging, which keeps its service running away from Wi-Fi. Turn Bluetooth on if Slipstream asks. After a restart, it starts its service by itself on Wi-Fi, or once it joins the dash's Wi-Fi.</p>
             <p>If you use a VPN or Tailscale, you'll need to exclude Slipstream from it (usually called split tunneling). Otherwise the picture won't reach the dash.</p>
           </div>
         </div>

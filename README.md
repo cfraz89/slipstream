@@ -41,9 +41,8 @@ Tested on:
 
 Other phones and dashes may work, but I haven't tried them.
 
-Download the APK from the [latest release](https://github.com/cfraz89/slipstream/releases/latest)
-and open it. Slipstream checks for updates itself and offers them on its main screen; or add
-`https://github.com/cfraz89/slipstream` to [Obtainium](https://obtainium.imranr.dev/).
+[Download Slipstream](https://github.com/cfraz89/slipstream/releases/latest/download/Slipstream.apk)
+and open the APK. Slipstream checks for updates itself and offers them on its main screen.
 
 Slipstream starts a service of its own through Android's wireless debugging, which it pairs with
 once. When you open Slipstream, it lists anything still left to set up (Developer options, wireless
