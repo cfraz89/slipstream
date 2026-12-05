@@ -103,7 +103,7 @@ jobs:
         run: |
           if [ -z "$SENTRY_AUTH_TOKEN" ]; then echo "No SENTRY_AUTH_TOKEN: symbols not uploaded"; exit 0; fi
           curl -sL https://sentry.io/get-cli/ | INSTALL_DIR=$RUNNER_TEMP sh
-          $RUNNER_TEMP/sentry-cli debug-files upload \
+          $RUNNER_TEMP/sentry debug-files upload \
             target/gradle-cargo/aarch64-linux-android/release/libslipstream_android.so
 
       - name: Keep the APK
