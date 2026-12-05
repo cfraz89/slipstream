@@ -109,7 +109,7 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
                 val close = Variant.openPreview(this@PreviewActivity, width, displayHeight, density, r.start())
                 if (close == null) {
                     runOnUiThread {
-                        Toast.makeText(this@PreviewActivity, "Shizuku isn't running", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@PreviewActivity, "Slipstream's service isn't running", Toast.LENGTH_SHORT).show()
                         finish()
                     }
                     return@execute
@@ -162,7 +162,7 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
             // A check in flight may return after the preview closed.
             if (isDestroyed || background.isShutdown) return
             background.execute {
-                val top = ShizukuDisplay.topPackage()
+                val top = Shell.topPackage()
                 main.post {
                     if (isDestroyed) return@post
                     if (top != null) {

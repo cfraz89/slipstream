@@ -105,6 +105,7 @@ class Session(
                 override fun joined(iface: String, mac: String) {
                     status("Starting the stream")
                     Native.wifiJoined(handle, iface, mac)
+                    Variant.accessoryWifiJoined(context)
                 }
 
                 override fun failed(reason: String) {

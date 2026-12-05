@@ -22,7 +22,7 @@ import io.github.cfraz89.slipstream.aa.AndroidAuto
 import java.io.File
 import java.io.IOException
 
-/** The generic build: a normal app, using Shizuku for what the platform build gets as a system app. */
+/** The generic build: a normal app, using its shell server for what the platform build gets as a system app. */
 object Variant {
     private const val TAG = "slipstream"
 
@@ -30,7 +30,7 @@ object Variant {
     val NOTIFICATION_ICON = R.drawable.ic_sl_notify
     const val LOG_FILE = "slipstream.log"
     val REPORTER: Native.Reporter? get() = Reports.CORE
-    /** Shizuku's service component is built statically. */
+    /** Constant for the shell server, which has no app context. */
     const val APP_ID = "io.github.cfraz89.slipstream"
 
     private var logcat: java.lang.Process? = null
@@ -79,12 +79,12 @@ object Variant {
 
     /**
      * Kills the process after teardown, to drop the native session, listeners and network
-     * requests, unless one of its screens is showing. Shizuku is unbound after the WiFi is released.
+     * requests, unless one of its screens is showing. The kept display goes after the WiFi is released.
      */
     fun onServiceDestroyed(service: Service) {
         PhoneRemoteActivity.close()
         AccessoryWifi.afterShell {
-            ShizukuDisplay.unbind()
+            Shell.unbind()
             Handler(Looper.getMainLooper()).postDelayed({
                 val state = ActivityManager.RunningAppProcessInfo()
                 ActivityManager.getMyMemoryState(state)
@@ -127,21 +127,21 @@ object Variant {
 
     fun disconnect(device: BluetoothDevice) {}
 
-    fun cycleBluetooth() = ShizukuDisplay.cycleBluetooth()
+    fun cycleBluetooth() = Shell.cycleBluetooth()
 
     /**
      * Apps get a placeholder address; the CFMOTO checks the real one in CarPlayAvailability. Cached
-     * so Android Auto works without Shizuku.
+     * so Android Auto works without the shell server.
      */
     fun bluetoothAddress(context: Context, adapter: BluetoothAdapter): String? {
         rememberBluetoothAddress(context)?.let { return it }
-        Log.w(TAG, "No Bluetooth address from Shizuku; the head unit gets a placeholder")
+        Log.w(TAG, "No Bluetooth address from the shell server; the head unit gets a placeholder")
         return adapter.address
     }
 
     /** Blocks. */
     fun rememberBluetoothAddress(context: Context): String? {
-        val read = ShizukuDisplay.bluetoothAddress()
+        val read = Shell.bluetoothAddress()
         if (read != null) {
             Profiles.global(context).edit().putString("bluetooth_address", read).apply()
             return read
@@ -154,30 +154,44 @@ object Variant {
     fun setupIssues(context: Context) = SetupIssue.of(context).map { it.text }
 
     /**
-     * Why a session can't start: Slipstream mode needs Shizuku for the display, and the CFMOTO
+     * Why a session can't start: Slipstream mode needs the shell server for the display, and the CFMOTO
      * won't answer until the real Bluetooth address has been read once.
      */
     fun blocker(context: Context): String? {
-        val problem = ShizukuDisplay.problem() ?: return null
+        val problem = Shell.problem() ?: return null
         return when {
-            SlipstreamMode.isOn(context) -> problem
+            // Paired, it can start over the head unit's WiFi before the display opens.
+            SlipstreamMode.isOn(context) -> problem.takeUnless { ServerStarter.paired(context) }
             knowsBluetoothAddress(context) -> null
             else -> "$problem, and Slipstream hasn't read the phone's Bluetooth address yet"
         }
     }
 
-    /** The head unit may check it against its AP's station list. Null without Shizuku. */
-    fun interfaceMac(iface: String) = ShizukuDisplay.interfaceMac(iface)
+    /** The head unit may check it against its AP's station list. Null without the shell server. */
+    fun interfaceMac(iface: String) = Shell.interfaceMac(iface)
 
     /**
      * Joins the head unit's AP as the primary network, so the radio stays on one channel. False
      * where it can't, for a local-only request instead. Blocks.
      */
-    fun joinPrimary(ssid: String, passphrase: String?) = ShizukuDisplay.joinPrimary(ssid, passphrase)
+    fun joinPrimary(ssid: String, passphrase: String?) = Shell.joinPrimary(ssid, passphrase)
+
+    /**
+     * After a reboot away from known Wi-Fi, the head unit's is the first network wireless debugging
+     * can start the server over.
+     */
+    fun accessoryWifiJoined(context: Context) {
+        if (Shell.available() || !ServerStarter.paired(context)) return
+        val app = context.applicationContext
+        Thread({
+            Log.i(TAG, "Starting the server over the accessory's WiFi")
+            if (!ServerStarter.start(app)) Log.w(TAG, "Couldn't start the server over the accessory's WiFi: ${ServerStarter.lastError}")
+        }, "slipstream-server-start").start()
+    }
 
     /** A null SSID only unlocks switching. Blocks. */
     fun leavePrimary(ssid: String?) {
-        ShizukuDisplay.leavePrimary(ssid)
+        Shell.leavePrimary(ssid)
     }
 
     private const val LAUNCHER = "$APP_ID/$APP_ID.launcher.HomeActivity"
@@ -200,7 +214,7 @@ object Variant {
         }
     }
 
-    /** Null without Shizuku in Slipstream mode. */
+    /** Null without the shell server in Slipstream mode. */
     fun openDisplay(context: Context, width: Int, height: Int, density: Int, target: Surface): Runnable? {
         if (!SlipstreamMode.isOn(context)) {
             val close = AndroidAuto.open(context, width, height, target)
@@ -210,9 +224,11 @@ object Variant {
                 hideRemote()
             }
         }
-        val close = ShizukuDisplay.open(target, width, height, density, appFor(context), LAUNCHER)
+        // Waits on a start under way from [accessoryWifiJoined].
+        if (!Shell.available()) ServerStarter.start(context.applicationContext)
+        val close = Shell.open(target, width, height, density, appFor(context), LAUNCHER)
         if (close == null) {
-            Log.e(TAG, "No display: Shizuku isn't running or hasn't let Slipstream in")
+            Log.e(TAG, "No display: the shell server isn't running")
             return null
         }
         syncRemoteButtons(context)
@@ -230,8 +246,8 @@ object Variant {
     private fun showRemote(context: Context) {
         PhoneRemoteActivity.connected = true
         if (PhoneRemoteActivity.open) return
-        if (ShizukuDisplay.available()) {
-            ShizukuDisplay.launchOnPhone(PHONE_REMOTE)
+        if (Shell.available()) {
+            Shell.launchOnPhone(PHONE_REMOTE)
         } else {
             // Background activity starts may be refused; the notification opens it then.
             try {
@@ -251,9 +267,9 @@ object Variant {
         )
     }
 
-    /** Null without Shizuku. */
+    /** Null without the shell server. */
     fun openPreview(context: Context, width: Int, height: Int, density: Int, target: Surface): Runnable? =
-        ShizukuDisplay.openPreview(target, width, height, density, appFor(context))
+        Shell.openPreview(target, width, height, density, appFor(context))
 
     fun touch(context: Context, viewX: Int, viewY: Int, viewWidth: Int, viewHeight: Int) =
         Touch { action, pointer, panelX, panelY ->
@@ -261,7 +277,7 @@ object Variant {
                 AndroidAuto.touch(action, pointer, panelX, panelY, viewX, viewY, viewWidth, viewHeight)
                 return@Touch
             }
-            val display = ShizukuDisplay.active ?: return@Touch
+            val display = Shell.active ?: return@Touch
             try {
                 display.touch(action, pointer, panelX - viewX, panelY - viewY)
             } catch (e: RemoteException) {
@@ -269,7 +285,7 @@ object Variant {
             }
         }
 
-    fun topPackage() = ShizukuDisplay.topPackage()
+    fun topPackage() = Shell.topPackage()
 
     private const val KEYCODE_HOME = 3
 
@@ -298,7 +314,7 @@ object Variant {
     }
 
     fun inject(code: Int, down: Boolean, meta: Int) {
-        val display = ShizukuDisplay.active ?: return
+        val display = Shell.active ?: return
         try {
             display.key(code, down, meta)
         } catch (e: RemoteException) {
@@ -308,7 +324,7 @@ object Variant {
 
     /** From the remote's own input device where there is one. */
     fun remoteKey(code: Int, down: Boolean) {
-        val display = ShizukuDisplay.active ?: return
+        val display = Shell.active ?: return
         try {
             if (!display.remoteKey(code, down)) display.key(code, down, 0)
         } catch (e: RemoteException) {
@@ -317,7 +333,7 @@ object Variant {
     }
 
     fun syncRemoteButtons(context: Context) {
-        val display = ShizukuDisplay.active ?: return
+        val display = Shell.active ?: return
         try {
             display.setRemoteButtons(RemoteControl.BUTTONS.shown(context))
         } catch (e: RemoteException) {
@@ -331,7 +347,7 @@ object Variant {
             AndroidAuto.remote(code, down)
             return
         }
-        val display = ShizukuDisplay.active ?: return
+        val display = Shell.active ?: return
         try {
             if (!display.remoteButton(code, down)) display.key(code, down, 0)
         } catch (e: RemoteException) {
@@ -340,7 +356,7 @@ object Variant {
     }
 
     private fun voice() {
-        val display = ShizukuDisplay.active ?: return
+        val display = Shell.active ?: return
         try {
             display.voice()
         } catch (e: RemoteException) {
@@ -356,11 +372,11 @@ object Variant {
     fun opensLauncher(context: Context) = appFor(context) == LAUNCHER
 
     fun openLauncher() {
-        ShizukuDisplay.launch(LAUNCHER)
+        Shell.launch(LAUNCHER)
     }
 
     fun goHome(context: Context) {
-        val display = ShizukuDisplay.active ?: return
+        val display = Shell.active ?: return
         try {
             display.launch(appFor(context))
         } catch (e: RemoteException) {

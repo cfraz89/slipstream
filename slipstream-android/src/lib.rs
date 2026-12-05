@@ -1,6 +1,7 @@
 //! iAP2, CarPlay and AirPlay for the app, which owns Bluetooth, WiFi, the screen and input. JNI
 //! surface: `io.github.cfraz89.slipstream.Native`.
 
+mod adb;
 mod logcat;
 mod report;
 pub mod session;

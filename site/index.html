@@ -261,7 +261,7 @@
       </div>
       <div class="extra">
         <h3>No root needed</h3>
-        <p>Works on a normal phone using Shizuku-Next. Free and open source.</p>
+        <p>Works on a normal phone through wireless debugging. Free and open source.</p>
       </div>
     </div>
   </div>
@@ -294,72 +294,29 @@
       <li>
         <div class="step-grid">
           <div>
-            <h3>Install Obtainium</h3>
-            <p>Obtainium installs apps from GitHub and keeps them updated. It's the easiest way to get Slipstream updates.</p>
-            <ol>
-              <li>Download the latest APK from <a href="https://github.com/ImranR98/Obtainium/releases">Obtainium's releases page</a> and open it.</li>
-              <li>If Android asks, allow your browser to install apps.</li>
-            </ol>
-          </div>
-          <img class="photo" src="images/step-obtainium.webp" width="1080" height="2180" alt="Obtainium's list of apps">
-        </div>
-      </li>
-      <li>
-        <div class="step-grid">
-          <div>
             <h3>Install Slipstream</h3>
             <ol>
-              <li>In Obtainium, tap <strong>Add app</strong>.</li>
-              <li>Enter <code>https://github.com/cfraz89/slipstream</code> as the source URL.</li>
-              <li>Tap <strong>+</strong>, then <strong>Install</strong>.</li>
+              <li>On your phone, download the APK from <a href="https://github.com/cfraz89/slipstream/releases/latest">Slipstream's latest release</a> and open it.</li>
+              <li>If Android asks, allow your browser to install apps.</li>
             </ol>
-            <p>Obtainium will let you know when there's an update. You can also download the APK yourself from the <a href="https://github.com/cfraz89/slipstream/releases">releases page</a>.</p>
+            <p>Slipstream checks for updates itself, and shows an <strong>Update</strong> button on its main screen when there's a new version. If you'd rather use <a href="https://github.com/ImranR98/Obtainium">Obtainium</a>, add <code>https://github.com/cfraz89/slipstream</code> there instead.</p>
           </div>
-          <img class="photo" src="images/step-add-app.webp" width="1080" height="2180" alt="Obtainium's Add app screen, with Slipstream's GitHub address entered">
         </div>
       </li>
       <li>
         <div class="step-grid">
           <div>
-            <h3>Install and start Shizuku-Next</h3>
-            <p>Shizuku gives Slipstream extra permissions that normal apps don't get. Slipstream needs them to create the second screen, send touches to it, and connect to the dash's Wi-Fi. <a href="https://github.com/rushiranpise/Shizuku-Next">Shizuku-Next</a> is a maintained version of Shizuku. It's free, open source and doesn't need root.</p>
+            <h3>Pair with wireless debugging</h3>
+            <p>Slipstream starts a service of its own through Android's wireless debugging, for what normal apps can't do: create the second screen, send touches to it, and connect to the dash's Wi-Fi. It doesn't need root, and you only pair once.</p>
             <ol>
-              <li>Open Slipstream and tap <strong>Install</strong> next to <em>Shizuku not installed</em>. This opens <a href="https://github.com/rushiranpise/Shizuku-Next/releases/latest">Shizuku-Next's latest release</a>. Download the APK and open it. Or add <code>https://github.com/rushiranpise/Shizuku-Next</code> in Obtainium, the same way as Slipstream, to get its updates too.</li>
-              <li>Connect your phone to Wi-Fi. Shizuku-Next needs it to start.</li>
-              <li>Turn on wireless debugging. In Android's Settings, open <strong>About phone</strong> and tap <strong>Build number</strong> seven times to turn on Developer options. Then open <strong>System</strong>, then <strong>Developer options</strong>, and turn on <strong>Wireless debugging</strong>.</li>
-              <li>Open Shizuku-Next and start it with <strong>Wireless debugging</strong>.</li>
-              <li>Go back to Slipstream. The Shizuku step will be gone once Shizuku-Next is running.</li>
+              <li>Connect your phone to Wi-Fi. Wireless debugging needs it to start.</li>
+              <li>Open Slipstream and tap <strong>Open</strong> next to <em>Developer options off</em>, then tap <strong>Build number</strong> seven times.</li>
+              <li>Go back to Slipstream and tap <strong>Open</strong> next to <em>Wireless debugging off</em>. Turn on <strong>Wireless debugging</strong>.</li>
+              <li>Go back to Slipstream and tap <strong>Pair</strong>. In wireless debugging, tap <strong>Pair device with pairing code</strong>, then pull down Slipstream's notification, tap <strong>Enter code</strong> and type the code.</li>
             </ol>
-          </div>
-          <img class="photo" src="images/step-shizuku.webp" width="1080" height="2180" alt="Shizuku-Next, running">
-        </div>
-      </li>
-      <li>
-        <div class="step-grid">
-          <div>
-            <h3>Let Shizuku-Next start on its own</h3>
-            <p>So Shizuku-Next is running whenever you ride, let it start with the phone and without Wi-Fi.</p>
-            <ol>
-              <li>In Shizuku-Next, open <strong>Settings</strong>, then <strong>Startup</strong>.</li>
-              <li>Turn on <strong>Start on boot</strong>.</li>
-              <li>Turn on <strong>Start without Wi-Fi (experimental)</strong>.</li>
-            </ol>
-          </div>
-          <img class="photo" src="images/step-nowifi.webp" width="1080" height="2180" alt="Shizuku-Next's Startup settings, with Start without Wi-Fi turned on">
-        </div>
-      </li>
-      <li>
-        <div class="step-grid">
-          <div>
-            <h3>Allow Slipstream to use Shizuku</h3>
-            <ol>
-              <li>On Slipstream's main screen, tap <strong>Allow</strong> next to <em>Shizuku not allowed</em>.</li>
-              <li>When Shizuku asks, choose <strong>Always allow</strong>.</li>
-            </ol>
-            <p>Slipstream then sets up its other permissions and turns on Bluetooth for you.</p>
+            <p>Slipstream then sets up its other permissions and turns on Bluetooth for you. After a restart it turns wireless debugging back on and starts its service by itself, once the phone is on Wi-Fi.</p>
             <p>If you use a VPN or Tailscale, you'll need to exclude Slipstream from it (usually called split tunneling). Otherwise the picture won't reach the dash.</p>
           </div>
-          <img class="photo" src="images/step-allow.webp" width="1080" height="2180" alt="Shizuku-Next asking whether to allow Slipstream, over Slipstream's setup list">
         </div>
       </li>
       <li>
@@ -383,7 +340,7 @@
             <h3>Choose a mode</h3>
             <p>Tap the settings button at the top of Slipstream's screen, open your bike's profile, and choose what to show on the dash:</p>
             <ul>
-              <li><strong>Slipstream mode</strong> shows all your apps, with Slipstream's home screen. Shizuku must be running.</li>
+              <li><strong>Slipstream mode</strong> shows all your apps, with Slipstream's home screen. Slipstream's service must be running.</li>
               <li><strong>Android Auto</strong> shows Google's car interface, which only works with some apps. You need to start Android Auto's head unit server after every restart or Android Auto update. In Android Auto's settings, tap <strong>Version</strong> ten times, then tap <strong>⋮ → Start head unit server</strong>.</li>
             </ul>
             <p>In the same profile you can choose which app opens when you connect, and change the home screen, screen size, system bar and button settings.</p>
@@ -402,7 +359,7 @@
 
     <details>
       <summary>Does my phone need to be rooted?</summary>
-      <div><p>No. Slipstream works on a normal phone. It uses Shizuku-Next for the things that would otherwise need root.</p></div>
+      <div><p>No. Slipstream works on a normal phone. It starts a service through wireless debugging for the things that would otherwise need root.</p></div>
     </details>
 
     <details>
@@ -426,8 +383,8 @@
     <details>
       <summary>What's the difference between Slipstream mode and Android Auto?</summary>
       <div>
-        <p><strong>Slipstream mode</strong> lets you use any app on your phone, with Slipstream's home screen. Shizuku must be running.</p>
-        <p><strong>Android Auto</strong> is Google's car interface, and only some apps work with it. Android Auto's head unit server must be running, but Shizuku doesn't need to be once setup is done. You can switch between the two at any time.</p>
+        <p><strong>Slipstream mode</strong> lets you use any app on your phone, with Slipstream's home screen. Slipstream's service must be running.</p>
+        <p><strong>Android Auto</strong> is Google's car interface, and only some apps work with it. Android Auto's head unit server must be running, but Slipstream's service doesn't need to be once setup is done. You can switch between the two at any time.</p>
       </div>
     </details>
 

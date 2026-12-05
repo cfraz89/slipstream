@@ -68,7 +68,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import rikka.shizuku.Shizuku
 
 /** Profiles and their settings. */
 class SettingsActivity : ComponentActivity(), ProfileEditor {
@@ -82,7 +81,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         /** A profile id to open straight into; back then closes settings. */
         const val EXTRA_PROFILE = "io.github.cfraz89.slipstream.settings.PROFILE"
         private const val DISCOVERABLE_SECONDS = 300
-        const val SHIZUKU_PACKAGE = SetupIssue.SHIZUKU_PACKAGE
 
         val PERMISSIONS = arrayOf(
             Manifest.permission.BLUETOOTH_CONNECT,
@@ -113,7 +111,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         direct = intent.getStringExtra(EXTRA_PROFILE)
         editing = savedInstanceState?.getString(STATE_EDITING) ?: direct
         window.setDecorFitsSystemWindows(false)
-        Shizuku.addRequestPermissionResultListener(shizukuResult)
         Profiles.global(this).registerOnSharedPreferenceChangeListener(prefsChanged)
         setContent {
             SlipstreamTheme {
@@ -127,9 +124,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         outState.putString(STATE_EDITING, editing)
     }
 
-    private val shizukuResult =
-        Shizuku.OnRequestPermissionResultListener { _, _ -> runOnUiThread(::refresh) }
-
     private val prefsChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "linked" || key == Profiles.KEY_ACTIVE || key == "listening") {
             runOnUiThread { revision++ }
@@ -137,7 +131,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     }
 
     override fun onDestroy() {
-        Shizuku.removeRequestPermissionResultListener(shizukuResult)
         Profiles.global(this).unregisterOnSharedPreferenceChangeListener(prefsChanged)
         super.onDestroy()
     }

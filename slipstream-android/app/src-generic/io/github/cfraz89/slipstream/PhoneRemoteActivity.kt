@@ -108,8 +108,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.Dialog
 import io.github.cfraz89.slipstream.ui.R as UiR
 import io.github.cfraz89.slipstream.launcher.R as LauncherR
-import rikka.shizuku.Shizuku
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
@@ -147,6 +148,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         var pairing by mutableStateOf<BluetoothDevice?>(null)
 
         private const val HEAD_UNIT_MS = 2_000L
+        private const val LOADING_MS = 300L
         private const val KEYCODE_HOME = 3
 
         private const val EXTRA_PREVIEW = "io.github.cfraz89.slipstream.remote.PREVIEW"
@@ -172,8 +174,10 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private var shownRemote by mutableStateOf(false)
     private var listening by mutableStateOf(true)
     private var issues by mutableStateOf(emptyList<SetupStep>())
+    private var update by mutableStateOf<Updates.Release?>(null)
+    private var updating by mutableStateOf(false)
     private var help by mutableStateOf<Help?>(null)
-    private val shizukuResult = Shizuku.OnRequestPermissionResultListener { _, _ -> runOnUiThread(::recheck) }
+    private var ask by mutableStateOf<Ask?>(null)
     private var loaded by mutableStateOf(false)
 
     private val main = Handler(Looper.getMainLooper())
@@ -229,7 +233,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         listening = SlipstreamMode.isListening(this)
         listenedFor = listenedFor()
         ShortcutStore.listeners += shortcutsChanged
-        Shizuku.addRequestPermissionResultListener(shizukuResult)
         setContent { PhoneRemote() }
     }
 
@@ -244,6 +247,8 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         super.onResume()
         SlipstreamMode.listen(this)
         if (!preview) SetupActions.autoSetUp(this, ::repoll)
+        // Back from Accessibility with the reader on, where it didn't carry pairing on itself.
+        if (Pairing.beginWhenReading && PairingReader.on(this)) Pairing.begin(this)
         refreshProfile()
         background.execute { refreshLauncher() }
         background.execute {
@@ -293,7 +298,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     override fun onDestroy() {
         if (current.get() === this) current = WeakReference(null)
         ShortcutStore.listeners -= shortcutsChanged
-        Shizuku.removeRequestPermissionResultListener(shizukuResult)
         background.shutdown()
         super.onDestroy()
     }
@@ -356,13 +360,25 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             background.execute {
                 val on = SlipstreamMode.isListening(this@PhoneRemoteActivity)
                 val found = SetupActions.steps(this@PhoneRemoteActivity)
+                // The list isn't settled until an automatic start has had its say.
+                val settled = !ServerStarter.starting
                 val units = listenedFor()
+                val newer = if (preview) null else Updates.available(this@PhoneRemoteActivity)
+                val installing = Updates.installing
                 main.post {
                     listening = on
                     issues = found
-                    loaded = true
+                    update = newer
+                    updating = installing
                     listenedFor = units
                     if (pairing?.bondState != BluetoothDevice.BOND_BONDING) pairing = null
+                    if (settled) {
+                        loaded = true
+                    } else {
+                        // Soon after this poll, not on a timer, so slow polls don't queue up.
+                        main.removeCallbacks(this)
+                        main.postDelayed(this, LOADING_MS)
+                    }
                 }
             }
             main.postDelayed(this, HEAD_UNIT_MS)
@@ -395,6 +411,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     AllApps()
                 }
                 slotMenu?.let { (index, label) -> SlotMenu(index, label) }
+                ask?.let { AskDialog(it) }
                 help?.let { SlipstreamTheme { HelpScreen(it) { help = null } } }
             }
         }
@@ -489,6 +506,27 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     slotMenu = null
                     ShortcutStore.clear(this, index)
                 }) { Text(stringResource(LauncherR.string.remove_shortcut)) }
+            },
+        )
+    }
+
+    @Composable
+    private fun AskDialog(question: Ask) {
+        AlertDialog(
+            onDismissRequest = { ask = null },
+            title = { Text(question.title) },
+            text = { Text(question.text) },
+            confirmButton = {
+                Button(onClick = {
+                    ask = null
+                    question.onYes()
+                }) { Text(question.yes) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    ask = null
+                    question.onNo()
+                }) { Text(question.no) }
             },
         )
     }
@@ -753,6 +791,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private fun Connect(shared: Shared) {
         val wait = when {
             !listening -> Wait.OFF
+            !loaded -> Wait.LOADING
             retryable -> Wait.FAILED
             status == SlipstreamService.WAITING || status.startsWith("Session ended") -> Wait.WAITING
             else -> Wait.CONNECTING
@@ -812,6 +851,9 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             textAlign = TextAlign.Center,
             modifier = Modifier.shared(shared, STATUS),
         )
+        if (wait == Wait.LOADING) {
+            CircularProgressIndicator(Modifier.size(28.dp), color = primary, strokeWidth = 3.dp)
+        }
         val hint = when {
             wait == Wait.WAITING && issues.isEmpty() -> listenedFor?.let { units ->
                 when {
@@ -841,6 +883,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             }
         }
         if (wait == Wait.FAILED) {
+            Spacer(Modifier.height(16.dp))
             Pill("Retry") {
                 startService(
                     Intent(this@PhoneRemoteActivity, SlipstreamService::class.java)
@@ -848,7 +891,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 )
             }
         }
-        if (issues.isNotEmpty()) {
+        if (loaded && issues.isNotEmpty()) {
             Spacer(Modifier.height(24.dp))
             Column(
                 Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(sheet)
@@ -856,19 +899,44 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             ) {
                 for (step in issues) {
                     Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            step.issue.text,
-                            style = hudText(15.sp, FontWeight.Normal, onSurface),
-                            modifier = Modifier.weight(1f),
-                        )
-                        Box(
-                            Modifier.size(44.dp).tappable(CircleShape) { help = step.help },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(painterResource(R.drawable.ic_sl_info), "How to", tint = tertiary, modifier = Modifier.size(22.dp))
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                step.issue.text,
+                                style = hudText(15.sp, FontWeight.Normal, onSurface),
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Box(
+                                Modifier.size(44.dp).tappable(CircleShape) { help = step.help },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(painterResource(R.drawable.ic_sl_info), "How to", tint = tertiary, modifier = Modifier.size(22.dp))
+                            }
                         }
-                        Pill(step.action, step.onClick)
+                        Pill(step.action) {
+                            step.ask?.let { ask = it } ?: run {
+                                step.onClick()
+                                repoll()
+                            }
+                        }
                     }
+                }
+            }
+        }
+        update?.takeIf { loaded }?.let { release ->
+            Spacer(Modifier.height(24.dp))
+            Row(
+                Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(sheet)
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Slipstream ${release.version.removePrefix("slipstream-v")} available",
+                    style = hudText(15.sp, FontWeight.Normal, onSurface),
+                    modifier = Modifier.weight(1f),
+                )
+                Pill(if (updating) "Updating…" else "Update") {
+                    updating = true
+                    Updates.install(this@PhoneRemoteActivity, release)
                 }
             }
         }
@@ -925,10 +993,9 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     }
 
     @Composable
-    private fun Pill(label: String, onTap: () -> Unit) {
+    private fun Pill(label: String, modifier: Modifier = Modifier, onTap: () -> Unit) {
         Box(
-            Modifier
-                .padding(top = 16.dp)
+            modifier
                 .height(52.dp)
                 .widthIn(min = 140.dp)
                 .tappable(CircleShape, onClick = onTap)
@@ -1266,7 +1333,7 @@ private const val LOGO = "logo"
 private const val TITLE = "title"
 private const val STATUS = "status"
 
-private enum class Wait { OFF, WAITING, CONNECTING, FAILED }
+private enum class Wait { OFF, LOADING, WAITING, CONNECTING, FAILED }
 
 private const val ANY_OTHER = "Any other head unit"
 

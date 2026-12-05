@@ -22,12 +22,8 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 
-/**
- * Shizuku user service, running as shell: creates the trusted display and injects input. Shizuku
- * may construct it with or without a [Context].
- */
+/** Run as shell by [ShellServer]: creates the trusted display and injects input. */
 class DisplayService(private val context: Context?) : IDisplayService.Stub() {
-    constructor() : this(null)
 
     private companion object {
         const val TAG = "slipstream"
@@ -44,6 +40,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         /** In Downloads so users can send it without adb. */
         const val SYSTEM_LOG = "/sdcard/Download/slipstream-system.log"
         val SYSTEM_LOG_SUFFIXES = listOf("", ".1", ".2", ".3")
+        const val UPDATE_APK = "/data/local/tmp/slipstream-update.apk"
 
         /** Logged at info; everything else at warning. */
         val SYSTEM_LOG_TAGS = listOf(
@@ -131,6 +128,23 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             ParcelFileDescriptor.open(File(SYSTEM_LOG + suffix), ParcelFileDescriptor.MODE_READ_ONLY)
         } catch (e: FileNotFoundException) {
             null
+        }
+    }
+
+    /** Detached: replacing the app ends this service with it. */
+    override fun install(apk: ParcelFileDescriptor, reopen: String): Boolean {
+        val file = File(UPDATE_APK)
+        return try {
+            ParcelFileDescriptor.AutoCloseInputStream(apk).use { input -> file.outputStream().use { input.copyTo(it) } }
+            ProcessBuilder(
+                "setsid", "sh", "-c",
+                "pm install -r $UPDATE_APK; rm -f $UPDATE_APK; am start -n $reopen",
+            ).redirectErrorStream(true).redirectOutput(File("/dev/null")).start()
+            true
+        } catch (e: IOException) {
+            Log.w(TAG, "Couldn't start the install", e)
+            file.delete()
+            false
         }
     }
 
@@ -473,6 +487,9 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         run("cmd", "bluetooth_manager", "enable")
         run("cmd", "bluetooth_manager", "wait-for-state:STATE_ON")
     }
+
+    override fun globalSetting(name: String): String =
+        run("settings", "get", "global", name).trim()
 
     override fun bluetoothAddress(): String =
         run("settings", "get", "secure", "bluetooth_address").trim()

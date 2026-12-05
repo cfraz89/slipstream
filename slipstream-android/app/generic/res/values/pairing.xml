@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pairing_reader_label">Slipstream pairing</string>
+    <string name="pairing_reader_description">Opens wireless debugging\'s pairing dialog and reads the code. Turns off once paired.</string>
+</resources>

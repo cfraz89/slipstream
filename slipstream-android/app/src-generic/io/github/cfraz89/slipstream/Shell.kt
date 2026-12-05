@@ -1,73 +1,33 @@
 package io.github.cfraz89.slipstream
 
 import android.content.ComponentName
-import android.content.ServiceConnection
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
-import android.os.IBinder
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 import android.util.Log
 import android.view.Surface
-import rikka.shizuku.Shizuku
 import java.io.IOException
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
-/** Client for [DisplayService], bound through Shizuku. */
-object ShizukuDisplay {
+/** Client for [DisplayService], served as shell by [ShellServer]. */
+object Shell {
     private const val TAG = "slipstream"
-    private const val BIND_TIMEOUT_S = 10L
     private val MAC = Regex("([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")
 
-    private val ARGS = Shizuku.UserServiceArgs(
-        ComponentName(Variant.APP_ID, DisplayService::class.java.name),
-    )
-        .daemon(false)
-        .processNameSuffix("display")
-        .debuggable(false)
-        .version(46)
-
-    @Volatile private var service: IDisplayService? = null
-    private var bound = CountDownLatch(1)
     /** Set while a display is up. */
     @Volatile var active: IDisplayService? = null
 
-    private val CONNECTION = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-            service = IDisplayService.Stub.asInterface(binder)
-            bound.countDown()
-        }
-
-        override fun onServiceDisconnected(name: ComponentName) {
-            service = null
-            active = null
-            bound = CountDownLatch(1)
-        }
-    }
-
-    fun available(): Boolean = try {
-        Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-    } catch (e: RuntimeException) {
-        false
-    }
+    /** Waits a few seconds for the server where it's unknown, except on the main thread. */
+    fun available(): Boolean =
+        (if (Looper.myLooper() == Looper.getMainLooper()) Server.current() else Server.get()) != null
 
     /** User-facing; null when available. */
-    fun problem(): String? = try {
-        when {
-            !Shizuku.pingBinder() -> "Shizuku isn't running"
-            Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED ->
-                "Shizuku hasn't let Slipstream in"
-            else -> null
-        }
-    } catch (e: RuntimeException) {
-        "Shizuku isn't running"
-    }
+    fun problem(): String? = if (available()) null else "Slipstream's service isn't running"
 
-    /** [fallback] if Shizuku is down or the call fails. */
+    /** [fallback] if the server is down or the call fails. */
     private inline fun <T> withService(fallback: T, call: (IDisplayService) -> T): T {
         val s = (if (available()) bind() else null) ?: return fallback
         return try {
@@ -79,7 +39,7 @@ object ShizukuDisplay {
 
     /**
      * Resumes the kept display, else creates one showing the phone's current app or [app], over
-     * [home] so backing out lands there. Returns what detaches it; null without Shizuku.
+     * [home] so backing out lands there. Returns what detaches it; null without the server.
      */
     fun open(target: Surface, width: Int, height: Int, density: Int, app: String, home: String): Runnable? {
         val s = bind() ?: return null
@@ -101,12 +61,12 @@ object ShizukuDisplay {
                 }
             }
         } catch (e: RemoteException) {
-            Log.w(TAG, "Shizuku display service failed", e)
+            Log.w(TAG, "Display service failed", e)
             null
         }
     }
 
-    /** A throwaway display; [app] is asked to exit on back. Null without Shizuku. */
+    /** A throwaway display; [app] is asked to exit on back. Null without the server. */
     fun openPreview(target: Surface, width: Int, height: Int, density: Int, app: String): Runnable? {
         val s = bind() ?: return null
         return try {
@@ -121,7 +81,7 @@ object ShizukuDisplay {
                 }
             }
         } catch (e: RemoteException) {
-            Log.w(TAG, "Shizuku display service failed", e)
+            Log.w(TAG, "Display service failed", e)
             null
         }
     }
@@ -152,9 +112,29 @@ object ShizukuDisplay {
         return true
     }
 
-    /** Blocks while Shizuku starts the service. */
+    /** Replaces [pkg] with [apk] silently and reopens it; false without the server. Blocks. */
+    fun install(apk: java.io.File, pkg: String): Boolean {
+        val s = bind() ?: return false
+        return try {
+            ParcelFileDescriptor.open(apk, ParcelFileDescriptor.MODE_READ_ONLY).use {
+                s.install(it, "$pkg/${PhoneRemoteActivity::class.java.name}")
+            }
+        } catch (e: RemoteException) {
+            Log.w(TAG, "Couldn't install", e)
+            false
+        } finally {
+            apk.delete()
+        }
+    }
+
+    /** Blocks while the server is asked for. */
     fun launchOnPhone(component: String) {
         withService(Unit) { it.launchOnPhone(component) }
+    }
+
+    /** Without Android's prompt. Blocks. */
+    fun enableBluetooth() {
+        withService(Unit) { it.enableBluetooth() }
     }
 
     fun cycleBluetooth(): Boolean = withService(false) {
@@ -173,7 +153,7 @@ object ShizukuDisplay {
         withService(Unit) { it.leavePrimary(ssid) }
     }
 
-    /** Cropped as the system would for this size. Null for live wallpapers or without Shizuku. Blocks. */
+    /** Cropped as the system would for this size. Null for live wallpapers or without the server. Blocks. */
     fun framedWallpaper(width: Int, height: Int): Bitmap? {
         val s = (if (available()) bind() else null) ?: return null
         return try {
@@ -214,45 +194,37 @@ object ShizukuDisplay {
 
     fun systemLog(part: Int): ParcelFileDescriptor? = withService(null) { it.systemLog(part) }
 
+    /** Null from a server older than the app, which lacks it. */
+    fun globalSetting(name: String): String? = withService(null) { s ->
+        try {
+            s.globalSetting(name)
+        } catch (e: RuntimeException) {
+            null
+        }
+    }
+
     fun bluetoothAddress(): String? =
         withService(null) { s -> s.bluetoothAddress()?.takeIf { MAC.matches(it) } }
 
-    /** Grants permissions and turns Bluetooth on without prompting. Blocks. */
-    fun setUp(
-        pkg: String, permissions: Array<String>, enableBluetooth: Boolean,
-        notificationListener: String?,
-    ) {
+    /** Grants permissions without prompting. Blocks. */
+    fun setUp(pkg: String, permissions: Array<String>, notificationListener: String?) {
         val s = (if (available()) bind() else null) ?: return
         try {
             s.grant(pkg, permissions)
-            if (enableBluetooth) s.enableBluetooth()
             if (notificationListener != null) s.allowNotificationListener(notificationListener)
         } catch (e: RemoteException) {
-            Log.w(TAG, "Shizuku couldn't set Slipstream up", e)
+            Log.w(TAG, "Couldn't set Slipstream up", e)
         }
     }
 
-    private fun bind(): IDisplayService? {
-        if (service == null) {
-            try {
-                Shizuku.bindUserService(ARGS, CONNECTION)
-                bound.await(BIND_TIMEOUT_S, TimeUnit.SECONDS)
-            } catch (e: RuntimeException) {
-                Log.w(TAG, "Could not start the Shizuku display service", e)
-            } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
-            }
-        }
-        return service
-    }
+    private fun bind(): IDisplayService? = Server.get()
 
+    /** Drops the display kept for the next session. */
     fun unbind() {
         active = null
         try {
-            Shizuku.unbindUserService(ARGS, CONNECTION, true)
-        } catch (ignored: RuntimeException) {
+            Server.current()?.release()
+        } catch (ignored: RemoteException) {
         }
-        service = null
-        bound = CountDownLatch(1)
     }
 }

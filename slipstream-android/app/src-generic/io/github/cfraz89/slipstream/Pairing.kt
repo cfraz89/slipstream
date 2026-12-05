@@ -1,0 +1,138 @@
+package io.github.cfraz89.slipstream
+
+import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.RemoteInput
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.graphics.drawable.Icon
+import android.provider.Settings
+
+/**
+ * Pairs with the phone's own wireless debugging. The code from Android's "Pair device with pairing
+ * code" dialog comes from [PairingReader] when it's on, else through a notification, as Settings
+ * covers Slipstream.
+ */
+object Pairing {
+    private const val CHANNEL = "pairing"
+    private const val ID = 7
+    private const val KEY_CODE = "code"
+    private const val FIND_MS = 10_000L
+
+    @Volatile var busy = false
+        private set
+
+    /** For [PairingReader]. */
+    @Volatile var waiting = false
+        private set
+
+    /** Set while the user turns [PairingReader] on, so pairing carries on once it's running. */
+    @Volatile var beginWhenReading = false
+
+    /** Counts [begin]s, so [PairingReader] drives Settings once for each. */
+    @Volatile var attempt = 0
+        private set
+
+    /** A wrong code stays on screen; tried once. */
+    @Volatile private var tried: String? = null
+
+    fun begin(context: Context) {
+        beginWhenReading = false
+        waiting = true
+        tried = null
+        attempt++
+        if (ServerStarter.canWriteSettings(context)) ServerStarter.enableDebugging(context)
+        val text = if (PairingReader.on(context)) {
+            "Slipstream opens the pairing dialog and reads the code. If it doesn't, enter the code here"
+        } else {
+            "Tap \"Pair device with pairing code\", then enter the code here"
+        }
+        show(context, "Pair with wireless debugging", text, true)
+        openWirelessDebugging(context)
+    }
+
+    fun openWirelessDebugging(context: Context) {
+        context.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                .putExtra(":settings:fragment_args_key", "toggle_adb_wireless")
+                .apply { if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) },
+        )
+    }
+
+    fun received(context: Context, code: String) {
+        if (busy || code == tried) return
+        tried = code
+        Thread({ pair(context, code) }, "slipstream-pair").start()
+    }
+
+    private fun show(context: Context, title: String, text: String, askCode: Boolean) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Pairing", NotificationManager.IMPORTANCE_HIGH))
+        val builder = Notification.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_sl_notify)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setOnlyAlertOnce(true)
+        if (askCode) {
+            val reply = PendingIntent.getBroadcast(
+                context, 0, Intent(context, CodeReceiver::class.java),
+                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val input = RemoteInput.Builder(KEY_CODE).setLabel("Pairing code").build()
+            builder.addAction(
+                Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_sl_notify), "Enter code", reply)
+                    .addRemoteInput(input)
+                    .build(),
+            ).setOngoing(true)
+        } else {
+            builder.setAutoCancel(true).setTimeoutAfter(15_000)
+        }
+        manager.notify(ID, builder.build())
+    }
+
+    private fun pair(context: Context, code: String) {
+        busy = true
+        show(context, "Pairing…", "Looking for wireless debugging", false)
+        val port = Adb.discover(context, Adb.PAIRING, FIND_MS)
+        val error = if (port == null) {
+            "Couldn't find the pairing dialog: keep it open while entering the code"
+        } else {
+            Adb.pair(Adb.key(context), port, code, "Slipstream")
+        }
+        if (error != null) {
+            busy = false
+            show(context, "Pairing failed", error, true)
+            return
+        }
+        waiting = false
+        ServerStarter.setPaired(context, true)
+        show(context, "Paired", "Starting Slipstream's service", false)
+        // While the reader is bound, which lets the app start activities from the background.
+        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+            context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        PairingReader.disable()
+        val started = ServerStarter.start(context)
+        busy = false
+        show(
+            context,
+            if (started) "Slipstream is ready" else "Paired",
+            if (started) "Wireless debugging is set up" else (ServerStarter.lastError ?: "Couldn't start the service"),
+            false,
+        )
+    }
+
+    class CodeReceiver : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val code = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_CODE)?.toString()?.trim()
+            if (code.isNullOrEmpty() || busy) return
+            // Longer than a receiver may block; replying to a notification keeps the process up meanwhile.
+            tried = null
+            received(context.applicationContext, code)
+        }
+    }
+}

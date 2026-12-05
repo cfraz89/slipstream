@@ -31,7 +31,7 @@ for a while, so it hasn't been updated recently.
 - **Phone remote:** while connected, your phone shows back and home buttons and an app list for the
   dash.
 - **Android Auto:** you can switch to Android Auto instead, at any time, even while connected.
-- **No root needed:** it runs on a normal phone using Shizuku-Next.
+- **No root needed:** it runs on a normal phone, through wireless debugging.
 
 ## Installing on Android
 
@@ -41,27 +41,20 @@ Tested on:
 
 Other phones and dashes may work, but I haven't tried them.
 
-The easiest way to install Slipstream and keep it updated is
-[Obtainium](https://obtainium.imranr.dev/), which installs apps from GitHub releases:
+Download the APK from the [latest release](https://github.com/cfraz89/slipstream/releases/latest)
+and open it. Slipstream checks for updates itself and offers them on its main screen; or add
+`https://github.com/cfraz89/slipstream` to [Obtainium](https://obtainium.imranr.dev/).
 
-1. Install Obtainium from its [releases page](https://github.com/ImranR98/Obtainium/releases).
-2. In Obtainium, tap **Add app** and enter `https://github.com/cfraz89/slipstream` as the source URL.
-3. Tap **Add**, then **Install**.
-
-Obtainium will let you know when there's an update. You can also download the APK yourself from the
-[releases page](https://github.com/cfraz89/slipstream/releases).
-
-Slipstream needs [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next), a maintained version
-of Shizuku, installed and running. Uninstall the official Shizuku first if you have it, and turn on
-**Start without Wi-Fi** in Shizuku-Next's Settings → Startup so it starts on the bike. When you open
-Slipstream, it lists anything still left to set up, then shows you how to pair with the dash. The
+Slipstream starts a service of its own through Android's wireless debugging, which it pairs with
+once. When you open Slipstream, it lists anything still left to set up (Developer options, wireless
+debugging, pairing), then shows you how to pair with the dash. The
 [website](https://cfraz89.github.io/slipstream/#install) has the full steps.
 
 Once it's set up, Slipstream connects whenever the dash is on. At the top of the app you can choose
 what the dash shows:
 
 - **Slipstream mode** shows all your apps, the same as on your phone, with Slipstream's own home
-  screen. Shizuku needs to be running.
+  screen. Slipstream's service needs to be running.
 - **Android Auto** shows Google's car interface, which only works with some apps. You need to start
   Android Auto's head unit server after every restart or Android Auto update. In Android Auto's
   settings, tap **Version** ten times, then tap **⋮ → Start head unit server**.
@@ -74,10 +67,11 @@ See [`slipstream-linux/README.md`](slipstream-linux/README.md).
 
 | | |
 | --- | --- |
-| [`slipstream-android/`](slipstream-android) | The Android app, **Slipstream**. Runs on a normal phone using [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next). |
+| [`slipstream-android/`](slipstream-android) | The Android app, **Slipstream**. Runs on a normal phone, with a shell service started over wireless debugging. |
 | [`slipstream-linux/`](slipstream-linux) | The Linux app. Runs an app (such as Waydroid) or your desktop in its own compositor and sends it to the dash. Made for small boards, and packaged as a `.deb`. |
 | [`libslipstream/`](libslipstream) | Code shared by both apps: Bluetooth iAP2, the CarPlay session and AirPlay screen streaming. |
 | [`iap2-proto/`](iap2-proto) | iAP2 message encoding and decoding. |
+| [`adb/`](adb) | A minimal adb client: wireless debugging pairing and shell commands, for the Android app to start its service. |
 | [`cuda-dmabuf/`](cuda-dmabuf) | Optional NVIDIA zero-copy video encoding for the Linux app. |
 | [`docs/`](docs) | Notes from working out the protocol: what each capture showed, and where things are up to. |
 | [`site/`](site) | The website. |

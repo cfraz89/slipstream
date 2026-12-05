@@ -21,7 +21,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * Joins the accessory's AP and binds this process to it. With Shizuku it becomes the primary
+ * Joins the accessory's AP and binds this process to it. With shell access it becomes the primary
  * network, keeping the radio on one channel; other traffic stays on mobile data. Otherwise it's a
  * local-only second network.
  */

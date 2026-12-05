@@ -78,6 +78,8 @@ object Variant {
 
     fun leavePrimary(ssid: String?) {}
 
+    fun accessoryWifiJoined(context: Context) {}
+
     fun onStatus(context: Context, text: String, retryable: Boolean) {}
 
     fun onLinked(context: Context, linked: Boolean) {}

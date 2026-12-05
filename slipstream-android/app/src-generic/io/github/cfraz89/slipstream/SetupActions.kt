@@ -11,13 +11,14 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import io.github.cfraz89.slipstream.aa.AndroidAuto
-import rikka.shizuku.Shizuku
 
-class SetupStep(val issue: SetupIssue, val action: String, val help: Help, val onClick: () -> Unit)
+/** Asked before [SetupStep.onClick], which it replaces. */
+class Ask(val title: String, val text: String, val yes: String, val onYes: () -> Unit, val no: String, val onNo: () -> Unit)
+
+class SetupStep(val issue: SetupIssue, val action: String, val help: Help, val ask: Ask? = null, val onClick: () -> Unit)
 
 object SetupActions {
     const val REQUEST_PERMISSIONS = 1
-    const val REQUEST_SHIZUKU = 4
 
     /** For the weather and the bar's network type; not setup issues. */
     private val OPTIONAL_PERMISSIONS = arrayOf(
@@ -27,18 +28,27 @@ object SetupActions {
 
     @Volatile private var settingUp = false
     @Volatile private var optionalTried = false
+    @Volatile private var bluetoothTappedAt = 0L
+    private const val BLUETOOTH_MS = 10_000L
 
     fun steps(activity: Activity): List<SetupStep> = SetupIssue.of(activity).map { step(activity, it) }
 
     private fun step(activity: Activity, issue: SetupIssue): SetupStep = when (issue) {
-        SetupIssue.SHIZUKU_MISSING -> SetupStep(issue, "Install", SetupHelp.installShizuku) {
-            installShizuku(activity)
+        SetupIssue.DEVELOPER_OPTIONS -> SetupStep(issue, "Open", SetupHelp.developerOptions) {
+            activity.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
         }
-        SetupIssue.SHIZUKU_STOPPED -> SetupStep(issue, "Open", SetupHelp.shizukuStopped) {
-            activity.packageManager.getLaunchIntentForPackage(SetupIssue.SHIZUKU_PACKAGE)?.let(activity::startActivity)
+        SetupIssue.WIRELESS_DEBUGGING -> SetupStep(issue, "Open", SetupHelp.wirelessDebugging) {
+            Pairing.openWirelessDebugging(activity)
         }
-        SetupIssue.SHIZUKU_DENIED -> SetupStep(issue, "Allow", SetupHelp.allowShizuku) {
-            Shizuku.requestPermission(REQUEST_SHIZUKU)
+        SetupIssue.NOT_PAIRED -> SetupStep(
+            issue, if (Pairing.busy) "Pairing…" else "Pair", SetupHelp.pair,
+            if (PairingReader.on(activity) || PairingReader.canEnable(activity)) null else readCode(activity),
+        ) {
+            PairingReader.enable(activity)
+            Pairing.begin(activity)
+        }
+        SetupIssue.SERVER_STOPPED -> SetupStep(issue, "Start", SetupHelp.serverStopped(ServerStarter.lastError)) {
+            Thread({ ServerStarter.start(activity.applicationContext) }, "slipstream-server-start").start()
         }
         SetupIssue.ANDROID_AUTO_MISSING -> SetupStep(issue, "Install", SetupHelp.installAndroidAuto) {
             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${AndroidAuto.PACKAGE}")))
@@ -49,8 +59,23 @@ object SetupActions {
         SetupIssue.PERMISSIONS -> SetupStep(issue, "Allow", SetupHelp.permissions) {
             activity.requestPermissions(SettingsActivity.PERMISSIONS, REQUEST_PERMISSIONS)
         }
-        SetupIssue.BLUETOOTH_OFF -> SetupStep(issue, "Turn on", SetupHelp.bluetooth) {
-            activity.startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+        SetupIssue.USB_DEBUGGING -> SetupStep(issue, "Turn on", SetupHelp.usbDebugging) {
+            if (!ServerStarter.keepAdb(activity)) {
+                activity.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+            }
+        }
+        SetupIssue.BLUETOOTH_OFF -> SetupStep(
+            issue,
+            if (System.currentTimeMillis() - bluetoothTappedAt < BLUETOOTH_MS) "Turning on…" else "Turn on",
+            SetupHelp.bluetooth,
+        ) {
+            if (Shell.available()) {
+                // Until the list rechecks, which drops the issue once it's on.
+                bluetoothTappedAt = System.currentTimeMillis()
+                Thread({ Shell.enableBluetooth() }, "slipstream-bluetooth").start()
+            } else {
+                activity.startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+            }
         }
         // App exclusion is in the VPN app; Android's VPN page only has on/off.
         SetupIssue.TAILSCALE -> SetupStep(issue, "Tailscale", SetupHelp.tailscale) {
@@ -61,14 +86,20 @@ object SetupActions {
         }
     }
 
-    fun installShizuku(context: Context) {
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/rushiranpise/Shizuku-Next/releases/latest")),
-        )
-    }
+    private fun readCode(activity: Activity) = Ask(
+        "Pair automatically",
+        "Automatic pairing opens the pairing dialog and reads the code, so Slipstream's accessibility " +
+            "service has to be on. Enable it on the next screen. It turns itself off once paired.\n\n" +
+            "If the switch is greyed out, open Slipstream's App info, tap ⋮, and allow restricted settings.",
+        "Enable", {
+            Pairing.beginWhenReading = true
+            PairingReader.open(activity)
+        },
+        "Pair Manually", { Pairing.begin(activity) },
+    )
 
     /**
-     * Grants permissions and turns Bluetooth on through Shizuku, then calls [done] on the main
+     * Grants permissions through the shell server, then calls [done] on the main
      * thread. Optional permissions are tried once per process so a refusal can't loop.
      */
     fun autoSetUp(activity: Activity, done: () -> Unit) {
@@ -78,13 +109,12 @@ object SetupActions {
         val listener = !activity.getSystemService(NotificationManager::class.java)
             .isNotificationListenerAccessGranted(media)
         val optional = !optionalTried && (!granted(activity, OPTIONAL_PERMISSIONS) || listener)
-        val bluetooth = !SetupIssue.bluetoothOn(activity)
-        if (settingUp || !(grant || optional || bluetooth) || !ShizukuDisplay.available()) return
+        if (settingUp || !(grant || optional) || !Shell.available()) return
         settingUp = true
         optionalTried = true
         Thread({
-            ShizukuDisplay.setUp(
-                activity.packageName, SettingsActivity.PERMISSIONS + OPTIONAL_PERMISSIONS, bluetooth,
+            Shell.setUp(
+                activity.packageName, SettingsActivity.PERMISSIONS + OPTIONAL_PERMISSIONS,
                 if (listener) media.flattenToString() else null,
             )
             activity.runOnUiThread {

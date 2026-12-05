@@ -2,37 +2,50 @@ package io.github.cfraz89.slipstream
 
 /** Manual instructions for each setup issue. */
 object SetupHelp {
-    val installShizuku = Help(
-        "Install Shizuku",
-        "Shizuku lets Slipstream do what an ordinary app can't: give the head unit a screen of its own " +
-            "size, pass the head unit's touches and buttons to it, and switch the phone's Wi-Fi over to " +
-            "the head unit's. It's free and open source.",
+    private const val WHY = "Slipstream uses wireless debugging to elevate its own privileges, allowing it to " +
+        "perform actions that would normally be restricted by Android. This is necessary for CarPlay support " +
+        "as well as for the Slipstream projection mode, extending the device to the head unit, being able to " +
+        "run external apps, and work with the screen off, without Android Auto."
+
+    val developerOptions = Help(
+        "Turn on Developer options",
+        "$WHY Wireless debugging lives in Developer options.",
         listOf(
-            "Tap Install to open Shizuku-Next's releases, a maintained Shizuku, and install the latest APK. " +
-                "Uninstall the official Shizuku first if you have it.",
-            "Open Shizuku and follow \"Start via Wireless debugging\". It walks you through " +
-                "pairing it once, through a notification.",
-            "Come back to Slipstream: the step goes once Shizuku is running.",
+            "Tap Open to open About phone.",
+            "Tap Build number seven times, and enter your PIN if asked.",
         ),
     )
 
-    val startShizuku = Help(
-        "Start Shizuku",
-        "Shizuku stops whenever the phone restarts, and needs starting again before Slipstream " +
-            "can use it.",
+    val wirelessDebugging = Help(
+        "Turn on wireless debugging",
+        "$WHY It needs Wi-Fi, just to start; after the first time, Slipstream turns it on itself.",
         listOf(
-            "Connect the phone to Wi-Fi: Wireless debugging needs it, just to start.",
-            "Tap Open, and in Shizuku tap Start under \"Start via Wireless debugging\".",
-            "If it asks, turn on Wireless debugging in Developer options and tap Start again.",
+            "Connect the phone to Wi-Fi.",
+            "Tap Open to open Developer options. If there's no Developer options, open About phone " +
+                "and tap Build number seven times first.",
+            "Turn on Wireless debugging, and allow it on this network.",
         ),
     )
 
-    val shizukuStopped = Help(
-        "Start Shizuku",
-        "Slipstream mode needs Shizuku, to give the head unit a screen of its own. Android Auto doesn't, " +
-            "once Slipstream has read the phone's Bluetooth address through it. Shizuku stops " +
-            "whenever the phone restarts.",
-        startShizuku.steps,
+    val pair = Help(
+        "Pair with wireless debugging",
+        "$WHY Pairing lets it in, once.",
+        listOf(
+            "Tap Pair. With Slipstream's accessibility service on, it opens the pairing dialog and " +
+                "reads the code itself.",
+            "Otherwise tap Pair Manually. In wireless debugging, tap \"Pair device with pairing code\", then " +
+                "pull down Slipstream's notification, tap Enter code, and type the code.",
+        ),
+    )
+
+    fun serverStopped(error: String?) = Help(
+        "Start Slipstream's service",
+        "Slipstream starts it through wireless debugging after each restart, which needs Wi-Fi." +
+            (error?.let { " Last try: $it." } ?: ""),
+        listOf(
+            "Connect the phone to Wi-Fi.",
+            "Tap Start.",
+        ),
     )
 
     val installAndroidAuto = Help(
@@ -59,15 +72,6 @@ object SetupHelp {
         ),
     )
 
-    val allowShizuku = Help(
-        "Let Slipstream use Shizuku",
-        "Shizuku asks before an app may use it.",
-        listOf(
-            "Tap Allow.",
-            "In Shizuku's prompt, choose \"Allow all the time\".",
-        ),
-    )
-
     val permissions = Help(
         "Permissions",
         "Bluetooth and nearby devices to find and talk to the head unit, and to join its Wi-Fi; " +
@@ -76,6 +80,14 @@ object SetupHelp {
             "Tap Allow, and allow each one Android asks about.",
             "If one was refused before, allow it in Settings → Apps → Slipstream → Permissions.",
         ),
+    )
+
+    val usbDebugging = Help(
+        "Turn on USB debugging",
+        "Slipstream's service runs through adb, which stops along with it when wireless debugging " +
+            "goes off with Wi-Fi, unless USB debugging is on. With it, the service stays up on the road " +
+            "and restarts without Wi-Fi.",
+        listOf("Tap Turn on.", "Or in Developer options, turn on USB debugging."),
     )
 
     val bluetooth = Help(

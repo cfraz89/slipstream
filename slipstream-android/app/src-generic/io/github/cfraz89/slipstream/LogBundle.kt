@@ -18,7 +18,7 @@ import java.util.zip.ZipOutputStream
 object LogBundle {
     private const val TAG = "slipstream"
     const val REPORT_EMAIL = "cfraz89@gmail.com"
-    /** Indexed by [ShizukuDisplay.systemLog] part. */
+    /** Indexed by [Shell.systemLog] part. */
     private val SYSTEM_LOG_PARTS = listOf("", ".1", ".2", ".3")
 
     fun dir(context: Context) = File(context.cacheDir, "logs")
@@ -53,9 +53,9 @@ object LogBundle {
             external?.listFiles { _, name -> name.startsWith(Variant.LOG_FILE) }?.forEach { file ->
                 file.inputStream().use { addLog(zip, file.name, it) }
             }
-            // Streamed over Shizuku: a shell copy makes MediaProvider abort.
+            // Streamed from the shell server: a shell copy makes MediaProvider abort.
             SYSTEM_LOG_PARTS.forEachIndexed { part, suffix ->
-                ShizukuDisplay.systemLog(part)?.let { log ->
+                Shell.systemLog(part)?.let { log ->
                     ParcelFileDescriptor.AutoCloseInputStream(log).use {
                         addLog(zip, "slipstream-system.log$suffix", it)
                     }
@@ -97,7 +97,8 @@ object LogBundle {
         append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
             .append(", Android ").append(Build.VERSION.RELEASE)
             .append(" (").append(Build.DISPLAY).append(")\n")
-            .append("Shizuku: ").append(if (ShizukuDisplay.available()) "yes" else "no").append("\n\n")
+            .append("Shell server: ").append(if (Shell.available()) "yes" else "no")
+            .append(", paired: ").append(ServerStarter.paired(context)).append("\n\n")
             .append("Settings:\n")
         for ((key, value) in Profiles.global(context).all) {
             append("  ").append(key).append(" = ").append(value).append('\n')

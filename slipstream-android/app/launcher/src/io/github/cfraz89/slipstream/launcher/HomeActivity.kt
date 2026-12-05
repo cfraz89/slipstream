@@ -231,7 +231,7 @@ class HomeActivity : ComponentActivity() {
         val key = "${Wallpapers.stamp(this)} ${width}x$height $wallpaperGeneration"
         if (key == loadedWallpaper) return
         loadedWallpaper = key
-        // Fetching through Shizuku can take a second.
+        // Fetching through the shell server can take a second.
         Wallpapers.cached(key)?.let {
             showWallpaper(it)
             return

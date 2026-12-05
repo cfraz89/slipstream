@@ -102,6 +102,12 @@ interface IDisplayService {
     /** Adds or removes the remote buttons' controller. */
     void setRemoteButtons(boolean on) = 32;
 
+    /** Installs the APK without a prompt, then starts {@code reopen} ("pkg/class"); false if it can't start. */
+    boolean install(in ParcelFileDescriptor apk, String reopen) = 33;
+
+    /** A global setting as the shell reads it, including those Android 17 hides from apps. */
+    String globalSetting(String name) = 34;
+
     /** Shizuku's teardown call. */
     void destroy() = 16777114;
 }

@@ -6,6 +6,7 @@ members = [
     "iap2-proto",
     "libslipstream",
     "cuda-dmabuf",
+    "adb",
 ]
 # A bare `cargo build`/`cargo run` is the Linux app; the Android core builds with the apps (`just slipstream`, `just motopod`).
 default-members = ["slipstream-linux"]

@@ -17,6 +17,7 @@ iap2-proto = { path = "../iap2-proto" }
 jni = "0.21"
 libc = "0.2"
 libslipstream = { path = "../libslipstream" }
+slipstream-adb = { path = "../adb" }
 tokio = { version = "1.52.3", features = ["rt-multi-thread", "net", "sync", "time", "macros"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 tracing = "0.1.44"

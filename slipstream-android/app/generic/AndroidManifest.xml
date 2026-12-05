@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The generic build: an ordinary app for any phone running Shizuku. -->
+<!-- The generic build: an ordinary app, with a shell server started over wireless debugging. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
@@ -25,7 +25,11 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES"
         android:usesPermissionFlags="neverForLocation" />
-    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
+    <!-- Updates where the shell server isn't running. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Granted by the shell server, to turn wireless debugging back on after a restart. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
     <!-- What the wallpaper service asks of an app reading the phone's wallpaper. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <!-- Roughly where the phone is, for the weather. -->
@@ -115,6 +119,11 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
+        <service
+            android:name=".ServerJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <receiver
             android:name=".BootReceiver"
             android:exported="true">
@@ -123,6 +132,10 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".Updates$InstallReceiver"
+            android:exported="false" />
 
         <!-- The mode switched from Quick Settings. -->
         <service
@@ -139,7 +152,7 @@
                 android:value="true" />
         </service>
 
-        <!-- Lets the launcher see what other apps are playing; enabled through Shizuku. -->
+        <!-- Lets the launcher see what other apps are playing; enabled through the shell server. -->
         <service
             android:name="io.github.cfraz89.slipstream.launcher.MediaListener"
             android:exported="true"
@@ -156,17 +169,29 @@
             android:exported="false"
             android:grantUriPermissions="true" />
 
-        <!-- Shizuku's handshake: how its server hands Slipstream a binder. -->
+        <!-- Where the shell server hands over its binder: a permission shell has and apps don't. -->
         <provider
-            android:name="rikka.shizuku.ShizukuProvider"
-            android:authorities="io.github.cfraz89.slipstream.shizuku"
-            android:enabled="true"
+            android:name=".ServerProvider"
+            android:authorities="io.github.cfraz89.slipstream.server"
             android:exported="true"
-            android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
-        <meta-data
-            android:name="moe.shizuku.client.V3_SUPPORT"
-            android:value="true" />
+
+        <receiver
+            android:name=".Pairing$CodeReceiver"
+            android:exported="false" />
+
+        <service
+            android:name=".PairingReader"
+            android:exported="true"
+            android:label="@string/pairing_reader_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/pairing_reader" />
+        </service>
 
         <!-- Sentry, for crash reports: started by Reports, with the DSN in res/values/sentry.xml,
              so the switch can stop it. -->

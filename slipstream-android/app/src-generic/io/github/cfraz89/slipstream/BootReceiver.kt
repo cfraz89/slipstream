@@ -8,5 +8,7 @@ import android.content.Intent
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         SlipstreamMode.listen(context)
+        // A reboot closes adb's classic port; an update doesn't.
+        ServerJob.schedule(context, wifi = intent.action == Intent.ACTION_BOOT_COMPLETED)
     }
 }

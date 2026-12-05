@@ -1,4 +1,4 @@
-// Slipstream: the generic app, on the public SDK, for any phone running Shizuku.
+// Slipstream: the generic app, on the public SDK, for any phone with wireless debugging.
 import java.security.KeyStore
 
 plugins {
@@ -100,7 +100,6 @@ dependencies {
     implementation(project(":launcher"))
     implementation(libs.bundles.compose)
 
-    implementation(files(fileTree(app.resolve("libs/shizuku")) { include("*.aar") }))
     implementation(libs.androidx.annotation.annotation)
     implementation(files(fileTree(app.resolve("libs/sentry")) { include("*.aar", "*.jar") }))
     implementation(libs.androidx.core.core)
