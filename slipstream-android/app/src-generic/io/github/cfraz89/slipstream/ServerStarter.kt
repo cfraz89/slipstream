@@ -124,7 +124,8 @@ object ServerStarter {
         if (!viaClassic) {
             var port = wirelessPort(context) ?: return false
             // So restarts need no network until the next reboot.
-            port = if (openClassicPort(context, port)) CLASSIC_PORT else wirelessPort(context) ?: return false
+            val classic = openClassicPort(context, port) ?: return false
+            port = if (classic) CLASSIC_PORT else wirelessPort(context) ?: return false
             try {
                 Adb.shell(Adb.key(context), port, command)
             } catch (e: IOException) {
@@ -164,9 +165,16 @@ object ServerStarter {
         }
     }
 
-    /** Before the server starts, as adbd restarting takes the server with it. */
-    private fun openClassicPort(context: Context, port: Int): Boolean {
-        Adb.tcpip(Adb.key(context), port, CLASSIC_PORT)?.let { Log.w(TAG, "Couldn't open adb's classic port: $it") }
+    /** Before the server starts, as adbd restarting takes the server with it. Null where wireless debugging no longer knows the key. */
+    private fun openClassicPort(context: Context, port: Int): Boolean? {
+        Adb.tcpip(Adb.key(context), port, CLASSIC_PORT)?.let { error ->
+            Log.w(TAG, "Couldn't open adb's classic port: $error")
+            if (error.contains("not paired")) {
+                lastError = "not paired"
+                setPaired(context, false)
+                return null
+            }
+        }
         repeat(CLASSIC_WAIT_TRIES) {
             if (listening(CLASSIC_PORT)) {
                 Log.i(TAG, "adb's classic port is open")
