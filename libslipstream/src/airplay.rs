@@ -157,7 +157,13 @@ pub async fn connect_airplay(
         disp.width_physical,
         disp.height_physical
     );
-    tracing::info!(panels = ?info.display_panels, "Accessory display panels");
+    tracing::info!(
+        panels = ?info.display_panels,
+        view_areas = ?disp.view_areas,
+        initial_view_area = ?disp.initial_view_area,
+        view_area_transition = ?disp.view_area_transition_control,
+        "Accessory display layout"
+    );
 
     // The accessory scales the stream to the whole panel; any reserved strip is left blank.
     let (width, height) = (disp.width_pixels, disp.height_pixels);
