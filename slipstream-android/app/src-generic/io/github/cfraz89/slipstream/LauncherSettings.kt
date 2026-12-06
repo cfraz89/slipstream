@@ -42,11 +42,11 @@ fun LauncherCard(context: Context, onChange: () -> Unit) {
                 onChange()
             }
         }
-        Stepper("Columns", Prefs.MIN_COLUMNS, Prefs.MAX_COLUMNS, Prefs.columns(context)) {
+        Stepper("Columns", Prefs.MIN_COLUMNS, Prefs.MAX_COLUMNS, Prefs.columns(context), R.drawable.ic_sl_columns) {
             Prefs.setColumns(context, it)
             onChange()
         }
-        Stepper("Rows", Prefs.MIN_ROWS, Prefs.MAX_ROWS, Prefs.rows(context)) {
+        Stepper("Rows", Prefs.MIN_ROWS, Prefs.MAX_ROWS, Prefs.rows(context), R.drawable.ic_sl_rows) {
             Prefs.setRows(context, it)
             onChange()
         }
@@ -55,12 +55,18 @@ fun LauncherCard(context: Context, onChange: () -> Unit) {
 }
 
 @Composable
-fun Stepper(label: String, min: Int, max: Int, value: Int, write: (Int) -> Unit) {
+fun Stepper(label: String, min: Int, max: Int, value: Int, icon: Int? = null, write: (Int) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 20.dp, end = 12.dp),
+        Modifier.fillMaxWidth().heightIn(min = if (icon != null) 72.dp else 64.dp)
+            .padding(start = if (icon != null) 16.dp else 20.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        if (icon != null) GlyphBadge(icon)
+        Text(
+            label,
+            Modifier.weight(1f).padding(start = if (icon != null) 16.dp else 0.dp),
+            style = MaterialTheme.typography.bodyLarge,
+        )
         FilledTonalIconButton(onClick = { write((value - 1).coerceAtLeast(min)) }, enabled = value > min) {
             Text("−", style = MaterialTheme.typography.titleLarge)
         }

@@ -263,7 +263,7 @@ fun ListRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (leading) {
-            is Leading.Glyph -> Badge { Icon(painterResource(leading.res), null, Modifier.size(24.dp)) }
+            is Leading.Glyph -> GlyphBadge(leading.res)
             is Leading.Picture -> if (leading.tinted) {
                 Badge {
                     DrawableImage(leading.drawable, Modifier.size(24.dp), tint = colors.onPrimaryContainer)
@@ -317,6 +317,12 @@ fun DrawableImage(
             d.bounds = bounds
         }
     }
+}
+
+/** A [ListRow]'s leading glyph. */
+@Composable
+fun GlyphBadge(res: Int) {
+    Badge { Icon(painterResource(res), null, Modifier.size(24.dp)) }
 }
 
 @Composable

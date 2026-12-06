@@ -31,13 +31,15 @@ class Session(
     }
 
     /** [startVideo]'s arguments, for rebuilding the stream. */
-    private class Video(
+    private data class Video(
         val width: Int, val height: Int, val fps: Int, val viewX: Int, val viewY: Int,
         val viewWidth: Int, val viewHeight: Int, val hevc: Boolean, val dpi: Float,
     )
 
     @Volatile private var handle = 0L
     private var video: Video? = null
+    /** [video] as the stream was opened, after [VideoInsets]. */
+    private var opened: Video? = null
     /** 0 for none. */
     private var bar = 0
     private var stream: ScreenStream? = null
@@ -147,7 +149,24 @@ class Session(
         }
     }
 
-    private fun open(v: Video) {
+    /** [v] with the view the user's [VideoInsets] leave, if any. */
+    private fun overridden(v: Video): Video {
+        val i = VideoInsets.current(context) ?: return v
+        val width = v.width - i.left - i.right
+        val height = v.height - i.top - i.bottom
+        if (width <= 0 || height <= 0) {
+            Log.w(TAG, "Video insets $i leave nothing of ${v.width}x${v.height}; ignoring them")
+            return v
+        }
+        return v.copy(viewX = i.left, viewY = i.top, viewWidth = width, viewHeight = height)
+    }
+
+    private fun open(raw: Video) {
+        val v = overridden(raw)
+        if (v != raw) {
+            Log.i(TAG, "Video insets override the view: (${v.viewX},${v.viewY}) ${v.viewWidth}x${v.viewHeight}")
+        }
+        opened = v
         // The bar takes the bottom of the view from the display.
         bar = SystemBar.height(context, v.viewHeight, v.dpi)
         val displayHeight = v.viewHeight - bar
@@ -177,11 +196,12 @@ class Session(
         )
     }
 
-    /** Rebuilds the stream if the bar appears or disappears, since it resizes the display. */
+    /** Rebuilds the stream if the view or the bar's height changes, since they resize the display. */
     fun layoutChanged() {
         handler.post {
-            val v = video ?: return@post
-            if (SystemBar.height(context, v.viewHeight, v.dpi) == bar) {
+            val raw = video ?: return@post
+            val v = overridden(raw)
+            if (v == opened && SystemBar.height(context, v.viewHeight, v.dpi) == bar) {
                 touch = touchFor(v, v.viewHeight - bar)
                 stream?.redrawBar()
                 stream?.reopen()
@@ -189,21 +209,22 @@ class Session(
             }
             stream?.stop()
             stream = null
-            open(v)
+            open(raw)
         }
     }
 
     fun systemBarChanged() {
         handler.post {
-            val v = video ?: return@post
-            if (SystemBar.height(context, v.viewHeight, v.dpi) == bar) {
+            val raw = video ?: return@post
+            val v = overridden(raw)
+            if (v == opened && SystemBar.height(context, v.viewHeight, v.dpi) == bar) {
                 touch = touchFor(v, v.viewHeight - bar)
                 stream?.redrawBar()
                 return@post
             }
             stream?.stop()
             stream = null
-            open(v)
+            open(raw)
         }
     }
 
@@ -226,6 +247,7 @@ class Session(
         val cleanup = Runnable {
             if (current === this) current = null
             video = null
+            opened = null
             stream?.stop()
             stream = null
             touch = null

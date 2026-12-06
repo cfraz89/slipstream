@@ -58,8 +58,12 @@ private fun RemoteButtonsScreen(context: Context, onClose: () -> Unit) {
         Page {
             TopBar("Remote buttons", onClose)
             SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
-                Stepper("Columns", RemoteButtons.MIN, RemoteButtons.MAX, grid.columns) { write(grid.copy(columns = it)) }
-                Stepper("Rows", RemoteButtons.MIN, RemoteButtons.MAX, grid.rows) { write(grid.copy(rows = it)) }
+                Stepper("Columns", RemoteButtons.MIN, RemoteButtons.MAX, grid.columns, UiR.drawable.ic_sl_columns) {
+                    write(grid.copy(columns = it))
+                }
+                Stepper("Rows", RemoteButtons.MIN, RemoteButtons.MAX, grid.rows, UiR.drawable.ic_sl_rows) {
+                    write(grid.copy(rows = it))
+                }
             }
             Heading("Buttons")
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -247,6 +247,11 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                     Heading("Android Auto")
                     AndroidAutoCard()
                 }
+                Heading("Video")
+                HeadingNote("In case automatic negotiation fails")
+                SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
+                    VideoInsetsRow { revision++ }
+                }
             }
         } } }
     }
