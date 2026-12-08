@@ -8,12 +8,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -68,55 +68,48 @@ fun ProfileIdentity(
     profile: Profile,
     onRenamed: (String) -> Unit,
     onChange: () -> Unit,
-    onDeleted: () -> Unit,
 ) {
     var name by remember(profile.id) { mutableStateOf(profile.name) }
-    var confirming by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    SectionCard(colors.surfaceContainer) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            OutlinedTextField(
-                name,
-                {
-                    name = it
-                    Profiles.update(context, profile.id, it, profile.icon)
-                    onRenamed(it)
-                },
-                Modifier.fillMaxWidth(),
-                label = { Text("Name") },
-                singleLine = true,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (choice in ProfileIcon.entries) {
-                    Column(
-                        Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (choice == profile.icon) colors.secondaryContainer else colors.surfaceContainerHigh)
-                            .clickable {
-                                Profiles.update(context, profile.id, name, choice)
-                                onChange()
-                            }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(painterResource(choice.res), null)
-                        Text(choice.title, style = MaterialTheme.typography.labelMedium)
-                    }
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        OutlinedTextField(
+            name,
+            {
+                name = it
+                Profiles.update(context, profile.id, it, profile.icon)
+                onRenamed(it)
+            },
+            Modifier.fillMaxWidth(),
+            label = { Text("Name") },
+            singleLine = true,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (choice in ProfileIcon.entries) {
+                Column(
+                    Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (choice == profile.icon) colors.secondaryContainer else colors.surfaceContainerHigh)
+                        .clickable {
+                            Profiles.update(context, profile.id, name, choice)
+                            onChange()
+                        }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(painterResource(choice.res), null)
+                    Text(choice.title, style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clickable { confirming = true }
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(painterResource(UiR.drawable.ic_sl_delete), null, tint = colors.tertiary)
-            Spacer(Modifier.width(12.dp))
-            Text("Delete profile", style = MaterialTheme.typography.bodyLarge, color = colors.tertiary)
-        }
+    }
+}
+
+/** For the top bar. Not for the default. */
+@Composable
+fun DeleteProfileButton(context: Context, profile: Profile, onDeleted: () -> Unit) {
+    var confirming by remember { mutableStateOf(false) }
+    IconButton(onClick = { confirming = true }) {
+        Icon(painterResource(UiR.drawable.ic_sl_delete), "Delete profile")
     }
     if (confirming) {
         AlertDialog(

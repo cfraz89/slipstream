@@ -99,6 +99,13 @@
             android:screenOrientation="sensor"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
 
+        <!-- For adb only: DUMP is held by the shell, never by a third-party app. -->
+        <activity-alias
+            android:name=".RemotePreview"
+            android:targetActivity=".PhoneRemotePreviewActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
         <!-- The launcher (launcher/), which Slipstream opens on the head unit's display by
              component: not a home app on the phone. Shown when locked: the head unit's display sits
              in the phone's display group, which the lock screen otherwise blacks out. -->

@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -210,19 +211,23 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         // Re-read each rebuild so a just-saved name or icon isn't overwritten.
         key(revision, id) { read()?.let { profile -> Page(scroll) {
             val isDefault = Profiles.default(this@SettingsActivity).id == profile.id
-            TopBar(if (isDefault) profile.name else title.ifBlank { profile.name }, ::closeProfile)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { TopBar(if (isDefault) profile.name else title.ifBlank { profile.name }, ::closeProfile) }
+                if (!isDefault) DeleteProfileButton(this@SettingsActivity, profile) { editing = null }
+            }
+            val off = Modifier.alpha(dim).then(if (enabled) Modifier else Modifier.noTaps())
             EnabledSwitch(profile.id, isDefault)
-            Column(Modifier.alpha(dim).then(if (enabled) Modifier else Modifier.noTaps())) {
+            Column(off) {
                 PreviewButtons()
                 if (!isDefault) {
-                    Heading("Profile")
                     ProfileIdentity(
                         this@SettingsActivity, profile,
                         onRenamed = { title = it },
                         onChange = { revision++ },
-                        onDeleted = { editing = null },
                     )
                 }
+            }
+            Column(off) {
                 ModeCard()
                 if (!isDefault) {
                     Heading("Connection")
@@ -385,24 +390,20 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     @Composable
     private fun RemoteCard() {
         val context = this
-        SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
-            for (control in RemoteControl.entries) {
-                if (control == RemoteControl.APPS && !SlipstreamMode.isOn(context)) continue
-                val shown = control.shown(context)
-                ListRow(Leading.Glyph(control.icon), control.title, trailing = { RowSwitch(shown) }) {
-                    control.setShown(context, !shown)
-                    if (control == RemoteControl.BUTTONS) Variant.syncRemoteButtons(context)
-                    revision++
-                }
-                if (control == RemoteControl.BUTTONS && shown) RemoteButtonsRow(context) { revision++ }
-            }
+        RemoteEditor {
+            Variant.syncRemoteButtons(context)
+            revision++
+        }
+        if (RemoteControl.BUTTONS.shown(context)) {
+            Spacer(Modifier.height(12.dp))
+            SectionCard(MaterialTheme.colorScheme.surfaceContainer) { RemoteButtonsRow(context) { revision++ } }
         }
     }
 
     @Composable
     private fun PreviewButtons() {
         val context = this
-        Row(Modifier.padding(start = 16.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (SlipstreamMode.isOn(context)) {
                 FilledButton("Preview Display") { startActivity(Profiles.editing(context, Intent(context, PreviewActivity::class.java))) }
             }

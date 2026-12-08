@@ -37,7 +37,7 @@ object SystemBar {
     const val HOME = 2
 
     enum class Part(val pref: String, val title: String) {
-        BUTTONS("system_bar_buttons", "Back and home buttons"),
+        BUTTONS("system_bar_buttons", "System navigation"),
         SIGNAL("system_bar_signal", "Mobile signal"),
         BATTERY("system_bar_battery", "Phone battery"),
         TEMPERATURE("system_bar_temperature", "Ambient temperature"),
