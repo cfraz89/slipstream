@@ -133,6 +133,8 @@ class AapLink(private val socket: Socket, context: Context) {
         false
     }
 
+    /** Held through the write: records must arrive in the order they're numbered. */
+    @Synchronized
     fun sendEncrypted(message: AapMessage): Boolean {
         val encrypted = synchronized(engine) {
             netBuffer.clear()

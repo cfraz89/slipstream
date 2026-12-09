@@ -29,6 +29,10 @@ object Updates {
     @Volatile var installing = false
         private set
 
+    /** Of the download, 0 to 1; null when unknown or installing. */
+    @Volatile var progress: Float? = null
+        private set
+
     @Volatile private var checkedAt = 0L
     @Volatile private var newest: Release? = null
 
@@ -85,9 +89,23 @@ object Updates {
         connection.readTimeout = TIMEOUT_MS
         try {
             if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
-            connection.inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
+            val total = connection.contentLengthLong
+            connection.inputStream.use { input ->
+                file.outputStream().use { out ->
+                    val buffer = ByteArray(64 * 1024)
+                    var done = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        out.write(buffer, 0, read)
+                        done += read
+                        if (total > 0) progress = done.toFloat() / total
+                    }
+                }
+            }
         } finally {
             connection.disconnect()
+            progress = null
         }
         return file
     }

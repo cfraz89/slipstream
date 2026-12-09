@@ -120,6 +120,8 @@ import io.github.cfraz89.slipstream.launcher.R as LauncherR
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import kotlinx.coroutines.delay
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
@@ -159,6 +161,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
         private const val HEAD_UNIT_MS = 2_000L
         private const val LOADING_MS = 300L
+        private const val UPDATE_POLL_MS = 100L
         private const val KEYCODE_HOME = 3
 
         private const val EXTRA_PREVIEW = "io.github.cfraz89.slipstream.remote.PREVIEW"
@@ -952,11 +955,26 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    "Slipstream ${release.version.removePrefix("slipstream-v")} available",
-                    style = hudText(15.sp, FontWeight.Normal, onSurface),
-                    modifier = Modifier.weight(1f),
-                )
+                Column(Modifier.weight(1f).padding(end = 16.dp)) {
+                    Text(
+                        "Slipstream ${release.version.removePrefix("slipstream-v")} available",
+                        style = hudText(15.sp, FontWeight.Normal, onSurface),
+                    )
+                    if (updating) {
+                        var progress by remember { mutableStateOf<Float?>(null) }
+                        LaunchedEffect(Unit) {
+                            while (true) {
+                                progress = Updates.progress
+                                delay(UPDATE_POLL_MS)
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        val bar = Modifier.fillMaxWidth().clip(CircleShape)
+                        progress?.let {
+                            LinearProgressIndicator(progress = { it }, modifier = bar, color = primary, trackColor = primaryContainer)
+                        } ?: LinearProgressIndicator(modifier = bar, color = primary, trackColor = primaryContainer)
+                    }
+                }
                 Pill(if (updating) "Updating…" else "Update") {
                     updating = true
                     Updates.install(this@PhoneRemoteActivity, release)

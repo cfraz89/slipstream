@@ -46,17 +46,23 @@ class AaSession(
         running = true
         decoder.onNeedKeyframe = ::refocus
         Thread({
-            if (link.handshake()) {
-                while (running) {
-                    val message = link.read() ?: break
-                    try {
-                        handle(message)
-                    } catch (e: Exception) {
-                        AaLog.e("Couldn't handle a message on channel ${message.channel}", e)
+            // Always ends, or the dialler waits on this session forever.
+            try {
+                if (link.handshake()) {
+                    while (running) {
+                        val message = link.read() ?: break
+                        try {
+                            handle(message)
+                        } catch (e: Exception) {
+                            AaLog.e("Couldn't handle a message on channel ${message.channel}", e)
+                        }
                     }
                 }
+            } catch (e: Exception) {
+                AaLog.e("Session failed", e)
+            } finally {
+                end()
             }
-            end()
         }, "slipstream-aa").start()
     }
 

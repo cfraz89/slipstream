@@ -81,6 +81,10 @@ class Bluetooth(
     }
     @Volatile private var running = false
     private val dialled = ConcurrentHashMap.newKeySet<BluetoothSocket>()
+    /** One dial at a time; [stop] closes its socket to abandon it. */
+    private val dialLock = Any()
+    private var dialling = false
+    private var dialSocket: BluetoothSocket? = null
     /** Closed to stop their threads. */
     private val servers = ConcurrentHashMap.newKeySet<BluetoothServerSocket>()
 
@@ -137,7 +141,10 @@ class Bluetooth(
     }
 
     fun stop() {
-        running = false
+        synchronized(dialLock) {
+            running = false
+            dialSocket?.let(::closeQuietly)
+        }
         try {
             context.unregisterReceiver(receiver)
         } catch (ignored: IllegalArgumentException) {
@@ -322,19 +329,41 @@ class Bluetooth(
 
     /** For units that won't dial in when we can't page them. */
     fun dial(device: BluetoothDevice) {
+        synchronized(dialLock) {
+            if (!running || dialling) return
+            dialling = true
+        }
         val thread = Thread({
             Log.i(TAG, "Dialling ${device.address}'s iAP service")
+            var socket: BluetoothSocket? = null
+            var handed = false
             try {
                 adapter.cancelDiscovery()
-                val socket = device.createRfcommSocketToServiceRecord(IAP_ACCESSORY)
-                socket.connect()
-                Log.i(TAG, "iAP channel dialled to ${device.address}")
-                dialled.add(socket)
-                onIap(socket)
+                val created = device.createRfcommSocketToServiceRecord(IAP_ACCESSORY)
+                socket = created
+                synchronized(dialLock) {
+                    if (!running) return@Thread
+                    dialSocket = created
+                }
+                created.connect()
+                synchronized(dialLock) {
+                    if (!running) return@Thread
+                    Log.i(TAG, "iAP channel dialled to ${device.address}")
+                    dialled.add(created)
+                    onIap(created)
+                    handed = true
+                }
             } catch (e: IOException) {
                 Log.w(TAG, "Dialling ${device.address} failed: ${e.message}")
             } catch (e: SecurityException) {
                 Log.w(TAG, "Dialling ${device.address} failed: ${e.message}")
+            } finally {
+                // A failed socket holds the channel until collected.
+                if (!handed) socket?.let(::closeQuietly)
+                synchronized(dialLock) {
+                    dialSocket = null
+                    dialling = false
+                }
             }
         }, "slipstream-dial")
         thread.isDaemon = true
