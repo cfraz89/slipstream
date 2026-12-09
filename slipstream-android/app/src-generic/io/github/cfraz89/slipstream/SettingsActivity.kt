@@ -10,7 +10,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -35,8 +34,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -94,13 +102,12 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         )
     }
 
-    private enum class Dialog { LOGS }
-
     private var help by mutableStateOf<Help?>(null)
 
     /** Bumped by [refresh] to re-read everything. */
     private var revision by mutableIntStateOf(0)
-    private var dialog by mutableStateOf<Dialog?>(null)
+    private var reporting by mutableStateOf(false)
+    private val snackbars = SnackbarHostState()
     private var direct: String? = null
 
     private fun closeProfile() {
@@ -175,11 +182,11 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         ) { shown ->
             if (shown == null) ProfileList(listScroll) else ProfileScreen(shown)
         }
-        when (dialog) {
-            Dialog.LOGS -> SendLogsDialog()
-            null -> {}
-        }
+        if (reporting) ReportScreen()
         help?.let { HelpScreen(it) { help = null } }
+        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
+            SnackbarHost(snackbars)
+        }
     }
 
     @Composable
@@ -471,17 +478,17 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     private fun HelpCard() {
         val context = this
         SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
-            ListRow(Leading.Glyph(R.drawable.ic_sl_share), "Send logs", "Report a problem") {
-                dialog = Dialog.LOGS
+            ListRow(Leading.Glyph(R.drawable.ic_sl_bug), "Report an issue", "Send details and logs of an issue") {
+                reporting = true
             }
             if (Reports.configured(context)) {
                 val reports = Profiles.global(context).getBoolean(Reports.PREF, true)
                 ListRow(
                     Leading.Glyph(R.drawable.ic_sl_shield), "Send crash reports",
-                    "Automatically, through Sentry", trailing = { RowSwitch(reports) },
+                    "Forward crash reports to Sentry", trailing = { RowSwitch(reports) },
                 ) {
                     Profiles.global(context).edit().putBoolean(Reports.PREF, !reports).apply()
-                    Reports.apply(context)
+                    Reports.applyLater(context)
                     revision++
                 }
             }
@@ -490,65 +497,67 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
 
     /** Says what the logs contain before sending. */
     @Composable
-    private fun SendLogsDialog() {
+    private fun ReportScreen() {
         val upload = remember { Reports.on() }
+        var title by remember { mutableStateOf("") }
         var description by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { dialog = null },
-            title = { Text("Send logs?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(
-                        "A few days of logs, with head unit names and Bluetooth addresses." +
-                            if (upload) "" else " Send only to whoever's looking into it.",
+        fun send(email: Boolean) {
+            reporting = false
+            sendReport(title.trim(), description.trim(), email)
+        }
+        Dialog(onDismissRequest = { reporting = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Page {
+                TopBar("Report an issue") { reporting = false }
+                Text(
+                    "Provide as much detail as possible, I'll do my best to address your issue.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                )
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        title, { title = it },
+                        label = { Text("Title") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    if (upload) {
-                        OutlinedTextField(
-                            description,
-                            { description = it },
-                            placeholder = { Text("What happened, and when?") },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                    OutlinedTextField(
+                        description, { description = it },
+                        label = { Text("What happened, and when?") },
+                        minLines = 10,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        if (upload) TextButton(onClick = { send(true) }) { Text("Email") }
+                        Spacer(Modifier.width(8.dp))
+                        Button(onClick = { send(!upload) }) { Text("Send") }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    dialog = null
-                    sendLogs(if (upload) description.trim() else "", !upload)
-                }) { Text("Send") }
-            },
-            dismissButton = {
-                Row {
-                    if (upload) {
-                        TextButton(onClick = {
-                            dialog = null
-                            sendLogs(description.trim(), true)
-                        }) { Text("Email") }
-                    }
-                    TextButton(onClick = { dialog = null }) { Text("Cancel") }
-                }
-            },
-        )
+            }
+        }
     }
 
-    private fun sendLogs(description: String, email: Boolean) {
-        Toast.makeText(this, "Gathering logs…", Toast.LENGTH_SHORT).show()
+    private fun notify(message: String, duration: SnackbarDuration = SnackbarDuration.Short) {
+        lifecycleScope.launch {
+            snackbars.currentSnackbarData?.dismiss()
+            snackbars.showSnackbar(message, duration = duration)
+        }
+    }
+
+    private fun sendReport(title: String, description: String, email: Boolean) {
+        notify("Gathering logs…")
         Thread({
             try {
-                val share = LogBundle.send(this, description, email)
+                val share = LogBundle.send(this, title, description, email)
                 runOnUiThread {
                     if (share != null) {
+                        snackbars.currentSnackbarData?.dismiss()
                         startActivity(share)
                     } else {
-                        Toast.makeText(this, "Logs sent. Thanks!", Toast.LENGTH_SHORT).show()
+                        notify("Report sent. Thanks!")
                     }
                 }
             } catch (e: java.io.IOException) {
-                runOnUiThread {
-                    Toast.makeText(this, "Couldn't gather the logs: ${e.message}", Toast.LENGTH_LONG)
-                        .show()
-                }
+                runOnUiThread { notify("Couldn't gather the logs: ${e.message}", SnackbarDuration.Long) }
             }
         }, "slipstream-logs").start()
     }

@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.NotificationManager
 import android.bluetooth.BluetoothAdapter
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -35,7 +36,7 @@ object SetupActions {
 
     private fun step(activity: Activity, issue: SetupIssue): SetupStep = when (issue) {
         SetupIssue.DEVELOPER_OPTIONS -> SetupStep(issue, "Open", SetupHelp.developerOptions) {
-            activity.startActivity(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
+            open(activity, Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
         }
         SetupIssue.WIRELESS_DEBUGGING -> SetupStep(issue, "Open", SetupHelp.wirelessDebugging) {
             Pairing.openWirelessDebugging(activity)
@@ -61,7 +62,7 @@ object SetupActions {
         }
         SetupIssue.USB_DEBUGGING -> SetupStep(issue, "Turn on", SetupHelp.usbDebugging) {
             if (!ServerStarter.keepAdb(activity)) {
-                activity.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+                open(activity, Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
             }
         }
         SetupIssue.BLUETOOTH_OFF -> SetupStep(
@@ -73,6 +74,9 @@ object SetupActions {
                 // Until the list rechecks, which drops the issue once it's on.
                 bluetoothTappedAt = System.currentTimeMillis()
                 Thread({ Shell.enableBluetooth() }, "slipstream-bluetooth").start()
+            } else if (!granted(activity, arrayOf(Manifest.permission.BLUETOOTH_CONNECT))) {
+                // The enable prompt needs it.
+                activity.requestPermissions(SettingsActivity.PERMISSIONS, REQUEST_PERMISSIONS)
             } else {
                 activity.startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
             }
@@ -82,7 +86,16 @@ object SetupActions {
             activity.packageManager.getLaunchIntentForPackage(SetupIssue.TAILSCALE_PACKAGE)?.let(activity::startActivity)
         }
         SetupIssue.VPN -> SetupStep(issue, "VPN", SetupHelp.vpn) {
-            activity.startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
+            open(activity, Intent(Settings.ACTION_VPN_SETTINGS))
+        }
+    }
+
+    /** Some skins drop the specific settings pages. */
+    private fun open(activity: Activity, intent: Intent) {
+        try {
+            activity.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            activity.startActivity(Intent(Settings.ACTION_SETTINGS))
         }
     }
 

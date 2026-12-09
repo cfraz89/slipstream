@@ -14,6 +14,7 @@ import io.sentry.protocol.Feedback
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.util.concurrent.Executors
 
 /** Sentry crash reports and log uploads. Needs a DSN in res/values/sentry.xml. */
 object Reports {
@@ -46,6 +47,11 @@ object Reports {
             }
         }
     }
+
+    /** Closing waits on the upload queue; one thread keeps quick toggles in order. */
+    private val toggles = Executors.newSingleThreadExecutor()
+
+    fun applyLater(context: Context) = toggles.execute { apply(context) }
 
     fun configured(context: Context) = context.getString(R.string.sentry_dsn).isNotEmpty()
 
@@ -91,9 +97,10 @@ object Reports {
         if (priority >= 7) Sentry.flush(PANIC_FLUSH_MS)
     }
 
-    /** As user feedback. */
-    fun sendLogs(bundle: File, description: String) {
-        val feedback = Feedback(description.ifEmpty { "Logs sent" })
+    /** As user feedback. Sentry titles the issue from the message's start. */
+    fun sendLogs(bundle: File, title: String, description: String) {
+        val message = listOf(title, description).filter { it.isNotEmpty() }.joinToString("\n\n")
+        val feedback = Feedback(message.ifEmpty { "Logs sent" })
         Sentry.captureFeedback(
             feedback,
             Hint.withAttachment(Attachment(bundle.path, bundle.name, "application/zip")),

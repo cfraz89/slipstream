@@ -359,6 +359,15 @@ class Bluetooth(
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            try {
+                handle(intent)
+            } catch (e: IllegalArgumentException) {
+                // Samsung's stack can reject a device it just reported.
+                Log.w(TAG, "Bluetooth ${intent.action} failed", e)
+            }
+        }
+
+        private fun handle(intent: Intent) {
             val device = intent.getParcelableExtra(
                 BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java,
             )

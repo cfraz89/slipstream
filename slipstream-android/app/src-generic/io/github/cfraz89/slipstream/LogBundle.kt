@@ -24,20 +24,20 @@ object LogBundle {
     fun dir(context: Context) = File(context.cacheDir, "logs")
 
     /** Sends through [Reports] and returns null, else returns a share intent. Blocks. */
-    fun send(context: Context, description: String, email: Boolean): Intent? {
+    fun send(context: Context, title: String, description: String, email: Boolean): Intent? {
         val out = build(context)
         if (!email && Reports.on() && out.length() <= Reports.MAX_ATTACHMENT) {
-            Reports.sendLogs(out, description)
+            Reports.sendLogs(out, title, description)
             return null
         }
         val send = Intent(Intent.ACTION_SEND)
             .setType("application/zip")
             .putExtra(Intent.EXTRA_STREAM, LogsProvider.uriFor(out))
             .putExtra(Intent.EXTRA_EMAIL, arrayOf(REPORT_EMAIL))
-            .putExtra(Intent.EXTRA_SUBJECT, "Slipstream logs")
+            .putExtra(Intent.EXTRA_SUBJECT, if (title.isEmpty()) "Slipstream issue report" else "Slipstream issue: $title")
             .putExtra(Intent.EXTRA_TEXT, "What happened, and roughly when:\n\n$description")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        return Intent.createChooser(send, "Send logs")
+        return Intent.createChooser(send, "Send report")
     }
 
     private fun build(context: Context): File {

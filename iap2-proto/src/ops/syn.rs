@@ -18,15 +18,15 @@ impl<S: Stream> Syn<'_, S> {
         (|| async {
             self.perform_inner()
                 .await
-                .tap_err(|e| tracing::error!(?e, "Error performing syn"))
+                .tap_err(|e| tracing::warn!(?e, "Error performing syn"))
         })
         .retry(
             ConstantBuilder::new()
                 .with_delay(Duration::from_secs(1))
                 .with_max_times(5),
         )
-        // A silent transport never will; retrying it holds up the next RFCOMM channel.
-        .when(|_| self.0.heard_from_peer())
+        // A silent or closed transport never will; retrying it holds up the next RFCOMM channel.
+        .when(|e| self.0.heard_from_peer() && !matches!(e, Iap2Error::NoPacket))
         .await
     }
 
