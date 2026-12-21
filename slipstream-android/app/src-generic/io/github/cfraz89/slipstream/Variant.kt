@@ -5,22 +5,29 @@ import android.app.PendingIntent
 import android.app.Service
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.Rect
 import android.graphics.drawable.Drawable
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.RemoteException
+import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import android.view.Surface
 import io.github.cfraz89.slipstream.aa.AndroidAuto
-import java.io.File
-import java.io.IOException
+import io.github.cfraz89.slipstream.launcher.AllAppsActivity
+import io.github.cfraz89.slipstream.launcher.HomeBars
+import io.github.cfraz89.slipstream.launcher.ShortcutStore
+import io.github.cfraz89.slipstream.launcher.Prefs as LauncherPrefs
 
 /** The generic build: a normal app, using its shell server for what the platform build gets as a system app. */
 object Variant {
@@ -33,28 +40,15 @@ object Variant {
 
     fun reportContext(name: String, values: Map<String, Any?>) = Reports.context(name, values)
 
-    /** Of Slipstream mode's display, for [id]'s preview. */
-    fun sessionStill(context: Context, id: String, panel: Pair<Int, Int>, still: android.graphics.Bitmap) {
-        if (SlipstreamMode.isOn(ProfileContext(context, id))) DisplayStills.live(context, id, panel, still)
-    }
+    /** Of the session's display, for [id]'s preview. */
+    fun sessionStill(context: Context, id: String, panel: Pair<Int, Int>, still: android.graphics.Bitmap) =
+        DisplayStills.live(context, id, panel, still)
     /** Constant for the shell server, which has no app context. */
     const val APP_ID = "io.github.cfraz89.slipstream"
 
-    private var logcat: java.lang.Process? = null
-
-    /** Logs to Android/data/.../files/slipstream.log*, 40 MB in all, for reading after a ride. */
     fun prepare(context: Context) {
         Profiles.global(context).edit().putBoolean("linked", false).apply()
-        val dir = context.getExternalFilesDir(null)
-        if (dir == null || logcat != null) return
-        try {
-            logcat = ProcessBuilder(
-                "logcat", "-v", "time", "-T", "1", "-f", File(dir, LOG_FILE).path,
-                "-r", "4096", "-n", "9", "*:I",
-            ).start()
-        } catch (e: IOException) {
-            Log.w(TAG, "No log file", e)
-        }
+        LogFiles.start(context)
     }
 
     fun foregroundServiceTypes() = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
@@ -66,6 +60,11 @@ object Variant {
         Profiles.global(context).edit().putString("status", text).putBoolean("retryable", retryable).apply()
         PhoneRemoteActivity.status = text
         PhoneRemoteActivity.retryable = retryable
+    }
+
+    /** Something that went wrong, a connection say, for home to show a while. */
+    fun onFailure(context: Context, message: String) {
+        PhoneRemoteActivity.failure = PhoneRemoteActivity.Companion.Failure(message, SystemClock.uptimeMillis())
     }
 
     fun onLinked(context: Context, linked: Boolean) {
@@ -111,7 +110,7 @@ object Variant {
                 if (state.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE) {
                     return@postDelayed
                 }
-                logcat?.destroy()
+                LogFiles.stop()
                 Process.killProcess(Process.myPid())
             }, STOP_GRACE_MS)
         }
@@ -140,14 +139,18 @@ object Variant {
         PhoneRemoteActivity.discovered = device
     }
 
-    /** Apps can't see the ACL link; the phone's own profiles reconnect a bonded unit. */
+    /** Apps can't see the ACL link; the phone's profiles reconnect a bonded unit. */
     fun isConnected(device: BluetoothDevice) = true
 
     fun connect(device: BluetoothDevice) = false
 
     fun disconnect(device: BluetoothDevice) {}
 
-    fun cycleBluetooth() = Shell.cycleBluetooth()
+    /** [unit]: connecting to or connected to it over CarPlay; null when neither. */
+    fun carPlayBusy(context: Context, unit: String?) = AndroidAutoSwitch.update(context, unit)
+
+    /** Prompts the unit to offer a fresh iAP channel by reconnecting it. */
+    fun renewLink(device: BluetoothDevice) = Shell.reconnectDevice(device.address)
 
     /**
      * Apps get a placeholder address; the CFMOTO checks the real one in CarPlayAvailability. Cached
@@ -191,10 +194,26 @@ object Variant {
     fun interfaceMac(iface: String) = Shell.interfaceMac(iface)
 
     /**
-     * Joins the head unit's AP as the primary network, so the radio stays on one channel. False
+     * Joins the head unit's AP as the primary network, so the radio stays on one channel. Null
      * where it can't, for a local-only request instead. Blocks.
      */
-    fun joinPrimary(ssid: String, passphrase: String?) = Shell.joinPrimary(ssid, passphrase)
+    fun joinPrimary(ssid: String, passphrase: String?): Boolean? =
+        if (Shell.available()) Shell.joinPrimary(ssid, passphrase) else null
+
+    /** Android Auto projecting to a head unit natively, through the Car App Library's provider. */
+    fun nativeAndroidAuto(context: Context): Boolean {
+        if (AndroidAuto.active) return false
+        return try {
+            context.contentResolver.query(CAR_CONNECTION, arrayOf("CarConnectionState"), null, null, null)?.use {
+                it.moveToFirst() && it.getInt(0) == CAR_CONNECTION_PROJECTION
+            } == true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private val CAR_CONNECTION = Uri.parse("content://androidx.car.app.connection")
+    private const val CAR_CONNECTION_PROJECTION = 2
 
     /**
      * After a reboot away from known Wi-Fi, the head unit's is the first network wireless debugging
@@ -221,17 +240,18 @@ object Variant {
 
     fun launcherIcon(context: Context): Drawable? = context.getDrawable(R.drawable.ic_launcher)
 
-    /** Falls back to the launcher if the chosen app is uninstalled. */
     private fun appFor(context: Context): String {
+        homeAppToLayout(context)
+        return LAUNCHER
+    }
+
+    /** An app chosen for home becomes the launcher's single pane. */
+    fun homeAppToLayout(context: Context) {
         val app = Choices.current(context)
-        if (app.isEmpty()) return LAUNCHER
-        return try {
-            context.packageManager.getPackageInfo(app.substringBefore('/'), 0)
-            app
-        } catch (e: PackageManager.NameNotFoundException) {
-            Log.w(TAG, "$app isn't installed; the head unit gets the launcher")
-            LAUNCHER
-        }
+        if (!Choices.isApp(app)) return
+        LauncherPrefs.setSide(context, 0, app.substringBefore('/'))
+        LauncherPrefs.setSplitLayout(context, LauncherPrefs.splitLayout(context).copy(share = 1f))
+        Choices.choose(context, Choices.LAUNCHER)
     }
 
     /** Null without the shell server in Slipstream mode. */
@@ -265,8 +285,9 @@ object Variant {
     private fun showRemote(context: Context) {
         val reopened = PhoneRemoteActivity.connected
         PhoneRemoteActivity.connected = true
-        // The display reopening mid-session, e.g. on a mode change from settings.
+        // The display reopening mid-session, e.g. on a mode or scale change from settings.
         if (reopened && PhoneRemoteActivity.open) return
+        if (SystemClock.uptimeMillis() - hiddenAt < REMOTE_LINGER_MS) return
         if (Shell.available()) {
             Shell.launchOnPhone(PHONE_REMOTE)
         } else {
@@ -281,16 +302,21 @@ object Variant {
         }
     }
 
+    private var hiddenAt = Long.MIN_VALUE / 2
+
     private fun hideRemote() {
+        hiddenAt = SystemClock.uptimeMillis()
         PhoneRemoteActivity.connected = false
         Handler(Looper.getMainLooper()).postDelayed(
-            { if (!PhoneRemoteActivity.connected) PhoneRemoteActivity.close() }, REMOTE_LINGER_MS,
+            // The connection screen stays up, keeping the phone awake for the reconnect.
+            { if (!PhoneRemoteActivity.connected) PhoneRemoteActivity.home() }, REMOTE_LINGER_MS,
         )
     }
 
-    /** Null without the shell server. */
+    /** Null without the shell server in Slipstream mode. */
     fun openPreview(context: Context, width: Int, height: Int, density: Int, target: Surface): Runnable? =
-        Shell.openPreview(target, width, height, density, appFor(context))
+        if (SlipstreamMode.isOn(context)) Shell.openPreview(target, width, height, density, appFor(context))
+        else AndroidAuto.open(context, width, height, target)
 
     fun touch(context: Context, viewX: Int, viewY: Int, viewWidth: Int, viewHeight: Int) =
         Touch { action, pointer, panelX, panelY ->
@@ -299,6 +325,8 @@ object Variant {
                 return@Touch
             }
             val display = Shell.active ?: return@Touch
+            if (action == Touch.DOWN && pointer == 0) HomeFocus.touched(panelX - viewX, panelY - viewY)
+            BarWindow.touched(action, pointer, panelX - viewX, panelY - viewY)
             try {
                 display.touch(action, pointer, panelX - viewX, panelY - viewY)
             } catch (e: RemoteException) {
@@ -313,6 +341,9 @@ object Variant {
     fun switchgear(context: Context, code: Int, down: Boolean) {
         if (AndroidAuto.active) AndroidAuto.key(context, code, down) else Switchgear.key(context, code, down)
     }
+
+    /** Whether home's d-pad focus took [action]. */
+    fun homeKey(context: Context, action: Action, down: Boolean) = HomeFocus.claims(context, action, down)
 
     /** Whether the system bar is drawn: Slipstream mode. */
     fun showsAndroid(context: Context) = SlipstreamMode.isOn(context)
@@ -361,6 +392,41 @@ object Variant {
 
     fun openLauncher() {
         Shell.launch(LAUNCHER)
+    }
+
+    /** Freeform windows keep apps clear of strips of the display that the launcher draws the bars in. */
+    fun barsInDisplay(context: Context) =
+        context.packageManager.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT) ||
+            android.provider.Settings.Global.getInt(context.contentResolver, "enable_freeform_support", 0) != 0
+
+    fun relayBar(context: Context, strip: Rect, bar: Navbar.Bar, draw: (Bitmap) -> Unit): RelayBar? =
+        PresentedBar(context, strip, bar, draw)
+
+    /** Off the main thread. */
+    fun showBars(context: Context, layout: Navbar.Layout): Runnable? {
+        if (barsInDisplay(context)) return BarWindow.show(context, layout)
+        Shell.setBounds(null)
+        return null
+    }
+
+    /** Blocks. */
+    fun recentApps(): List<String> = Shell.recentApps()
+
+    /** Toggles home's app drawer; without home there, one over whatever's on the display. */
+    fun allApps() {
+        HomeBars.toggleDrawer?.let { return it() }
+        if (!AllAppsActivity.close()) Shell.launch("$APP_ID/${AllAppsActivity::class.java.name}")
+    }
+
+    /** The launcher's shortcuts, in slot order. */
+    fun pinnedApps(context: Context): List<ComponentName> =
+        ShortcutStore.all(context).distinct()
+
+    /** [app] is a package or a component; as a launcher icon does, an open task comes to the front. */
+    fun switchTo(context: Context, app: String) {
+        val component = ComponentName.unflattenFromString(app)
+            ?: context.packageManager.getLaunchIntentForPackage(app)?.component
+        component?.let { Shell.bringOver(it) }
     }
 
     fun goHome(context: Context) {

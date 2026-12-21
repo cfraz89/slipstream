@@ -2,6 +2,8 @@ package io.github.cfraz89.slipstream
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import io.github.cfraz89.slipstream.aa.AndroidAuto
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -26,6 +29,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -54,11 +59,12 @@ fun listedDevices(context: Context): List<KnownDevice> {
 @Composable
 fun DevicesList(devices: List<KnownDevice>, onOpen: (String) -> Unit) {
     for (device in devices) {
-        ListRow(
-            Leading.Glyph(device.shownIcon.res),
-            device.title,
-            device.name.takeIf { it != device.title },
-            trailing = {
+        val name = device.name.takeIf { it != device.title }
+        ListItem(
+            onClick = { onOpen(device.address) },
+            leadingContent = { GlyphBadge(device.shownIcon.res) },
+            supportingContent = name?.let { { Text(it) } },
+            trailingContent = {
                 val colors = MaterialTheme.colorScheme
                 Icon(
                     painterResource(UiR.drawable.ic_sl_check),
@@ -66,7 +72,8 @@ fun DevicesList(devices: List<KnownDevice>, onOpen: (String) -> Unit) {
                     tint = if (device.enabled) colors.primary else colors.onSurface.copy(alpha = 0.38f),
                 )
             },
-        ) { onOpen(device.address) }
+            colors = ListItemDefaults.onCard(),
+        ) { Text(device.title) }
     }
 }
 
@@ -110,13 +117,22 @@ fun NoDevices() {
 fun ProfilesList(context: Context, onOpen: (String) -> Unit) {
     val default = Profiles.default(context).id
     for (profile in Profiles.all(context)) {
-        ListRow(
-            Leading.Content { ProfileMiniature(context, profile.id) },
-            profile.name,
-            if (profile.id == default) null else headUnitsSummary(context, profile.id),
-            trailing = { Chevron() },
-            supportingIcon = UiR.drawable.ic_sl_bluetooth,
-        ) { onOpen(profile.id) }
+        val units = if (profile.id == default) null else headUnitsSummary(context, profile.id)
+        ListItem(
+            onClick = { onOpen(profile.id) },
+            leadingContent = { ProfileMiniature(context, profile.id) },
+            supportingContent = units?.let {
+                {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(UiR.drawable.ic_sl_bluetooth), null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(it)
+                    }
+                }
+            },
+            trailingContent = { Chevron() },
+            colors = ListItemDefaults.onCard(),
+        ) { Text(profile.name) }
     }
 }
 
@@ -145,15 +161,15 @@ fun DeviceSettings(
     val current = Profiles.profileOf(context, device.address) ?: Profiles.default(context)
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
         SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
-            ListRow(
-                Leading.Glyph(if (device.enabled) UiR.drawable.ic_sl_check else UiR.drawable.ic_sl_close),
-                "Enabled",
-                if (device.enabled) "Connects when in range" else "Won't connect",
-                trailing = { RowSwitch(device.enabled) },
-            ) {
-                setDeviceEnabled(context, device, !device.enabled)
-                onChange()
-            }
+            ListItem(
+                checked = device.enabled,
+                onCheckedChange = {
+                    setDeviceEnabled(context, device, it)
+                    onChange()
+                },
+                trailingContent = { RowSwitch(device.enabled) },
+                colors = ListItemDefaults.onCard(),
+            ) { Text("Enabled") }
         }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -224,6 +240,97 @@ fun DeviceSettings(
                 }
             }
         }
+        Section("Display") {
+            SectionCard(MaterialTheme.colorScheme.surfaceContainer) { DeviceDisplay(context, device) }
+        }
+        SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
+            AndroidAutoRows(context, device, onChange)
+        }
+        SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
+            SwitchgearRow(context, device)
+        }
+    }
+}
+
+@Composable
+private fun AndroidAutoRows(context: Context, device: KnownDevice, onChange: () -> Unit) {
+    val icon = remember {
+        try {
+            context.packageManager.getApplicationIcon(AndroidAuto.PACKAGE)
+        } catch (e: PackageManager.NameNotFoundException) {
+            null
+        }
+    }
+    val supports = device.androidAuto == true
+    val suppressing = supports && device.suppressAndroidAuto
+    var explaining by remember { mutableStateOf(false) }
+    ListItem(
+        checked = supports,
+        onCheckedChange = {
+            Devices.edit(context, device.address, device.name) { d -> d.copy(androidAuto = it) }
+            AndroidAutoSwitch.refresh(context)
+            onChange()
+        },
+        leadingContent = { PictureBadge(icon) },
+        trailingContent = { RowSwitch(supports) },
+        colors = ListItemDefaults.onCard(),
+    ) { Text("Supports Android Auto") }
+    ListItem(
+        checked = suppressing,
+        onCheckedChange = {
+            Devices.edit(context, device.address, device.name) { d -> d.copy(suppressAndroidAuto = it) }
+            AndroidAutoSwitch.refresh(context)
+            onChange()
+        },
+        enabled = supports,
+        leadingContent = {
+            Box(Modifier.size(40.dp)) {
+                PictureBadge(icon)
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .offset(4.dp, 4.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .padding(2.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.tertiaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(UiR.drawable.ic_sl_pause),
+                        null,
+                        Modifier.size(12.dp),
+                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                }
+            }
+        },
+        supportingContent = { Text("Disable Android Auto during connection") },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { explaining = true }) {
+                    Icon(painterResource(UiR.drawable.ic_sl_info), "Why")
+                }
+                RowSwitch(suppressing, enabled = supports)
+            }
+        },
+        colors = ListItemDefaults.onCard(),
+    ) { Text("Suppress Android Auto") }
+    if (explaining) {
+        AlertDialog(
+            onDismissRequest = { explaining = false },
+            title = { Text("Suppress Android Auto") },
+            text = {
+                Text(
+                    "Head units that support both CarPlay and Android Auto can latch onto Android Auto " +
+                        "and stop offering CarPlay. Turning Android Auto off while Slipstream connects keeps " +
+                        "CarPlay connecting reliably. It's turned back on once the connection ends.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { explaining = false }) { Text("Close") } },
+        )
     }
 }
 

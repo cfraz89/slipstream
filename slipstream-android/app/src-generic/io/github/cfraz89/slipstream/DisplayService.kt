@@ -1,6 +1,10 @@
 package io.github.cfraz89.slipstream
 
 import android.app.WallpaperManager
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothStatusCodes
+import android.content.AttributionSource
 import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
@@ -9,8 +13,20 @@ import android.graphics.Point
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
-import android.hardware.input.InputManager
-import android.os.IBinder
+import android.view.Display
+import io.github.cfraz89.slipstream.hidden.ActivityTaskManager
+import io.github.cfraz89.slipstream.hidden.ActivityThread
+import io.github.cfraz89.slipstream.hidden.Hidden
+import io.github.cfraz89.slipstream.hidden.HiddenBluetoothDevice
+import io.github.cfraz89.slipstream.hidden.HiddenInputEvent
+import io.github.cfraz89.slipstream.hidden.HiddenWallpaperManager
+import io.github.cfraz89.slipstream.hidden.IActivityTaskManager
+import io.github.cfraz89.slipstream.hidden.IWindowManager
+import io.github.cfraz89.slipstream.hidden.InputManagerGlobal
+import io.github.cfraz89.slipstream.hidden.RootTaskInfo
+import io.github.cfraz89.slipstream.hidden.WindowContainerTransaction
+import io.github.cfraz89.slipstream.hidden.WindowContainerTransaction.Companion.addInsets
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
@@ -18,12 +34,11 @@ import android.view.InputDevice
 import android.view.InputEvent
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.Surface
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
-import java.lang.reflect.Method
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -44,8 +59,10 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             (1 shl 10) or // TRUSTED
             (1 shl 14) // OWN_FOCUS
 
-        /** In Downloads so users can send it without adb. */
-        const val SYSTEM_LOG = "/sdcard/Download/slipstream-system.log"
+        private const val SYSTEM_LOG_NAME = "slipstream-system.log"
+        /** Out of the user's sight; reports read it through [systemLog]. */
+        const val SYSTEM_LOG = "/data/local/tmp/$SYSTEM_LOG_NAME"
+        private const val OLD_SYSTEM_LOG = "/sdcard/Download/$SYSTEM_LOG_NAME"
         val SYSTEM_LOG_SUFFIXES = listOf("", ".1", ".2", ".3")
         const val UPDATE_APK = "/data/local/tmp/slipstream-update.apk"
 
@@ -65,48 +82,48 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         const val REPEAT_TIMEOUT_MS = 400L
         const val REPEAT_DELAY_MS = 50L
 
-        const val PRIMARY_JOIN_MS = 20_000L
+        const val PRIMARY_JOIN_MS = 30_000L
+        const val PRIMARY_RETRY_MS = 8_000L
+        /** Above the 50 where Android counts a network bad and looks elsewhere. */
+        const val CONNECTED_SCORE = 60
         const val PRIMARY_POLL_MS = 500L
         const val WIFI_ON_MS = 5_000L
         const val ASSISTANT_WAIT_MS = 3_000L
+        const val FIT_MS = 250L
+        /** So an app that won't stay open isn't started over and over. */
+        const val REOPEN_MS = 5_000L
+        const val IMMERSIVE_MS = 1_000L
+        /** "Window{hash u0 pkg/activity}". */
+        val WINDOW_PACKAGE = Regex("""Window\{\w+ u\d+ ([\w.]+)/""")
+        const val ACTIVITY_TYPE_STANDARD = 1
+        const val DEVICE_DROP_MS = 10_000L
+        /** Lets the unit reconnect first, as it would on its own. */
+        const val DEVICE_SETTLE_MS = 2_000L
         val MAC = Regex("MAC: ([0-9a-fA-F:]{17})")
 
         /** The IME defaults to the phone's display. Needs INTERNAL_SYSTEM_WINDOW and a trusted display. */
         fun keyboardHere(displayId: Int) {
             try {
-                val binder = Class.forName("android.os.ServiceManager")
-                    .getMethod("getService", String::class.java).invoke(null, "window") as IBinder
-                val windows = Class.forName("android.view.IWindowManager\$Stub")
-                    .getMethod("asInterface", IBinder::class.java).invoke(null, binder)
-                windows.javaClass
-                    .getMethod("setDisplayImePolicy", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
-                    .invoke(windows, displayId, 0 /* DISPLAY_IME_POLICY_LOCAL */)
-            } catch (e: ReflectiveOperationException) {
-                Log.w(TAG, "The keyboard stays on the phone", e)
+                Hidden.service<IWindowManager>("window", "android.view.IWindowManager")
+                    .setDisplayImePolicy(displayId, 0 /* DISPLAY_IME_POLICY_LOCAL */)
             } catch (e: RuntimeException) {
                 Log.w(TAG, "The keyboard stays on the phone", e)
             }
         }
 
-        private val setDisplayId by lazy {
-            InputEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType)
-        }
+        private val injector by lazy { InputManagerGlobal.getInstance() }
 
-        /** InputManagerGlobal from Android 14; InputManager before. */
-        private val injector: Pair<Any, Method> by lazy {
-            val manager = try {
-                Class.forName("android.hardware.input.InputManagerGlobal")
-            } catch (e: ClassNotFoundException) {
-                InputManager::class.java
-            }
-            val instance = manager.getMethod("getInstance").invoke(null)!!
-            instance to manager.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
-        }
+        @Volatile var injectionRefused = false
+            private set
 
         fun inject(event: InputEvent, displayId: Int) {
-            setDisplayId.invoke(event, displayId)
-            val (instance, injectInputEvent) = injector
-            injectInputEvent.invoke(instance, event, 0 /* INJECT_INPUT_EVENT_MODE_ASYNC */)
+            Hidden.wrap<HiddenInputEvent>(event).setDisplayId(displayId)
+            try {
+                injector.injectInputEvent(event, 0 /* INJECT_INPUT_EVENT_MODE_ASYNC */)
+            } catch (e: SecurityException) {
+                injectionRefused = true
+                throw e
+            }
         }
 
         fun run(vararg command: String): String {
@@ -132,9 +149,11 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     private var awake: StayAwake? = null
     private var fingers = Fingers()
     private var systemLog: Process? = null
+    /** Files of this size, or no log while zero; set by the app on connecting. */
+    private var systemLogKb = 0
 
     init {
-        startSystemLog()
+        SYSTEM_LOG_SUFFIXES.forEach { File(OLD_SYSTEM_LOG + it).delete() }
     }
 
     private val displayId get() = display?.display?.displayId
@@ -165,14 +184,36 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         }
     }
 
-    /** System logs the app can't read itself. Four 8 MB files. */
-    private fun startSystemLog() {
+    @Synchronized
+    override fun setSystemLog(on: Boolean, fileKb: Int) {
+        systemLogKb = if (on) fileKb else 0
+        startSystemLog()
+    }
+
+    @Synchronized
+    override fun clearSystemLog() {
+        stopSystemLog()
+        SYSTEM_LOG_SUFFIXES.forEach { File(SYSTEM_LOG + it).delete() }
+        startSystemLog()
+    }
+
+    override fun systemLogSize(): Long = SYSTEM_LOG_SUFFIXES.sumOf { File(SYSTEM_LOG + it).length() }
+
+    private fun stopSystemLog() {
+        systemLog?.destroy()
+        systemLog = null
         // A previous service's logcat outlives it; two writers would rotate over each other.
-        run("pkill", "-f", SYSTEM_LOG)
+        run("pkill", "-f", SYSTEM_LOG_NAME)
+    }
+
+    /** System logs the app can't read itself, in [SYSTEM_LOG_SUFFIXES]' files of [systemLogKb]. */
+    private fun startSystemLog() {
+        stopSystemLog()
+        if (systemLogKb <= 0) return
         try {
             val command = listOf(
                 "logcat", "-b", "main,system,crash", "-v", "time", "-T", "1",
-                "-f", SYSTEM_LOG, "-r", "8192", "-n", "3", "*:W",
+                "-f", SYSTEM_LOG, "-r", systemLogKb.toString(), "-n", (SYSTEM_LOG_SUFFIXES.size - 1).toString(), "*:W",
             ) + SYSTEM_LOG_TAGS.map { "$it:I" }
             systemLog = ProcessBuilder(command).start()
         } catch (e: IOException) {
@@ -194,8 +235,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             // A VirtualDevice display stays awake and unlocked with the phone's screen off.
             val device = VirtualDevices(shellContext()).create("slipstream", width, height, density, surface, FLAGS)
             closeDevice = device?.close
-            val created = device?.display ?: DisplayManager::class.java.getDeclaredConstructor(Context::class.java)
-                .newInstance(shellContext())
+            val created = device?.display ?: Hidden.new(DisplayManager::class.java, shellContext())
                 .createVirtualDisplay("slipstream", width, height, density, surface, FLAGS)
             Log.i(TAG, if (device != null) "Display from a VirtualDevice" else "Display in the phone's display group")
             display = created
@@ -206,9 +246,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             awake = StayAwake(shellContext()).also { it.start() }
             keyboardHere(id)
             id
-        } catch (e: ReflectiveOperationException) {
-            Log.e(TAG, "Could not create a display", e)
-            -1
         } catch (e: RuntimeException) {
             Log.e(TAG, "Could not create a display", e)
             -1
@@ -251,7 +288,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         val event = fingers.event(action, pointer, x, y) ?: return
         try {
             inject(event, id)
-        } catch (e: ReflectiveOperationException) {
+        } catch (e: RuntimeException) {
             Log.w(TAG, "Could not inject a touch", e)
         } finally {
             event.recycle()
@@ -298,7 +335,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     private fun injectKeyEvent(id: Int, event: KeyEvent): Boolean = try {
         inject(event, id)
         true
-    } catch (e: ReflectiveOperationException) {
+    } catch (e: RuntimeException) {
         Log.w(TAG, "Key ${event.keyCode} lost", e)
         false
     }
@@ -315,25 +352,218 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     override fun launchExitingOnBack(component: String) =
         start(component, "--ez", "io.github.cfraz89.slipstream.EXIT_ON_BACK", "true")
 
-    private fun start(component: String, vararg extras: String) {
+    @Volatile private var appBounds: Rect? = null
+    @Volatile private var home: String? = null
+    /** Packages over home, in order, and where. */
+    @Volatile private var docks: Map<String, Rect> = emptyMap()
+    /** Of [docks], those switched to, which sit with the other apps. */
+    private val undocked: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private var fitting: ScheduledFuture<*>? = null
+    /** The navbar, which apps on the whole display lay out clear of. */
+    @Volatile private var navbar: Rect? = null
+    /** Where apps hiding the system bars go, short of the navbar's grip; null keeps them in [appBounds]. */
+    @Volatile private var immersiveBounds: Rect? = null
+    /** Each task's inset frames by type, as last given. On [repeater]. */
+    private val insetFrames = HashMap<Pair<Int, Int>, Rect>()
+    private val insetOwner = android.os.Binder()
+    /** Packages whose windows hide the system bars, so are kept clear of ours. */
+    @Volatile private var immersive: Set<String> = emptySet()
+    private var immersiveAt = 0L
+    /** When each docked app was last opened. */
+    private val reopened = ConcurrentHashMap<String, Long>()
+    /** Tasks last made focusable or not. On [repeater]. */
+    private val focusable = HashMap<Int, Boolean>()
+    /** As [keysTo] gives it. */
+    @Volatile private var keyApp: String? = null
+
+    /** Freeform lets tasks take bounds short of the display. */
+    @Synchronized
+    override fun setBounds(apps: IntArray, home: String, docks: IntArray, docked: Array<String>, navbar: IntArray, immersive: IntArray) {
         val id = displayId ?: return
-        var target = component
-        if ("/" !in target) {
-            // A bare package: resolve-activity prints its launcher activity last.
-            val resolved = run(
-                "cmd", "package", "resolve-activity", "--brief", "-c",
-                "android.intent.category.LAUNCHER", target,
-            ).trim()
-            target = resolved.substringAfterLast('\n')
-            if ("/" !in target) {
-                Log.w(TAG, "No launcher activity in $resolved")
-                return
+        fun IntArray.rect(at: Int = 0) = if (size >= at + 4) Rect(this[at], this[at + 1], this[at + 2], this[at + 3]) else null
+        this.navbar = navbar.rect()
+        immersiveBounds = immersive.rect()
+        val bounds = apps.rect()
+        appBounds = bounds
+        this.home = home
+        val dropped = this.docks.keys - docked.toSet()
+        this.docks = docked.withIndex().mapNotNull { (i, app) -> docks.rect(i * 4)?.let { app to it } }.toMap()
+        if (dropped.isNotEmpty()) repeater.execute { sendBack(id, dropped) }
+        run("cmd", "window", "set-display-windowing-mode", "-d", id.toString(), if (bounds == null) "1" else "5")
+        fitting?.cancel(false)
+        fitting = bounds?.let { repeater.scheduleWithFixedDelay(::fitTasks, 0, FIT_MS, TimeUnit.MILLISECONDS) }
+        openDocked()
+    }
+
+    /** Behind home, as if minimised: [apps] left the dashboard. */
+    private fun sendBack(id: Int, apps: Set<String>) {
+        try {
+            val atm = ActivityTaskManager.getService()
+            val wct = WindowContainerTransaction.new()
+            var any = false
+            for (task in atm.getAllRootTaskInfosOnDisplay(id)) {
+                if (task.baseActivity?.packageName !in apps || task.baseActivity?.flattenToString() == home) continue
+                wct.reorder(task.token, false)
+                any = true
+            }
+            if (any) atm.getWindowOrganizerController().applyTransaction(wct)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't send $apps back on display $id", e)
+        }
+    }
+
+    /** Over home, each in its dock; the first ends up on top. */
+    private fun openDocked() {
+        undocked.clear()
+        val now = SystemClock.uptimeMillis()
+        docks.keys.reversed().forEach {
+            reopened[it] = now
+            open(it)
+        }
+    }
+
+    /** Tasks open at the default freeform size, including ones apps open. */
+    private fun fitTasks() {
+        val id = displayId ?: return
+        val bounds = appBounds ?: return
+        val mode = display?.display?.mode ?: return
+        val whole = Rect(0, 0, mode.physicalWidth, mode.physicalHeight)
+        try {
+            refreshImmersive()
+            val atm = ActivityTaskManager.getService()
+            val tasks = atm.getAllRootTaskInfosOnDisplay(id)
+            val top = tasks.firstOrNull { it.isVisible }
+            // Apps pad for a bottom or top navbar, seldom one at the side.
+            val bar = navbar?.takeIf { it.width() > it.height() }
+            for (task in tasks) {
+                if (task.topActivityType != ACTIVITY_TYPE_STANDARD) continue
+                val isHome = task.baseActivity?.flattenToString() == home
+                val pkg = task.baseActivity?.packageName
+                // One filling the apps' bounds is placed as if fullscreen.
+                val dock = docks[pkg]?.takeIf { pkg !in undocked && it != bounds }
+                // Under our bars, laid out clear of them, unless it hides them or tasks can't take insets.
+                val under = pkg !in immersive && WindowContainerTransaction.localInsets
+                val target = when {
+                    isHome -> whole
+                    dock != null -> dock
+                    pkg in immersive -> immersiveBounds ?: bounds
+                    else -> if (under && bar != null) whole else bounds
+                }
+                if (task.bounds != target) atm.resizeTask(task.taskId, target, 0 /* RESIZE_MODE_SYSTEM */)
+                if (!isHome) {
+                    val navFrame = if (dock == null && under) bar else null
+                    inset(atm, task, android.view.WindowInsets.Type.navigationBars(), navFrame)
+                }
+                // Under an app, a tap on home's bars mustn't raise it or take the app's keys.
+                val keys = keyApp
+                when {
+                    isHome -> focus(atm, task, if (keys == null) task.taskId == top?.taskId else keys == Variant.APP_ID)
+                    dock != null || task.taskId in focusable -> focus(atm, task, dock == null || keys == null || keys == pkg)
+                }
+            }
+            reopenClosed(tasks.mapNotNull { it.baseActivity?.packageName }.toSet(), top)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't fit tasks on display $id", e)
+        }
+    }
+
+    /** A docked app closed (by back, say) opens again in its dock, while home shows. */
+    private fun reopenClosed(running: Set<String>, top: RootTaskInfo?) {
+        val topApp = top?.baseActivity?.packageName
+        val homeShows = top?.baseActivity?.flattenToString() == home || (topApp in docks && topApp !in undocked)
+        if (!homeShows) return
+        val now = SystemClock.uptimeMillis()
+        for (app in docks.keys) {
+            if (app in running || app in undocked || now - (reopened[app] ?: 0L) < REOPEN_MS) continue
+            reopened[app] = now
+            open(app)
+        }
+    }
+
+    /** Sets [task]'s inset of [type] to [frame], in display coordinates, or clears it. */
+    private fun inset(atm: IActivityTaskManager, task: RootTaskInfo, type: Int, frame: Rect?) {
+        if (!WindowContainerTransaction.localInsets) return
+        val key = task.taskId to type
+        if (insetFrames[key] == frame) return
+        val wct = WindowContainerTransaction.new()
+        if (frame != null) {
+            wct.addInsets(task.token, insetOwner, type, frame, emptyList())
+            insetFrames[key] = frame
+        } else {
+            wct.removeInsetsSource(task.token, insetOwner, 0, type)
+            insetFrames -= key
+        }
+        atm.getWindowOrganizerController().applyTransaction(wct)
+    }
+
+    /** From each window's requested bar visibility; at most every [IMMERSIVE_MS]. */
+    private fun refreshImmersive() {
+        val now = SystemClock.uptimeMillis()
+        if (now - immersiveAt < IMMERSIVE_MS) return
+        immersiveAt = now
+        val found = HashSet<String>()
+        var pkg: String? = null
+        for (line in run("dumpsys", "window", "windows").lineSequence()) {
+            val t = line.trim()
+            if (t.startsWith("Window #")) {
+                pkg = WINDOW_PACKAGE.find(t)?.groupValues?.get(1)
+            } else if (pkg != null && t.startsWith("Requested non-default-visibility types:") && "navigationBars" in t) {
+                found += pkg
             }
         }
+        immersive = found - Variant.APP_ID
+    }
+
+    override fun immersiveApps(): Array<String> = immersive.toTypedArray()
+
+    private fun focus(atm: IActivityTaskManager, task: RootTaskInfo, focusable: Boolean) {
+        if (this.focusable[task.taskId] == focusable) return
+        val wct = WindowContainerTransaction.new()
+        wct.setFocusable(task.token, focusable)
+        atm.getWindowOrganizerController().applyTransaction(wct)
+        this.focusable[task.taskId] = focusable
+    }
+
+    override fun keysTo(app: String?) {
+        keyApp = app
+        repeater.execute(::fitTasks)
+    }
+
+    override fun recentApps(): Array<String> {
+        val id = displayId ?: return emptyArray()
+        return try {
+            ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(id)
+                .filter { it.topActivityType == ACTIVITY_TYPE_STANDARD }
+                .mapNotNull { it.baseActivity?.packageName }
+                .filter { it != Variant.APP_ID }.distinct().toTypedArray()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "No tasks for display $id", e)
+            emptyArray()
+        }
+    }
+
+    private fun start(component: String, vararg extras: String) {
+        val id = displayId ?: return
+        val target = resolve(component) ?: return
         // An existing task on the phone would take the launch there.
         ComponentName.unflattenFromString(target)?.let { moveOver(it.packageName, id) }
         val out = run("am", "start", "--display", id.toString(), "-n", target, *extras)
         if ("Error" in out || "Warning" in out) Log.w(TAG, "Launching $target: ${out.trim()}")
+        if (target == home && extras.isEmpty()) openDocked()
+        // Home on top takes focus without waiting for the next fit.
+        if (appBounds != null) repeater.execute(::fitTasks)
+    }
+
+    /** "pkg/class", resolving a bare package to its first launcher activity; null if it has none. */
+    private fun resolve(component: String): String? {
+        if ("/" in component) return component
+        // Several launcher activities pick the first, as a launch intent does.
+        val found = run(
+            "cmd", "package", "query-activities", "--brief", "-a", "android.intent.action.MAIN",
+            "-c", "android.intent.category.LAUNCHER", component,
+        )
+        return found.lineSequence().map { it.trim() }.firstOrNull { it.startsWith("$component/") }
+            ?: null.also { Log.w(TAG, "No launcher activity in ${found.trim()}") }
     }
 
     /** Moves [app]'s full-screen tasks from the phone to the display. */
@@ -341,23 +571,14 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         // Slipstream's own screens belong on the phone.
         if (app == Variant.APP_ID) return
         try {
-            val atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)
-            val tasks = atm.javaClass
-                .getMethod("getAllRootTaskInfosOnDisplay", Int::class.javaPrimitiveType)
-                .invoke(atm, 0 /* DEFAULT_DISPLAY */) as List<*>
-            for (task in tasks.filterNotNull()) {
-                val base = (task.javaClass.getField("baseActivity").get(task) as? ComponentName)?.packageName
-                val mode = task.javaClass.getMethod("getWindowingMode").invoke(task) as Int
-                val type = task.javaClass.getField("topActivityType").getInt(task)
-                // WINDOWING_MODE_UNDEFINED or FULLSCREEN; ACTIVITY_TYPE_STANDARD.
-                if (base != app || mode > 1 || type != 1) continue
-                atm.javaClass
-                    .getMethod("moveRootTaskToDisplay", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
-                    .invoke(atm, task.javaClass.getField("taskId").getInt(task), id)
+            val atm = ActivityTaskManager.getService()
+            for (task in atm.getAllRootTaskInfosOnDisplay(Display.DEFAULT_DISPLAY)) {
+                // WINDOWING_MODE_UNDEFINED or FULLSCREEN.
+                if (task.baseActivity?.packageName != app || task.getWindowingMode() > 1) continue
+                if (task.topActivityType != ACTIVITY_TYPE_STANDARD) continue
+                atm.moveRootTaskToDisplay(task.taskId, id)
                 Log.i(TAG, "Moved $app over from the phone")
             }
-        } catch (e: ReflectiveOperationException) {
-            Log.w(TAG, "Couldn't move $app over", e)
         } catch (e: RuntimeException) {
             Log.w(TAG, "Couldn't move $app over", e)
         }
@@ -390,102 +611,159 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     /** Moves the phone's top task over if [app] owns it. */
     @Synchronized
     private fun moveTopOver(app: String, id: Int): Boolean = try {
-        val atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)
-        val top = (atm.javaClass
-            .getMethod("getAllRootTaskInfosOnDisplay", Int::class.javaPrimitiveType)
-            .invoke(atm, 0 /* DEFAULT_DISPLAY */) as List<*>).firstOrNull()
-        val owner = top?.let { (it.javaClass.getField("topActivity").get(it) as? ComponentName)?.packageName }
-        if (owner == app) {
-            atm.javaClass
-                .getMethod("moveRootTaskToDisplay", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
-                .invoke(atm, top.javaClass.getField("taskId").getInt(top), id)
+        val atm = ActivityTaskManager.getService()
+        val top = atm.getAllRootTaskInfosOnDisplay(Display.DEFAULT_DISPLAY).firstOrNull()
+        if (top != null && top.topActivity?.packageName == app) {
+            atm.moveRootTaskToDisplay(top.taskId, id)
             Log.i(TAG, "Moved the assistant over from the phone")
             true
         } else {
             false
         }
-    } catch (e: ReflectiveOperationException) {
-        Log.w(TAG, "Couldn't move the assistant over", e)
-        true
     } catch (e: RuntimeException) {
         Log.w(TAG, "Couldn't move the assistant over", e)
         true
     }
 
-    override fun topPackage(): String? {
-        val id = displayId ?: return null
+    override fun coversHome(): Boolean {
+        val id = displayId ?: return false
         return try {
-            val atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)
-            val tasks = atm.javaClass
-                .getMethod("getAllRootTaskInfosOnDisplay", Int::class.javaPrimitiveType)
-                .invoke(atm, id) as List<*>
-            val visible = tasks.filterNotNull().filter {
-                try {
-                    it.javaClass.getField("isVisible").getBoolean(it)
-                } catch (e: NoSuchFieldException) {
-                    true
-                }
-            }
-            visible.firstNotNullOfOrNull {
-                (it.javaClass.getField("topActivity").get(it) as? ComponentName)?.packageName
-            }
-        } catch (e: ReflectiveOperationException) {
-            Log.w(TAG, "No top app for display $id", e)
-            null
+            val top = ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(id)
+                .firstOrNull { it.isVisible && it.topActivityType == ACTIVITY_TYPE_STANDARD } ?: return false
+            val pkg = top.baseActivity?.packageName ?: return false
+            pkg != Variant.APP_ID && (docks[pkg] == null || pkg in undocked)
         } catch (e: RuntimeException) {
             Log.w(TAG, "No top app for display $id", e)
-            null
+            false
         }
     }
 
-    /** Moves the phone's top task over if it's a standard full-screen app. */
-    @Synchronized
-    override fun bringFromPhone(exclude: String): Boolean {
-        val id = displayId ?: return false
+    override fun topPackage(): String? {
+        val id = displayId ?: return null
         return try {
-            val atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)
-            val tasks = atm.javaClass
-                .getMethod("getAllRootTaskInfosOnDisplay", Int::class.javaPrimitiveType)
-                .invoke(atm, 0 /* DEFAULT_DISPLAY */) as List<*>
-            val top = tasks.firstOrNull() ?: return false
-            val app = (top.javaClass.getField("topActivity").get(top) as? ComponentName)?.packageName
-            val type = top.javaClass.getField("topActivityType").getInt(top)
-            val mode = top.javaClass.getMethod("getWindowingMode").invoke(top) as Int
-            // ACTIVITY_TYPE_STANDARD; WINDOWING_MODE_UNDEFINED or FULLSCREEN.
-            if (app == null || app == exclude || type != 1 || mode > 1) return false
-            val task = top.javaClass.getField("taskId").getInt(top)
-            atm.javaClass
-                .getMethod("moveRootTaskToDisplay", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
-                .invoke(atm, task, id)
-            Log.i(TAG, "Moved $app over from the phone")
-            true
-        } catch (e: ReflectiveOperationException) {
-            Log.w(TAG, "Couldn't move the phone's app over", e)
-            false
+            ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(id)
+                .filter { it.isVisible }
+                .firstNotNullOfOrNull { it.topActivity?.packageName }
         } catch (e: RuntimeException) {
-            Log.w(TAG, "Couldn't move the phone's app over", e)
-            false
+            Log.w(TAG, "No top app for display $id", e)
+            null
         }
     }
 
     /** Moves the app's tasks over first, or the launch would resume it on the phone. */
     @Synchronized
     override fun bringOver(component: String) {
-        val id = displayId ?: return
         val app = ComponentName.unflattenFromString(component)?.packageName ?: return
-        moveOver(app, id)
-        // NEW_TASK | RESET_TASK_IF_NEEDED, as a launcher does; fullscreen also exits PiP.
+        // Switched to, a docked app joins the others.
+        if (app in docks) undocked += app
+        open(component)
+        repeater.execute(::fitTasks)
+    }
+
+    private fun open(component: String) {
+        val id = displayId ?: return
+        val target = resolve(component) ?: return
+        ComponentName.unflattenFromString(target)?.let { moveOver(it.packageName, id) }
+        // NEW_TASK | RESET_TASK_IF_NEEDED, as a launcher does; the display's mode also exits PiP.
+        val mode = if (appBounds == null) "1" else "5"
         run(
-            "am", "start", "--display", id.toString(), "--windowingMode", "1", "-f", "0x10200000",
-            "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", component,
+            "am", "start", "--display", id.toString(), "--windowingMode", mode, "-f", "0x10200000",
+            "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", target,
         )
     }
 
-    override fun cycleBluetooth() {
-        run("cmd", "bluetooth_manager", "disable")
-        run("cmd", "bluetooth_manager", "wait-for-state:STATE_OFF")
-        run("cmd", "bluetooth_manager", "enable")
-        run("cmd", "bluetooth_manager", "wait-for-state:STATE_ON")
+    /** Drops [address]'s link and reconnects it, which restarts the unit's iAP offers. Blocks. */
+    override fun reconnectDevice(address: String): Boolean {
+        fun fail(why: String, e: Exception? = null): Boolean {
+            Log.w(TAG, "Couldn't reconnect $address: $why", e)
+            return false
+        }
+        val adapter = try {
+            shellAdapter()
+        } catch (e: Exception) {
+            return fail("no adapter", e)
+        } ?: return fail("no adapter")
+        val device = Hidden.wrap<HiddenBluetoothDevice>(adapter.getRemoteDevice(address))
+        try {
+            if (device.disconnect() != BluetoothStatusCodes.SUCCESS) return fail("disconnect refused")
+            val dropped = SystemClock.uptimeMillis() + DEVICE_DROP_MS
+            while (device.isConnected()) {
+                if (SystemClock.uptimeMillis() > dropped) return fail("link didn't drop")
+                Thread.sleep(PRIMARY_POLL_MS)
+            }
+            Log.i(TAG, "Dropped $address's link")
+            Thread.sleep(DEVICE_SETTLE_MS)
+            if (device.isConnected()) {
+                Log.i(TAG, "$address reconnected itself")
+            } else if (device.connect() != BluetoothStatusCodes.SUCCESS) {
+                return fail("connect refused")
+            }
+            return true
+        } catch (e: RuntimeException) {
+            return fail("refused", e)
+        } catch (e: InterruptedException) {
+            return false
+        }
+    }
+
+    /** Bluetooth's service lookup is only set up in app processes. */
+    private val mainlineModules by lazy {
+        try {
+            ActivityThread.initializeMainlineModules()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't set up mainline modules", e)
+        }
+    }
+
+    /** As the shell, which Bluetooth checks the caller's uid against. */
+    private fun shellAdapter(): BluetoothAdapter? {
+        mainlineModules
+        val shell = AttributionSource.Builder(android.os.Process.myUid()).setPackageName(SHELL).build()
+        val ctx = object : ContextWrapper(context) {
+            override fun getAttributionSource() = shell
+
+            // BluetoothManager takes its attribution from this.
+            override fun createDeviceContext(deviceId: Int): Context = this
+        }
+        return Hidden.new(BluetoothManager::class.java, ctx).adapter
+    }
+
+    override fun setAppOp(pkg: String, op: String, allowed: Boolean): Boolean {
+        val mode = if (allowed) "allow" else "ignore"
+        // Runtime permissions' ops are checked by uid.
+        val out = run("appops", "set", "--user", "current", "--uid", pkg, op, mode).trim()
+        if (out.isNotEmpty()) {
+            Log.e(TAG, "Couldn't set $pkg's $op to $mode: $out")
+            return false
+        }
+        Log.i(TAG, "Set $pkg's $op to $mode")
+        return true
+    }
+
+    override fun forceStop(pkg: String) {
+        val out = run("am", "force-stop", pkg).trim()
+        if (out.isNotEmpty()) Log.e(TAG, "Couldn't force-stop $pkg: $out") else Log.i(TAG, "Force-stopped $pkg")
+    }
+
+    /** HyperOS and MIUI refuse it until Developer options' "USB debugging (Security settings)" is on. */
+    override fun inputBlocked(): Boolean = injectionRefused ||
+        Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) &&
+        run("getprop", "persist.security.adbinput").trim() != "1"
+
+    override fun listening(port: Int): Boolean {
+        val local = ":%04X".format(port)
+        return listOf("/proc/net/tcp", "/proc/net/tcp6").any { path ->
+            try {
+                File(path).useLines { lines ->
+                    lines.drop(1).any { line ->
+                        val fields = line.trim().split(Regex("\\s+"))
+                        fields.size > 3 && fields[1].endsWith(local) && fields[3] == "0A"
+                    }
+                }
+            } catch (e: IOException) {
+                false
+            }
+        }
     }
 
     override fun globalSetting(name: String): String =
@@ -534,15 +812,28 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             }
         }
         run("cmd", "wifi", "set-network-selection-config", "enabled", "enabled", "-a", "2")
-        if (passphrase.isNullOrEmpty()) {
+        // Rides out a crowded channel: a missed ARP reply or a weak spell doesn't drop the AP.
+        run("cmd", "wifi", "set-ipreach-disconnect", "disabled")
+        fun connect() = if (passphrase.isNullOrEmpty()) {
             run("cmd", "wifi", "connect-network", ssid, "open", "-d")
         } else {
             run("cmd", "wifi", "connect-network", ssid, "wpa2", passphrase, "-d")
         }
+        connect()
         val connected = "Wifi is connected to \"$ssid\""
         val deadline = SystemClock.uptimeMillis() + PRIMARY_JOIN_MS
+        var askedAt = SystemClock.uptimeMillis()
         while (SystemClock.uptimeMillis() < deadline) {
-            if (connected in run("cmd", "wifi", "status")) return true
+            if (connected in run("cmd", "wifi", "status")) {
+                run("cmd", "wifi", "set-connected-score", CONNECTED_SCORE.toString())
+                return true
+            }
+            // A rejected association gets the AP blocklisted; asking again clears that.
+            if (SystemClock.uptimeMillis() - askedAt >= PRIMARY_RETRY_MS) {
+                Log.i(TAG, "Not on $ssid yet; asking again")
+                connect()
+                askedAt = SystemClock.uptimeMillis()
+            }
             SystemClock.sleep(PRIMARY_POLL_MS)
         }
         Log.w(TAG, "WiFi not switched over to $ssid after ${PRIMARY_JOIN_MS}ms")
@@ -561,44 +852,36 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             }
         }
         run("cmd", "wifi", "set-network-selection-config", "enabled", "enabled", "-a", "0")
+        run("cmd", "wifi", "set-ipreach-disconnect", "enabled")
+        run("cmd", "wifi", "reset-connected-score")
     }
 
     // Hidden, need READ_WALLPAPER_INTERNAL. For cropping the original wallpaper to the head unit's shape.
 
     override fun wallpaperOriginal(): ParcelFileDescriptor? = try {
-        WallpaperManager::class.java
-            .getMethod("getWallpaperFile", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType)
-            .invoke(wallpapers(), WallpaperManager.FLAG_SYSTEM, false) as ParcelFileDescriptor?
-    } catch (e: ReflectiveOperationException) {
-        Log.w(TAG, "No original wallpaper", e)
-        null
+        wallpapers().getWallpaperFile(WallpaperManager.FLAG_SYSTEM, false)
     } catch (e: RuntimeException) {
         Log.w(TAG, "No original wallpaper", e)
         null
     }
 
     override fun wallpaperCrop(width: Int, height: Int): IntArray? = try {
-        @Suppress("UNCHECKED_CAST")
-        val crops = WallpaperManager::class.java
-            .getMethod(
-                "getBitmapCrops", List::class.java, Int::class.javaPrimitiveType,
-                Boolean::class.javaPrimitiveType,
-            )
-            .invoke(wallpapers(), listOf(Point(width, height)), WallpaperManager.FLAG_SYSTEM, true)
-            as List<Rect>?
-        crops?.firstOrNull()?.let { intArrayOf(it.left, it.top, it.right, it.bottom) }
-    } catch (e: ReflectiveOperationException) {
-        Log.w(TAG, "No wallpaper crop for ${width}x$height", e)
-        null
+        wallpapers().getBitmapCrops(listOf(Point(width, height)), WallpaperManager.FLAG_SYSTEM, true)
+            ?.firstOrNull()?.let { intArrayOf(it.left, it.top, it.right, it.bottom) }
     } catch (e: RuntimeException) {
         Log.w(TAG, "No wallpaper crop for ${width}x$height", e)
         null
     }
 
-    private fun wallpapers() = WallpaperManager.getInstance(shellContext())
+    private fun wallpapers() = Hidden.wrap<HiddenWallpaperManager>(WallpaperManager.getInstance(shellContext()))
 
     @Synchronized
     override fun release() {
+        fitting?.cancel(false)
+        fitting = null
+        appBounds = null
+        home = null
+        docks = emptyMap()
         awake?.stop()
         awake = null
         display?.release()
@@ -608,8 +891,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         repeats.clear()
         try {
             closeDevice?.invoke()
-        } catch (e: ReflectiveOperationException) {
-            Log.w(TAG, "Couldn't close the VirtualDevice", e)
         } catch (e: RuntimeException) {
             Log.w(TAG, "Couldn't close the VirtualDevice", e)
         }

@@ -3,10 +3,7 @@ package io.github.cfraz89.slipstream
 import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +28,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemColors
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -55,10 +55,15 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.colorResource
@@ -235,14 +240,32 @@ fun TopBar(title: String, onBack: () -> Unit, subtitle: String? = null, actions:
 }
 
 @Composable
-fun Heading(text: String) {
-    Text(
-        text,
-        color = MaterialTheme.colorScheme.tertiary,
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
-    )
+fun Heading(text: String, action: (@Composable () -> Unit)? = null) {
+    val label = @Composable { modifier: Modifier ->
+        Text(
+            text,
+            modifier,
+            color = MaterialTheme.colorScheme.tertiary,
+            fontWeight = FontWeight.Medium,
+            fontSize = 14.sp,
+        )
+    }
+    if (action == null) {
+        label(Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp))
+    } else {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            label(Modifier.weight(1f))
+            action()
+        }
+    }
+}
+
+/** Puts something back to its defaults. */
+@Composable
+fun ResetButton(onReset: () -> Unit) {
+    Tooltipped("Reset to default") {
+        IconButton(onReset) { Icon(painterResource(R.drawable.ic_sl_reset), "Reset to default") }
+    }
 }
 
 /** Goes under a [Heading]. */
@@ -273,69 +296,22 @@ fun SectionCard(
     )
 }
 
-sealed interface Leading {
-    data class Glyph(val res: Int, val muted: Boolean = false) : Leading
-    data class Picture(val drawable: Drawable?, val tinted: Boolean = false) : Leading
-    class Content(val content: @Composable () -> Unit) : Leading
-}
-
-/** [selected] shades the row, for long-press multi-select. */
-@OptIn(ExperimentalFoundationApi::class)
+/** For a [ListItem] on a [SectionCard], which draws the background. */
 @Composable
-fun ListRow(
-    leading: Leading?,
-    title: String,
-    supporting: String? = null,
-    titleSize: Int = 16,
-    trailing: (@Composable () -> Unit)? = null,
-    supportingIcon: Int? = null,
-    selected: Boolean = false,
-    onLongClick: (() -> Unit)? = null,
-    enabled: Boolean = true,
-    onClick: (() -> Unit)? = null,
-) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 72.dp)
-            .then(if (selected) Modifier.background(colors.secondaryContainer) else Modifier)
-            .then(
-                when {
-                    !enabled -> Modifier.alpha(0.38f)
-                    onLongClick != null -> Modifier.combinedClickable(onLongClick = onLongClick, onClick = onClick ?: {})
-                    onClick != null -> Modifier.clickable(onClick = onClick)
-                    else -> Modifier
-                },
-            )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        when (leading) {
-            is Leading.Glyph -> GlyphBadge(leading.res, leading.muted)
-            is Leading.Picture -> if (leading.tinted) {
-                Badge {
-                    DrawableImage(leading.drawable, Modifier.size(24.dp), tint = colors.onTertiaryContainer)
-                }
-            } else {
-                DrawableImage(leading.drawable, Modifier.size(40.dp))
-            }
-            is Leading.Content -> leading.content()
-            null -> {}
-        }
-        Column(Modifier.weight(1f).padding(start = if (leading == null) 0.dp else 16.dp, end = 8.dp)) {
-            Text(title, color = colors.onSurface, fontSize = titleSize.sp)
-            if (supporting != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (supportingIcon != null) {
-                        Icon(painterResource(supportingIcon), null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
-                        Spacer(Modifier.width(4.dp))
-                    }
-                    Text(supporting, color = colors.onSurfaceVariant, fontSize = 14.sp)
-                }
-            }
-        }
-        trailing?.invoke()
+fun ListItemDefaults.onCard(): ListItemColors =
+    colors(
+        containerColor = Color.Transparent,
+        disabledContainerColor = Color.Transparent,
+        selectedContainerColor = Color.Transparent,
+    )
+
+/** An app's icon as leading content; [tinted] badges a monochrome one like a [GlyphBadge]. */
+@Composable
+fun PictureBadge(drawable: Drawable?, tinted: Boolean = false) {
+    if (tinted) {
+        Badge { DrawableImage(drawable, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer) }
+    } else {
+        DrawableImage(drawable, Modifier.size(40.dp))
     }
 }
 
@@ -370,7 +346,7 @@ fun DrawableImage(
     }
 }
 
-/** A [ListRow]'s leading glyph. */
+/** A [ListItem]'s leading glyph; [muted] for one that's off or disabled. */
 @Composable
 fun GlyphBadge(res: Int, muted: Boolean = false) {
     Badge(muted) { Icon(painterResource(res), null, Modifier.size(24.dp)) }
@@ -404,12 +380,13 @@ fun Chevron() {
     )
 }
 
-/** The row takes the tap. */
+/** A [ListItem]'s trailing switch; the item takes the tap, unless [onCheckedChange] is given. */
 @Composable
-fun RowSwitch(checked: Boolean) {
+fun RowSwitch(checked: Boolean, enabled: Boolean = true, onCheckedChange: ((Boolean) -> Unit)? = null) {
     Switch(
         checked = checked,
-        onCheckedChange = null,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
         colors = SwitchDefaults.colors(
             checkedThumbColor = MaterialTheme.colorScheme.onTertiary,
             checkedTrackColor = MaterialTheme.colorScheme.tertiary,
@@ -464,4 +441,19 @@ fun ChoiceDialog(
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** Material's focus indicator thickness. */
+val FOCUS_INDICATOR = 3.dp
+
+/** The indicator's gap outside the element. */
+val FOCUS_OFFSET = 2.dp
+
+/** Material's focus indicator while [on]: an outline in [color] following [shape], just outside it. */
+fun Modifier.focusIndicator(on: Boolean, color: Color, shape: Shape): Modifier = if (!on) this else drawWithContent {
+    drawContent()
+    val width = FOCUS_INDICATOR.toPx()
+    val out = FOCUS_OFFSET.toPx() + width / 2
+    val outline = shape.createOutline(Size(size.width + 2 * out, size.height + 2 * out), layoutDirection, this)
+    translate(-out, -out) { drawOutline(outline, color, style = Stroke(width)) }
 }

@@ -16,8 +16,6 @@ interface IDisplayService {
 
     void release() = 4;
 
-    /** Bluetooth off and back on, returning once it's on. */
-    void cycleBluetooth() = 5;
 
     /** The phone's Bluetooth address, which apps aren't given. */
     String bluetoothAddress() = 6;
@@ -76,12 +74,6 @@ interface IDisplayService {
     void detach() = 26;
 
     /**
-     * The app on top of the phone's screen moved onto the display, task and all; false where the
-     * top is the home screen, {@code exclude}'s, or can't be moved.
-     */
-    boolean bringFromPhone(String exclude) = 27;
-
-    /**
      * {@code component} started on the display as a launcher starts it, brought over from the
      * phone where it's running there already. Blocks.
      */
@@ -95,6 +87,53 @@ interface IDisplayService {
 
     /** A global setting as the shell reads it, including those Android 17 hides from apps. */
     String globalSetting(String name) = 34;
+
+    /** Drops the device's link and reconnects it, keeping the bond; false where it can't. Blocks. */
+    boolean reconnectDevice(String address) = 37;
+
+    /** True where the system refuses the shell's injected touches and keys. */
+    boolean inputBlocked() = 38;
+
+    /** Whether anything listens on the TCP port, on any address. */
+    boolean listening(int port) = 39;
+
+    /** Sets {@code pkg}'s app op {@code op} to allow or ignore, leaving the app running. False on failure. */
+    boolean setAppOp(String pkg, String op, boolean allowed) = 40;
+
+    /** Force-stops {@code pkg}. */
+    void forceStop(String pkg) = 47;
+
+    /** Starts or stops the system log, in files of {@code fileKb}. */
+    void setSystemLog(boolean on, int fileKb) = 48;
+
+    /** Deletes the system log, carrying on with its settings. */
+    void clearSystemLog() = 49;
+
+    /** The system log's bytes. */
+    long systemLogSize() = 50;
+
+    /** Packages of the display's app tasks, top first; Slipstream's own are left out. */
+    String[] recentApps() = 41;
+
+    /**
+     * Keeps tasks on the display within {@code apps} (left, top, right, bottom), except
+     * {@code home} ("pkg/class"), which fills the display and takes focus only on top. Empty
+     * {@code apps} gives apps the whole display. Going home opens each of {@code docked}
+     * (packages) over it in its rect, four ints each in {@code docks}, until it is switched to.
+     * A dock filling {@code apps} is placed as if fullscreen. Apps that show the system bars on the
+     * whole display lay out clear of {@code navbar}; ones hiding them fill {@code immersive}, when
+     * given, else {@code apps}.
+     */
+    void setBounds(in int[] apps, String home, in int[] docks, in String[] docked, in int[] navbar, in int[] immersive) = 42;
+
+    /** Packages hiding the system bars, kept clear of home's. */
+    String[] immersiveApps() = 44;
+
+    /** Whether the top app fills the apps' bounds over home, rather than sitting docked beside it. */
+    boolean coversHome() = 43;
+
+    /** Keys go to docked {@code app}, or home if it's Slipstream; null for the top app. */
+    void keysTo(String app) = 51;
 
     /** Shizuku's teardown call. */
     void destroy() = 16777114;

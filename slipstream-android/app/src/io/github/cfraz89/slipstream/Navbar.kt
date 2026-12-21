@@ -3,11 +3,11 @@ package io.github.cfraz89.slipstream
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.os.BatteryManager
 import android.telephony.SignalStrength
@@ -17,38 +17,116 @@ import android.telephony.TelephonyManager
 import android.util.Log
 import kotlin.math.roundToInt
 
-/**
- * Back and home buttons, signal, battery and temperature, drawn into the stream below the display
- * by the [Relay] so no app can cover it. Its touches never reach the display.
- */
-object SystemBar {
+/** Back and home, the taskbar, signal, battery and temperature, along one edge: its layout, settings and status. */
+object Navbar {
     private const val TAG = "SlipstreamBar"
     const val KEYCODE_BACK = 4
-    /** In the display's dp, so it scales with what it sits under. */
-    private const val HEIGHT_DP = 40
+    /** In the display's dp, so it scales with what it sits under; with [PADDING_DP], a 3-button nav bar's 48dp. */
+    private const val HEIGHT_DP = 44
     private const val MIN_HEIGHT = 32
     /** Percent. */
     const val KEY_SIZE = "system_bar_size"
+    private const val KEY_EDGE = "navbar_edge"
+    val BACKGROUND = Color.rgb(0x12, 0x14, 0x18)
 
-    const val NONE = 0
-    const val BACK = 1
-    const val HOME = 2
+    enum class Edge(val title: String) {
+        /** [BOTTOM] of a portrait display, [LEFT] of a landscape one. */
+        AUTO("Auto"),
+        BOTTOM("Bottom"),
+        LEFT("Left"),
+        RIGHT("Right"),
+        TOP("Top"),
+        ;
 
+        val pref get() = name.lowercase()
+    }
+
+    fun edge(context: Context): Edge {
+        val pref = Variant.setting(context, KEY_EDGE, "")
+        return Edge.entries.firstOrNull { it.pref == pref } ?: Edge.BOTTOM
+    }
+
+    fun setEdge(context: Context, edge: Edge) {
+        Variant.prefs(context).edit().putString(KEY_EDGE, edge.pref).commit()
+    }
+
+    /**
+     * [rect] in panel pixels; contents run from its top when [vertical], else from its left.
+     * [padding] is across it, either side of the contents.
+     */
+    data class Bar(val rect: Rect, val vertical: Boolean, val padding: Int) {
+        val thickness get() = if (vertical) rect.width() else rect.height()
+        val length get() = if (vertical) rect.height() else rect.width()
+    }
+
+    /** A view split between apps and the navbar, null when hidden; [display] is [apps] unless [Variant.barsInDisplay]. */
+    data class Layout(val display: Rect, val bar: Bar?, val apps: Rect)
+
+    /** [scale] as for [ScreenStream.density]. */
+    fun layout(context: Context, view: Rect, address: String? = UnitSettings.current(context), scale: Int? = null): Layout {
+        val apps = Rect(view)
+        val thickness = thickness(context, address, scale)
+        val margin = dockMargin(context, address, scale)
+        val strip = thickness + 2 * margin
+        val bar = if (thickness == 0) null else {
+            val edge = placed(edge(context), view.width(), view.height())
+            val dock = Rect(view)
+            when (edge) {
+                Edge.TOP -> { apps.top += strip; dock.bottom = apps.top }
+                Edge.LEFT -> { apps.left += strip; dock.right = apps.left }
+                Edge.RIGHT -> { apps.right -= strip; dock.left = apps.right }
+                else -> { apps.bottom -= strip; dock.top = apps.bottom }
+            }
+            dock.inset(margin, margin)
+            Bar(dock, edge == Edge.LEFT || edge == Edge.RIGHT, padding(context, address, scale))
+        }
+        return Layout(if (Variant.barsInDisplay(context)) Rect(view) else Rect(apps), bar, apps)
+    }
+
+    /** A module on the bar; [TASKBAR] and [SPACER] take the room the others leave. */
     enum class Part(val pref: String, val title: String) {
-        BUTTONS("system_bar_buttons", "System navigation"),
+        BUTTONS("system_bar_buttons", "Navigation buttons"),
+        TASKBAR("taskbar", "Taskbar"),
         SIGNAL("system_bar_signal", "Mobile signal"),
         BATTERY("system_bar_battery", "Phone battery"),
         TEMPERATURE("system_bar_temperature", "Ambient temperature"),
+        CLOCK("navbar_clock", "Clock"),
+        SPACER("navbar_spacer", "Spacer"),
         ;
 
+        val flexible get() = this == TASKBAR || this == SPACER
+
+        /** Spaced from its status neighbours and the bar's ends. */
+        val status get() = !flexible && this != BUTTONS
+
+        /** Seeds the default order while none is saved. */
         fun shown(context: Context) = Variant.setting(context, pref, "true").toBoolean()
 
-        fun setShown(context: Context, on: Boolean) {
-            Variant.prefs(context).edit().putString(pref, on.toString()).commit()
+        /** The taskbar is drawn by the launcher, so only with the bars in the display. */
+        fun offered(context: Context) = this != TASKBAR || Variant.barsInDisplay(context)
+    }
+
+    private const val KEY_MODULES = "navbar_modules"
+    val DEFAULT_MODULES = listOf(Part.BUTTONS, Part.TASKBAR, Part.SIGNAL, Part.BATTERY, Part.TEMPERATURE, Part.CLOCK)
+
+    /** From the bar's start; any number of spacers, each other module at most once. */
+    fun modules(context: Context): List<Part> {
+        val saved = Variant.setting(context, KEY_MODULES, "")
+        val modules = if (saved.isEmpty()) {
+            DEFAULT_MODULES.filter { it.shown(context) }
+        } else {
+            saved.split(',').mapNotNull { name -> Part.entries.firstOrNull { it.name == name } }
         }
+        // Without a taskbar, its room stays.
+        return modules.map { if (it.offered(context)) it else Part.SPACER }
+    }
+
+    fun setModules(context: Context, modules: List<Part>) {
+        Variant.prefs(context).edit().putString(KEY_MODULES, modules.joinToString(",") { it.name }).commit()
     }
 
     private const val PREF = "system_bar"
+    private const val KEY_IGNORE_IMMERSIVE = "navbar_ignore_immersive"
 
     fun isOn(context: Context) = Variant.setting(context, PREF, "true").toBoolean()
 
@@ -56,23 +134,78 @@ object SystemBar {
         Variant.prefs(context).edit().putString(PREF, on.toString()).commit()
     }
 
-    fun parts(context: Context) = Part.entries.filter { it.shown(context) }.toSet()
+    /** Immersive apps leave the bar up. */
+    fun ignoresImmersive(context: Context) = Variant.setting(context, KEY_IGNORE_IMMERSIVE, "false").toBoolean()
 
-    /** Panel pixels for a [viewWidth] by [viewHeight] view, [padding] included; 0 when hidden. */
-    fun height(context: Context, viewWidth: Int, viewHeight: Int): Int {
-        if (!Variant.showsAndroid(context) || !isOn(context) || parts(context).isEmpty()) return 0
-        val size = Variant.setting(context, KEY_SIZE, "100").toIntOrNull() ?: 100
-        val content = HEIGHT_DP * ScreenStream.density(context, viewWidth, viewHeight) / 160f * size / 100
-        return maxOf(MIN_HEIGHT, content.roundToInt() + 2 * padding(context, viewWidth, viewHeight))
+    fun setIgnoresImmersive(context: Context, on: Boolean) {
+        Variant.prefs(context).edit().putString(KEY_IGNORE_IMMERSIVE, on.toString()).commit()
     }
 
+    /** Across the grip an immersive app leaves of the bar. */
+    private const val GRIP_DP = 20
+
+    /** Along [bar]'s edge of [view], [GRIP_DP] deep; in [view]'s coordinates. */
+    fun grip(context: Context, bar: Bar, view: Rect): Rect {
+        val depth = (GRIP_DP * ScreenStream.density(context, UnitSettings.current(context), null) / 160f).roundToInt()
+        val r = bar.rect
+        return Rect(view).apply {
+            when {
+                bar.vertical && r.centerX() < view.centerX() -> right = left + depth
+                bar.vertical -> left = right - depth
+                r.centerY() < view.centerY() -> bottom = top + depth
+                else -> top = bottom - depth
+            }
+        }
+    }
+
+    /** Percent. */
+    val SIZES = 50..300
+    const val SIZE_STEP = 25
+
+    fun size(context: Context): Int =
+        (Variant.setting(context, KEY_SIZE, "100").toIntOrNull() ?: 100).coerceIn(SIZES.first, SIZES.last)
+
+    fun setSize(context: Context, size: Int) {
+        Variant.prefs(context).edit().putString(KEY_SIZE, size.coerceIn(SIZES.first, SIZES.last).toString()).apply()
+    }
+
+    fun parts(context: Context) = modules(context).toSet()
+
+    /** Panel pixels, [padding] included; 0 when hidden. */
+    private fun thickness(context: Context, address: String?, scale: Int?): Int {
+        if (!Variant.showsAndroid(context) || !isOn(context) || parts(context).isEmpty()) return 0
+        return thicknessAt(context, size(context), address, scale)
+    }
+
+    /** At [size] percent, in panel pixels. */
+    fun thicknessAt(context: Context, size: Int, address: String? = UnitSettings.current(context), scale: Int? = null): Int {
+        val content = HEIGHT_DP * ScreenStream.density(context, address, scale) / 160f * size / 100
+        return maxOf(MIN_HEIGHT, content.roundToInt() + 2 * padding(context, address, scale))
+    }
+
+    /** [edge] on a [width] by [height] screen, [Edge.AUTO] resolved. */
+    fun placed(edge: Edge, width: Int, height: Int): Edge =
+        edge.takeUnless { it == Edge.AUTO } ?: if (height > width) Edge.BOTTOM else Edge.LEFT
+
     /** Above and below the contents, in panel pixels. */
-    fun padding(context: Context, viewWidth: Int, viewHeight: Int): Int =
-        (PADDING_DP * ScreenStream.density(context, viewWidth, viewHeight) / 160f).roundToInt()
+    fun padding(context: Context, address: String? = UnitSettings.current(context), scale: Int? = null): Int =
+        (PADDING_DP * ScreenStream.density(context, address, scale) / 160f).roundToInt()
 
     private const val PADDING_DP = 2
 
-    private fun contentHeight(barHeight: Int, padding: Int) = maxOf(1, barHeight - 2 * padding)
+    /** Around each bar, which floats as a dock. */
+    private const val DOCK_MARGIN_DP = 6
+
+    fun dockMargin(context: Context, address: String? = UnitSettings.current(context), scale: Int? = null): Int =
+        (DOCK_MARGIN_DP * ScreenStream.density(context, address, scale) / 160f).roundToInt()
+
+    /** [bar] with its margin, as [layout] took it off the view. */
+    fun strip(context: Context, bar: Bar) = Rect(bar.rect).apply { dockMargin(context).let { inset(-it, -it) } }
+
+    /** A dock's corner radius for its [thickness]. */
+    fun corner(thickness: Int) = thickness * 0.3f
+
+    fun contentHeight(barHeight: Int, padding: Int) = maxOf(1, barHeight - 2 * padding)
 
     /** [signal] is 0-4, null without service. */
     data class Status(
@@ -162,102 +295,17 @@ object SystemBar {
         Variant.temperature(context)?.let { temperature = it }
     }
 
-    // In bar heights from the left: button centres, then touch boundaries.
-    private const val BACK_X = 1.2f
-    private const val HOME_X = 3.2f
-    private const val BUTTONS_SPLIT = 2.2f
-    private const val BUTTONS_END = 4.2f
+    val FOREGROUND = Color.rgb(0xe2, 0xe2, 0xe9)
 
-    fun render(width: Int, barHeight: Int, padding: Int, parts: Set<Part>, status: Status, pressed: Int = NONE): Bitmap {
-        val bar = Bitmap.createBitmap(width, barHeight, Bitmap.Config.ARGB_8888)
-        val height = contentHeight(barHeight, padding)
-        val canvas = Canvas(bar)
-        canvas.drawColor(Color.rgb(0x12, 0x14, 0x18))
-        val fg = Color.rgb(0xe2, 0xe2, 0xe9)
-        val icon = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fg }
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = fg
-            textSize = height * 0.36f
-        }
-        val size = height * 0.36f
-        val y = barHeight / 2f
-        val margin = height * 0.5f
-        val baseline = y - (text.descent() + text.ascent()) / 2
+    fun signalWidth(height: Int) = 4 * height * 0.075f + 3 * height * 0.045f
 
-        if (Part.BUTTONS in parts) {
-            if (pressed != NONE) {
-                val x = height * if (pressed == BACK) BACK_X else HOME_X
-                val halfWidth = height * 0.9f
-                val halfHeight = height * 0.38f
-                val lit = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0x3a, 0x3f, 0x4a) }
-                canvas.drawRoundRect(x - halfWidth, y - halfHeight, x + halfWidth, y + halfHeight, halfHeight, halfHeight, lit)
-            }
-            val glyph = height * 0.35f
-            val backX = height * BACK_X
-            val back = Path().apply {
-                moveTo(backX - glyph * 0.6f, y)
-                lineTo(backX + glyph * 0.5f, y - glyph * 0.6f)
-                lineTo(backX + glyph * 0.5f, y + glyph * 0.6f)
-                close()
-            }
-            canvas.drawPath(back, icon)
-            val ring = Paint(icon).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = height * 0.06f
-            }
-            canvas.drawCircle(height * HOME_X, y, glyph * 0.6f, ring)
-        }
-
-        // Laid out right to left; what reaches the buttons is left out.
-        val gap = height * 0.4f
-        val left = if (Part.BUTTONS in parts) height * BUTTONS_END else margin
-        var right = width - margin
-        fun place(itemWidth: Float, draw: (Float) -> Unit) {
-            if (right - itemWidth < left) return
-            draw(right)
-            right -= itemWidth + gap
-        }
-        if (Part.TEMPERATURE in parts) {
-            val temp = status.temperature ?: "-"
-            val w = text.measureText(temp)
-            place(w) { canvas.drawText(temp, it - w, baseline, text) }
-        }
-
-        if (Part.BATTERY in parts && status.battery != null) {
-            val label = "${status.battery}%"
-            val labelWidth = text.measureText(label)
-            val labelGap = height * 0.15f
-            place(labelWidth + labelGap + batteryWidth(height)) {
-                canvas.drawText(label, it - labelWidth, baseline, text)
-                drawBattery(canvas, it - labelWidth - labelGap, y, height, status, fg)
-            }
-        }
-
-        if (Part.SIGNAL in parts) {
-            val small = Paint(text).apply { textSize = height * 0.28f }
-            val network = status.network?.takeIf { status.signal != null }
-            val networkGap = height * 0.12f
-            val networkWidth = network?.let { small.measureText(it) + networkGap } ?: 0f
-            place(signalWidth(height) + networkWidth) {
-                val signalLeft = it - signalWidth(height)
-                drawSignal(canvas, it, y, height, status.signal, fg)
-                network?.let { label ->
-                    canvas.drawText(label, signalLeft - networkWidth, y - (small.descent() + small.ascent()) / 2, small)
-                }
-            }
-        }
-        return bar
-    }
-
-    private fun signalWidth(height: Int) = 4 * height * 0.075f + 3 * height * 0.045f
-
-    private fun batteryWidth(height: Int): Float {
+    fun batteryWidth(height: Int): Float {
         val bodyHeight = height * 0.32f
         return bodyHeight * 1.9f + bodyHeight * 0.14f + height * 0.04f / 2
     }
 
     /** Returns its width. */
-    private fun drawSignal(canvas: Canvas, right: Float, y: Float, height: Int, level: Int?, color: Int): Float {
+    fun drawSignal(canvas: Canvas, right: Float, y: Float, height: Int, level: Int?, color: Int): Float {
         val barsHeight = height * 0.38f
         val barWidth = height * 0.075f
         val space = height * 0.045f
@@ -276,7 +324,7 @@ object SystemBar {
     }
 
     /** Returns its width. */
-    private fun drawBattery(canvas: Canvas, right: Float, y: Float, height: Int, status: Status, color: Int): Float {
+    fun drawBattery(canvas: Canvas, right: Float, y: Float, height: Int, status: Status, color: Int): Float {
         val bodyHeight = height * 0.32f
         val bodyWidth = bodyHeight * 1.9f
         val nub = bodyHeight * 0.14f
@@ -308,52 +356,9 @@ object SystemBar {
                 lineTo(cx + h * 0.02f, y - h * 0.06f)
                 close()
             }
-            canvas.drawPath(bolt, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = Color.rgb(0x12, 0x14, 0x18) })
+            canvas.drawPath(bolt, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = BACKGROUND })
             canvas.drawPath(bolt, Paint(outline).apply { strokeWidth = stroke * 0.8f })
         }
         return right - body.left + stroke / 2
-    }
-
-    /**
-     * Routes touches to [display] or the bar's buttons, which fire on release over the same button.
-     * A pointer stays with whichever it went down on.
-     */
-    fun touch(
-        display: Touch, barX: Int, barY: Int, barWidth: Int, barHeight: Int, padding: Int, buttons: Boolean,
-        back: Runnable, home: Runnable, shown: (Int) -> Unit = {},
-    ): Touch = object : Touch {
-        /** Per pointer; [OFF] for the bar outside the buttons. */
-        private val pressed = IntArray(16)
-        private val OFF = -1
-        private val onDisplay = BooleanArray(16)
-
-        override fun touch(action: Int, pointer: Int, panelX: Float, panelY: Float) {
-            val slot = Math.floorMod(pointer, pressed.size)
-            val onBar = panelY >= barY && panelY < barY + barHeight &&
-                panelX >= barX && panelX < barX + barWidth
-            val x = (panelX - barX) / contentHeight(barHeight, padding)
-            val button = when {
-                !onBar -> NONE
-                !buttons -> OFF
-                x < BUTTONS_SPLIT -> BACK
-                x < BUTTONS_END -> HOME
-                else -> OFF
-            }
-            if (action == Touch.DOWN) {
-                onDisplay[slot] = !onBar
-                pressed[slot] = button
-                if (button == BACK || button == HOME) shown(button)
-            }
-            if (onDisplay[slot]) {
-                display.touch(action, pointer, panelX, panelY)
-                return
-            }
-            if (action == Touch.UP) {
-                val down = pressed[slot]
-                if ((down == BACK || down == HOME) && button == down) (if (down == BACK) back else home).run()
-                if (down == BACK || down == HOME) shown(NONE)
-                pressed[slot] = NONE
-            }
-        }
     }
 }

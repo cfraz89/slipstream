@@ -79,13 +79,17 @@ object Variant {
     fun interfaceMac(iface: String): String? = null
 
     /** Uses the STA+STA local-only join. */
-    fun joinPrimary(ssid: String, passphrase: String?) = false
+    fun joinPrimary(ssid: String, passphrase: String?): Boolean? = null
+
+    fun nativeAndroidAuto(context: Context): Boolean = false
 
     fun leavePrimary(ssid: String?) {}
 
     fun accessoryWifiJoined(context: Context) {}
 
     fun onStatus(context: Context, text: String, retryable: Boolean) {}
+
+    fun onFailure(context: Context, message: String) {}
 
     fun onLinked(context: Context, linked: Boolean) {}
 
@@ -159,7 +163,9 @@ object Variant {
     }
 
     /** Paging makes it unnecessary. */
-    fun cycleBluetooth() = false
+    fun renewLink(device: BluetoothDevice) = false
+
+    fun carPlayBusy(context: Context, unit: String?) {}
 
     fun bluetoothAddress(context: Context, adapter: BluetoothAdapter): String? = adapter.address
 
@@ -221,6 +227,9 @@ object Variant {
         Switchgear.key(context, code, down)
     }
 
+    @Suppress("UNUSED_PARAMETER", "FunctionOnlyReturningConstant")
+    fun homeKey(context: Context, action: Action, down: Boolean) = false
+
     fun showsAndroid(context: Context) = true
 
     fun temperature(context: Context): String? = null
@@ -267,4 +276,21 @@ object Variant {
     fun goHome(context: Context) {
         key(context, 3 /* KEYCODE_HOME */)
     }
+
+    /** The display mirrors the phone's and its taskbar, so the relay draws the system bar beside it. */
+    fun barsInDisplay(context: Context) = false
+
+    fun showBars(context: Context, layout: Navbar.Layout): Runnable? = null
+
+    fun relayBar(
+        context: Context, strip: android.graphics.Rect, bar: Navbar.Bar, draw: (android.graphics.Bitmap) -> Unit,
+    ): RelayBar? = null
+
+    fun recentApps(): List<String> = emptyList()
+
+    fun pinnedApps(context: Context): List<android.content.ComponentName> = emptyList()
+
+    fun allApps() {}
+
+    fun switchTo(context: Context, app: String) {}
 }

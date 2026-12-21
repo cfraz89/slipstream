@@ -1,28 +1,21 @@
 package io.github.cfraz89.slipstream
 
 import android.Manifest
-import android.app.NotificationManager
-import android.content.ComponentName
 import android.content.Intent
+import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.foundation.pager.HorizontalPager
@@ -40,17 +33,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.changedToDown
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -58,34 +49,43 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import android.text.format.Formatter
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.RadioButton
-import androidx.compose.ui.semantics.Role
-import androidx.compose.material3.Switch
+import androidx.compose.foundation.Image
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import io.github.cfraz89.slipstream.aa.AndroidAuto
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.compose.animation.core.EaseInCubic
 import androidx.compose.animation.core.EaseOutCubic
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -96,11 +96,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /** Devices, profiles and help, as tabs; a device's or profile's page opens over them. */
 class SettingsActivity : ComponentActivity(), ProfileEditor {
@@ -111,9 +108,17 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         HELP("Help", R.drawable.ic_sl_info),
     }
 
+    /** A profile's submenus. */
+    private enum class Section(val title: String, val icon: Int) {
+        REMOTE("Phone Remote", R.drawable.ic_sl_phone),
+        UI("Slipstream UI", R.drawable.ic_sl_home),
+    }
+
     private var nav: NavHostController? = null
     override val editingProfile: String?
         get() = nav?.currentBackStackEntry?.takeIf { it.destination.route == PROFILE }?.arguments?.getString(ARG_ID)
+    /** The open profile's submenus. */
+    private var sectionNav: NavHostController? = null
     private var tab by mutableStateOf(SettingsTab.DEVICES)
 
     companion object {
@@ -122,10 +127,16 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         private const val ARG_ID = "id"
         private const val DEVICE = "device/{$ARG_ID}"
         private const val PROFILE = "profile/{$ARG_ID}"
+        private const val MENU = "menu"
+        private const val LOGGING = "logging"
+        private const val UPDATES = "updates"
+        private const val FAVOURITES_SHOWN = 8
         /** A profile id to open straight into; back then closes settings. */
         const val EXTRA_PROFILE = "io.github.cfraz89.slipstream.settings.PROFILE"
         /** Likewise a head unit's address. */
         const val EXTRA_DEVICE = "io.github.cfraz89.slipstream.settings.DEVICE"
+        /** Opens the issue report with this title. */
+        const val EXTRA_REPORT = "io.github.cfraz89.slipstream.settings.REPORT"
 
         val PERMISSIONS = arrayOf(
             Manifest.permission.BLUETOOTH_CONNECT,
@@ -143,6 +154,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     /** Bumped by [refresh] to re-read everything. */
     private var revision by mutableIntStateOf(0)
     private var reporting by mutableStateOf(false)
+    private var reportTitle = ""
     private val snackbars = SnackbarHostState()
     private var direct: String? = null
     private var directDevice: String? = null
@@ -159,10 +171,16 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
 
     private fun openProfile(id: String) = nav?.navigate("profile/${Uri.encode(id)}")
 
+    private fun openSection(section: Section) = sectionNav?.navigate(section.name)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         direct = intent.getStringExtra(EXTRA_PROFILE)
         directDevice = intent.getStringExtra(EXTRA_DEVICE)
+        intent.getStringExtra(EXTRA_REPORT)?.let {
+            reportTitle = it
+            reporting = true
+        }
         tab =savedInstanceState?.getString(STATE_TAB)?.let { name -> SettingsTab.entries.firstOrNull { it.name == name } } ?: SettingsTab.DEVICES
         window.setDecorFitsSystemWindows(false)
         Profiles.global(this).registerOnSharedPreferenceChangeListener(prefsChanged)
@@ -214,18 +232,16 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
 
     /** Deeper pages slide in from the right. */
     @Composable
-    private fun Screen() {
-        val controller = rememberNavController()
-        nav = controller
-        // Hoisted so each tab keeps its position.
-        val scrolls = SettingsTab.entries.associateWith { rememberScrollState() }
+    private fun SlidingNavHost(
+        controller: NavHostController,
+        start: String,
+        modifier: Modifier = Modifier,
+        builder: NavGraphBuilder.() -> Unit,
+    ) {
         NavHost(
             controller,
-            startDestination = when {
-                direct != null -> PROFILE
-                directDevice != null -> DEVICE
-                else -> TABS
-            },
+            startDestination = start,
+            modifier = modifier,
             enterTransition = { slideInHorizontally { it } + fadeIn() },
             exitTransition = { slideOutHorizontally { -it / 4 } + fadeOut() },
             popEnterTransition = { slideInHorizontally { -it / 4 } + fadeIn() },
@@ -241,8 +257,27 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                     slideOutHorizontally(tween(easing = EaseInCubic)) { swipeSign(edge) * it } +
                     fadeOut(tween(easing = EaseOutCubic))
             },
+            builder = builder,
+        )
+    }
+
+    @Composable
+    private fun Screen() {
+        val controller = rememberNavController()
+        nav = controller
+        // Hoisted so each tab keeps its position.
+        val scrolls = SettingsTab.entries.associateWith { rememberScrollState() }
+        SlidingNavHost(
+            controller,
+            when {
+                direct != null -> PROFILE
+                directDevice != null -> DEVICE
+                else -> TABS
+            },
         ) {
             composable(TABS) { Tabs(scrolls) }
+            composable(LOGGING) { LoggingScreen() }
+            composable(UPDATES) { UpdatesScreen() }
             composable(
                 DEVICE,
                 listOf(
@@ -369,183 +404,476 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     }
 
     /** Changes to the session's profile apply mid-session. */
+    @OptIn(ExperimentalSharedTransitionApi::class)
     @Composable
     private fun ProfileScreen(id: String) {
-        val scroll = rememberScrollState()
+        val inner = rememberNavController()
+        sectionNav = inner
+        val entry by inner.currentBackStackEntryAsState()
+        val section = Section.entries.firstOrNull { it.name == entry?.destination?.route }
         val collapse = remember(id) { PreviewsCollapse() }
-        fun read() = Profiles.all(this).firstOrNull { it.id == id }
         // Outside the key, so typing doesn't rebuild under the text field.
-        var title by remember(id) { mutableStateOf(read()?.name.orEmpty()) }
-        // Re-read each rebuild so a just-saved name or icon isn't overwritten.
-        key(revision, id) { read()?.let { profile ->
-            val isDefault = Profiles.default(this@SettingsActivity).id == profile.id
-            Box(Modifier.nestedScroll(collapse.connection)) { Page({
-                TopBar(if (isDefault) profile.name else title.ifBlank { profile.name }, ::back) {
-                    if (!isDefault) DeleteProfileButton(this@SettingsActivity, profile, ::back)
-                }
-                // Pinned, shrinking as the page scrolls.
-                Previews(profile.id, Modifier.padding(start = 32.dp, end = 32.dp, bottom = 12.dp), collapse)
-            }, scroll) {
-            if (!isDefault) {
-                ProfileIdentity(this@SettingsActivity, profile, onRenamed = { title = it })
-            }
-            Column {
-                ModeCard()
-                Heading("Phone Remote")
-                HeadingNote("What controls to show on the phone during a session")
-                RemoteCard()
-                Heading("Switchgear")
-                HeadingNote("How vehicle switchgear is mapped")
-                SwitchgearCard(this@SettingsActivity)
-                if (SlipstreamMode.isOn(this@SettingsActivity)) {
-                    Heading("Slipstream mode")
-                    SlipstreamModeCard()
-                    Heading("Home screen")
-                    LauncherCard(this@SettingsActivity) { revision++ }
-                    Heading("System bar")
-                    HeadingNote("A bar along the bottom of the head unit's screen")
-                    SystemBarCard()
-                } else if (AndroidAuto.installed(this@SettingsActivity)) {
-                    Heading("Android Auto")
-                    AndroidAutoCard()
-                }
-                Heading("Video")
-                HeadingNote("In case automatic negotiation fails")
-                SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
-                    VideoInsetsRow { revision++ }
-                }
-            }
-        } } } }
-    }
-
-    /** Blocks taps but not scrolling. */
-    private fun Modifier.noTaps(): Modifier = pointerInput(Unit) {
-        awaitPointerEventScope {
-            while (true) {
-                awaitPointerEvent(PointerEventPass.Initial).changes.forEach { if (it.changedToDown()) it.consume() }
-            }
+        var title by remember(id) { mutableStateOf(Profiles.all(this).firstOrNull { it.id == id }?.name.orEmpty()) }
+        fun up() {
+            if (!inner.popBackStack()) back()
         }
-    }
-
-    @Composable
-    private fun ModeCard() {
-        val slipstream = SlipstreamMode.isOn(this)
-        Heading("Mode")
-        SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
-            listOf(
-                Triple(true, "Slipstream", "Dual screen UI. Custom UI on head unit, phone becomes remote. Runs apps the same as phone."),
-                Triple(false, "Android Auto", "Simplified car-centric UI, restricted app support"),
-            ).forEach { (on, title, description) ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .selectable(slipstream == on, role = Role.RadioButton) {
-                            SlipstreamMode.setOn(this@SettingsActivity, on, "settings")
-                            revision++
+        Surface(Modifier.fillMaxSize().nestedScroll(collapse.connection), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                key(revision, id) { Profiles.all(this@SettingsActivity).firstOrNull { it.id == id }?.let { profile ->
+                    val isDefault = Profiles.default(this@SettingsActivity).id == profile.id
+                    if (section != null) {
+                        TopBar(section.title, ::up, subtitle = profile.name) {
+                            val preview: (() -> Unit)? = when (section) {
+                                Section.UI -> { -> previewDisplay(profile.id) }
+                                Section.REMOTE -> { -> previewPhone(profile.id) }
+                                else -> null
+                            }
+                            preview?.let {
+                                Tooltipped("Preview") {
+                                    IconButton(it) { Icon(painterResource(R.drawable.ic_sl_preview), "Preview") }
+                                }
+                            }
                         }
-                        .padding(start = 8.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    RadioButton(selected = slipstream == on, onClick = null, modifier = Modifier.padding(12.dp))
-                    Column(Modifier.padding(top = 10.dp)) {
-                        Text(title, style = MaterialTheme.typography.bodyLarge)
-                        Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        TopBar(if (isDefault) profile.name else title.ifBlank { profile.name }, ::up) {
+                            if (!isDefault) DeleteProfileButton(this@SettingsActivity, profile, ::back)
+                        }
+                    }
+                } }
+                SharedTransitionLayout(Modifier.weight(1f)) {
+                    SlidingNavHost(inner, MENU) {
+                        composable(MENU) {
+                            MenuPage(id) { profile, isDefault ->
+                                ModeCard()
+                                Previews(profile.id, null, Modifier.padding(vertical = 8.dp), page = this@composable)
+                                if (!isDefault) ProfileIdentity(this@SettingsActivity, profile, onRenamed = { title = it })
+                            }
+                        }
+                        for (s in Section.entries) composable(s.name) {
+                            // Above the page's scroll, shrinking as it scrolls.
+                            Column {
+                                Previews(id, s, Modifier.padding(start = 32.dp, end = 32.dp, bottom = 12.dp), collapse, page = this@composable)
+                                MenuPage(id) { _, _ -> SectionContent(s) }
+                            }
+                        }
                     }
                 }
             }
         }
     }
 
+    /** One page of [ProfileScreen], re-read on each change. */
+    @Composable
+    private fun MenuPage(id: String, content: @Composable ColumnScope.(Profile, Boolean) -> Unit) {
+        val scroll = rememberScrollState()
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)) {
+                key(revision, id) { Profiles.all(this@SettingsActivity).firstOrNull { it.id == id }?.let { profile ->
+                    content(profile, Profiles.default(this@SettingsActivity).id == profile.id)
+                } }
+            }
+        }
+    }
+
+    /** The first [FAVOURITES_SHOWN] favourites' icons, opening their editor. */
+    @Composable
+    private fun FavouritesCard() {
+        val context = this
+        val favourites = ShortcutStore.all(context)
+        val icons = remember(favourites) {
+            favourites.take(FAVOURITES_SHOWN).mapNotNull { runCatching { packageManager.getActivityIcon(it) }.getOrNull() }
+        }
+        SectionCard(
+            MaterialTheme.colorScheme.surfaceContainer,
+            Modifier.clickable { startActivity(Profiles.editing(context, Intent(context, ShortcutsActivity::class.java))) },
+            PaddingValues(16.dp),
+        ) {
+            if (icons.isEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.ic_sl_add), null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Add favourites", color = MaterialTheme.colorScheme.primary)
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    for (icon in icons) {
+                        Image(
+                            remember(icon) { icon.toBitmap().asImageBitmap() }, null,
+                            Modifier.weight(1f, fill = false).sizeIn(maxWidth = 44.dp, maxHeight = 44.dp).aspectRatio(1f),
+                        )
+                    }
+                    if (favourites.size > FAVOURITES_SHOWN) {
+                        Text("+${favourites.size - FAVOURITES_SHOWN}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun setNavbar(on: Boolean) {
+        Navbar.setOn(this, on)
+        Session.current?.navbarChanged()
+        revision++
+    }
+
+    @Composable
+    private fun SectionContent(section: Section) {
+        val card = MaterialTheme.colorScheme.surfaceContainer
+        when (section) {
+            Section.REMOTE -> {
+                Heading("Controls")
+                HeadingNote("What controls to show on the phone during a session")
+                RemoteCard()
+                Heading("Display")
+                SectionCard(card) { RemoteDim.SettingsRows { revision++ } }
+            }
+            Section.UI -> {
+                LauncherCard(this)
+                Heading("Favourites")
+                FavouritesCard()
+                Heading("Navbar")
+                NavbarCard()
+            }
+        }
+    }
+
+    /** Slipstream or Android Auto, with what the chosen one is under it. */
+    @Composable
+    private fun ModeCard() {
+        val slipstream = SlipstreamMode.isOn(this)
+        var explaining by remember { mutableStateOf(false) }
+        val icons = remember {
+            MODES.associate { mode ->
+                val pkg = if (mode.slipstream) packageName else AndroidAuto.PACKAGE
+                mode.slipstream to try {
+                    packageManager.getApplicationIcon(pkg).toBitmap().asImageBitmap()
+                } catch (e: PackageManager.NameNotFoundException) {
+                    null
+                }
+            }
+        }
+        SectionCard(
+            MaterialTheme.colorScheme.surfaceContainer,
+            Modifier.padding(top = 8.dp, bottom = 8.dp),
+            PaddingValues(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Mode", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Tooltipped("About modes") {
+                    IconButton({ explaining = true }) { Icon(painterResource(R.drawable.ic_sl_info), "About modes") }
+                }
+            }
+            ConnectedChoice(
+                MODES, MODES.first { it.slipstream == slipstream },
+                {
+                    SlipstreamMode.setOn(this@SettingsActivity, it.slipstream, "settings")
+                    revision++
+                },
+                Modifier.fillMaxWidth().padding(end = 12.dp),
+                fill = true,
+            ) { mode ->
+                icons[mode.slipstream]?.let { Image(it, null, Modifier.size(ButtonDefaults.IconSize)) }
+                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                Text(mode.title)
+            }
+            Text(
+                MODES.first { it.slipstream == slipstream }.summary,
+                Modifier.padding(top = 12.dp, end = 12.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (explaining) {
+            AlertDialog(
+                onDismissRequest = { explaining = false },
+                title = { Text("Modes") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        for (mode in MODES) Column {
+                            Text(mode.title, style = MaterialTheme.typography.titleSmall)
+                            Text(mode.detail, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Text("Both use the phone as a remote.", style = MaterialTheme.typography.bodyMedium)
+                    }
+                },
+                confirmButton = { TextButton({ explaining = false }) { Text("OK") } },
+            )
+        }
+    }
+
+    private class Mode(val slipstream: Boolean, val title: String, val summary: String, val detail: String)
+
+    private val MODES = listOf(
+        Mode(
+            true, "Slipstream", "Custom tablet UI, run full apps",
+            "Slipstream's own tablet-style UI on the head unit. Runs your full phone apps, side by side.",
+        ),
+        Mode(
+            false, "Android Auto", "Google's simplified UI, limited apps",
+            "Google's Android Auto UI. Only apps built for Android Auto.",
+        ),
+    )
+
     @Composable
     private fun RemoteCard() {
         RemoteEditor { revision++ }
     }
 
+    /** As cards on the menu; bare above a [section]. */
+    @OptIn(ExperimentalSharedTransitionApi::class)
     @Composable
-    private fun Previews(id: String, modifier: Modifier = Modifier, collapse: PreviewsCollapse? = null) {
-        val context = remember(id) { ProfileContext(this, id) }
+    private fun SharedTransitionScope.Previews(
+        id: String,
+        section: Section?,
+        modifier: Modifier = Modifier,
+        collapse: PreviewsCollapse? = null,
+        page: AnimatedVisibilityScope,
+    ) {
+        val context = remember(id) { ProfileContext(this@SettingsActivity, id) }
+        @Composable
+        fun shared(key: String) = Modifier.sharedElement(rememberSharedContentState("$id/$key"), page)
+        val slipstream = SlipstreamMode.isOn(context)
+        val menu = section == null
         ProfilePreviews(
             context,
-            display = SlipstreamMode.isOn(context),
+            slipstream = slipstream,
             modifier = modifier,
-            onDisplay = { panel -> startActivity(Profiles.editing(context, PreviewActivity.intent(context, panel))) },
-            // Opened from the remote, back is the remote.
-            onPhone = { if (direct == id) finish() else PhoneRemoteActivity.preview(context) },
+            showDisplay = section != Section.REMOTE,
+            showPhone = section != Section.UI,
+            labels = menu,
             collapse = collapse,
+            onDisplay = when {
+                !menu -> null
+                slipstream -> { -> openSection(Section.UI) }
+                AndroidAuto.installed(context) -> { -> startActivity(AndroidAuto.settings()) }
+                else -> null
+            },
+            onPhone = if (menu) { -> openSection(Section.REMOTE) } else null,
+            onScreen = { previewScreen = it },
+            displayModifier = shared("display"),
+            phoneModifier = shared("phone"),
         )
     }
 
-    /** Slipstream mode only. */
-    @Composable
-    private fun SlipstreamModeCard() {
-        SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
-            OnConnectRow()
-            ScaleRow { revision++ }
+    /** The head unit screen the previews show, for the fullscreen preview. */
+    private var previewScreen: Pair<Int, Int>? = null
+
+    private fun previewDisplay(id: String) {
+        if (PhoneRemoteActivity.connected) {
+            notify("Not while the head unit's connected")
+            return
         }
+        DisplayStills.cancel()
+        val context = ProfileContext(this, id)
+        startActivity(Profiles.editing(context, PreviewActivity.intent(context, previewScreen)))
     }
 
+    private fun previewPhone(id: String) = PhoneRemoteActivity.preview(ProfileContext(this, id))
+
     @Composable
-    private fun SystemBarCard() {
+    private fun NavbarCard() {
         val context = this
         fun changed() {
-            Session.current?.systemBarChanged()
+            Session.current?.navbarChanged()
             revision++
         }
-        val on = SystemBar.isOn(context)
+        val on = Navbar.isOn(context)
         SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
-            ListRow(Leading.Glyph(R.drawable.ic_sl_screen), "Show system bar", trailing = { RowSwitch(on) }) {
-                SystemBar.setOn(context, !on)
-                changed()
-            }
-            if (on) BarSizeRow { revision++ }
-            for (part in SystemBar.Part.entries) {
-                val shown = part.shown(context)
-                val icon = when (part) {
-                    SystemBar.Part.BUTTONS -> R.drawable.ic_sl_home
-                    SystemBar.Part.SIGNAL -> R.drawable.ic_sl_signal
-                    SystemBar.Part.BATTERY -> R.drawable.ic_sl_battery
-                    SystemBar.Part.TEMPERATURE -> R.drawable.ic_sl_thermometer
-                }
-                ListRow(Leading.Glyph(icon), part.title, trailing = { RowSwitch(shown) }, enabled = on) {
-                    part.setShown(context, !shown)
-                    changed()
-                }
+            ListItem(
+                checked = on,
+                onCheckedChange = { setNavbar(it) },
+                leadingContent = { GlyphBadge(R.drawable.ic_sl_screen) },
+                trailingContent = { RowSwitch(on) },
+                colors = ListItemDefaults.onCard(),
+            ) { Text("Show navbar") }
+            if (on) {
+                val ignores = Navbar.ignoresImmersive(context)
+                ListItem(
+                    checked = ignores,
+                    onCheckedChange = {
+                        Navbar.setIgnoresImmersive(context, it)
+                        changed()
+                    },
+                    leadingContent = { GlyphBadge(R.drawable.ic_sl_fullscreen) },
+                    supportingContent = { Text(if (ignores) "Navbar stays up" else "Navbar hides to a grip") },
+                    trailingContent = { RowSwitch(ignores) },
+                    colors = ListItemDefaults.onCard(),
+                ) { Text("Ignore immersive") }
             }
         }
-    }
-
-    @Composable
-    private fun AndroidAutoCard() {
-        val icon = remember {
-            try {
-                packageManager.getApplicationIcon(AndroidAuto.PACKAGE)
-            } catch (e: PackageManager.NameNotFoundException) {
-                null
-            }
-        }
-        SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
-            ListRow(Leading.Picture(icon), "Android Auto settings", "Where its head unit server starts") {
-                startActivity(AndroidAuto.settings())
-            }
+        if (on) {
+            Heading("Modules")
+            HeadingNote("Tap to arrange")
+            NavbarPreview()
+            NavbarFrame { revision++ }
         }
     }
 
     @Composable
     private fun HelpCard() {
         val context = this
-        ListRow(Leading.Glyph(R.drawable.ic_sl_bug), "Report an issue", "Send details and logs of an issue") {
-            reporting = true
-        }
+        ListItem(
+            onClick = {
+                reportTitle = ""
+                reporting = true
+            },
+            leadingContent = { GlyphBadge(R.drawable.ic_sl_bug) },
+            supportingContent = { Text("Send details and logs of an issue") },
+        ) { Text("Report an issue") }
+        ListItem(
+            onClick = { nav?.navigate(LOGGING) },
+            leadingContent = { GlyphBadge(R.drawable.ic_sl_logs) },
+            supportingContent = { Text(if (Logging.on(context)) "On, up to ${Logging.maxMb(context)} MB" else "Off") },
+            trailingContent = { Chevron() },
+        ) { Text("Logging") }
+        ListItem(
+            onClick = { nav?.navigate(UPDATES) },
+            leadingContent = { GlyphBadge(R.drawable.ic_sl_update) },
+            supportingContent = { Text("${Updates.channel(context).label} · ${Updates.label(context)}") },
+            trailingContent = { Chevron() },
+        ) { Text("Updates") }
         if (Reports.configured(context)) {
             val reports = Profiles.global(context).getBoolean(Reports.PREF, true)
-            ListRow(
-                Leading.Glyph(R.drawable.ic_sl_shield), "Send crash reports",
-                "Forward crash reports to Sentry", trailing = { RowSwitch(reports) },
-            ) {
-                Profiles.global(context).edit().putBoolean(Reports.PREF, !reports).apply()
-                Reports.applyLater(context)
-                revision++
+            ListItem(
+                checked = reports,
+                onCheckedChange = {
+                    Profiles.global(context).edit().putBoolean(Reports.PREF, it).apply()
+                    Reports.applyLater(context)
+                    revision++
+                },
+                leadingContent = { GlyphBadge(R.drawable.ic_sl_shield) },
+                supportingContent = { Text("Forward crash reports to Sentry") },
+                trailingContent = { RowSwitch(reports) },
+            ) { Text("Send crash reports") }
+        }
+    }
+
+    @Composable
+    private fun UpdatesScreen() {
+        val context = this
+        val card = MaterialTheme.colorScheme.surfaceContainer
+        var channel by remember { mutableStateOf(Updates.channel(context)) }
+        var release by remember { mutableStateOf<Updates.Release?>(null) }
+        var installing by remember { mutableStateOf(false) }
+        LaunchedEffect(channel) {
+            Updates.recheck()
+            // The check runs in the background; the first call starts it.
+            while (true) {
+                release = withContext(Dispatchers.IO) { Updates.available(context) }
+                installing = Updates.installing
+                delay(1_000)
             }
+        }
+        Page({ TopBar("Updates", ::back) }, rememberScrollState()) {
+            TabNote("Installed: ${Updates.label(context)}")
+            SectionCard(card, padding = PaddingValues(16.dp)) {
+                ConnectedChoice(
+                    Updates.Channel.entries, channel,
+                    { picked ->
+                        Updates.setChannel(context, picked)
+                        channel = picked
+                        revision++
+                    },
+                    Modifier.fillMaxWidth(),
+                    fill = true,
+                ) { Text(it.label) }
+                Text(
+                    channel.summary,
+                    Modifier.padding(top = 12.dp, start = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            SectionCard(card) {
+                val newer = release
+                ListItem(
+                    leadingContent = { GlyphBadge(R.drawable.ic_sl_update) },
+                    supportingContent = { Text(if (newer != null) "Available on ${channel.label}" else "Newest on ${channel.label}") },
+                    trailingContent = {
+                        if (newer != null) {
+                            Button({ Updates.install(context, newer); installing = true }, enabled = !installing) {
+                                Text(if (installing) "Updating…" else "Update")
+                            }
+                        }
+                    },
+                    colors = ListItemDefaults.onCard(),
+                ) { Text(if (newer != null) "v${newer.version} · build ${newer.build}" else "Up to date") }
+            }
+        }
+    }
+
+    @Composable
+    private fun LoggingScreen() {
+        val context = this
+        val card = MaterialTheme.colorScheme.surfaceContainer
+        var used by remember { mutableStateOf<Long?>(null) }
+        var measured by remember { mutableIntStateOf(0) }
+        var confirming by remember { mutableStateOf(false) }
+        LaunchedEffect(measured) { used = withContext(Dispatchers.IO) { LogFiles.size(context) } }
+        /** Applied off the main thread: the system log is the shell server's. */
+        fun inBackground(work: () -> Unit) {
+            lifecycleScope.launch {
+                withContext(Dispatchers.IO) { work() }
+                measured++
+            }
+        }
+        fun change(save: () -> Unit) {
+            save()
+            revision++
+            inBackground { LogFiles.apply(context) }
+        }
+        key(revision) {
+            val on = Logging.on(context)
+            Page({ TopBar("Logging", ::back) }, rememberScrollState()) {
+                TabNote("Logs stay on this phone, and go with issue reports you send.")
+                SectionCard(card) {
+                    ListItem(
+                        checked = on,
+                        onCheckedChange = { change { Logging.setOn(context, it) } },
+                        leadingContent = { GlyphBadge(R.drawable.ic_sl_logs) },
+                        trailingContent = { RowSwitch(on) },
+                        colors = ListItemDefaults.onCard(),
+                    ) { Text("Keep logs") }
+                    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
+                        Text(
+                            "Max size",
+                            Modifier.padding(bottom = 8.dp),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (on) 1f else 0.38f),
+                        )
+                        ConnectedChoice(
+                            Logging.SIZES_MB, Logging.maxMb(context), { mb -> change { Logging.setMaxMb(context, mb) } },
+                            Modifier.fillMaxWidth(),
+                            fill = true,
+                            enabled = { on },
+                        ) { Text("$it MB") }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                SectionCard(card) {
+                    ListItem(
+                        onClick = { confirming = true },
+                        leadingContent = { GlyphBadge(R.drawable.ic_sl_delete) },
+                        supportingContent = { Text(used?.let { "${Formatter.formatShortFileSize(context, it)} used" } ?: "Measuring…") },
+                        colors = ListItemDefaults.onCard(),
+                    ) { Text("Clear logs") }
+                }
+            }
+        }
+        if (confirming) {
+            AlertDialog(
+                onDismissRequest = { confirming = false },
+                title = { Text("Clear logs?") },
+                text = { Text("Issue reports will only cover what happens from now on.") },
+                confirmButton = {
+                    TextButton({
+                        confirming = false
+                        inBackground { LogFiles.clear(context) }
+                    }) { Text("Clear") }
+                },
+                dismissButton = { TextButton({ confirming = false }) { Text("Cancel") } },
+            )
         }
     }
 
@@ -553,11 +881,12 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     @Composable
     private fun ReportScreen() {
         val upload = remember { Reports.on() }
-        var title by remember { mutableStateOf("") }
+        var title by remember { mutableStateOf(reportTitle) }
         var description by remember { mutableStateOf("") }
+        var video by remember { mutableStateOf(false) }
         fun send(email: Boolean) {
             reporting = false
-            sendReport(title.trim(), description.trim(), email)
+            sendReport(title.trim(), description.trim(), email, video)
         }
         Dialog(onDismissRequest = { reporting = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Page({ TopBar("Report an issue", onBack = { reporting = false }) }) {
@@ -579,6 +908,15 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                         minLines = 10,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    ListItem(
+                        checked = video,
+                        onCheckedChange = { video = it },
+                        supportingContent = {
+                            Text("The first seconds of the last few sessions, as sent to the head unit. Shows what was on screen.")
+                        },
+                        trailingContent = { RowSwitch(video) },
+                        colors = ListItemDefaults.onCard(),
+                    ) { Text("Include video") }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         if (upload) TextButton(onClick = { send(true) }) { Text("Email") }
                         Spacer(Modifier.width(8.dp))
@@ -596,11 +934,11 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    private fun sendReport(title: String, description: String, email: Boolean) {
+    private fun sendReport(title: String, description: String, email: Boolean, video: Boolean) {
         notify("Gathering logs…")
         Thread({
             try {
-                val share = LogBundle.send(this, title, description, email)
+                val share = LogBundle.send(this, title, description, email, video)
                 runOnUiThread {
                     if (share != null) {
                         snackbars.currentSnackbarData?.dismiss()

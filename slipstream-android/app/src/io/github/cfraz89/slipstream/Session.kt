@@ -1,6 +1,7 @@
 package io.github.cfraz89.slipstream
 
 import android.bluetooth.BluetoothSocket
+import android.graphics.Rect
 import android.content.Context
 import android.os.Handler
 import android.os.ParcelFileDescriptor
@@ -45,13 +46,18 @@ class Session(
     private var video: Video? = null
     /** [video] as the stream was opened, after [VideoInsets]. */
     private var opened: Video? = null
-    /** 0 for none. */
-    private var bar = 0
+    private var layout: Navbar.Layout? = null
     private var stream: ScreenStream? = null
     @Volatile private var touch: Touch? = null
     @Volatile private var headUnit: HeadUnit? = null
     /** Video started at some point. */
     @Volatile var streamed = false
+        private set
+    /** The core's reason it ended; null if it finished cleanly. */
+    @Volatile var error: String? = null
+        private set
+    /** What went wrong, in the user's terms, where known. */
+    @Volatile var failure: String? = null
         private set
 
     /** RFCOMM is relayed through a socket pair: the core needs a plain fd. */
@@ -124,6 +130,7 @@ class Session(
 
                 override fun failed(reason: String) {
                     status("Couldn't join $ssid")
+                    failure = "Couldn't join $ssid"
                     Native.wifiJoined(handle, null, reason)
                 }
             })
@@ -181,14 +188,13 @@ class Session(
         Devices.streamed(context, address, address, v.viewWidth, v.viewHeight)
         handler.removeCallbacks(still)
         handler.postDelayed(still, FIRST_STILL_MS)
-        // The bar takes the bottom of the view from the display.
-        bar = SystemBar.height(context, v.viewWidth, v.viewHeight)
-        val displayHeight = v.viewHeight - bar
-        touch = touchFor(v, displayHeight)
+        val l = barLayout(v)
+        layout = l
+        touch = touchFor(l)
         val s = ScreenStream(context, handle) { stop() }
         stream = s
         try {
-            s.start(v.width, v.height, v.fps, v.viewX, v.viewY, v.viewWidth, displayHeight, bar, v.hevc)
+            s.start(v.width, v.height, v.fps, l, v.hevc)
         } catch (e: IOException) {
             Log.e(TAG, "Could not start the screen stream", e)
             stop()
@@ -198,26 +204,31 @@ class Session(
         }
     }
 
-    private fun touchFor(v: Video, displayHeight: Int): Touch {
-        val display = Variant.touch(context, v.viewX, v.viewY, v.viewWidth, displayHeight)
-        if (bar == 0) return display
-        return SystemBar.touch(
-            display, v.viewX, v.viewY + displayHeight, v.viewWidth, bar,
-            SystemBar.padding(context, v.viewWidth, v.viewHeight),
-            SystemBar.Part.BUTTONS in SystemBar.parts(context),
-            { Variant.key(context, SystemBar.KEYCODE_BACK) },
-            { Variant.goHome(context) },
-            { stream?.showBar(it) },
-        )
+    private fun barLayout(v: Video) =
+        Navbar.layout(context, Rect(v.viewX, v.viewY, v.viewX + v.viewWidth, v.viewY + v.viewHeight))
+
+    private fun touchFor(layout: Navbar.Layout): Touch {
+        val d = layout.display
+        val display = Variant.touch(context, d.left, d.top, d.width(), d.height())
+        val bar = layout.bar.takeUnless { Variant.barsInDisplay(context) } ?: return display
+        val strip = Navbar.strip(context, bar)
+        // A pointer stays with whichever it went down on.
+        val onBar = BooleanArray(16)
+        return Touch { action, pointer, x, y ->
+            val slot = Math.floorMod(pointer, onBar.size)
+            if (action == Touch.DOWN) onBar[slot] = strip.contains(x.toInt(), y.toInt())
+            if (onBar[slot]) stream?.touchBar(action, pointer, x, y) else display.touch(action, pointer, x, y)
+        }
     }
 
-    /** Rebuilds the stream if the view or the bar's height changes, since they resize the display. */
+    /** Rebuilds the stream if the view or the bar's layout changes, since they resize the display. */
     fun layoutChanged() {
         handler.post {
             val raw = video ?: return@post
             val v = overridden(raw)
-            if (v == opened && SystemBar.height(context, v.viewWidth, v.viewHeight) == bar) {
-                touch = touchFor(v, v.viewHeight - bar)
+            val l = barLayout(v)
+            if (v == opened && l == layout) {
+                touch = touchFor(l)
                 stream?.redrawBar()
                 stream?.reopen()
                 return@post
@@ -228,12 +239,18 @@ class Session(
         }
     }
 
-    fun systemBarChanged() {
+    /** The dashboard's sides changed, which leaves the display as it is. */
+    fun splitChanged() {
+        handler.post { stream?.reshowBars() }
+    }
+
+    fun navbarChanged() {
         handler.post {
             val raw = video ?: return@post
             val v = overridden(raw)
-            if (v == opened && SystemBar.height(context, v.viewWidth, v.viewHeight) == bar) {
-                touch = touchFor(v, v.viewHeight - bar)
+            val l = barLayout(v)
+            if (v == opened && l == layout) {
+                touch = touchFor(l)
                 stream?.redrawBar()
                 return@post
             }
@@ -268,6 +285,7 @@ class Session(
 
     override fun ended(error: String?) {
         Log.i(TAG, "Session ended" + if (error == null) "" else ": $error")
+        this.error = error
         streaming(false)
         status("Session ended")
         val cleanup = Runnable {

@@ -7,15 +7,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,10 +20,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.cfraz89.slipstream.ui.R
@@ -39,9 +32,10 @@ data class Insets(val left: Int, val top: Int, val right: Int, val bottom: Int) 
     override fun toString() = "$left, $top, $right, $bottom"
 }
 
+/** Per head unit, by address; see [UnitSettings]. */
 object VideoInsets {
-    private const val KEY = "video_insets"
-    private const val KEY_CUSTOM = "video_insets_custom"
+    const val KEY = "video_insets"
+    const val KEY_CUSTOM = "video_insets_custom"
     const val CUSTOM = "custom"
 
     /** Stored id to name and insets. */
@@ -50,77 +44,54 @@ object VideoInsets {
     )
 
     /** Null when off. */
-    fun selected(context: Context): String? = Variant.setting(context, KEY, "").ifEmpty { null }
+    fun selected(context: Context, address: String?): String? = UnitSettings.get(context, address, KEY, "").ifEmpty { null }
 
-    /** Null when off. */
-    fun current(context: Context): Insets? = when (val id = selected(context)) {
-        CUSTOM -> custom(context)
-        else -> PRESETS[id]?.second
-    }
+    /** The connected unit's; null when off. */
+    fun current(context: Context, address: String? = UnitSettings.current(context)): Insets? =
+        when (val id = selected(context, address)) {
+            CUSTOM -> custom(context, address)
+            else -> PRESETS[id]?.second
+        }
 
-    fun custom(context: Context): Insets {
-        val parts = Variant.setting(context, KEY_CUSTOM, "").split(',').map { it.trim().toIntOrNull() ?: 0 }
+    fun custom(context: Context, address: String?): Insets {
+        val parts = UnitSettings.get(context, address, KEY_CUSTOM, "").split(',').map { it.trim().toIntOrNull() ?: 0 }
         return if (parts.size == 4) Insets(parts[0], parts[1], parts[2], parts[3]) else Insets(0, 0, 0, 0)
     }
 
-    fun summary(context: Context): String = when (val id = selected(context)) {
+    fun summary(context: Context, address: String?): String = when (val id = selected(context, address)) {
         CUSTOM -> "Custom"
         else -> PRESETS[id]?.first ?: "Off"
     }
 
-    fun select(context: Context, id: String?, custom: Insets? = null) {
-        Variant.prefs(context).edit().apply {
-            if (id == null) remove(KEY) else putString(KEY, id)
-            if (custom != null) putString(KEY_CUSTOM, custom.toString())
-        }.apply()
-        Session.current?.layoutChanged()
+    fun select(context: Context, address: String, id: String?, custom: Insets? = null) {
+        UnitSettings.put(context, address, KEY, id)
+        if (custom != null) UnitSettings.put(context, address, KEY_CUSTOM, custom.toString())
+        if (address.equals(Profiles.activeUnitAddress(), ignoreCase = true)) Session.current?.layoutChanged()
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VideoInsetsRow(onChange: () -> Unit) {
+fun VideoInsetsRow(address: String, onChange: () -> Unit) {
     val context = LocalContext.current
     var choosing by remember { mutableStateOf(false) }
     val ids = listOf<String?>(null) + VideoInsets.PRESETS.keys + VideoInsets.CUSTOM
     val names = listOf("Off") + VideoInsets.PRESETS.values.map { it.first } + "Custom"
-    val selected = VideoInsets.selected(context)
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        GlyphBadge(R.drawable.ic_sl_screen)
-        Spacer(Modifier.width(16.dp))
-        ExposedDropdownMenuBox(choosing, { choosing = it }, Modifier.weight(1f)) {
-            OutlinedTextField(
-                VideoInsets.summary(context),
-                {},
-                Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                readOnly = true,
-                singleLine = true,
-                label = { Text("Override video insets") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(choosing) },
-            )
-            ExposedDropdownMenu(choosing, { choosing = false }) {
-                ids.forEachIndexed { index, id ->
-                    DropdownMenuItem(
-                        { Text(names[index]) },
-                        {
-                            choosing = false
-                            VideoInsets.select(context, id)
-                            onChange()
-                        },
-                        trailingIcon = if (id == selected) {
-                            { Icon(painterResource(R.drawable.ic_sl_check), "Selected") }
-                        } else {
-                            null
-                        },
-                    )
-                }
-            }
+    val selected = VideoInsets.selected(context, address)
+    ListItem(
+        onClick = { choosing = true },
+        leadingContent = { GlyphBadge(R.drawable.ic_sl_screen) },
+        supportingContent = { Text("In case automatic negotiation fails") },
+        trailingContent = { Text(VideoInsets.summary(context, address), style = MaterialTheme.typography.bodyMedium) },
+        colors = ListItemDefaults.onCard(),
+    ) { Text("Override video insets") }
+    if (choosing) {
+        ChoiceDialog("Override video insets", names, ids.indexOf(selected), { choosing = false }) {
+            choosing = false
+            VideoInsets.select(context, address, ids[it])
+            onChange()
         }
     }
-    if (selected == VideoInsets.CUSTOM) CustomInsets(context)
+    if (selected == VideoInsets.CUSTOM) CustomInsets(context, address)
 }
 
 private const val SAVE_DELAY_MS = 800L
@@ -130,8 +101,8 @@ private const val SAVE_DELAY_MS = 800L
  * doesn't rebuild under the fields.
  */
 @Composable
-private fun CustomInsets(context: Context) {
-    val initial = remember { VideoInsets.custom(context) }
+private fun CustomInsets(context: Context, address: String) {
+    val initial = remember { VideoInsets.custom(context, address) }
     var left by remember { mutableStateOf(initial.left.toString()) }
     var top by remember { mutableStateOf(initial.top.toString()) }
     var right by remember { mutableStateOf(initial.right.toString()) }
@@ -139,7 +110,7 @@ private fun CustomInsets(context: Context) {
     fun save() {
         val v = listOf(left, top, right, bottom).map { it.toIntOrNull() ?: return }
         val insets = Insets(v[0], v[1], v[2], v[3])
-        if (insets != VideoInsets.custom(context)) VideoInsets.select(context, VideoInsets.CUSTOM, insets)
+        if (insets != VideoInsets.custom(context, address)) VideoInsets.select(context, address, VideoInsets.CUSTOM, insets)
     }
     LaunchedEffect(left, top, right, bottom) {
         delay(SAVE_DELAY_MS)

@@ -10,7 +10,9 @@ import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -147,59 +149,82 @@ class NowPlaying(private val context: Context) {
 
 @Composable
 fun NowPlayingPanel(playing: NowPlaying) {
+    NowPlayingRow(
+        playing,
+        Modifier.fillMaxWidth().padding(
+            start = dimensionResource(R.dimen.status_padding),
+            end = dimensionResource(R.dimen.playing_padding_end),
+            top = dimensionResource(R.dimen.playing_padding_top),
+            bottom = dimensionResource(R.dimen.playing_padding_bottom),
+        ),
+    )
+}
+
+/** The track and its controls, shedding the skip buttons, then the art, as it narrows. */
+@Composable
+fun NowPlayingRow(playing: NowPlaying, modifier: Modifier, scale: Float = 1f, fill: Boolean = true) {
     val track = playing.track ?: return
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(
-                start = dimensionResource(R.dimen.status_padding),
-                end = dimensionResource(R.dimen.playing_padding_end),
-                top = dimensionResource(R.dimen.playing_padding_top),
-                bottom = dimensionResource(R.dimen.playing_padding_bottom),
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        DrawableImage(
-            track.art,
-            Modifier
-                .size(dimensionResource(R.dimen.playing_art_size))
-                .clip(CardShape)
-                .background(Palette.card),
-            crop = true,
-        )
-        Spacer(Modifier.width(dimensionResource(R.dimen.playing_text_gap)))
-        Column(Modifier.weight(1f)) {
-            Text(
-                track.title,
-                style = hudText(sp(R.dimen.playing_title_size), FontWeight.SemiBold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                track.artist.uppercase(),
-                style = hudCaption(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+    BoxWithConstraints(modifier) {
+        val button = buttonSize(scale)
+        val artSize = dimensionResource(R.dimen.playing_art_size) * scale
+        val textGap = dimensionResource(R.dimen.playing_text_gap) * scale
+        // Skips, then art, go before the title gets too short.
+        val art = maxWidth >= artSize + textGap + button + PLAYING_MIN_TITLE
+        val skips = maxWidth >= (if (art) artSize + textGap else 0.dp) + button * 3 + PLAYING_MIN_TITLE
+        Row(if (fill) Modifier.fillMaxWidth() else Modifier, verticalAlignment = Alignment.CenterVertically) {
+            if (art) {
+                DrawableImage(
+                    track.art,
+                    Modifier
+                        .size(artSize)
+                        .clip(CardShape)
+                        .background(Palette.card),
+                    crop = true,
+                )
+                Spacer(Modifier.width(textGap))
+            }
+            Column(Modifier.weight(1f, fill = fill).padding(end = textGap)) {
+                Text(
+                    track.title,
+                    style = hudText(sp(R.dimen.playing_title_size) * scale, FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    track.artist.uppercase(),
+                    style = hudCaption(scale),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (skips) PlayingButton(R.drawable.ic_skip_previous, R.string.playing_previous, scale) { playing.previous() }
+            PlayingButton(
+                if (track.playing) R.drawable.ic_pause else R.drawable.ic_play,
+                R.string.playing_toggle,
+                scale,
+            ) { playing.toggle() }
+            if (skips) PlayingButton(R.drawable.ic_skip_next, R.string.playing_next, scale) { playing.next() }
         }
-        PlayingButton(R.drawable.ic_skip_previous, R.string.playing_previous) { playing.previous() }
-        PlayingButton(
-            if (track.playing) R.drawable.ic_pause else R.drawable.ic_play,
-            R.string.playing_toggle,
-        ) { playing.toggle() }
-        PlayingButton(R.drawable.ic_skip_next, R.string.playing_next) { playing.next() }
     }
 }
 
+private val PLAYING_MIN_TITLE = 80.dp
+/** Touch targets stay at least this big, however small the rest gets. */
+private val PLAYING_MIN_BUTTON = 48.dp
+
 @Composable
-private fun PlayingButton(icon: Int, label: Int, onClick: () -> Unit) {
+private fun buttonSize(scale: Float) = maxOf(dimensionResource(R.dimen.playing_button_size) * scale, PLAYING_MIN_BUTTON)
+
+@Composable
+private fun PlayingButton(icon: Int, label: Int, scale: Float = 1f, onClick: () -> Unit) {
+    val size = buttonSize(scale)
     Icon(
         painterResource(icon),
         contentDescription = stringResource(label),
         tint = Palette.text,
         modifier = Modifier
-            .size(dimensionResource(R.dimen.playing_button_size))
+            .size(size)
             .tappable(CircleShape, onClick = onClick)
-            .padding(dimensionResource(R.dimen.playing_button_padding)),
+            .padding(dimensionResource(R.dimen.playing_button_padding) * (size / dimensionResource(R.dimen.playing_button_size))),
     )
 }

@@ -49,18 +49,26 @@ object Server {
     @Volatile private var arrived = CountDownLatch(1)
     @Volatile private var askedAt = 0L
 
-    /** This install's, lost with its data, so a server an earlier one started is refused. */
-    @Synchronized
-    fun token(context: Context): String {
+    private val tokenLock = Any()
+
+    /**
+     * This install's, lost with its data, so a server an earlier one started is refused. Own lock,
+     * since the handover calls this while [get] holds Server's.
+     */
+    fun token(context: Context): String = synchronized(tokenLock) {
         val prefs = context.getSharedPreferences("server", 0)
-        return prefs.getString("token", null)
+        prefs.getString("token", null)
             ?: UUID.randomUUID().toString().also { prefs.edit().putString("token", it).commit() }
     }
+
+    /** Off the binder thread, for each server that arrives. */
+    var onConnected: (() -> Unit)? = null
 
     fun received(binder: IBinder) {
         service = IDisplayService.Stub.asInterface(binder)
         Log.i(TAG, "Server connected")
         arrived.countDown()
+        onConnected?.let { Thread(it, "slipstream-server-connected").start() }
     }
 
     /** Without blocking; asks for it in the background where there's none. */

@@ -21,10 +21,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.clickable
@@ -38,9 +36,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
@@ -71,7 +66,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -384,16 +378,8 @@ private fun PieceDialog(
                     }
                     if (piece.mode == RemoteLayout.Mode.BUTTONS) {
                         Section("Directions") {
-                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                                CLOCKWISE.forEachIndexed { i, d ->
-                                    SegmentedButton(
-                                        selected = d == direction,
-                                        onClick = { direction = d },
-                                        shape = SegmentedButtonDefaults.itemShape(i, CLOCKWISE.size),
-                                        icon = {},
-                                        label = { DirectionGlyph(d) },
-                                    )
-                                }
+                            ConnectedChoice(CLOCKWISE, direction, { direction = it }, Modifier.fillMaxWidth(), fill = true) {
+                                DirectionGlyph(it)
                             }
                             val taken = layout.used(piece.id) +
                                 Direction.entries.filter { it != direction }.map { piece.binding(it).button }
@@ -576,18 +562,7 @@ private fun <T> Segmented(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        SingleChoiceSegmentedButtonRow {
-            options.forEachIndexed { i, option ->
-                SegmentedButton(
-                    selected = option == selected,
-                    onClick = { pick(option) },
-                    enabled = option == selected || enabled(option),
-                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                    icon = {},
-                    label = { Text(name(option)) },
-                )
-            }
-        }
+        ConnectedChoice(options, selected, pick, enabled = enabled) { Text(name(it)) }
     }
 }
 

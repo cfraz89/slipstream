@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.content.SharedPreferences
 import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import androidx.compose.runtime.mutableIntStateOf
 import java.io.File
 import java.io.IOException
@@ -24,7 +25,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.asCoroutineDispatcher
 import android.view.Surface
-import android.view.TextureView
 import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,10 +48,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import android.media.Image
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -70,13 +68,16 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import io.github.cfraz89.slipstream.launcher.LauncherPreview
 import io.github.cfraz89.slipstream.ui.R as UiR
+import android.content.pm.PackageManager
+import androidx.core.graphics.drawable.toBitmap
+import io.github.cfraz89.slipstream.aa.AndroidAuto
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
@@ -98,45 +99,30 @@ object PreviewDisplay {
 
     class Open(val close: Runnable, val touch: Touch)
 
-    /** [context]'s profile into [out]; null without the service. On [worker]. */
-    fun open(context: Context, out: Surface, width: Int, height: Int): Open? {
-        val bar = SystemBar.height(context, width, height)
-        val padding = SystemBar.padding(context, width, height)
-        val displayHeight = height - bar
-        val parts = SystemBar.parts(context)
-        val relay = Relay(
-            out, width, height, 0, 0, width, displayHeight,
-            if (bar == 0) null else SystemBar.render(width, bar, padding, parts, SystemBar.status(context)),
-            60,
-        )
+    /**
+     * [context]'s profile into [out], at the scale of its head unit this size, or [scale]; null
+     * without the service. On [worker].
+     */
+    fun open(context: Context, out: Surface, width: Int, height: Int, scale: Int? = null): Open? {
+        val address = previewScreens(context, Profiles.currentId(context)).firstOrNull { it.size == width to height }?.address
+        val layout = Navbar.layout(context, Rect(0, 0, width, height), address, scale)
+        val d = layout.display
+        val relay = Relay(out, width, height, d, emptyList(), 60)
         LauncherPreview.profile = Profiles.currentId(context)
-        val density = ScreenStream.density(context, width, displayHeight)
-        val close = Variant.openPreview(context, width, displayHeight, density, relay.start())
+        val density = ScreenStream.density(context, address, scale)
+        val close = Variant.openPreview(context, d.width(), d.height(), density, relay.start())
         if (close == null) {
             relay.stop()
             LauncherPreview.profile = null
             return null
         }
-        val display = Variant.touch(context, 0, 0, width, displayHeight)
-        val touch = if (bar == 0) {
-            display
-        } else {
-            SystemBar.touch(
-                display, 0, displayHeight, width, bar, padding, SystemBar.Part.BUTTONS in parts,
-                { Variant.key(context, SystemBar.KEYCODE_BACK) },
-                { Variant.goHome(context) },
-                { relay.bar(SystemBar.render(width, bar, padding, parts, SystemBar.status(context), it)) },
-            )
-        }
-        // Temperature may wait on the network.
-        if (bar != 0 && SystemBar.Part.TEMPERATURE in parts) {
-            SystemBar.refreshTemperature(context)
-            relay.bar(SystemBar.render(width, bar, padding, parts, SystemBar.status(context)))
-        }
+        val bars = if (SlipstreamMode.isOn(context)) Variant.showBars(context, layout) else null
+        val touch = Variant.touch(context, d.left, d.top, d.width(), d.height())
         val token = Any()
         latest = token
         return Open(Runnable {
             relay.stop()
+            bars?.run()
             if (latest === token) {
                 latest = null
                 close.run()
@@ -169,67 +155,127 @@ fun previewScreens(context: Context, id: String): List<PreviewScreen> {
 }
 
 /** Of [screens] that have streamed, the connected head unit's, else the first. */
-private fun defaultScreen(screens: List<PreviewScreen>): PreviewScreen? {
+private fun defaultScreen(screens: List<PreviewScreen>, lastUnit: String? = null): PreviewScreen? {
     val streamed = screens.filter { it.size != null }
     val connected = Profiles.activeUnitAddress()?.takeIf { PhoneRemoteActivity.connected }
-    return streamed.firstOrNull { it.address.equals(connected, ignoreCase = true) } ?: streamed.firstOrNull()
+    return listOfNotNull(connected, lastUnit).firstNotNullOfOrNull { address ->
+        streamed.firstOrNull { it.address.equals(address, ignoreCase = true) }
+    } ?: streamed.firstOrNull()
 }
+
+/** [id]'s connected or last connected head unit's screen. */
+fun headUnitScreen(context: Context, id: String): Pair<Int, Int>? =
+    defaultScreen(previewScreens(context, id), Bluetooth.lastUnit(context))?.size
 
 /** [id]'s connected or first head unit's screen, else the phone's. */
 fun previewPanel(context: Context, id: String): Pair<Int, Int> =
-    defaultScreen(previewScreens(context, id))?.size ?: panelSize(context)
+    headUnitScreen(context, id) ?: panelSize(context)
 
-/** The display and phone previews side by side, each opening full screen on a tap, the display at its panel. */
+/**
+ * The display and phone previews side by side, each opening full screen on a tap, the display at
+ * its panel. Outside [slipstream] the display is Android Auto's, with no still.
+ */
 @Composable
 fun ProfilePreviews(
     context: Context,
-    display: Boolean,
+    slipstream: Boolean,
     modifier: Modifier,
-    onDisplay: (Pair<Int, Int>?) -> Unit,
-    onPhone: () -> Unit,
+    showDisplay: Boolean = true,
+    showPhone: Boolean = true,
+    labels: Boolean = true,
     collapse: PreviewsCollapse? = null,
+    /** Taps on the cards. */
+    onDisplay: (() -> Unit)? = null,
+    onPhone: (() -> Unit)? = null,
+    /** The head unit screen picked to preview at. */
+    onScreen: (Pair<Int, Int>?) -> Unit = {},
+    /** On each preview, ahead of its size. */
+    displayModifier: Modifier = Modifier,
+    phoneModifier: Modifier = Modifier,
 ) {
     val config = LocalConfiguration.current
     val phone = config.screenWidthDp.toFloat() / config.screenHeightDp
     val id = remember { Profiles.currentId(context) }
     val screens = remember { previewScreens(context, id) }
-    var screen by remember { mutableStateOf(defaultScreen(screens)) }
+    var screen by remember { mutableStateOf(defaultScreen(screens, Bluetooth.lastUnit(context))) }
     val panel = screen?.size ?: remember { panelSize(context) }
     val panelAspect = panel.first / panel.second.toFloat()
+    LaunchedEffect(screen) { onScreen(screen?.size) }
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val gap = 12.dp
-        // Sized for both, so the phone alone keeps its size.
-        val full = (maxWidth - gap) / (panelAspect + phone)
-        val collapsed = minOf(COLLAPSED, full)
         val fraction = collapse?.fraction ?: 0f
-        val height = lerp(full, collapsed, fraction)
-        val label = lerp(LABEL, 0.dp, fraction)
+        val carded = labels
+        val inner = if (carded) maxWidth - CARD_PADDING * 2 else maxWidth
+        // Its short side at most half the phone's.
+        val shortest = minOf(config.screenWidthDp, config.screenHeightDp).dp / 2 / minOf(1f, panelAspect)
+        val displayFull = minOf(inner / panelAspect, shortest)
+        val phoneFull = maxWidth * PHONE_SHARE / phone
+        fun shrunk(full: Dp) = lerp(full, minOf(COLLAPSED, full), fraction)
         if (collapse != null) {
-            val range = with(LocalDensity.current) { (full + LABEL - collapsed).toPx() }
+            val shrinks = listOfNotNull(
+                (displayFull - minOf(COLLAPSED, displayFull)).takeIf { showDisplay },
+                (phoneFull - minOf(COLLAPSED, phoneFull)).takeIf { showPhone },
+            )
+            val range = with(LocalDensity.current) { shrinks.fold(0.dp) { a, b -> a + b }.toPx() }
             SideEffect { collapse.range = range }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap, androidx.compose.ui.Alignment.CenterHorizontally)) {
-            if (display) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (showDisplay) PreviewCard(if (labels) "Head unit" else null, onDisplay) {
                 // Connected, the session keeps it current.
-                if (!PhoneRemoteActivity.connected) RetakeOnChange(context, id, panel)
-                Labelled("Head unit", label) {
-                    Box(Modifier.height(height).aspectRatio(panelAspect).clip(SHAPE).background(Color.Black).clickable {
-                        DisplayStills.cancel()
-                        onDisplay(screen?.size)
-                    }) {
-                        DisplayStills.cached(context, id, panel)?.let {
-                            Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        }
-                        if (screens.isNotEmpty()) {
-                            ScreenPicker(screens, screen, Modifier.align(Alignment.TopStart).padding(6.dp)) { screen = it }
-                        }
+                if (slipstream && !PhoneRemoteActivity.connected) RetakeOnChange(context, id, panel)
+                Box(displayModifier.height(shrunk(displayFull)).aspectRatio(panelAspect).clip(SHAPE).background(Color.Black)) {
+                    val still = DisplayStills.cached(context, id, panel)
+                    if (still != null) {
+                        Image(still.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    } else if (!slipstream) {
+                        AndroidAutoTile(context, Modifier.align(Alignment.Center))
+                    }
+                    if (screens.isNotEmpty()) {
+                        ScreenPicker(screens, screen, Modifier.align(Alignment.TopStart).padding(6.dp)) { screen = it }
                     }
                 }
             }
-            Labelled("Phone", label) {
-                PhoneThumbnail(context, Modifier.height(height).aspectRatio(phone).clip(SHAPE), onPhone)
+            if (showPhone) PreviewCard(if (labels) "Phone" else null, onPhone) {
+                PhoneThumbnail(context, phoneModifier.height(shrunk(phoneFull)).aspectRatio(phone).clip(SHAPE), null)
             }
         }
+    }
+}
+
+/** [preview] centred under [label], in a card tapped for [onClick]; bare without a label. */
+@Composable
+private fun PreviewCard(label: String?, onClick: (() -> Unit)?, preview: @Composable () -> Unit) {
+    if (label == null) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { preview() }
+        return
+    }
+    SectionCard(MaterialTheme.colorScheme.surfaceContainer, padding = PaddingValues(0.dp)) {
+        Column(
+            Modifier.fillMaxWidth()
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(CARD_PADDING),
+        ) {
+            Text(label, Modifier.padding(start = 4.dp, bottom = 12.dp), style = MaterialTheme.typography.titleMedium)
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { preview() }
+        }
+    }
+}
+
+/** Of the width, for the phone preview. */
+private const val PHONE_SHARE = 1 / 3f
+private val CARD_PADDING = 16.dp
+
+@Composable
+private fun AndroidAutoTile(context: Context, modifier: Modifier) {
+    val icon = remember {
+        try {
+            context.packageManager.getApplicationIcon(AndroidAuto.PACKAGE).toBitmap().asImageBitmap()
+        } catch (e: PackageManager.NameNotFoundException) {
+            null
+        }
+    }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        icon?.let { Image(it, null, Modifier.size(40.dp)) }
+        Text("Android Auto", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, color = Color.White)
     }
 }
 
@@ -259,23 +305,6 @@ class PreviewsCollapse {
 }
 
 private val COLLAPSED = 128.dp
-/** A label and its gap. */
-private val LABEL = 26.dp
-
-@Composable
-private fun Labelled(label: String, height: Dp, content: @Composable () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        content()
-        Box(Modifier.height(height).clipToBounds(), contentAlignment = Alignment.BottomCenter) {
-            Text(
-                label,
-                Modifier.wrapContentHeight(Alignment.Bottom, unbounded = true),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
 
 /** Which of [screens] the head unit preview shows. */
 @Composable
@@ -427,7 +456,13 @@ object DisplayStills {
     /** Bumped per still, so readers recompose. */
     private val versions = mutableStateMapOf<String, Int>()
 
-    private fun key(id: String, panel: Pair<Int, Int>) = "$id@${panel.first}x${panel.second}"
+    /** Per mode, which draw different screens. */
+    private fun key(context: Context, id: String, panel: Pair<Int, Int>): String {
+        val mode = if (SlipstreamMode.isOn(ProfileContext(context, id))) "" else AA_SUFFIX
+        return "$id$mode@${panel.first}x${panel.second}"
+    }
+
+    private const val AA_SUFFIX = "-aa"
 
     /** External, so adb can read them. */
     private fun dir(context: Context) = File(context.externalCacheDir ?: context.cacheDir, "stills")
@@ -436,19 +471,20 @@ object DisplayStills {
 
     /** From memory, else disk. */
     fun cached(context: Context, id: String, panel: Pair<Int, Int>): Bitmap? {
-        val key = key(id, panel)
+        val key = key(context, id, panel)
         versions[key]
         return taken[key] ?: BitmapFactory.decodeFile(file(context, key).path)?.also { taken[key] = it }
     }
 
     /** At every panel. */
     fun forget(context: Context, id: String) {
-        taken.keys.removeAll { it.startsWith("$id@") }
-        dir(context).listFiles()?.filter { it.name.startsWith("$id@") }?.forEach { it.delete() }
+        fun ours(name: String) = name.startsWith("$id@") || name.startsWith("$id$AA_SUFFIX@")
+        taken.keys.removeAll(::ours)
+        dir(context).listFiles()?.filter { ours(it.name) }?.forEach { it.delete() }
     }
 
     private fun keep(context: Context, id: String, panel: Pair<Int, Int>, still: Bitmap) {
-        val key = key(id, panel)
+        val key = key(context, id, panel)
         taken[key] = still
         versions[key] = (versions[key] ?: 0) + 1
         val f = file(context, key)
@@ -476,6 +512,14 @@ object DisplayStills {
         executor.execute { keep(context, id, panel, still) }
     }
 
+    /** From a full-size frame of a live preview. Doesn't block. */
+    fun fromPreview(context: Context, id: String, panel: Pair<Int, Int>, frame: Bitmap) {
+        executor.execute {
+            keep(context, id, panel, Bitmap.createScaledBitmap(frame, panel.first / SCALE, panel.second / SCALE, true))
+            frame.recycle()
+        }
+    }
+
     /** Null without the display server, or if the launcher never drew. Blocks. */
     fun take(context: Context, id: String, panel: Pair<Int, Int>): Bitmap? {
         cancelled = false
@@ -486,8 +530,15 @@ object DisplayStills {
         return still
     }
 
-    private fun capture(context: Context, id: String, panel: Pair<Int, Int>): Bitmap? {
-        if (cancelled) return null
+    /** At [scale], not kept. Null without the display server. Blocks. */
+    fun atScale(context: Context, id: String, panel: Pair<Int, Int>, scale: Int): Bitmap? {
+        cancelled = false
+        return PreviewDisplay.worker.submit<Bitmap?> { capture(context, id, panel, scale) }.get()
+    }
+
+    private fun capture(context: Context, id: String, panel: Pair<Int, Int>, scale: Int? = null): Bitmap? {
+        // The launcher runs once; a session's display keeps it. Android Auto's come from its sessions and previews.
+        if (cancelled || Session.current != null || !SlipstreamMode.isOn(ProfileContext(context, id))) return null
         val (width, height) = panel
         val reader = ImageReader.newInstance(
             width, height, PixelFormat.RGBA_8888, 3,
@@ -501,7 +552,7 @@ object DisplayStills {
         val onDrawn: (String) -> Unit = { if (it == id) drawn.countDown() }
         LauncherPreview.drawn += onDrawn
         Log.i(TAG, "Opening $id")
-        val opened = PreviewDisplay.open(context, reader.surface, width, height)
+        val opened = PreviewDisplay.open(context, reader.surface, width, height, scale)
         if (opened == null) {
             LauncherPreview.drawn -= onDrawn
             waiting = null

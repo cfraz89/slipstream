@@ -20,6 +20,39 @@ object Shell {
     /** Set while a display is up. */
     @Volatile var active: IDisplayService? = null
 
+    @Volatile var displayId: Int? = null
+        private set
+
+    /**
+     * Blocks. Relative to the display: [apps], null for all of it; [home] ("pkg/class") fills it;
+     * each of [docked] (packages) sits in its [docks] rect while home is up.
+     * Apps showing the system bars on the whole display take the [navbar] as an inset; ones hiding
+     * them fill [immersive], or [apps] without it.
+     */
+    fun setBounds(
+        apps: Rect?,
+        home: String = "",
+        docks: List<Rect> = emptyList(),
+        docked: List<String> = emptyList(),
+        navbar: Rect? = null,
+        immersive: Rect? = null,
+    ) {
+        fun Rect.ints() = intArrayOf(left, top, right, bottom)
+        try {
+            active?.setBounds(
+                apps?.ints() ?: IntArray(0), home, docks.flatMap { it.ints().asList() }.toIntArray(), docked.toTypedArray(),
+                navbar?.ints() ?: IntArray(0), immersive?.ints() ?: IntArray(0),
+            )
+        } catch (ignored: RemoteException) {
+        }
+    }
+
+    fun immersiveApps(): Set<String> = try {
+        active?.immersiveApps()?.toSet().orEmpty()
+    } catch (e: RemoteException) {
+        emptySet()
+    }
+
     /** Waits a few seconds for the server where it's unknown, except on the main thread. */
     fun available(): Boolean =
         (if (Looper.myLooper() == Looper.getMainLooper()) Server.current() else Server.get()) != null
@@ -38,23 +71,27 @@ object Shell {
     }
 
     /**
-     * Resumes the kept display, else creates one showing the phone's current app or [app], over
+     * Resumes the kept display, else creates one showing [app], over
      * [home] so backing out lands there. Returns what detaches it; null without the server.
      */
     fun open(target: Surface, width: Int, height: Int, density: Int, app: String, home: String): Runnable? {
         val s = bind() ?: return null
         return try {
-            if (s.resume(target, width, height, density) >= 0) {
+            var id = s.resume(target, width, height, density)
+            if (id >= 0) {
                 Log.i(TAG, "Display back as the last session left it")
             } else {
-                if (s.create(target, width, height, density) < 0) return null
+                id = s.create(target, width, height, density)
+                if (id < 0) return null
                 s.launch(home)
-                if (!s.bringFromPhone(Variant.APP_ID) && app != home) s.launch(app)
+                if (app != home) s.launch(app)
                 Log.i(TAG, "Display up")
             }
+            displayId = id
             active = s
             Runnable {
                 active = null
+                displayId = null
                 try {
                     s.detach()
                 } catch (ignored: RemoteException) {
@@ -70,11 +107,14 @@ object Shell {
     fun openPreview(target: Surface, width: Int, height: Int, density: Int, app: String): Runnable? {
         val s = bind() ?: return null
         return try {
-            if (s.create(target, width, height, density) < 0) return null
+            val id = s.create(target, width, height, density)
+            if (id < 0) return null
             s.launchExitingOnBack(app)
+            displayId = id
             active = s
             Runnable {
                 active = null
+                displayId = null
                 try {
                     s.release()
                 } catch (ignored: RemoteException) {
@@ -92,12 +132,32 @@ object Shell {
         null
     }
 
+    fun coversHome(): Boolean = try {
+        active?.coversHome() == true
+    } catch (e: RemoteException) {
+        false
+    }
+
+    fun keysTo(app: String?) {
+        try {
+            active?.keysTo(app)
+        } catch (ignored: RemoteException) {
+        }
+    }
+
 
     fun launch(component: String) {
         try {
             active?.launch(component)
         } catch (ignored: RemoteException) {
         }
+    }
+
+    /** Blocks. */
+    fun recentApps(): List<String> = try {
+        active?.recentApps()?.toList().orEmpty()
+    } catch (e: RemoteException) {
+        emptyList()
     }
 
     /** False without a display. */
@@ -137,18 +197,14 @@ object Shell {
         withService(Unit) { it.enableBluetooth() }
     }
 
-    /** Set while [cycleBluetooth] has it off. */
-    @Volatile var cyclingBluetooth = false
-        private set
-
-    fun cycleBluetooth(): Boolean = withService(false) {
-        cyclingBluetooth = true
+    /** Blocks up to ~15 s. */
+    fun reconnectDevice(address: String): Boolean = withService(false) {
         try {
-            it.cycleBluetooth()
-        } finally {
-            cyclingBluetooth = false
+            it.reconnectDevice(address)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't reconnect $address", e)
+            false
         }
-        true
     }
 
     fun interfaceMac(iface: String): String? =
@@ -207,6 +263,66 @@ object Shell {
     fun globalSetting(name: String): String? = withService(null) { s ->
         try {
             s.globalSetting(name)
+        } catch (e: RuntimeException) {
+            null
+        }
+    }
+
+    fun inputBlocked(): Boolean = withService(false) { s ->
+        try {
+            s.inputBlocked()
+        } catch (e: RuntimeException) {
+            false
+        }
+    }
+
+    fun setAppOp(pkg: String, op: String, allowed: Boolean): Boolean = withService(false) { s ->
+        try {
+            s.setAppOp(pkg, op, allowed)
+        } catch (e: RuntimeException) {
+            false
+        }
+    }
+
+    fun setSystemLog(on: Boolean, fileKb: Int) = withService(Unit) { s ->
+        try {
+            s.setSystemLog(on, fileKb)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't set the system log", e)
+        }
+    }
+
+    fun clearSystemLog() = withService(Unit) { s ->
+        try {
+            s.clearSystemLog()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't clear the system log", e)
+        }
+    }
+
+    /** Zero without the server. */
+    fun systemLogSize(): Long = withService(0L) { s ->
+        try {
+            s.systemLogSize()
+        } catch (e: RuntimeException) {
+            0L
+        }
+    }
+
+    /** False without the server. */
+    fun forceStop(pkg: String): Boolean = withService(false) { s ->
+        try {
+            s.forceStop(pkg)
+            true
+        } catch (e: RuntimeException) {
+            false
+        }
+    }
+
+    /** Null without the server. */
+    fun listening(port: Int): Boolean? = withService(null) { s ->
+        try {
+            s.listening(port)
         } catch (e: RuntimeException) {
             null
         }

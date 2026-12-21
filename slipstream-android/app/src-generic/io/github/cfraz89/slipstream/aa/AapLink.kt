@@ -7,6 +7,7 @@ import android.util.Base64
 import io.github.cfraz89.slipstream.R
 import java.io.DataInputStream
 import java.io.IOException
+import java.io.PushbackInputStream
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
@@ -26,7 +27,7 @@ import javax.net.ssl.X509TrustManager
 class AapLink(private val socket: Socket, context: Context) {
     private companion object {
         const val READ_TIMEOUT_MS = 15_000
-        /** A working server answers at once; one that doesn't is stuck. */
+        /** Between asks of handshake's waiting. */
         const val VERSION_TIMEOUT_MS = 3_000
         const val HANDSHAKE_TIMEOUT_MS = 15_000L
         const val TYPE_ENCAPSULATED_SSL = 3
@@ -36,7 +37,9 @@ class AapLink(private val socket: Socket, context: Context) {
         const val FLAG_ENCRYPTED = 0x08
     }
 
-    private val input = DataInputStream(socket.getInputStream())
+    /** Lets the version reply's first byte be read on its own, so a timeout can't split a message. */
+    private val pushback = PushbackInputStream(socket.getInputStream())
+    private val input = DataInputStream(pushback)
     private val output = socket.getOutputStream()
     private val engine: SSLEngine = sslContext(context).createSSLEngine("android-auto", 5277).apply {
         useClientMode = true
@@ -52,10 +55,11 @@ class AapLink(private val socket: Socket, context: Context) {
         socket.keepAlive = true
     }
 
-    /** Version exchange, TLS, auth complete. */
-    fun handshake(): Boolean {
+    /** Version exchange, TLS, auth complete; waits on the version reply while [waiting]. */
+    fun handshake(waiting: () -> Boolean): Boolean {
         send(AapMessage.VERSION_REQUEST, AapMessage.VERSION_REQUEST.size)
-        val response = readPlain(VERSION_TIMEOUT_MS) ?: return false
+        if (!awaitReply(waiting)) return false
+        val response = readPlain() ?: return false
         if (response.first != TYPE_VERSION_RESPONSE) {
             AaLog.e("Expected a version response, got type ${response.first}")
             return false
@@ -108,6 +112,23 @@ class AapLink(private val socket: Socket, context: Context) {
         return true
     }
 
+    /** Asks [waiting] after each [VERSION_TIMEOUT_MS] of silence. */
+    private fun awaitReply(waiting: () -> Boolean): Boolean {
+        while (true) {
+            try {
+                socket.soTimeout = VERSION_TIMEOUT_MS
+                val first = pushback.read()
+                if (first < 0) return false
+                pushback.unread(first)
+                return true
+            } catch (e: SocketTimeoutException) {
+                if (!waiting()) return false
+            } catch (e: IOException) {
+                return false
+            }
+        }
+    }
+
     private fun readPlain(timeoutMs: Int = READ_TIMEOUT_MS): Pair<Int, ByteArray>? {
         val head = ByteArray(6)
         if (!readFully(head, 6, timeoutMs)) return null
@@ -158,10 +179,33 @@ class AapLink(private val socket: Socket, context: Context) {
         return send(encrypted, encrypted.size)
     }
 
+    /** Asked once per silence between messages, e.g. to ping; false gives the connection up. */
+    var onQuiet: () -> Boolean = { false }
+
+    /** Android Auto falls silent while it waits on the phone's user, such as for a permission. */
+    private fun awaitHeader(): Boolean {
+        var asked = false
+        while (true) {
+            try {
+                socket.soTimeout = READ_TIMEOUT_MS
+                input.readFully(header, 0, 4)
+                return true
+            } catch (e: SocketTimeoutException) {
+                if (asked || !onQuiet()) {
+                    AaLog.w("Android Auto went quiet")
+                    return false
+                }
+                asked = true
+            } catch (e: IOException) {
+                return false
+            }
+        }
+    }
+
     /** Null when the connection is gone; unreadable messages are skipped. */
     fun read(): AapMessage? {
         while (true) {
-            if (!readFully(header, 4)) return null
+            if (!awaitHeader()) return null
             val channel = header[0].toInt()
             val flags = header[1].toInt()
             val length = AapMessage.getShort(header, 2)

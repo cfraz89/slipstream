@@ -2,9 +2,8 @@ package io.github.cfraz89.slipstream.launcher
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.border
+import io.github.cfraz89.slipstream.focusIndicator
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -22,12 +21,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
@@ -90,8 +85,8 @@ fun hudText(size: TextUnit, weight: FontWeight = FontWeight.Medium, color: Color
     )
 
 @Composable
-fun hudCaption(): TextStyle =
-    hudText(sp(R.dimen.status_detail_size), color = Palette.textSecondary)
+fun hudCaption(scale: Float = 1f): TextStyle =
+    hudText(sp(R.dimen.status_detail_size) * scale, color = Palette.textSecondary)
         .copy(letterSpacing = 0.12.em)
 
 @Composable
@@ -117,16 +112,11 @@ fun Modifier.tappable(
         tween(if (pressed) 80 else 140),
         label = "press",
     )
-    val ring = if (focused) {
-        Modifier.border(dimensionResource(R.dimen.focus_ring_width), Palette.accent, shape)
-    } else {
-        Modifier
-    }
     graphicsLayer {
         scaleX = scale
         scaleY = scale
     }
-        .then(ring)
+        .focusIndicator(focused, Palette.accent, shape)
         .clip(shape)
         .combinedClickable(
             interactionSource = interaction,

@@ -2,6 +2,7 @@ package io.github.cfraz89.slipstream
 
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.opengl.EGL14
 import android.opengl.EGLConfig
@@ -23,21 +24,29 @@ import java.util.concurrent.CountDownLatch
 
 /**
  * GL copy from the display into the encoder: places the picture in the view rectangle of the
- * panel, draws the bar and cues, and redraws a still screen so the encoder keeps producing frames.
+ * panel, draws the bars and cues, and redraws a still screen so the encoder keeps producing frames.
  */
 class Relay(
     private val output: Surface,
     private val width: Int,
     private val height: Int,
-    private val viewX: Int,
-    private val viewY: Int,
-    private val viewWidth: Int,
-    private val viewHeight: Int,
-    /** Drawn under the view. */
-    private val bar: Bitmap?,
+    /** Where the display's picture goes. */
+    private val display: Rect,
+    /** The bars, updated through [overlay] by index. */
+    private val overlays: List<Overlay>,
     fps: Int,
 ) {
+    /** [image] is drawn at [rect], the same size. */
+    class Overlay(val rect: Rect, val image: Bitmap)
+
     private val frameNs = 1_000_000_000L / fps
+    private val viewX = display.left
+    private val viewY = display.top
+    private val viewWidth = display.width()
+    private val viewHeight = display.height()
+    /** The display with the bars. */
+    private val screen = Rect(display).apply { overlays.forEach { union(it.rect) } }
+    private val overlayTextures = IntArray(overlays.size)
 
     private companion object {
         const val VERTEX = """
@@ -182,15 +191,16 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
         quad.position(0)
         attachQuad(program)
 
-        if (bar != null) {
-            // Texture unit 1; the frame has unit 0.
+        if (overlays.isNotEmpty()) {
+            // Texture unit 1, rebound per overlay; the frame has unit 0.
             barProgram = link(BAR_VERTEX, BAR_FRAGMENT)
-            val barTexture = IntArray(1)
-            GLES20.glGenTextures(1, barTexture, 0)
+            GLES20.glGenTextures(overlays.size, overlayTextures, 0)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, barTexture[0])
-            linearTexture(GLES20.GL_TEXTURE_2D)
-            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bar, 0)
+            overlays.forEachIndexed { i, overlay ->
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, overlayTextures[i])
+                linearTexture(GLES20.GL_TEXTURE_2D)
+                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, overlay.image, 0)
+            }
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glUseProgram(barProgram)
             GLES20.glUniform1i(GLES20.glGetUniformLocation(barProgram, "bar"), 1)
@@ -254,11 +264,11 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
     }
 
     /** Same size as the original. */
-    fun bar(image: Bitmap) {
+    fun overlay(index: Int, image: Bitmap) {
         handler.post {
-            if (texture == null || bar == null) return@post
-            // Unit 1 still has the bar's texture bound.
+            if (texture == null || index !in overlays.indices) return@post
             GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, overlayTextures[index])
             GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, image, 0)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             render(System.nanoTime())
@@ -340,14 +350,15 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
     private var screenScale = 1f
 
     /** Flipped: GL rows run bottom to top. */
-    private fun readView(scale: Float, below: Int = 0): Bitmap {
-        val h = viewHeight + below
-        val pixels = ByteBuffer.allocateDirect(viewWidth * h * 4)
-        GLES20.glReadPixels(viewX, height - viewY - h, viewWidth, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
-        val raw = Bitmap.createBitmap(viewWidth, h, Bitmap.Config.ARGB_8888)
+    private fun readView(scale: Float, area: Rect = display): Bitmap {
+        val w = area.width()
+        val h = area.height()
+        val pixels = ByteBuffer.allocateDirect(w * h * 4)
+        GLES20.glReadPixels(area.left, height - area.bottom, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
+        val raw = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         raw.copyPixelsFromBuffer(pixels)
         val flip = Matrix().apply { setScale(scale, -scale) }
-        val upright = Bitmap.createBitmap(raw, 0, 0, viewWidth, h, flip, true)
+        val upright = Bitmap.createBitmap(raw, 0, 0, w, h, flip, true)
         raw.recycle()
         return upright
     }
@@ -375,15 +386,21 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
             )
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         }
-        if (bar != null) {
-            GLES20.glViewport(viewX, height - viewY - viewHeight - bar.height, viewWidth, bar.height)
-            GLES20.glUseProgram(barProgram)
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        if (overlays.isNotEmpty()) {
+            overlays.forEachIndexed { i, overlay ->
+                val r = overlay.rect
+                GLES20.glViewport(r.left, height - r.bottom, r.width(), r.height())
+                GLES20.glUseProgram(barProgram)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, overlayTextures[i])
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            }
             GLES20.glUseProgram(program)
             GLES20.glViewport(viewX, height - viewY - viewHeight, viewWidth, viewHeight)
         }
         pendingScreen?.let {
-            it(readView(screenScale, bar?.height ?: 0))
+            it(readView(screenScale, screen))
             pendingScreen = null
         }
         if (cueStartMs != 0L) {
