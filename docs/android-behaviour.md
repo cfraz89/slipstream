@@ -82,6 +82,8 @@ On the switchgear and on the phone remote's d-pad centre.
 - Dimming, on by default: after 10 s untouched, the screen drops to the idle brightness, 33% of
   the active auto level by default. A touch restores it. *RemoteDimTest*
 - Unconnected, home keeps the screen awake for 2 minutes.
+- A check still in progress shows as loading, never as off or none: setup issues, updates,
+  weather, the app drawer. *HomeStateTest, LoadableTest, SetupTest*
 
 ## Head units
 - The card lists every disabled and unpaired unit nearby, each with its own button. Each disabled

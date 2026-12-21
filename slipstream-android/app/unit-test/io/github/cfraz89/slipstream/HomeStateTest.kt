@@ -23,11 +23,12 @@ class HomeStateTest {
         status: String = SlipstreamService.WAITING,
         retryable: Boolean = false,
         paused: Boolean = false,
-        issues: List<String> = emptyList(),
-        loaded: Boolean = true,
+        setup: Loadable<List<String>> = Loadable.Loaded(emptyList()),
         enabled: Boolean = true,
         pairing: String? = null,
-    ) = Home.state(context, status, retryable, unit.takeIf { paused }, issues, emptyList(), loaded, enabled, pairing)
+    ) = Home.state(context, status, retryable, unit.takeIf { paused }, setup, emptyList(), enabled, pairing)
+
+    private fun issues(vararg texts: String) = Loadable.Loaded(texts.toList())
 
     @Test
     fun waitingWithNothingWrong() {
@@ -35,6 +36,16 @@ class HomeStateTest {
         assertEquals(HomeMode.WAITING, home.mode)
         assertEquals(SlipstreamService.WAITING, home.headline)
         assertNull(home.action)
+    }
+
+    @Test
+    fun setupStillBeingCheckedIsLoading() {
+        assertEquals(HomeState(HomeMode.LOADING, "", null), state(setup = Loadable.Loading))
+    }
+
+    @Test
+    fun aFailedSetupCheckShowsNoIssues() {
+        assertEquals(state(), state(setup = Loadable.Failed(IllegalStateException())))
     }
 
     @Test
@@ -61,7 +72,7 @@ class HomeStateTest {
 
     @Test
     fun setupIssuesWhileWaiting() {
-        assertEquals(HomeState(HomeMode.WAITING, "Setup needed", "A\nB"), state(issues = listOf("A", "B")))
+        assertEquals(HomeState(HomeMode.WAITING, "Setup needed", "A\nB"), state(setup = issues("A", "B")))
     }
 
     @Test
@@ -71,14 +82,14 @@ class HomeStateTest {
         assertEquals(HomeAction.RESUME, home.action)
     }
 
-    /** Not loaded, then disabled, then paused, then failed, then connecting, then pairing, then issues. */
+    /** Loading, then disabled, then paused, then failed, then connecting, then pairing, then issues. */
     @Test
     fun precedence() {
-        assertEquals(HomeMode.LOADING, state("x", true, true, listOf("A"), loaded = false, enabled = false, pairing = "p").mode)
-        assertEquals(HomeMode.OFF, state("x", true, true, listOf("A"), enabled = false, pairing = "p").mode)
-        assertEquals(HomeMode.PAUSED, state("x", true, true, listOf("A"), pairing = "p").mode)
-        assertEquals(HomeMode.FAILED, state("x", true, false, listOf("A"), pairing = "p").mode)
-        assertEquals(HomeState(HomeMode.CONNECTING, "x", null), state("x", false, false, listOf("A"), pairing = "p"))
-        assertEquals(HomeState(HomeMode.CONNECTING, "Pairing with p", null), state(issues = listOf("A"), pairing = "p"))
+        assertEquals(HomeMode.LOADING, state("x", true, true, Loadable.Loading, enabled = false, pairing = "p").mode)
+        assertEquals(HomeMode.OFF, state("x", true, true, issues("A"), enabled = false, pairing = "p").mode)
+        assertEquals(HomeMode.PAUSED, state("x", true, true, issues("A"), pairing = "p").mode)
+        assertEquals(HomeMode.FAILED, state("x", true, false, issues("A"), pairing = "p").mode)
+        assertEquals(HomeState(HomeMode.CONNECTING, "x", null), state("x", false, false, issues("A"), pairing = "p"))
+        assertEquals(HomeState(HomeMode.CONNECTING, "Pairing with p", null), state(setup = issues("A"), pairing = "p"))
     }
 }
