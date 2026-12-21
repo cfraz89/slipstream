@@ -1,0 +1,98 @@
+package io.github.cfraz89.slipstream
+
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.media.ImageReader
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.cfraz89.slipstream.launcher.HomeBars
+import io.github.cfraz89.slipstream.launcher.Prefs
+import io.github.cfraz89.slipstream.launcher.SplitLayout
+import org.junit.Assert.assertNotNull
+import org.junit.Assume.assumeTrue
+import org.junit.rules.ExternalResource
+
+/**
+ * Home on a display opened as a session opens it, from the shell server's display service in this
+ * process: [DOCKED] beside notifications. Each test starts on home with nothing focused. Needs
+ * freeform support.
+ */
+class HomeDisplay : ExternalResource() {
+    private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
+    val context get() = instrumentation.targetContext
+
+    fun sh(script: String): String {
+        val (out, input) = instrumentation.uiAutomation.executeShellCommandRw("sh")
+        ParcelFileDescriptor.AutoCloseOutputStream(input).use { it.write("$script\n".toByteArray()) }
+        return ParcelFileDescriptor.AutoCloseInputStream(out).use { it.readBytes().decodeToString() }
+    }
+
+    fun waitFor(what: String, timeoutMs: Long = 20_000, check: () -> Boolean) {
+        val end = SystemClock.uptimeMillis() + timeoutMs
+        while (!check()) {
+            if (SystemClock.uptimeMillis() > end) throw AssertionError("Timed out waiting for $what\n${sh("am stack list")}")
+            Thread.sleep(100)
+        }
+    }
+
+    /** [pkg]'s visible task on the display, by its bounds. */
+    fun bounds(pkg: String): Rect? {
+        val display = Shell.displayId ?: return null
+        var onDisplay = false
+        for (line in sh("am stack list").lines()) {
+            if (line.startsWith("RootTask")) onDisplay = "displayId=$display " in line
+            if (!onDisplay || !line.contains(" $pkg/") || !line.contains("visible=true")) continue
+            val (l, t, r, b) = BOUNDS.find(line)?.destructured ?: continue
+            return Rect(l.toInt(), t.toInt(), r.toInt(), b.toInt())
+        }
+        return null
+    }
+
+    fun awaitDocked(timeoutMs: Long = 20_000): Rect {
+        var bounds: Rect? = null
+        waitFor("$DOCKED in its dock", timeoutMs) { bounds(DOCKED)?.also { bounds = it }?.let(::inLeftPane) == true }
+        return bounds!!
+    }
+
+    private fun inLeftPane(bounds: Rect) = !bounds.isEmpty && bounds.right <= WIDTH / 2 && bounds.width() < WIDTH / 2
+
+    override fun before() {
+        assumeTrue("no freeform support", Variant.barsInDisplay(context))
+        if (display == null) open()
+        Variant.goHome(context)
+        HomeFocus.reset()
+        waitFor("home") { !Shell.coversHome() && !HomeBars.drawerOpen }
+    }
+
+    /** Once per run, as a session does. */
+    private fun open() {
+        sh("pkill -f 'slipstream-serve[r]'; am force-stop $DOCKED")
+        sh(ShellServer.command(context.applicationInfo.sourceDir, Server.token(context)))
+        waitFor("the server") { Server.get() != null }
+
+        Prefs.setSide(context, 0, DOCKED)
+        Prefs.setSide(context, 1, Prefs.NOTIFICATIONS)
+        Prefs.setSplitLayout(context, SplitLayout(stacked = false, share = 0.5f))
+
+        val reader = ImageReader.newInstance(WIDTH, HEIGHT, PixelFormat.RGBA_8888, 2)
+        reader.setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, Handler(Looper.getMainLooper()))
+        display = Shell.open(reader.surface, WIDTH, HEIGHT, DENSITY, LAUNCHER, LAUNCHER)
+        assertNotNull("no display", display)
+        surface = reader
+        BarWindow.show(context, Navbar.layout(context, Rect(0, 0, WIDTH, HEIGHT)))
+    }
+
+    companion object {
+        const val WIDTH = 1280
+        const val HEIGHT = 720
+        const val DENSITY = 240
+        const val DOCKED = "com.android.settings"
+        const val LAUNCHER = "io.github.cfraz89.slipstream/io.github.cfraz89.slipstream.launcher.HomeActivity"
+        val BOUNDS = Regex("""bounds=\[(-?\d+),(-?\d+)]\[(-?\d+),(-?\d+)]""")
+        private var display: Runnable? = null
+        private var surface: ImageReader? = null
+    }
+}

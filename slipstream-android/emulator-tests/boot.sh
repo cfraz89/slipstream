@@ -6,8 +6,10 @@ set -euo pipefail
 sdk=${ANDROID_HOME:?}
 port=${PORT:-5560}
 serial=emulator-$port
-avd=slipstream-test
-image="system-images;android-36;google_apis;x86_64"
+# The image's API level, as the SDK names it (36, 37.2).
+api=${API:-36}
+avd=slipstream-test-$api
+image="system-images;android-$api;google_apis;x86_64"
 adb=$sdk/platform-tools/adb
 log=${LOG:-/dev/null}
 
@@ -26,7 +28,7 @@ gpu=${GPU:-host}
 # Rewritten each boot; hw.gpu keys would override -gpu.
 home=${ANDROID_AVD_HOME:-$HOME/.android/avd}
 mkdir -p "$home/$avd.avd"
-printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-36\n' "$home/$avd.avd" > "$home/$avd.ini"
+printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$home/$avd.avd" "${api%%.*}" > "$home/$avd.ini"
 cat > "$home/$avd.avd/config.ini" <<EOF
 image.sysdir.1=${image//;//}/
 tag.id=google_apis

@@ -42,6 +42,31 @@ class HomeNavigationTest {
 
     private fun pane(index: Int, entered: Boolean = false) = Focus.Pane(index, entered)
 
+    /** Apps act on release, so a release goes where its press went. */
+    @Test
+    fun aClaimedPressHasItsReleaseClaimed() {
+        val focuses = listOf(null, pane(0), pane(1), pane(0, entered = true), pane(1, entered = true)) +
+            bottomBar.map { it.focus }
+        val failures = focuses.flatMap { focus ->
+            Action.entries.mapNotNull { action ->
+                val press = key(focus, action, before = pane(0))
+                if (!press.claimed) return@mapNotNull null
+                val release = HomeNavigation.key(press.state, action, false, sideBySide, bottomBar, false, false)
+                "$action from $focus".takeUnless { release.claimed }
+            }
+        }
+        assertEquals(emptyList<String>(), failures)
+    }
+
+    @Test
+    fun withTheDrawerOpenTheNavbarStillActs() {
+        val toApps = key(null, Action.NAVBAR, drawerOpen = true)
+        assertEquals(Focus.Apps, toApps.state.focus)
+        val select = key(Focus.Apps, Action.SELECT, drawerOpen = true)
+        assertEquals(FocusEffect.OpenDrawer, select.effect)
+        assertEquals(Focus.Back, key(Focus.Apps, Action.LEFT, drawerOpen = true).state.focus)
+    }
+
     @Test
     fun arrowsMoveBetweenSideBySidePanes() {
         assertEquals(pane(1), key(pane(0), Action.RIGHT).state.focus)
@@ -203,7 +228,6 @@ class HomeNavigationTest {
             assertEquals(FocusState(), outcome.state)
             assertFalse(outcome.claimed)
         }
-        assertEquals(FocusState(), key(Focus.Apps, Action.LEFT, drawerOpen = true).state)
     }
 
     @Test

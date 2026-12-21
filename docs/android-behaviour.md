@@ -23,11 +23,16 @@ change it here first. Each item names the test that covers it, if any.
 
 ## Long-press middle
 On the switchgear and on the phone remote's d-pad centre.
-- Held about 0.6 s, focus moves to the navbar: Home, or Apps when already home.
+- Held about 0.6 s, focus moves to the navbar: Home, or Apps when already home. *PressesTest,
+  HomeKeysTest*
+- Arrows pass through as held, so they repeat. *PressesTest*
 - Left goes to Back, right along the taskbar. On home, up goes into the panes.
 - Select acts on the button. Back returns to where focus was, entered pane included.
   *HomeNavigationTest*
 - Long-press again, or 8 s without a key, leaves without acting.
+- It works with the drawer open too, so Apps closes it. *HomeNavigationTest*
+- A press claimed on its way down has its release claimed too; apps act on release.
+  *HomeNavigationTest*
 - A collapsed immersive navbar shows while it has focus.
 - A tap on the remote's centre sends select on release.
 
@@ -36,6 +41,7 @@ On the switchgear and on the phone remote's d-pad centre.
 - New apps go on the end; the least recently used drop off when full. Slipstream's launcher is
   never listed.
 - The app on top has a blue ring.
+- Favourites, open apps, their order and capacity. *TaskbarTest*
 - Tapping an entry brings its app forward, or starts it. Tapping a docked app makes it fullscreen.
   *DockTest*
 - On home the Home button becomes Apps. Apps again, or Home, closes the drawer. The drawer opens
