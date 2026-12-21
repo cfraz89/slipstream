@@ -1,14 +1,17 @@
 package io.github.cfraz89.slipstream.scenarios
 
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import java.util.UUID
+import java.util.regex.Pattern
 
 /** The device as adb's shell user, and Slipstream on it. */
 object Device {
@@ -134,13 +137,39 @@ object Device {
         sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; am start -W -n $PKG/.PhoneRemoteActivity")
     }
 
+    /** Every text showing, for failure messages. */
+    private fun screen() = ui.findObjects(By.text(Pattern.compile(".+"))).mapNotNull {
+        try {
+            it.text
+        } catch (_: StaleObjectException) {
+            null
+        }
+    }
+
+    /** Whether [text] shows, read afresh: the cached tree can miss a changed text. */
+    private fun shows(text: String): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) instrumentation.uiAutomation.clearCache()
+        return ui.hasObject(By.textContains(text))
+    }
+
+    private fun await(timeoutMs: Long, check: () -> Boolean): Boolean {
+        val end = SystemClock.uptimeMillis() + timeoutMs
+        while (!check()) {
+            if (SystemClock.uptimeMillis() > end) return false
+            SystemClock.sleep(POLL_MS)
+        }
+        return true
+    }
+
     fun awaitText(text: String, timeoutMs: Long = 20_000) =
-        assertTrue("\"$text\" on screen", ui.wait(Until.hasObject(By.textContains(text)), timeoutMs))
+        assertTrue("\"$text\" not on screen: ${screen()}", await(timeoutMs) { shows(text) })
 
     fun awaitGone(text: String, timeoutMs: Long = 20_000) =
-        assertTrue("\"$text\" gone from the screen", ui.wait(Until.gone(By.textContains(text)), timeoutMs))
+        assertTrue("\"$text\" still on screen: ${screen()}", await(timeoutMs) { !shows(text) })
 
-    fun assertNoText(text: String) = assertFalse("\"$text\" on screen", ui.hasObject(By.textContains(text)))
+    fun assertNoText(text: String) = assertFalse("\"$text\" on screen: ${screen()}", shows(text))
+
+    private const val POLL_MS = 500L
 
     /** [issue] shown, and none of the other server issues. */
     fun assertServerIssue(issue: String) {
