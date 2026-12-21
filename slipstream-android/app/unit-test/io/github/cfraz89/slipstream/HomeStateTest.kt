@@ -1,0 +1,84 @@
+package io.github.cfraz89.slipstream
+
+import android.app.Application
+import android.bluetooth.BluetoothManager
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/** The phone remote's home outside a session, which the notification mirrors. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = Application::class)
+class HomeStateTest {
+    private val context get() = RuntimeEnvironment.getApplication()
+    private val unit by lazy {
+        context.getSystemService(BluetoothManager::class.java)!!.adapter.getRemoteDevice("00:11:22:33:44:55")
+    }
+
+    private fun state(
+        status: String = SlipstreamService.WAITING,
+        retryable: Boolean = false,
+        paused: Boolean = false,
+        issues: List<String> = emptyList(),
+        loaded: Boolean = true,
+        enabled: Boolean = true,
+        pairing: String? = null,
+    ) = Home.state(context, status, retryable, unit.takeIf { paused }, issues, emptyList(), loaded, enabled, pairing)
+
+    @Test
+    fun waitingWithNothingWrong() {
+        val home = state()
+        assertEquals(HomeMode.WAITING, home.mode)
+        assertEquals(SlipstreamService.WAITING, home.headline)
+        assertNull(home.action)
+    }
+
+    @Test
+    fun aRetryableStatusFailsWithRetry() {
+        val home = state("Couldn't connect", retryable = true)
+        assertEquals(HomeState(HomeMode.FAILED, "Couldn't connect", null), home)
+        assertEquals(HomeAction.RETRY, home.action)
+    }
+
+    @Test
+    fun anyOtherStatusIsConnecting() {
+        assertEquals(HomeState(HomeMode.CONNECTING, "Connecting to Head Unit", null), state("Connecting to Head Unit"))
+    }
+
+    @Test
+    fun anEndedSessionIsWaitingAgain() {
+        assertEquals(HomeMode.WAITING, state("Session ended: unplugged").mode)
+    }
+
+    @Test
+    fun pairingShowsAsConnecting() {
+        assertEquals(HomeState(HomeMode.CONNECTING, "Pairing with Head Unit", null), state(pairing = "Head Unit"))
+    }
+
+    @Test
+    fun setupIssuesWhileWaiting() {
+        assertEquals(HomeState(HomeMode.WAITING, "Setup needed", "A\nB"), state(issues = listOf("A", "B")))
+    }
+
+    @Test
+    fun pausedOffersResume() {
+        val home = state(paused = true)
+        assertEquals(HomeMode.PAUSED, home.mode)
+        assertEquals(HomeAction.RESUME, home.action)
+    }
+
+    /** Not loaded, then disabled, then paused, then failed, then connecting, then pairing, then issues. */
+    @Test
+    fun precedence() {
+        assertEquals(HomeMode.LOADING, state("x", true, true, listOf("A"), loaded = false, enabled = false, pairing = "p").mode)
+        assertEquals(HomeMode.OFF, state("x", true, true, listOf("A"), enabled = false, pairing = "p").mode)
+        assertEquals(HomeMode.PAUSED, state("x", true, true, listOf("A"), pairing = "p").mode)
+        assertEquals(HomeMode.FAILED, state("x", true, false, listOf("A"), pairing = "p").mode)
+        assertEquals(HomeState(HomeMode.CONNECTING, "x", null), state("x", false, false, listOf("A"), pairing = "p"))
+        assertEquals(HomeState(HomeMode.CONNECTING, "Pairing with p", null), state(issues = listOf("A"), pairing = "p"))
+    }
+}
