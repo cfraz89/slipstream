@@ -42,6 +42,9 @@ class HomeNavigationTest {
 
     private fun pane(index: Int, entered: Boolean = false) = Focus.Pane(index, entered)
 
+    /** Focus alone, without the keys held. */
+    private val FocusOutcome.where get() = state.copy(held = emptySet())
+
     /** Apps act on release, so a release goes where its press went. */
     @Test
     fun aClaimedPressHasItsReleaseClaimed() {
@@ -172,18 +175,18 @@ class HomeNavigationTest {
     @Test
     fun navbarTakesFocusToAppsOnHomeAndReturnsIt() {
         val taken = key(pane(0, entered = true), Action.NAVBAR)
-        assertEquals(FocusState(Focus.Apps, pane(0, entered = true)), taken.state)
+        assertEquals(FocusState(Focus.Apps, pane(0, entered = true)), taken.where)
         val back = HomeNavigation.key(taken.state, Action.NAVBAR, true, sideBySide, bottomBar, false, false)
-        assertEquals(FocusState(pane(0, entered = true)), back.state)
+        assertEquals(FocusState(pane(0, entered = true)), back.where)
     }
 
     @Test
     fun navbarOverAnAppTakesFocusToHome() {
         val overApp = listOf(Target(Focus.Back, Bounds(0, 400, 100, 480)), Target(Focus.Home, Bounds(450, 400, 550, 480)))
         val taken = key(null, Action.NAVBAR, navbar = overApp, covered = true)
-        assertEquals(FocusState(Focus.Home, null), taken.state)
+        assertEquals(FocusState(Focus.Home, null), taken.where)
         assertTrue(taken.claimed)
-        assertEquals(FocusState(), HomeNavigation.key(taken.state, Action.NAVBAR, true, sideBySide, overApp, true, false).state)
+        assertEquals(FocusState(), HomeNavigation.key(taken.state, Action.NAVBAR, true, sideBySide, overApp, true, false).where)
     }
 
     @Test
@@ -196,7 +199,7 @@ class HomeNavigationTest {
     fun selectOnBackSendsBackAndRestores() {
         val outcome = key(Focus.Back, Action.SELECT, before = pane(0))
         assertEquals(FocusEffect.Back, outcome.effect)
-        assertEquals(FocusState(pane(0)), outcome.state)
+        assertEquals(FocusState(pane(0)), outcome.where)
     }
 
     @Test
@@ -210,14 +213,14 @@ class HomeNavigationTest {
             val navbar = bottomBar + Target(Focus.Home, Bounds(300, 400, 400, 480))
             val outcome = key(focus, Action.SELECT, navbar = navbar, before = pane(0))
             assertEquals(effect, outcome.effect)
-            assertEquals(FocusState(), outcome.state)
+            assertEquals(FocusState(), outcome.where)
         }
     }
 
     @Test
     fun backOnTheNavbarRestoresOffItClears() {
-        assertEquals(FocusState(pane(1)), key(Focus.Apps, Action.BACK, before = pane(1)).state)
-        assertEquals(FocusState(), key(pane(1), Action.BACK).state)
+        assertEquals(FocusState(pane(1)), key(Focus.Apps, Action.BACK, before = pane(1)).where)
+        assertEquals(FocusState(), key(pane(1), Action.BACK).where)
         assertFalse(key(null, Action.BACK).claimed)
     }
 
@@ -225,16 +228,23 @@ class HomeNavigationTest {
     fun coveredOrDrawerOpenClearsAndClaimsNothing() {
         for ((covered, drawer) in listOf(true to false, false to true)) {
             val outcome = key(pane(0), Action.RIGHT, covered = covered, drawerOpen = drawer)
-            assertEquals(FocusState(), outcome.state)
+            assertEquals(FocusState(), outcome.where)
             assertFalse(outcome.claimed)
         }
     }
 
     @Test
     fun releasesAreClaimedWithoutMoving() {
-        val outcome = key(pane(0), Action.RIGHT, down = false)
-        assertTrue(outcome.claimed)
-        assertEquals(pane(0), outcome.state.focus)
+        val press = key(pane(0), Action.RIGHT)
+        val release = HomeNavigation.key(press.state, Action.RIGHT, false, sideBySide, bottomBar, false, false)
+        assertTrue(release.claimed)
+        assertEquals(press.state.focus, release.state.focus)
+    }
+
+    @Test
+    fun aReleaseWhosePressReachedTheAppIsNotClaimed() {
+        assertFalse(key(pane(0, entered = true), Action.SELECT, down = false).claimed)
+        assertFalse(key(null, Action.BACK, down = false).claimed)
     }
 
     @Test

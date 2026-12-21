@@ -1,6 +1,7 @@
 package io.github.cfraz89.slipstream.scenarios
 
 import android.Manifest
+import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.StaleObjectException
@@ -37,7 +38,8 @@ class SetupTest : Scenario() {
     fun developerOptionsOff() {
         settings(developerOptions = false, wirelessDebugging = false)
         openApp()
-        assertServerIssue(DEVELOPER_OPTIONS)
+        // Android 17 hides the setting from apps.
+        assertServerIssue(if (Build.VERSION.SDK_INT >= 37) WIRELESS_DEBUGGING else DEVELOPER_OPTIONS)
         awaitText(PERMISSIONS)
     }
 

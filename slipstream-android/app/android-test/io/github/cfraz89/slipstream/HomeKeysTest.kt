@@ -147,6 +147,18 @@ class HomeKeysTest {
         home.waitFor("the drawer to close", 5_000) { !HomeBars.drawerOpen }
     }
 
+    @Test
+    fun homeClosesTheDrawer() {
+        hold(KEYCODE_DPAD_CENTER)
+        awaitFocus(Focus.Apps)
+        press(KEYCODE_DPAD_CENTER)
+        home.waitFor("the drawer to open", 5_000) { HomeBars.drawerOpen }
+        press(KEYCODE_HOME)
+        home.waitFor("the drawer to close", 5_000) { !HomeBars.drawerOpen }
+        press(KEYCODE_DPAD_RIGHT)
+        awaitFocus(Focus.Pane(0))
+    }
+
     private companion object {
         /** Past the 0.6 s long press. */
         const val HOLD_MS = 900L

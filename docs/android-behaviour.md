@@ -30,9 +30,9 @@ On the switchgear and on the phone remote's d-pad centre.
 - Select acts on the button. Back returns to where focus was, entered pane included.
   *HomeNavigationTest*
 - Long-press again, or 8 s without a key, leaves without acting.
-- It works with the drawer open too, so Apps closes it. *HomeNavigationTest*
-- A press claimed on its way down has its release claimed too; apps act on release.
-  *HomeNavigationTest*
+- It works over the open drawer too, so Apps closes it. *HomeNavigationTest*
+- A key's release goes where its press went: claimed by home, or to the app. *HomeNavigationTest,
+  HomeKeysTest*
 - A collapsed immersive navbar shows while it has focus.
 - A tap on the remote's centre sends select on release.
 
@@ -44,8 +44,9 @@ On the switchgear and on the phone remote's d-pad centre.
 - Favourites, open apps, their order and capacity. *TaskbarTest*
 - Tapping an entry brings its app forward, or starts it. Tapping a docked app makes it fullscreen.
   *DockTest*
-- On home the Home button becomes Apps. Apps again, or Home, closes the drawer. The drawer opens
-  over the current app.
+- On home the Home button becomes Apps. Apps again, or Home, closes the drawer. *HomeKeysTest*
+- The drawer opens over the current app.
+- Home and new bars raise docked apps already running rather than relaunching them.
 - Edge: Auto, Bottom, Left, Right, Top. Auto is bottom on portrait screens, left on landscape.
 - Navbar off means no taskbar.
 - Over a fullscreen app the bar is solid and edge to edge; on home it has the dock look.
