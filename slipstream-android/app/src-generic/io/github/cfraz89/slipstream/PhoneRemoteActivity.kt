@@ -119,7 +119,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LoadingIndicator
-import kotlinx.coroutines.delay
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.layout
@@ -166,7 +165,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         /** Longest the launch screen is held; the loading arc takes over after. */
         private const val SPLASH_MS = 1_000L
         private const val AWAKE_MS = 120_000L
-        private const val UPDATE_POLL_MS = 100L
         private const val KEYCODE_HOME = 3
         private const val HOME_POLL_MS = 1_000L
 
@@ -198,7 +196,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private val snackbars = SnackbarHostState()
     private var issues by mutableStateOf(emptyList<SetupStep>())
     private var update by mutableStateOf<Updates.Release?>(null)
-    private var updating by mutableStateOf(false)
     private var help by mutableStateOf<Help?>(null)
     private var ask by mutableStateOf<Ask?>(null)
     private var loaded by mutableStateOf(false)
@@ -427,12 +424,10 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 val settled = !ServerStarter.starting
                 val units = listenedFor()
                 val newer = if (preview) null else Updates.available(this@PhoneRemoteActivity)
-                val installing = Updates.installing
                 main.post {
                     listening = on
                     issues = found
                     update = newer
-                    updating = installing
                     listenedFor = units
                     if (pairing?.bondState != BluetoothDevice.BOND_BONDING) pairing = null
                     if (settled) {
@@ -787,15 +782,15 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     /** The notices, button and cards below the hint. */
     @Composable
     private fun Actions(home: HomeState) {
-        val found = discovered?.takeIf { it.bondState == BluetoothDevice.BOND_NONE }
-        val asking = waitingDevice
-        when {
-            home.mode != HomeMode.WAITING -> {}
-            asking != null ->
-                Notice("${asking.second} (Disabled)", "Connect", icon = unitIcon(asking.first, asking.second)) {
-                    enableDevice(asking.first)
+        val unpaired = discovered?.takeIf { it.bondState == BluetoothDevice.BOND_NONE }
+        when (val offer = UnitOffer.of(home.mode == HomeMode.WAITING, waitingDevice, unpaired)) {
+            UnitOffer.None -> {}
+            is UnitOffer.Enable ->
+                Notice("${offer.name} (Disabled)", "Connect", icon = unitIcon(offer.address, offer.name)) {
+                    enableDevice(offer.address)
                 }
-            found != null -> {
+            is UnitOffer.Pair -> {
+                val found = offer.device
                 val name = Devices.title(this@PhoneRemoteActivity, found.address, deviceName(found))
                 Notice(name, "Pair and connect", icon = unitIcon(found.address, name)) {
                     // Android Auto takes a unit the moment it pairs.
@@ -860,25 +855,16 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     @Composable
     private fun UpdateButton(release: Updates.Release) {
         val colors = MaterialTheme.colorScheme
-        if (updating) {
-            var progress by remember { mutableStateOf<Float?>(null) }
-            LaunchedEffect(Unit) {
-                while (true) {
-                    progress = Updates.progress
-                    delay(UPDATE_POLL_MS)
-                }
-            }
+        val install = Updates.install
+        if (install != Updates.Install.Idle) {
             val ring = Modifier.padding(start = 12.dp).size(20.dp)
-            progress?.let {
+            (install as? Updates.Install.Downloading)?.progress?.let {
                 CircularProgressIndicator(progress = { it }, modifier = ring, color = colors.primary, strokeWidth = 2.5.dp)
             } ?: CircularProgressIndicator(ring, color = colors.primary, strokeWidth = 2.5.dp)
             return
         }
         TextButton(
-            onClick = {
-                updating = true
-                Updates.install(this, release)
-            },
+            onClick = { Updates.install(this, release) },
             Modifier.padding(start = 4.dp),
             contentPadding = PaddingValues(horizontal = 10.dp),
         ) {
