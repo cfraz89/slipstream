@@ -46,7 +46,8 @@ On the switchgear and on the phone remote's d-pad centre.
   *DockTest*
 - On home the Home button becomes Apps. Apps again, or Home, closes the drawer. *HomeKeysTest*
 - The drawer opens over the current app.
-- Home and new bars raise docked apps already running rather than relaunching them.
+- Opening an app that already has a task on the head unit raises it rather than relaunching; one
+  launched in the last 5 s is left to start. *DockingTest, DockTest*
 - Edge: Auto, Bottom, Left, Right, Top. Auto is bottom on portrait screens, left on landscape.
 - Navbar off means no taskbar.
 - Over a fullscreen app the bar is solid and edge to edge; on home it has the dock look.

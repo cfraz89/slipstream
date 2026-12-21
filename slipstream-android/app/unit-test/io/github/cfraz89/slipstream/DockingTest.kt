@@ -107,4 +107,21 @@ class DockingTest {
         assertEquals(true, Docking.focusable(false, true, maps, false, true, music, home))
         assertNull(Docking.focusable(false, true, other, false, false, null, home))
     }
+
+    @Test
+    fun anAppWithATaskOnTheDisplayIsRaised() {
+        assertEquals(Docking.Open.RAISE, Docking.open(true, null, 10_000, 5_000))
+        assertEquals(Docking.Open.RAISE, Docking.open(true, 9_000, 10_000, 5_000))
+    }
+
+    @Test
+    fun anAppJustLaunchedIsLeftToStart() {
+        assertEquals(Docking.Open.STARTING, Docking.open(false, 6_000, 10_000, 5_000))
+    }
+
+    @Test
+    fun otherwiseItLaunches() {
+        assertEquals(Docking.Open.LAUNCH, Docking.open(false, null, 10_000, 5_000))
+        assertEquals(Docking.Open.LAUNCH, Docking.open(false, 5_000, 10_000, 5_000))
+    }
 }
