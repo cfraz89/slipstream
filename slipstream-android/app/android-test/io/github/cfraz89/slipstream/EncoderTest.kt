@@ -21,6 +21,8 @@ import java.util.concurrent.TimeUnit
 @RunWith(Parameterized::class)
 class EncoderTest(private val mime: String, private val width: Int, private val height: Int, private val fps: Int) {
     companion object {
+        const val OVERSIZE = 16_384
+
         @JvmStatic
         @Parameterized.Parameters(name = "{0} {1,number,#}x{2,number,#}@{3}")
         fun cases() = listOf(
@@ -90,11 +92,14 @@ class EncoderTest(private val mime: String, private val width: Int, private val 
     @Test
     fun encodes() = encode(format())
 
-    /** Without a colour format every encoder refuses, whatever tuning is dropped. */
+    /** A frame past every encoder's limits is refused, whatever tuning is dropped. */
     @Test
     fun refusalTriesEveryFallback() {
         assumeTrue("no $mime encoder", codecs.isNotEmpty())
-        val refused = format().apply { removeKey(MediaFormat.KEY_COLOR_FORMAT) }
+        val refused = format().apply {
+            setInteger(MediaFormat.KEY_WIDTH, OVERSIZE)
+            setInteger(MediaFormat.KEY_HEIGHT, OVERSIZE)
+        }
         val pid = Process.myPid()
         Runtime.getRuntime().exec(arrayOf("logcat", "-c")).waitFor()
         val error = try {
@@ -105,7 +110,7 @@ class EncoderTest(private val mime: String, private val width: Int, private val 
         } catch (e: IllegalStateException) {
             e
         }
-        assertTrue("configured without a colour format", error != null)
+        assertTrue("configured at ${OVERSIZE}x$OVERSIZE", error != null)
         val log = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "--pid=$pid", "-s", "slipstream"))
             .inputStream.bufferedReader().readText()
         val sized = ScreenStream.encoders(mime, width, height).ifEmpty { listOf(codecs.first().name) }
