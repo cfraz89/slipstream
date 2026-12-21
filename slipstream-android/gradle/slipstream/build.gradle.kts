@@ -92,6 +92,9 @@ android {
     }
     // Run on an emulator: slipstream-android/emulator-tests.
     sourceSets["androidTest"].kotlin.directories += app.resolve("android-test").path
+    // On the JVM: just slipstream-unit-test.
+    sourceSets["test"].kotlin.directories += app.resolve("unit-test").path
+    testOptions.unitTests.isIncludeAndroidResources = true
     sourceSets["debug"].res.directories += sentryRes.path
     sourceSets["release"].res.directories += sentryRes.path
     signingConfigs {
@@ -132,4 +135,7 @@ dependencies {
 
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
 }

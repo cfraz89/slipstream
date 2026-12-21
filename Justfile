@@ -153,6 +153,9 @@ slipstream: (_gradle ":slipstream:assembleRelease")
     ls -l target/Slipstream.apk
     [ -n "${SENTRY_DSN:-}" ] || echo "No SENTRY_DSN: crash reports off in this build" >&2
 
+# Slipstream's JVM unit tests (slipstream-android/app/unit-test); reports in target/gradle/slipstream/reports/tests.
+slipstream-unit-test: (_gradle ":slipstream:testDebugUnitTest")
+
 # slipstream-android/emulator-tests on emulator-5560, booted for the run unless already up. Takes
 # suites (scenarios, encoder) or scenario classes (SetupTest, ServerTest#clearedServerRefused); all
 # by default. adb gets its own server port, clear of other versions'.

@@ -90,11 +90,11 @@ class EncoderTest(private val mime: String, private val width: Int, private val 
     @Test
     fun encodes() = encode(format())
 
-    /** Without a frame rate every encoder refuses, whatever tuning is dropped. */
+    /** Without a colour format every encoder refuses, whatever tuning is dropped. */
     @Test
     fun refusalTriesEveryFallback() {
         assumeTrue("no $mime encoder", codecs.isNotEmpty())
-        val refused = format().apply { removeKey(MediaFormat.KEY_FRAME_RATE) }
+        val refused = format().apply { removeKey(MediaFormat.KEY_COLOR_FORMAT) }
         val pid = Process.myPid()
         Runtime.getRuntime().exec(arrayOf("logcat", "-c")).waitFor()
         val error = try {
@@ -105,7 +105,7 @@ class EncoderTest(private val mime: String, private val width: Int, private val 
         } catch (e: IllegalStateException) {
             e
         }
-        assertTrue("configured without a frame rate", error != null)
+        assertTrue("configured without a colour format", error != null)
         val log = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "--pid=$pid", "-s", "slipstream"))
             .inputStream.bufferedReader().readText()
         val sized = ScreenStream.encoders(mime, width, height).ifEmpty { listOf(codecs.first().name) }
