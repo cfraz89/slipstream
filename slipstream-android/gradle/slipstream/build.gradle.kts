@@ -53,6 +53,7 @@ android {
         versionCode = 19
         versionName = "0.9.2.1"
         ndk.abiFilters += "arm64-v8a"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures {
         compose = true
@@ -68,6 +69,8 @@ android {
         res.directories += app.resolve("generic/res").path
         jniLibs.directories += (rootProject.extra["nativeLibs"] as File).path
     }
+    // Run on an emulator: slipstream-android/emulator-tests.
+    sourceSets["androidTest"].kotlin.directories += app.resolve("android-test").path
     sourceSets["debug"].res.directories += sentryRes.path
     sourceSets["release"].res.directories += sentryRes.path
     signingConfigs {
@@ -105,4 +108,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.lifecycle.process)
     implementation(libs.protobuf.javalite)
     protoc("com.google.protobuf:protoc:${libs.versions.protobuf.get()}:linux-x86_64@exe")
+
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
 }

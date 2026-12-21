@@ -105,10 +105,92 @@ class ScreenStream(
         }
 
         /** Tuning some encoders refuse; the profile head units need stays. */
-        private val OPTIONAL_KEYS = listOf(
+        internal val OPTIONAL_KEYS = listOf(
             MediaFormat.KEY_VIDEO_QP_I_MIN, MediaFormat.KEY_VIDEO_QP_P_MIN, MediaFormat.KEY_MAX_FPS_TO_ENCODER,
             MediaFormat.KEY_PRIORITY, MediaFormat.KEY_BITRATE_MODE,
         )
+
+        fun format(mime: String, width: Int, height: Int, fps: Int, bitrate: Int): MediaFormat =
+            MediaFormat.createVideoFormat(mime, width, height).apply {
+                setInteger(
+                    MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface,
+                )
+                setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
+                setInteger(MediaFormat.KEY_FRAME_RATE, fps)
+                setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, fps.toFloat())
+                // The accessory requests keyframes; at ~250 KB each, frequent ones swamp the link.
+                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 10)
+                // A still screen still has to answer keyframe requests.
+                setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, REPEAT_FRAME_US)
+                setInteger(MediaFormat.KEY_PRIORITY, 0)
+                // Caps a frame's size, whose bursts back up the link.
+                setInteger(MediaFormat.KEY_VIDEO_QP_I_MIN, QP_MIN)
+                setInteger(MediaFormat.KEY_VIDEO_QP_P_MIN, QP_MIN)
+            }
+
+        /**
+         * Configured with as much of [format]'s tuning as an encoder takes: on a refusal, drops
+         * [OPTIONAL_KEYS] one at a time, then moves to the next encoder.
+         */
+        internal fun configured(
+            format: MediaFormat, mime: String, width: Int, height: Int, hevc: Boolean,
+            callback: MediaCodec.Callback, handler: Handler,
+        ): MediaCodec {
+            val names = encoders(mime, width, height).ifEmpty { listOf(null) }
+            var failure: RuntimeException? = null
+            for (name in names) {
+                val tried = MediaFormat(format)
+                var dropped = 0
+                while (true) {
+                    val c = if (name != null) MediaCodec.createByCodecName(name) else MediaCodec.createEncoderByType(mime)
+                    if (dropped == 0) applyProfile(tried, c.codecInfo.getCapabilitiesForType(mime), hevc)
+                    try {
+                        c.setCallback(callback, handler)
+                        c.configure(tried, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                        if (dropped > 0) Log.w(TAG, "${c.name} configured without ${OPTIONAL_KEYS.take(dropped)}")
+                        return c
+                    } catch (e: IllegalStateException) {
+                        failure = e
+                    } catch (e: IllegalArgumentException) {
+                        failure = e
+                    }
+                    val refused = c.name
+                    if (dropped == 0) {
+                        val error = (failure as? MediaCodec.CodecException)
+                            ?.let { "${it.diagnosticInfo} (${it.errorCode})" } ?: failure?.message
+                        Log.w(TAG, "$refused refused $tried: $error; ${describe(c.codecInfo, mime, width, height)}")
+                    }
+                    c.release()
+                    val key = OPTIONAL_KEYS.getOrNull(dropped++) ?: break
+                    Log.w(TAG, "$refused refused the format; trying without $key")
+                    tried.removeKey(key)
+                }
+            }
+            throw failure!!
+        }
+
+        /** What [info] claims to support, for diagnosing a refusal. */
+        internal fun describe(info: MediaCodecInfo, mime: String, width: Int, height: Int): String {
+            val caps = info.getCapabilitiesForType(mime)
+            val video = caps.videoCapabilities
+            val encoder = caps.encoderCapabilities
+            val modes = mapOf(
+                MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CQ to "CQ",
+                MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR to "VBR",
+                MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR to "CBR",
+                MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR_FD to "CBR_FD",
+            ).filterKeys { encoder?.isBitrateModeSupported(it) == true }.values
+            val rates = try {
+                "${video?.getSupportedFrameRatesFor(width, height)}, achievable ${video?.getAchievableFrameRatesFor(width, height)}"
+            } catch (e: IllegalArgumentException) {
+                "size unsupported"
+            }
+            return "hardware=${info.isHardwareAccelerated} " +
+                "profiles=${caps.profileLevels.joinToString { "%x/%x".format(it.profile, it.level) }} " +
+                "modes=$modes widths=${video?.supportedWidths} heights=${video?.supportedHeights} " +
+                "align=${video?.widthAlignment}x${video?.heightAlignment} bitrates=${video?.bitrateRange} " +
+                "fps@${width}x$height=$rates colors=${caps.colorFormats.joinToString { "%x".format(it) }}"
+        }
     }
 
     private val thread = HandlerThread("slipstream-encoder")
@@ -123,67 +205,6 @@ class ScreenStream(
     private var sampled = 0
     private var sample: FileOutputStream? = null
 
-    /**
-     * Configured with as much of [format]'s tuning as an encoder takes: on a refusal, drops
-     * [OPTIONAL_KEYS] one at a time, then moves to the next encoder.
-     */
-    private fun configured(format: MediaFormat, mime: String, width: Int, height: Int, hevc: Boolean): MediaCodec {
-        val names = encoders(mime, width, height).ifEmpty { listOf(null) }
-        var failure: RuntimeException? = null
-        for (name in names) {
-            val tried = MediaFormat(format)
-            var dropped = 0
-            while (true) {
-                val c = if (name != null) MediaCodec.createByCodecName(name) else MediaCodec.createEncoderByType(mime)
-                if (dropped == 0) applyProfile(tried, c.codecInfo.getCapabilitiesForType(mime), hevc)
-                try {
-                    c.setCallback(callback, Handler(thread.looper))
-                    c.configure(tried, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-                    if (dropped > 0) Log.w(TAG, "${c.name} configured without ${OPTIONAL_KEYS.take(dropped)}")
-                    return c
-                } catch (e: IllegalStateException) {
-                    failure = e
-                } catch (e: IllegalArgumentException) {
-                    failure = e
-                }
-                val refused = c.name
-                if (dropped == 0) {
-                    val error = (failure as? MediaCodec.CodecException)
-                        ?.let { "${it.diagnosticInfo} (${it.errorCode})" } ?: failure?.message
-                    Log.w(TAG, "$refused refused $tried: $error; ${describe(c.codecInfo, mime, width, height)}")
-                }
-                c.release()
-                val key = OPTIONAL_KEYS.getOrNull(dropped++) ?: break
-                Log.w(TAG, "$refused refused the format; trying without $key")
-                tried.removeKey(key)
-            }
-        }
-        throw failure!!
-    }
-
-    /** What [info] claims to support, for diagnosing a refusal. */
-    private fun describe(info: MediaCodecInfo, mime: String, width: Int, height: Int): String {
-        val caps = info.getCapabilitiesForType(mime)
-        val video = caps.videoCapabilities
-        val encoder = caps.encoderCapabilities
-        val modes = mapOf(
-            MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CQ to "CQ",
-            MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR to "VBR",
-            MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR to "CBR",
-            MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR_FD to "CBR_FD",
-        ).filterKeys { encoder?.isBitrateModeSupported(it) == true }.values
-        val rates = try {
-            "${video?.getSupportedFrameRatesFor(width, height)}, achievable ${video?.getAchievableFrameRatesFor(width, height)}"
-        } catch (e: IllegalArgumentException) {
-            "size unsupported"
-        }
-        return "hardware=${info.isHardwareAccelerated} " +
-            "profiles=${caps.profileLevels.joinToString { "%x/%x".format(it.profile, it.level) }} " +
-            "modes=$modes widths=${video?.supportedWidths} heights=${video?.supportedHeights} " +
-            "align=${video?.widthAlignment}x${video?.heightAlignment} bitrates=${video?.bitrateRange} " +
-            "fps@${width}x$height=$rates colors=${caps.colorFormats.joinToString { "%x".format(it) }}"
-    }
-
     /** The display fills the view rectangle of the panel, with the system bar below it if [barHeight] > 0. */
     fun start(
         width: Int, height: Int, fps: Int, viewX: Int, viewY: Int, viewWidth: Int,
@@ -193,27 +214,11 @@ class ScreenStream(
         barPadding = SystemBar.padding(context, viewWidth, viewHeight + barHeight)
 
         val mime = if (hevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
-        val format = MediaFormat.createVideoFormat(mime, width, height).apply {
-            setInteger(
-                MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface,
-            )
-            setInteger(
-                MediaFormat.KEY_BIT_RATE, intSetting("bitrate", if (hevc) HEVC_BITRATE else DEFAULT_BITRATE),
-            )
-            setInteger(MediaFormat.KEY_FRAME_RATE, fps)
-            setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, fps.toFloat())
-            // The accessory requests keyframes; at ~250 KB each, frequent ones swamp the link.
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 10)
-            // A still screen still has to answer keyframe requests.
-            setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, REPEAT_FRAME_US)
-            setInteger(MediaFormat.KEY_PRIORITY, 0)
-            // Caps a frame's size, whose bursts back up the link.
-            setInteger(MediaFormat.KEY_VIDEO_QP_I_MIN, QP_MIN)
-            setInteger(MediaFormat.KEY_VIDEO_QP_P_MIN, QP_MIN)
-        }
+        val bitrate = intSetting("bitrate", if (hevc) HEVC_BITRATE else DEFAULT_BITRATE)
+        val format = format(mime, width, height, fps, bitrate)
 
         thread.start()
-        val c = configured(format, mime, width, height, hevc)
+        val c = configured(format, mime, width, height, hevc, callback, Handler(thread.looper))
         codec = c
         Log.i(
             TAG,

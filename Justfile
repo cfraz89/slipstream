@@ -129,7 +129,7 @@ _gradle +tasks:
         $([ -d $keys ] && echo "-v $keys:/keys:ro -e SLIPSTREAM_KEYS=/keys") -e SENTRY_DSN \
         localhost/slipstream-android-build gradle --no-daemon -q {{tasks}}
     # Symbols for Sentry's native crash reports, where sentry-cli is set up (~/.sentryclirc).
-    if command -v sentry-cli >/dev/null && [ -f ~/.sentryclirc ]; then
+    if [[ "{{tasks}}" == *assembleRelease* ]] && command -v sentry-cli >/dev/null && [ -f ~/.sentryclirc ]; then
         sentry-cli debug-files upload target/gradle-cargo/aarch64-linux-android/release/libslipstream_android.so \
             || echo "Symbols not uploaded to Sentry" >&2
     fi
@@ -142,6 +142,23 @@ slipstream: (_gradle ":slipstream:assembleRelease")
     cp target/gradle/slipstream/outputs/apk/release/slipstream-release.apk target/Slipstream.apk
     ls -l target/Slipstream.apk
     [ -n "${SENTRY_DSN:-}" ] || echo "No SENTRY_DSN: crash reports off in this build" >&2
+
+# slipstream-android/emulator-tests on emulator-5560, booted for the run unless already up. Takes
+# suites (scenarios, encoder) or scenario classes (SetupTest, ServerTest#clearedServerRefused); all
+# by default. adb gets its own server port, clear of other versions'.
+[script('bash')]
+slipstream-emulator-test *suites: (_gradle ":slipstream:assembleDebug" ":slipstream:assembleDebugAndroidTest" ":scenarios:assembleDebug")
+    set -euo pipefail
+    export ANDROID_HOME=${ANDROID_HOME:-$HOME/Android/Sdk} ANDROID_ADB_SERVER_PORT=5038
+    export ANDROID_SERIAL=emulator-5560 ADB=$ANDROID_HOME/platform-tools/adb
+    tests=slipstream-android/emulator-tests
+    if [ "$("$ADB" get-state 2>/dev/null)" != device ]; then
+        PORT=5560 LOG=target/emulator.log $tests/boot.sh
+        trap '"$ADB" emu kill >/dev/null 2>&1' EXIT
+    fi
+    $tests/run.sh target/gradle/slipstream/outputs/apk/debug/slipstream-debug.apk \
+        target/gradle/slipstream/outputs/apk/androidTest/debug/slipstream-debug-androidTest.apk \
+        target/gradle/scenarios/outputs/apk/debug/scenarios-debug.apk {{suites}}
 
 # Motopod, the app in motopod's image, into target/Motopod.apk. Needs motopod's `just platform-sdk`
 # once, for the framework and platform key. Installs over the image's copy: adb install -r.
