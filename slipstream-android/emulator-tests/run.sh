@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Slipstream's emulator tests, on the device adb picks ($ANDROID_SERIAL where there are several).
-# `run.sh APK TEST_APK SCENARIOS_APK [suite...]`: suites `scenarios` (app/scenarios), `encoder`
-# (app/android-test), or a scenario class or Class#method; scenarios and encoder by default.
+# `run.sh APK TEST_APK SCENARIOS_APK [suite...]`: suites `scenarios` (app/scenarios), `app`
+# (app/android-test), a scenario Class[#method], or app:Class[#method]; scenarios and app by default.
 set -uo pipefail
 
 apk=$1 test_apk=$2 scenarios_apk=$3
 shift 3
-suites=${*:-scenarios encoder}
+suites=${*:-scenarios app}
 adb=${ADB:-adb}
 pkg=io.github.cfraz89.slipstream
 runner=androidx.test.runner.AndroidJUnitRunner
@@ -57,17 +57,33 @@ scenarios() {
     instrument -e apk "$pushed" ${1:+-e class "$pkg.scenarios.$1"} "$pkg.scenarios/$runner"
 }
 
-encoder() {
+app() {
     reinstall "$pkg" "$apk" && reinstall "$pkg.test" "$test_apk" || return 1
-    instrument "$pkg.test/$runner"
+    instrument ${1:+-e class "$pkg.$1"} "$pkg.test/$runner"
+}
+
+# Home's docks need freeform windows, which Android only takes up at boot.
+freeform() {
+    on() { [ "$("$adb" shell settings get global enable_freeform_support | tr -d '\r')" = 1 ]; }
+    on && return
+    "$adb" shell settings put global enable_freeform_support 1
+    # Settings reach disk lazily.
+    sleep 5
+    "$adb" reboot
+    "$adb" wait-for-disconnect
+    "$adb" wait-for-device
+    until [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
+    on || { echo "Freeform support didn't survive the reboot" >&2; return 1; }
 }
 
 "$adb" wait-for-device
+freeform || exit 1
 failed=()
 for suite in $suites; do
     echo "== $suite" >&2
     case $suite in
-        scenarios | encoder) "$suite" ;;
+        scenarios | app) "$suite" ;;
+        app:*) app "${suite#app:}" ;;
         *) scenarios "$suite" ;;
     esac || failed+=("$suite")
 done

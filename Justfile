@@ -157,8 +157,8 @@ slipstream: (_gradle ":slipstream:assembleRelease")
 slipstream-unit-test: (_gradle ":slipstream:testDebugUnitTest")
 
 # slipstream-android/emulator-tests on emulator-5560, booted for the run unless already up. Takes
-# suites (scenarios, encoder) or scenario classes (SetupTest, ServerTest#clearedServerRefused); all
-# by default. adb gets its own server port, clear of other versions'.
+# suites (scenarios, app), scenario classes (SetupTest, ServerTest#clearedServerRefused) or app
+# classes (app:DockTest); all by default. adb gets its own server port, clear of other versions'.
 [script('bash')]
 slipstream-emulator-test *suites: (_gradle ":slipstream:assembleDebug" ":slipstream:assembleDebugAndroidTest" ":scenarios:assembleDebug")
     set -euo pipefail
