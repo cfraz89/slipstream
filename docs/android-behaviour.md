@@ -45,6 +45,8 @@ On the switchgear and on the phone remote's d-pad centre.
 - Tapping an entry brings its app forward, or starts it. Tapping a docked app makes it fullscreen.
   *DockTest*
 - On home the Home button becomes Apps. Apps again, or Home, closes the drawer. *HomeKeysTest*
+- Home already on the head unit is raised, not relaunched, and still closes the drawer.
+  *HomeKeysTest*
 - The drawer opens over the current app.
 - Opening an app that already has a task on the head unit raises it rather than relaunching; one
   launched in the last 5 s is left to start. *DockingTest, DockTest*
