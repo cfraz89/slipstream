@@ -39,6 +39,7 @@ AI attribution trailers.
 - `just lint`: clippy and detekt. Keep it clean on every change.
 - `just slipstream-unit-test`: JVM tests. `just slipstream-emulator-test`: emulator suites. Both
   come with the `cfraz89/emulator-tests` branch.
+- `docs/android-behaviour.md` is the app's intended behaviour. Update it with any behaviour change.
 - `just test` and `just test-run` for the Linux side; see `docs/tooling.md`.
 
 ## On a device
