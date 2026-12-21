@@ -103,10 +103,11 @@ class RefreshedTest {
         await("load started") { loads.get() == 1 }
         assertEquals(Loadable.Loading, r.get("b"))
         gate.release()
-        await("a's load finished") { finished.get() == 1 }
-        assertEquals(Loadable.Loading, r.get("b"))
+        await("b's load started unasked") { loads.get() == 2 }
         gate.release()
-        r.awaitValue("b", Loadable.Loaded("b#2"))
+        await("b's load finished") { finished.get() == 2 }
+        assertEquals(Loadable.Loaded("b#2"), r.get("b"))
+        assertEquals(2, loads.get())
     }
 
     @Test
