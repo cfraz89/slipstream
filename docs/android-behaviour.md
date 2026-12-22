@@ -32,6 +32,10 @@ a disposable Google APIs image and reinstall Slipstream.
   error, not a setup issue: a card on home with the reason, Retry and Report issue, an alerting
   notification, and Error on the tile. A failed connection uses the same card. [ListeningTest],
   [ErrorCardTest], [HomeStateTest]
+- [x] Where Android denies Slipstream's service INJECT_EVENTS, or refuses a touch or key, home warns
+  that touch and buttons are blocked and still says Ready to connect. [HomeStateTest]
+- [ ] **HyperOS phone** The warning shows with USB debugging (Security settings) off, and goes once
+  it's on.
 - [ ] **Phone** On a fresh install check the accessibility consent flow and manual notification
   reply separately. Enter a wrong code, then a fresh valid one. Reboot, reconnect to Wi-Fi
   and verify the service comes back without another pairing.

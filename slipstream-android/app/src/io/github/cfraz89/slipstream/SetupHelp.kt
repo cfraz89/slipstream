@@ -93,10 +93,11 @@ object SetupHelp {
     val inputBlocked = Help(
         "Turn on USB debugging (Security settings)",
         "Xiaomi's HyperOS and MIUI block Slipstream from passing touches and switchgear presses to the " +
-            "device until this is on. Android Auto mode doesn't need it.",
+            "device until this is on. Slipstream still connects without it, and Android Auto mode doesn't need it.",
         listOf(
             "Tap Open to open Developer options.",
             "Turn on USB debugging (Security settings). It may ask you to sign in to a Mi account.",
+            "If this warning stays, restart the phone.",
         ),
     )
 

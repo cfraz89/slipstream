@@ -321,7 +321,7 @@ class SlipstreamService : Service() {
     private val checkSetup = object : Runnable {
         override fun run() {
             handler.postDelayed(this, SETUP_CHECK_MS)
-            val found = setupIssues.updatedBy(SetupIssue.of(this@SlipstreamService).map { issues -> issues.map { it.text } })
+            val found = setupIssues.updatedBy(SetupIssue.of(this@SlipstreamService).map(SetupIssue::blocking))
             if (found != setupIssues) {
                 setupIssues = found
                 show()

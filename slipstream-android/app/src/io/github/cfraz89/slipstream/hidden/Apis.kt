@@ -106,6 +106,8 @@ interface ActivityManager {
 }
 
 interface IActivityManager {
+    /** Uncached, unlike Context's. */
+    fun checkPermission(permission: String, pid: Int, uid: Int): Int
     fun getContentProviderExternal(name: String, userId: Int, token: IBinder?, tag: String?): ContentProviderHolder?
     fun removeContentProviderExternalAsUser(name: String, token: IBinder?, userId: Int)
 }
