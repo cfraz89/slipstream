@@ -86,6 +86,7 @@ class SetupTest : Scenario() {
         } catch (failure: AssertionError) {
             throw AssertionError(
                 "Permission state ${REQUIRED.associateWith(::granted)}, listening=${Device.listening()}, " +
+                    "screen=${ui.findObjects(By.text(Pattern.compile(".+"))).map { "${it.text} ${it.visibleBounds}" }}, " +
                     "logs=${Device.logs()}",
                 failure,
             )
