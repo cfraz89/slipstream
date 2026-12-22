@@ -66,20 +66,20 @@ class RemoteDim(private val activity: Activity, private val live: () -> Boolean)
         private val TIMEOUTS = listOf(5, 10, 15, 30, 60)
         private const val DEFAULT_TIMEOUT = 10
 
-        fun on(context: Context): Boolean = Variant.setting(context, KEY_ON, "true") == "true"
+        fun on(context: Context): Boolean = Profiles.setting(context, KEY_ON, "true") == "true"
 
-        fun auto(context: Context): Boolean = Variant.setting(context, KEY_AUTO, "true") == "true"
+        fun auto(context: Context): Boolean = Profiles.setting(context, KEY_AUTO, "true") == "true"
 
         fun adjust(context: Context): Float =
-            Variant.setting(context, KEY_ADJUST, "").toFloatOrNull()?.coerceIn(-1f, 1f) ?: 0f
+            Profiles.setting(context, KEY_ADJUST, "").toFloatOrNull()?.coerceIn(-1f, 1f) ?: 0f
 
         /** Percent, on the system slider's perceptual scale. */
         fun fixed(context: Context): Int =
-            Variant.setting(context, KEY_FIXED, "").toIntOrNull()?.coerceIn(1, 100) ?: DEFAULT_FIXED
+            Profiles.setting(context, KEY_FIXED, "").toIntOrNull()?.coerceIn(1, 100) ?: DEFAULT_FIXED
 
         /** Percent of the active level, perceptually. */
         fun idle(context: Context): Int =
-            Variant.setting(context, KEY_IDLE, "").toIntOrNull()?.coerceIn(IDLE_MIN.toInt(), IDLE_MAX.toInt())
+            Profiles.setting(context, KEY_IDLE, "").toIntOrNull()?.coerceIn(IDLE_MIN.toInt(), IDLE_MAX.toInt())
                 ?: DEFAULT_IDLE
 
         private fun multiplier(adjust: Float) = ADJUST_SPAN.pow(adjust)
@@ -144,7 +144,7 @@ class RemoteDim(private val activity: Activity, private val live: () -> Boolean)
         }
 
         fun timeout(context: Context): Int =
-            Variant.setting(context, KEY_TIMEOUT, "").toIntOrNull()?.takeIf { it in TIMEOUTS } ?: DEFAULT_TIMEOUT
+            Profiles.setting(context, KEY_TIMEOUT, "").toIntOrNull()?.takeIf { it in TIMEOUTS } ?: DEFAULT_TIMEOUT
 
         private fun timeoutName(seconds: Int) = if (seconds < 60) "$seconds seconds" else "${seconds / 60} minute"
 
@@ -152,7 +152,7 @@ class RemoteDim(private val activity: Activity, private val live: () -> Boolean)
         fun SettingsRows(onChange: () -> Unit) {
             val context = LocalContext.current
             fun put(key: String, value: Any) {
-                Variant.prefs(context).edit().putString(key, value.toString()).apply()
+                Profiles.prefs(context).edit().putString(key, value.toString()).apply()
                 onChange()
             }
             val auto = auto(context)
@@ -181,7 +181,7 @@ class RemoteDim(private val activity: Activity, private val live: () -> Boolean)
             ListItem(
                 checked = on,
                 onCheckedChange = {
-                    Variant.prefs(context).edit().putString(KEY_ON, it.toString()).apply()
+                    Profiles.prefs(context).edit().putString(KEY_ON, it.toString()).apply()
                     onChange()
                 },
                 leadingContent = { GlyphBadge(R.drawable.ic_sl_brightness) },
@@ -292,7 +292,7 @@ class RemoteDim(private val activity: Activity, private val live: () -> Boolean)
             ) { Text(title) }
             if (choosing) {
                 ChoiceDialog(title, options.map(name), options.indexOf(value), { choosing = false }) {
-                    Variant.prefs(context).edit().putString(key, options[it].toString()).apply()
+                    Profiles.prefs(context).edit().putString(key, options[it].toString()).apply()
                     choosing = false
                     onChange()
                 }

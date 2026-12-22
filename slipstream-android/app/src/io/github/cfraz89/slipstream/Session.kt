@@ -107,7 +107,7 @@ class Session(
         Devices.identified(
             context, address, bluetoothName ?: address, listOfNotNull(name, model, manufacturer, vehicle).joinToString(" "),
         )
-        Variant.reportContext(
+        Reports.context(
             "head_unit", mapOf("name" to name, "model" to model, "manufacturer" to manufacturer, "vehicle" to vehicle),
         )
     }
@@ -125,7 +125,7 @@ class Session(
                 override fun joined(iface: String, mac: String) {
                     status("Starting the stream")
                     Native.wifiJoined(handle, iface, mac)
-                    Variant.accessoryWifiJoined(context)
+                    ServerStarter.startOverAccessoryWifi(context)
                 }
 
                 override fun failed(reason: String) {
@@ -143,7 +143,7 @@ class Session(
     ) {
         streamed = true
         Log.i(TAG, "Streaming at ${width}x$height, ${dpi.roundToInt()} dpi")
-        Variant.reportContext(
+        Reports.context(
             "display",
             mapOf(
                 "width" to width, "height" to height, "fps" to fps, "view_x" to viewX, "view_y" to viewY,
@@ -209,8 +209,8 @@ class Session(
 
     private fun touchFor(layout: Navbar.Layout): Touch {
         val d = layout.display
-        val display = Variant.touch(context, d.left, d.top, d.width(), d.height())
-        val bar = layout.bar.takeUnless { Variant.barsInDisplay(context) } ?: return display
+        val display = HeadUnitDisplay.touch(d.left, d.top, d.width(), d.height())
+        val bar = layout.bar.takeUnless { HeadUnitDisplay.barsInDisplay(context) } ?: return display
         val strip = Navbar.strip(context, bar)
         // A pointer stays with whichever it went down on.
         val onBar = BooleanArray(16)
@@ -266,7 +266,7 @@ class Session(
             val v = opened ?: return
             val id = Profiles.currentId(context)
             val panel = v.viewWidth to v.viewHeight
-            stream?.captureScreen(STILL_SCALE) { Variant.sessionStill(context, id, panel, it) }
+            stream?.captureScreen(STILL_SCALE) { DisplayStills.live(context, id, panel, it) }
             handler.postDelayed(this, STILL_INTERVAL_MS)
         }
     }
@@ -280,7 +280,7 @@ class Session(
     }
 
     override fun key(code: Int, down: Boolean) {
-        Variant.switchgear(context, code, down)
+        HeadUnitDisplay.switchgear(context, code, down)
     }
 
     override fun ended(error: String?) {

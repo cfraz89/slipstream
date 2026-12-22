@@ -26,7 +26,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Encodes the [Variant]'s display for the core. */
+/** Encodes [HeadUnitDisplay] for the core. */
 class ScreenStream(
     private val context: Context,
     private val session: Long,
@@ -48,8 +48,6 @@ class ScreenStream(
         const val HEVC_BITRATE = 3_000_000
         const val STALL_MS = 10_000L
         const val WATCHDOG_INTERVAL_MS = 2_000L
-        const val FIRST_PREVIEW_MS = 6_000L
-        const val PREVIEW_INTERVAL_MS = 60_000L
         /** Fractions of the view's height. */
         const val CUE_FRACTION = 0.14f
         const val LABEL_FRACTION = 0.09f
@@ -197,7 +195,7 @@ class ScreenStream(
         fun chose(c: MediaCodec): MediaCodec {
             val hardware = c.codecInfo.isHardwareAccelerated
             softwareFallback = !hardware && refused.isNotEmpty()
-            Variant.reportContext(
+            Reports.context(
                 "encoder", mapOf("name" to c.name, "hardware" to hardware, "refused" to refused.joinToString().ifEmpty { null }),
             )
             return c
@@ -297,7 +295,7 @@ class ScreenStream(
         c.start()
 
         // The relay also keeps a still screen sending.
-        val bar = layout.bar.takeUnless { Variant.barsInDisplay(context) }
+        val bar = layout.bar.takeUnless { HeadUnitDisplay.barsInDisplay(context) }
         val strip = bar?.let { Navbar.strip(context, it) }
         val overlays = listOfNotNull(
             strip?.let { Relay.Overlay(it, Bitmap.createBitmap(it.width(), it.height(), Bitmap.Config.ARGB_8888)) },
@@ -306,7 +304,7 @@ class ScreenStream(
         relay = r
         r.start()
         if (bar != null && strip != null) {
-            showBar = { Variant.relayBar(context, strip, bar) { r.overlay(0, it) } }
+            showBar = { PresentedBar(context, strip, bar) { r.overlay(0, it) } }
             relayBar = showBar?.invoke()
         }
         val cueSize = (viewHeight * CUE_FRACTION).roundToInt()
@@ -322,13 +320,13 @@ class ScreenStream(
             // A fresh surface: Android Auto's decoder may still hold the last one.
             // Fresh, for a scale changed since.
             val now = density(context)
-            closeDisplay = Variant.openDisplay(context, viewWidth, viewHeight, now, r.newInputSurface())
-            if (closeDisplay != null) closeBars = Variant.showBars(context, layout)
+            closeDisplay = HeadUnitDisplay.open(context, viewWidth, viewHeight, now, r.newInputSurface())
+            if (closeDisplay != null) closeBars = HeadUnitDisplay.showBars(context, layout)
         }
         reshowBars = {
             if (closeDisplay != null) {
                 closeBars?.run()
-                closeBars = Variant.showBars(context, layout)
+                closeBars = HeadUnitDisplay.showBars(context, layout)
             }
         }
         // Set before opening: Android Auto crops through it on connect.
@@ -336,7 +334,6 @@ class ScreenStream(
         reopen?.invoke()
         lastOutput = SystemClock.uptimeMillis()
         watchdogHandler.postDelayed(watchdog, WATCHDOG_INTERVAL_MS)
-        watchdogHandler.postDelayed(preview, FIRST_PREVIEW_MS)
     }
 
     private var reopen: (() -> Unit)? = null
@@ -366,8 +363,8 @@ class ScreenStream(
     }
 
     private var labelHeight = 0
-    private var showBar: (() -> RelayBar?)? = null
-    @Volatile private var relayBar: RelayBar? = null
+    private var showBar: (() -> PresentedBar)? = null
+    @Volatile private var relayBar: PresentedBar? = null
 
     /** Rebuilt, for its parts. */
     fun redrawBar() {
@@ -387,18 +384,8 @@ class ScreenStream(
         relay?.cue(Cues.label(text, labelHeight), FLASH_MS)
     }
 
-    /** Thumbnails for the on-connect picker. */
-    private val preview = object : Runnable {
-        override fun run() {
-            val r = relay ?: return
-            val app = Choices.current(context)
-            r.capture { Previews.save(context, app, it) }
-            watchdogHandler.postDelayed(this, PREVIEW_INTERVAL_MS)
-        }
-    }
-
     private fun intSetting(key: String, fallback: Int): Int =
-        Variant.setting(context, key, fallback.toString()).toIntOrNull() ?: fallback
+        Profiles.setting(context, key, fallback.toString()).toIntOrNull() ?: fallback
 
     /** The relay redraws a still screen twice a second, so silence means the pipeline is wedged. */
     private val watchdog = object : Runnable {
@@ -429,7 +416,6 @@ class ScreenStream(
     fun stop() {
         if (current === this) current = null
         watchdogHandler.removeCallbacks(watchdog)
-        watchdogHandler.removeCallbacks(preview)
         showBar = null
         relayBar?.close()
         relayBar = null

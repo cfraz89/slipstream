@@ -184,7 +184,7 @@ object Updates {
 
     private fun failed(context: Context) {
         install = Install.Idle
-        main { Variant.onFailure(context, "Couldn't install the update") }
+        main { PhoneRemoteActivity.failed("Couldn't install the update") }
     }
 
     /** The installer's progress: the confirmation to show, then the outcome. */

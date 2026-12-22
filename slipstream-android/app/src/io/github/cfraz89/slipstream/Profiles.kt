@@ -53,7 +53,7 @@ object Profiles {
     const val EXTRA_PROFILE = "io.github.cfraz89.slipstream.PROFILE"
 
     private const val TAG = "slipstream"
-    private const val GLOBAL = Variant.PREFS
+    private const val GLOBAL = "slipstream"
     // Stored key names.
     private const val KEY_PROFILES = "vehicles"
     /** Unread, but listed in [GLOBAL_KEYS] so it isn't migrated into a profile. */
@@ -82,6 +82,9 @@ object Profiles {
     @Volatile private var activeId: String? = null
 
     fun prefs(context: Context): SharedPreferences = prefsOf(context, currentId(context))
+
+    fun setting(context: Context, key: String, fallback: String): String =
+        prefs(context).getString(key, fallback) ?: fallback
 
     /** Cheap: read for every key. */
     fun currentId(context: Context): String = editorOf(context) ?: activeId ?: default(context).id

@@ -46,7 +46,7 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
 
         /** A crashed session may have left network switching locked. */
         fun reset() {
-            SHELL.execute { Variant.leavePrimary(null) }
+            SHELL.execute { Shell.leavePrimary(null) }
         }
 
         /** The accessory's AirPlay may be on IPv4 or IPv6 link-local. */
@@ -71,7 +71,7 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
                 }
             } catch (ignored: SocketException) {
             }
-            Variant.interfaceMac(iface)?.let { return it.uppercase() }
+            Shell.interfaceMac(iface)?.let { return it.uppercase() }
             Log.w(TAG, "No MAC address for $iface")
             return HIDDEN_MAC
         }
@@ -92,10 +92,11 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
         @Suppress("DEPRECATION")
         if (!wifi.isWifiEnabled) wifi.isWifiEnabled = true
         SHELL.execute {
-            val primary = Variant.joinPrimary(ssid, passphrase)
+            // Null without the shell server.
+            val primary = if (Shell.available()) Shell.joinPrimary(ssid, passphrase) else null
             handler.post {
                 if (pending !== result) {
-                    if (primary == true) SHELL.execute { Variant.leavePrimary(ssid) }
+                    if (primary == true) SHELL.execute { Shell.leavePrimary(ssid) }
                 } else if (primary == false) {
                     answer(null, "the accessory's WiFi did not come up")
                 } else if (primary == true) {
@@ -201,7 +202,7 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
         callback = null
         primarySsid?.let { ssid ->
             primarySsid = null
-            SHELL.execute { Variant.leavePrimary(ssid) }
+            SHELL.execute { Shell.leavePrimary(ssid) }
         }
     }
 }

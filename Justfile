@@ -144,7 +144,7 @@ _gradle +tasks:
             || echo "Symbols not uploaded to Sentry" >&2
     fi
 
-# Slipstream, the generic Android app, into target/Slipstream.apk; signed with the release key
+# Slipstream, the Android app, into target/Slipstream.apk; signed with the release key
 # (~/.config/slipstream) where there is one, so local builds and releases update each other.
 [script('bash')]
 slipstream: (_gradle ":slipstream:assembleRelease")

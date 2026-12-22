@@ -50,7 +50,7 @@ object LogBundle {
         val out = File(dir, "slipstream-logs-$stamp.zip")
         ZipOutputStream(FileOutputStream(out)).use { zip ->
             add(zip, "info.txt", info(context).toByteArray())
-            external?.listFiles { _, name -> name.startsWith(Variant.LOG_FILE) }?.forEach { file ->
+            external?.listFiles { _, name -> name.startsWith(LogFiles.APP_LOG) }?.forEach { file ->
                 file.inputStream().use { addLog(zip, file.name, it) }
             }
             if (video) {
@@ -107,7 +107,7 @@ object LogBundle {
             append("  ").append(key).append(" = ").append(value).append('\n')
         }
         append("Profile ").append(Profiles.current(context).name).append(":\n")
-        for ((key, value) in Variant.prefs(context).all) {
+        for ((key, value) in Profiles.prefs(context).all) {
             append("  ").append(key).append(" = ").append(value).append('\n')
         }
     }

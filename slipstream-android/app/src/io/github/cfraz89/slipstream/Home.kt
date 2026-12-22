@@ -84,8 +84,7 @@ object Home {
         return if (Bluetooth.pausedOnAndroidAuto) "$title using Android Auto" else "Allowing Android Auto on $title"
     }
 
-    /** Null where units aren't approved one by one. */
-    private fun waiting(units: List<String>): String? = if (!Variant.APPROVES_DEVICES) null else when (units.size) {
+    private fun waiting(units: List<String>): String = when (units.size) {
         0 -> "No devices enabled"
         1 -> "Waiting for ${units[0]}"
         else -> "Waiting for one of:\n" + units.joinToString("\n")

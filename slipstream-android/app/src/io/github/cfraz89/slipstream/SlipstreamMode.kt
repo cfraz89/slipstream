@@ -13,11 +13,11 @@ object SlipstreamMode {
     private const val ANDROID_AUTO = "android_auto"
 
     /** Unset or unknown values mean Slipstream mode. */
-    fun isOn(context: Context) = Variant.prefs(context).getString(PREF, SLIPSTREAM) != ANDROID_AUTO
+    fun isOn(context: Context) = Profiles.prefs(context).getString(PREF, SLIPSTREAM) != ANDROID_AUTO
 
     fun setOn(context: Context, on: Boolean, from: String) {
         Log.i("slipstream", "Mode: ${if (on) "Slipstream" else "Android Auto"}, from $from")
-        Variant.prefs(context).edit().putString(PREF, if (on) SLIPSTREAM else ANDROID_AUTO).commit()
+        Profiles.prefs(context).edit().putString(PREF, if (on) SLIPSTREAM else ANDROID_AUTO).commit()
         AndroidAutoSwitch.refresh(context)
         Session.current?.layoutChanged()
     }

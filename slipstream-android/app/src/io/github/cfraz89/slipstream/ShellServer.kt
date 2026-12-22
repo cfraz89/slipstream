@@ -77,13 +77,13 @@ object ShellServer {
 
     private fun context(): Context {
         return ActivityThread.systemMain().getSystemContext().createPackageContext(
-            Variant.APP_ID, Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY,
+            APP_ID, Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY,
         )
     }
 
     private fun deliver(context: Context, apk: String, token: String?, service: DisplayService, socket: ServerSocket) {
         val current = try {
-            context.packageManager.getApplicationInfo(Variant.APP_ID, 0).sourceDir
+            context.packageManager.getApplicationInfo(APP_ID, 0).sourceDir
         } catch (e: PackageManager.NameNotFoundException) {
             Log.i(TAG, "Slipstream is gone; server exiting")
             service.destroy()

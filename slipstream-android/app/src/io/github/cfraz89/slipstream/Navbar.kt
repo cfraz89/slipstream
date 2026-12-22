@@ -15,6 +15,7 @@ import android.telephony.TelephonyCallback
 import android.telephony.TelephonyDisplayInfo
 import android.telephony.TelephonyManager
 import android.util.Log
+import io.github.cfraz89.slipstream.launcher.Weather
 import kotlin.math.roundToInt
 
 /** Back and home, the taskbar, signal, battery and temperature, along one edge: its layout, settings and status. */
@@ -42,12 +43,12 @@ object Navbar {
     }
 
     fun edge(context: Context): Edge {
-        val pref = Variant.setting(context, KEY_EDGE, "")
+        val pref = Profiles.setting(context, KEY_EDGE, "")
         return Edge.entries.firstOrNull { it.pref == pref } ?: Edge.BOTTOM
     }
 
     fun setEdge(context: Context, edge: Edge) {
-        Variant.prefs(context).edit().putString(KEY_EDGE, edge.pref).commit()
+        Profiles.prefs(context).edit().putString(KEY_EDGE, edge.pref).commit()
     }
 
     /**
@@ -59,7 +60,7 @@ object Navbar {
         val length get() = if (vertical) rect.height() else rect.width()
     }
 
-    /** A view split between apps and the navbar, null when hidden; [display] is [apps] unless [Variant.barsInDisplay]. */
+    /** A view split between apps and the navbar, null when hidden; [display] is [apps] unless [HeadUnitDisplay.barsInDisplay]. */
     data class Layout(val display: Rect, val bar: Bar?, val apps: Rect)
 
     /** [scale] as for [ScreenStream.density]. */
@@ -80,7 +81,7 @@ object Navbar {
             dock.inset(margin, margin)
             Bar(dock, edge == Edge.LEFT || edge == Edge.RIGHT, padding(context, address, scale))
         }
-        return Layout(if (Variant.barsInDisplay(context)) Rect(view) else Rect(apps), bar, apps)
+        return Layout(if (HeadUnitDisplay.barsInDisplay(context)) Rect(view) else Rect(apps), bar, apps)
     }
 
     /** A module on the bar; [TASKBAR] and [SPACER] take the room the others leave. */
@@ -100,10 +101,10 @@ object Navbar {
         val status get() = !flexible && this != BUTTONS
 
         /** Seeds the default order while none is saved. */
-        fun shown(context: Context) = Variant.setting(context, pref, "true").toBoolean()
+        fun shown(context: Context) = Profiles.setting(context, pref, "true").toBoolean()
 
         /** The taskbar is drawn by the launcher, so only with the bars in the display. */
-        fun offered(context: Context) = this != TASKBAR || Variant.barsInDisplay(context)
+        fun offered(context: Context) = this != TASKBAR || HeadUnitDisplay.barsInDisplay(context)
     }
 
     private const val KEY_MODULES = "navbar_modules"
@@ -111,7 +112,7 @@ object Navbar {
 
     /** From the bar's start; any number of spacers, each other module at most once. */
     fun modules(context: Context): List<Part> {
-        val saved = Variant.prefs(context).getString(KEY_MODULES, null)
+        val saved = Profiles.prefs(context).getString(KEY_MODULES, null)
         val modules = if (saved == null) {
             DEFAULT_MODULES.filter { it.shown(context) }
         } else {
@@ -122,23 +123,23 @@ object Navbar {
     }
 
     fun setModules(context: Context, modules: List<Part>) {
-        Variant.prefs(context).edit().putString(KEY_MODULES, modules.joinToString(",") { it.name }).commit()
+        Profiles.prefs(context).edit().putString(KEY_MODULES, modules.joinToString(",") { it.name }).commit()
     }
 
     private const val PREF = "system_bar"
     private const val KEY_IGNORE_IMMERSIVE = "navbar_ignore_immersive"
 
-    fun isOn(context: Context) = Variant.setting(context, PREF, "true").toBoolean()
+    fun isOn(context: Context) = Profiles.setting(context, PREF, "true").toBoolean()
 
     fun setOn(context: Context, on: Boolean) {
-        Variant.prefs(context).edit().putString(PREF, on.toString()).commit()
+        Profiles.prefs(context).edit().putString(PREF, on.toString()).commit()
     }
 
     /** Immersive apps leave the bar up. */
-    fun ignoresImmersive(context: Context) = Variant.setting(context, KEY_IGNORE_IMMERSIVE, "false").toBoolean()
+    fun ignoresImmersive(context: Context) = Profiles.setting(context, KEY_IGNORE_IMMERSIVE, "false").toBoolean()
 
     fun setIgnoresImmersive(context: Context, on: Boolean) {
-        Variant.prefs(context).edit().putString(KEY_IGNORE_IMMERSIVE, on.toString()).commit()
+        Profiles.prefs(context).edit().putString(KEY_IGNORE_IMMERSIVE, on.toString()).commit()
     }
 
     /** Across the grip an immersive app leaves of the bar. */
@@ -163,17 +164,17 @@ object Navbar {
     const val SIZE_STEP = 25
 
     fun size(context: Context): Int =
-        (Variant.setting(context, KEY_SIZE, "100").toIntOrNull() ?: 100).coerceIn(SIZES.first, SIZES.last)
+        (Profiles.setting(context, KEY_SIZE, "100").toIntOrNull() ?: 100).coerceIn(SIZES.first, SIZES.last)
 
     fun setSize(context: Context, size: Int) {
-        Variant.prefs(context).edit().putString(KEY_SIZE, size.coerceIn(SIZES.first, SIZES.last).toString()).apply()
+        Profiles.prefs(context).edit().putString(KEY_SIZE, size.coerceIn(SIZES.first, SIZES.last).toString()).apply()
     }
 
     fun parts(context: Context) = modules(context).toSet()
 
     /** Panel pixels, [padding] included; 0 when hidden. */
     private fun thickness(context: Context, address: String?, scale: Int?): Int {
-        if (!Variant.showsAndroid(context) || !isOn(context) || parts(context).isEmpty()) return 0
+        if (!SlipstreamMode.isOn(context) || !isOn(context) || parts(context).isEmpty()) return 0
         return thicknessAt(context, size(context), address, scale)
     }
 
@@ -292,7 +293,7 @@ object Navbar {
 
     /** Blocks. */
     fun refreshTemperature(context: Context) {
-        temperature = temperature.updatedBy(Variant.temperature(context))
+        temperature = temperature.updatedBy(Weather.now(context).map { "${it.temperature}${it.unit}" })
     }
 
     val FOREGROUND = Color.rgb(0xe2, 0xe2, 0xe9)

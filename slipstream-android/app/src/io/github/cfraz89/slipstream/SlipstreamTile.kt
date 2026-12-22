@@ -12,7 +12,7 @@ class SlipstreamTile : TileService() {
 
     override fun onStartListening() {
         Profiles.global(this).registerOnSharedPreferenceChangeListener(changed)
-        Variant.prefs(this).also { profile = it }.registerOnSharedPreferenceChangeListener(changed)
+        Profiles.prefs(this).also { profile = it }.registerOnSharedPreferenceChangeListener(changed)
         show()
     }
 

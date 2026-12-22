@@ -20,7 +20,7 @@ enum class RemoteControl(private val legacyPrefs: List<String>, val title: Strin
 
         /** Top to bottom, each row's tiles sharing its width left to right; tiles in none are hidden. */
         fun rows(context: Context): List<List<RemoteControl>> {
-            val prefs = Variant.prefs(context)
+            val prefs = Profiles.prefs(context)
             val saved = prefs.getString(ROWS, null)
                 ?: return entries.filter { c -> c.legacyPrefs.any { prefs.getBoolean(it, c.byDefault) } }.map { listOf(it) }
             val seen = mutableSetOf<RemoteControl>()
@@ -32,7 +32,7 @@ enum class RemoteControl(private val legacyPrefs: List<String>, val title: Strin
         }
 
         fun setRows(context: Context, rows: List<List<RemoteControl>>) {
-            Variant.prefs(context).edit()
+            Profiles.prefs(context).edit()
                 .putString(ROWS, rows.filter { it.isNotEmpty() }.joinToString(";") { row -> row.joinToString(",") { it.name } })
                 .apply()
         }

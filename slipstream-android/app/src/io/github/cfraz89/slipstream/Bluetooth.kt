@@ -14,6 +14,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.ParcelUuid
@@ -23,12 +24,13 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.cfraz89.slipstream.aa.AndroidAuto
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-/** iAP listeners, head unit discovery and paging. */
+/** iAP listeners, head unit discovery and dialling. */
 class Bluetooth(
     private val context: Context,
     private val handler: Handler,
@@ -88,6 +90,9 @@ class Bluetooth(
         private const val SIGHTING_MS = 120_000L
         /** How long the pause outlasts its unit's unlink, or Android Auto; seeing our records on relink, it dials CarPlay. */
         private const val HOLD_MS = 60_000L
+
+        private val CAR_CONNECTION = Uri.parse("content://androidx.car.app.connection")
+        private const val CAR_CONNECTION_PROJECTION = 2
 
         fun hostsIap(uuids: Array<out Parcelable>?): Boolean =
             uuids?.any { it is ParcelUuid && it.uuid == IAP_ACCESSORY } == true
@@ -169,10 +174,22 @@ class Bluetooth(
 
     @Volatile private var projecting = false
 
+    /** Android Auto projecting to a head unit natively, through the Car App Library's provider. */
+    private fun nativeAndroidAuto(): Boolean {
+        if (AndroidAuto.active) return false
+        return try {
+            context.contentResolver.query(CAR_CONNECTION, arrayOf("CarConnectionState"), null, null, null)?.use {
+                it.moveToFirst() && it.getInt(0) == CAR_CONNECTION_PROJECTION
+            } == true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     /** Withdraws or restores the records to match [pauseFor]. */
     @Synchronized
     fun refreshRecord() {
-        val now = Variant.nativeAndroidAuto(context)
+        val now = nativeAndroidAuto()
         if (now != projecting) Log.i(TAG, "Android Auto ${if (now) "projecting" else "stopped"}; linked $links")
         projecting = now
         if (projecting) links.forEach { Devices.sawAndroidAuto(context, it, "projected") }
@@ -202,7 +219,6 @@ class Bluetooth(
             addAction(BluetoothDevice.ACTION_FOUND)
             addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
             addAction(BluetoothDevice.ACTION_UUID)
-            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
             addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
             addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
@@ -215,7 +231,7 @@ class Bluetooth(
         findConnectedUnit(BluetoothProfile.HEADSET)
         findConnectedUnit(BluetoothProfile.A2DP)
         @Suppress("DEPRECATION")
-        if (adapter.isEnabled) Variant.makeDiscoverable(adapter) else adapter.enable()
+        if (!adapter.isEnabled) adapter.enable()
     }
 
     /** Whether the phone opened this channel. */
@@ -290,7 +306,10 @@ class Bluetooth(
 
     fun name(): String? = adapter.name
 
-    fun address(): String? = Variant.bluetoothAddress(context, adapter)
+    fun address(): String? = BluetoothAddress.read(context) ?: run {
+        Log.w(TAG, "No Bluetooth address from the shell server; the head unit gets a placeholder")
+        adapter.address
+    }
 
     /** Re-registers whenever the adapter comes back. */
     private fun listen(uuid: UUID, name: String, onAccept: (BluetoothSocket) -> Unit) {
@@ -446,31 +465,28 @@ class Bluetooth(
         if (!device.fetchUuidsWithSdp()) probeTimeout.run()
     }
 
-    /** Bonds only where [Variant.canPage]; on a phone the user pairs, and two bonds fail both. */
-    private fun pair(device: BluetoothDevice) {
+    /** The user pairs; two bonds at once fail both. */
+    private fun offerPairing(device: BluetoothDevice) {
         if (!Devices.disabled(context, device.address)) {
             sightedAt = SystemClock.elapsedRealtime()
             refreshRecord()
         }
-        if (!Variant.canPage()) {
-            Log.i(TAG, "Found head unit ${device.address} (${device.name}); offering to pair")
-            Variant.carPlayFound(device)
-            return
-        }
-        Log.i(TAG, "Found head unit ${device.address} (${device.name}); pairing")
-        adapter.cancelDiscovery()
-        device.createBond()
+        Log.i(TAG, "Found head unit ${device.address} (${device.name}); offering to pair")
+        nearby(device, NearbyUnit.State.UNPAIRED)
     }
+
+    private fun nearby(device: BluetoothDevice, state: NearbyUnit.State) =
+        NearbyUnits.put(NearbyUnit(device.address, SlipstreamService.name(device), state))
 
     /** While a [renew] has the unit's link down. */
     @Volatile var renewing = false
         private set
 
-    /** Off the main thread, which it can hold for seconds; [done] runs on it. */
+    /** For a fresh iAP channel. On a thread, as it can take seconds; [done] runs on the handler. */
     fun renew(device: BluetoothDevice, done: (Boolean) -> Unit) {
         renewing = true
         Thread({
-            val renewed = Variant.renewLink(device)
+            val renewed = Shell.reconnectDevice(device.address)
             handler.post {
                 renewing = false
                 done(renewed)
@@ -478,20 +494,7 @@ class Bluetooth(
         }, "slipstream-renew").start()
     }
 
-    /** So the head unit offers a fresh iAP channel. */
-    fun relink(device: BluetoothDevice) {
-        Log.i(TAG, "Relinking ${device.address}")
-        when {
-            !Variant.canPage() -> renew(device) {}
-            Variant.isConnected(device) -> {
-                Variant.disconnect(device)
-                handler.postDelayed({ Variant.connect(device) }, 1000)
-            }
-            else -> Variant.connect(device)
-        }
-    }
-
-    /** For units that won't dial in when we can't page them. */
+    /** For units that won't dial in, as apps can't page them. */
     fun dial(device: BluetoothDevice) {
         synchronized(dialLock) {
             if (!running || dialling) return
@@ -539,17 +542,10 @@ class Bluetooth(
         if (device != null) Profiles.global(context).edit().putString(LAST_UNIT, device.address).apply()
         // A scan slows the unit's SDP lookup and iAP setup.
         if (device != null) stopDiscovery()
-        Variant.onLinked(context, device != null)
+        Profiles.global(context).edit().putBoolean("linked", device != null).apply()
     }
 
     fun isLinked(device: BluetoothDevice) = device == lastLinked
-
-    fun page(device: BluetoothDevice) {
-        if (!Variant.isConnected(device)) {
-            Log.i(TAG, "Paging ${device.address}")
-            Variant.connect(device)
-        }
-    }
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -599,18 +595,10 @@ class Bluetooth(
                     if (device == lastLinked) setLinked(null)
                     onUnitUnlinked(device)
                 }
-                BluetoothAdapter.ACTION_STATE_CHANGED ->
-                    if (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1) ==
-                        BluetoothAdapter.STATE_ON
-                    ) {
-                        Variant.makeDiscoverable(adapter)
-                    }
-                BluetoothDevice.ACTION_PAIRING_REQUEST ->
-                    if (device != null && Variant.confirmPairing(device, intent) &&
-                        isOrderedBroadcast
-                    ) {
-                        abortBroadcast()
-                    }
+                BluetoothDevice.ACTION_PAIRING_REQUEST -> if (device != null) {
+                    Log.i(TAG, "Pairing request from ${device.address}; the user confirms it")
+                    nearby(device, NearbyUnit.State.PAIRING)
+                }
                 // iAP is RFCOMM, and SDP on an LE-only device runs GATT discovery.
                 BluetoothDevice.ACTION_FOUND -> {
                     if (device == null) return
@@ -633,7 +621,7 @@ class Bluetooth(
                     )
                     when {
                         // Known units are offered even when SDP comes back empty, as some always do.
-                        inProfile(device) || hostsIap(eir) || Devices.known(context, device.address) -> pair(device)
+                        inProfile(device) || hostsIap(eir) || Devices.known(context, device.address) -> offerPairing(device)
                         cls?.deviceClass in CAR_CLASSES -> {
                             // Likely a head unit: stop the scan to probe it now.
                             queueProbe(device, true)
@@ -658,7 +646,7 @@ class Bluetooth(
                         probeUntil = 0
                     }
                     if (device.bondState == BluetoothDevice.BOND_NONE && hostsIap(uuids)) {
-                        pair(device)
+                        offerPairing(device)
                     }
                     probeNext()
                 }
