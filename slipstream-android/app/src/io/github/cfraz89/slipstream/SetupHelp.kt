@@ -4,7 +4,7 @@ package io.github.cfraz89.slipstream
 object SetupHelp {
     private const val WHY = "Slipstream uses wireless debugging to elevate its own privileges, allowing it to " +
         "perform actions that would normally be restricted by Android. This is necessary for CarPlay support " +
-        "as well as for the Slipstream projection mode, extending the device to the head unit, being able to " +
+        "as well as for the Slipstream projection mode, extending the phone to the device, being able to" +
         "run external apps, and work with the screen off, without Android Auto."
 
     val developerOptions = Help(
@@ -50,7 +50,7 @@ object SetupHelp {
 
     val installAndroidAuto = Help(
         "Install Android Auto",
-        "Outside Slipstream mode, the head unit gets Android Auto, which comes from Google's Android Auto app.",
+        "Outside Slipstream mode, the device gets Android Auto, which comes from Google's Android Auto app.",
         listOf(
             "Tap Install to open Android Auto in the Play Store, and install it.",
             "Open it once and accept what it asks.",
@@ -60,7 +60,7 @@ object SetupHelp {
     val headUnitServer = Help(
         "Start Android Auto's head unit server",
         "Outside Slipstream mode, Slipstream gets Android Auto through the head unit server it runs on the " +
-            "phone, and found it wasn't running when the head unit last connected. Android Auto only " +
+            "phone, and found it wasn't running when the device last connected. Android Auto only " +
             "runs it when asked, and stops it when the phone restarts or Android Auto updates.",
         listOf(
             "Tap Open to open Android Auto's settings.",
@@ -68,13 +68,13 @@ object SetupHelp {
                 "on developer settings.",
             "Tap ⋮ at the top right, then Start head unit server. If it's running already, stop it " +
                 "and start it again.",
-            "Leave its notification be. The warning goes once the head unit next connects.",
+            "Leave its notification be. The warning goes once the device next connects.",
         ),
     )
 
     val permissions = Help(
         "Permissions",
-        "Bluetooth and nearby devices to find and talk to the head unit, and to join its Wi-Fi; " +
+        "Bluetooth and nearby devices to find and talk to the device, and to join its Wi-Fi; " +
             "notifications for Slipstream's status; photos for the launcher's wallpaper.",
         listOf(
             "Tap Allow, and allow each one Android asks about.",
@@ -93,7 +93,7 @@ object SetupHelp {
     val inputBlocked = Help(
         "Turn on USB debugging (Security settings)",
         "Xiaomi's HyperOS and MIUI block Slipstream from passing touches and switchgear presses to the " +
-            "head unit until this is on. Android Auto mode doesn't need it.",
+            "device until this is on. Android Auto mode doesn't need it.",
         listOf(
             "Tap Open to open Developer options.",
             "Turn on USB debugging (Security settings). It may ask you to sign in to a Mi account.",
@@ -102,13 +102,13 @@ object SetupHelp {
 
     val bluetooth = Help(
         "Bluetooth",
-        "The head unit finds the phone, and starts each session, over Bluetooth.",
+        "The device finds the phone, and starts each session, over Bluetooth.",
         listOf("Tap Turn on, or turn Bluetooth on from Quick Settings."),
     )
 
     val tailscale = Help(
         "Tailscale",
-        "With Tailscale on, Slipstream's traffic goes through it and can't reach the head unit's Wi-Fi, " +
+        "With Tailscale on, Slipstream's traffic goes through it and can't reach the device's Wi-Fi, " +
             "so the picture never starts. Excluding Slipstream keeps Tailscale for everything else.",
         listOf(
             "Tap Tailscale, then open its settings.",
@@ -120,7 +120,7 @@ object SetupHelp {
 
     val vpn = Help(
         "VPN",
-        "With a VPN on, Slipstream's traffic goes through it and can't reach the head unit's Wi-Fi, " +
+        "With a VPN on, Slipstream's traffic goes through it and can't reach the device's Wi-Fi, " +
             "so the picture never starts.",
         listOf(
             "Open your VPN app's settings.",

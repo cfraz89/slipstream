@@ -1,151 +1,200 @@
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
-
 package io.github.cfraz89.slipstream
 
+import android.content.ComponentName
 import android.content.Context
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import android.graphics.Bitmap
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.dp
-import io.github.cfraz89.slipstream.ui.R as UiR
-import androidx.compose.ui.text.style.TextAlign
-import kotlin.coroutines.resume
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.withContext
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import android.os.RemoteException
+import android.os.SystemClock
+import android.provider.Settings
+import android.util.Log
+import android.view.KeyEvent
+import android.view.Surface
+import io.github.cfraz89.slipstream.aa.AndroidAuto
+import io.github.cfraz89.slipstream.launcher.AllAppsActivity
+import io.github.cfraz89.slipstream.launcher.HomeBars
+import io.github.cfraz89.slipstream.launcher.Prefs as LauncherPrefs
 
-/** Percent. */
-private const val MIN = 25
-private const val MAX = 300
-private const val STEP = 25
-private const val SETTLE_MS = SCALE_SETTLE_MS
-private const val LIVE_SETTLE_MS = 1_500L
-private const val LIVE_INTERVAL_MS = 1_500L
-private const val LIVE_TIMEOUT_MS = 2_000L
-private const val LIVE_STILL_SCALE = 0.5f
-private val PREVIEW_MAX_HEIGHT = 360.dp
+/** What the device shows, and its input: the shell server's display in Slipstream mode, else Android Auto. */
+object DeviceDisplay {
+    private const val TAG = "slipstream"
+    private const val PHONE_REMOTE = "$APP_ID/$APP_ID.PhoneRemoteActivity"
+    private const val LAUNCHER = "$APP_ID/$APP_ID.launcher.HomeActivity"
 
-/** [device]'s scale, previewed at its screen size, and its video insets. */
-@Composable
-fun DeviceDisplay(context: Context, device: KnownDevice) {
-    val address = device.address
-    val profileId = (Profiles.profileOf(context, address) ?: Profiles.default(context)).id
-    val profile = remember(profileId) { ProfileContext(context, profileId) }
-    val live = PhoneRemoteActivity.connected && address.equals(Profiles.activeUnitAddress(), ignoreCase = true)
-    var scale by remember(address) { mutableIntStateOf(ScreenStream.scale(context, address)) }
-    var saved by remember(address) { mutableIntStateOf(scale) }
+    private const val KEY_HOME_APP = "app"
+    private const val PHONE_HOME = "@home"
 
-    LaunchedEffect(scale) {
-        if (scale == saved) return@LaunchedEffect
-        // Applied live, each step reconnects Android Auto or reflows every app on the display.
-        val active = address.equals(Profiles.activeUnitAddress(), ignoreCase = true)
-        delay(if (active) LIVE_SETTLE_MS else SETTLE_MS)
-        UnitSettings.put(context, address, ScreenStream.KEY_SCALE, scale.toString())
-        UnitSettings.put(context, address, ScreenStream.KEY_DENSITY, null)
-        DisplayStills.forget(context, profileId)
-        saved = scale
-        // Not [live]: applying a step restarts the stream, which drops it a moment.
-        if (active) Session.current?.layoutChanged()
+    /** An app once chosen for home becomes the launcher's single pane. */
+    private fun migrateHomeApp(context: Context) {
+        val prefs = Profiles.prefs(context)
+        val app = prefs.getString(KEY_HOME_APP, null) ?: return
+        if (app.isNotEmpty() && app != PHONE_HOME) {
+            LauncherPrefs.setSide(context, 0, app.substringBefore('/'))
+            LauncherPrefs.setSplitLayout(context, LauncherPrefs.splitLayout(context).copy(share = 1f))
+        }
+        prefs.edit().remove(KEY_HOME_APP).apply()
     }
 
-    ScalePreview(context, profile, profileId, device, scale, live)
-    ListItem(
-        leadingContent = { GlyphBadge(UiR.drawable.ic_sl_text_size) },
-        supportingContent = { ScaleField(scale, MIN..MAX, STEP) { scale = it } },
-        colors = ListItemDefaults.onCard(),
-    ) { Text("Scale") }
-
-    VideoInsetsRow(address) {}
-}
-
-/** Taken at [scale] off the head unit; from its stream while it's [live]. */
-@Composable
-private fun ScalePreview(context: Context, profile: Context, profileId: String, device: KnownDevice, scale: Int, live: Boolean) {
-    val slipstream = SlipstreamMode.isOn(profile)
-    val panel = device.screen
-    val note = when {
-        live -> null
-        !slipstream -> "Android Auto applies it from the next connection"
-        panel == null -> "Previews once ${device.title} has connected"
-        PhoneRemoteActivity.connected -> "Previews once the session ends"
-        else -> null
-    }
-    var still by remember { mutableStateOf<Bitmap?>(null) }
-    var taking by remember { mutableStateOf(false) }
-    if (live) {
-        LaunchedEffect(Unit) {
-            while (true) {
-                streamStill()?.let { still = it }
-                delay(LIVE_INTERVAL_MS)
+    /** Null without the shell server in Slipstream mode. */
+    fun open(context: Context, width: Int, height: Int, density: Int, target: Surface): Runnable? {
+        if (!SlipstreamMode.isOn(context)) {
+            val close = AndroidAuto.open(context, width, height, target)
+            showRemote(context)
+            return Runnable {
+                close.run()
+                hideRemote()
             }
         }
-    } else if (panel != null && note == null) {
-        LaunchedEffect(scale) {
-            delay(SETTLE_MS)
-            taking = true
-            withContext(DisplayStills.dispatcher) { DisplayStills.atScale(profile, profileId, panel, scale) }?.let { still = it }
-            taking = false
+        // Waits on a start under way from [ServerStarter.startOverAccessoryWifi].
+        if (!Shell.available()) ServerStarter.start(context.applicationContext)
+        migrateHomeApp(context)
+        val close = Shell.open(target, width, height, density, LAUNCHER)
+        if (close == null) {
+            Log.e(TAG, "No display: the shell server isn't running")
+            return null
+        }
+        showRemote(context)
+        return Runnable {
+            hideRemote()
+            close.run()
         }
     }
-    val shape = still?.takeIf { live }?.let { it.width to it.height } ?: panel
-    if (shape != null && (live || note == null)) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier
-                    .heightIn(max = PREVIEW_MAX_HEIGHT)
-                    .aspectRatio(shape.first / shape.second.toFloat(), matchHeightConstraintsFirst = shape.second > shape.first)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.Black),
-                contentAlignment = Alignment.Center,
-            ) {
-                still?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                if (taking) LoadingIndicator(color = MaterialTheme.colorScheme.primary)
+
+    /** Long enough for a mode change to bring the display back. */
+    private const val REMOTE_LINGER_MS = 500L
+
+    /** Brings the app's task forward as it was, keeping settings open over the remote. */
+    private fun showRemote(context: Context) {
+        val reopened = PhoneRemoteActivity.connected
+        PhoneRemoteActivity.connected = true
+        // The display reopening mid-session, e.g. on a mode or scale change from settings.
+        if (reopened && PhoneRemoteActivity.open) return
+        if (SystemClock.uptimeMillis() - hiddenAt < REMOTE_LINGER_MS) return
+        if (Shell.available()) {
+            Shell.launchOnPhone(PHONE_REMOTE)
+        } else {
+            // Background activity starts may be refused; the notification opens it then.
+            try {
+                context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+                    context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
+                }
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Couldn't open the phone remote", e)
             }
         }
     }
-    note?.let {
-        Text(
-            it,
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
+
+    private var hiddenAt = Long.MIN_VALUE / 2
+
+    private fun hideRemote() {
+        hiddenAt = SystemClock.uptimeMillis()
+        PhoneRemoteActivity.connected = false
+        Handler(Looper.getMainLooper()).postDelayed(
+            // The connection screen stays up, keeping the phone awake for the reconnect.
+            { if (!PhoneRemoteActivity.connected) PhoneRemoteActivity.home() }, REMOTE_LINGER_MS,
         )
     }
-}
 
-/** The head unit's screen as streamed; null if the stream doesn't answer. */
-private suspend fun streamStill(): Bitmap? = withTimeoutOrNull(LIVE_TIMEOUT_MS) {
-    suspendCancellableCoroutine { done ->
-        val stream = ScreenStream.current
-        if (stream == null) done.resume(null) else stream.captureScreen(LIVE_STILL_SCALE) { if (done.isActive) done.resume(it) }
+    /** Null without the shell server in Slipstream mode. */
+    fun openPreview(context: Context, width: Int, height: Int, density: Int, target: Surface): Runnable? {
+        if (!SlipstreamMode.isOn(context)) return AndroidAuto.open(context, width, height, target)
+        migrateHomeApp(context)
+        return Shell.openPreview(target, width, height, density, LAUNCHER)
+    }
+
+    fun touch(viewX: Int, viewY: Int, viewWidth: Int, viewHeight: Int) =
+        Touch { action, pointer, panelX, panelY ->
+            if (AndroidAuto.active) {
+                AndroidAuto.touch(action, pointer, panelX, panelY, viewX, viewY, viewWidth, viewHeight)
+                return@Touch
+            }
+            val display = Shell.active ?: return@Touch
+            if (action == Touch.DOWN && pointer == 0) HomeFocus.touched(panelX - viewX, panelY - viewY)
+            BarWindow.touched(action, pointer, panelX - viewX, panelY - viewY)
+            try {
+                display.touch(action, pointer, panelX - viewX, panelY - viewY)
+            } catch (e: RemoteException) {
+                Log.w(TAG, "Touch lost", e)
+            }
+        }
+
+    fun switchgear(context: Context, code: Int, down: Boolean) {
+        if (AndroidAuto.active) AndroidAuto.key(context, code, down) else Switchgear.key(context, code, down)
+    }
+
+    fun remote(context: Context, code: Int, down: Boolean) {
+        if (AndroidAuto.active) AndroidAuto.remote(code, down) else Switchgear.remote(context, code, down)
+    }
+
+    /** Home as a key would go to the phone's home on an undecorated display, so it relaunches instead. */
+    fun key(context: Context, code: Int, down: Boolean) {
+        when (code) {
+            KeyEvent.KEYCODE_HOME -> if (down) goHome(context)
+            KeyEvent.KEYCODE_VOICE_ASSIST, KeyEvent.KEYCODE_ASSIST -> if (down) voice()
+            else -> inject(code, down, 0)
+        }
+    }
+
+    fun inject(code: Int, down: Boolean, meta: Int) {
+        val display = Shell.active ?: return
+        try {
+            display.key(code, down, meta)
+        } catch (e: RemoteException) {
+            Log.w(TAG, "Key $code lost", e)
+        }
+    }
+
+    private fun voice() {
+        val display = Shell.active ?: return
+        try {
+            display.voice()
+        } catch (e: RemoteException) {
+            Log.w(TAG, "Voice lost", e)
+        }
+    }
+
+    fun key(context: Context, code: Int) {
+        key(context, code, true)
+        key(context, code, false)
+    }
+
+    /** Freeform windows keep apps clear of strips of the display that the launcher draws the bars in. */
+    fun barsInDisplay(context: Context) =
+        context.packageManager.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT) ||
+            Settings.Global.getInt(context.contentResolver, "enable_freeform_support", 0) != 0
+
+    /** Off the main thread. */
+    fun showBars(context: Context, layout: Navbar.Layout): Runnable? {
+        if (barsInDisplay(context)) return BarWindow.show(context, layout)
+        Shell.setBounds(null)
+        return null
+    }
+
+    /** Toggles home's app drawer; without home there, one over whatever's on the display. */
+    fun allApps() {
+        if (AllAppsActivity.close()) return
+        HomeBars.toggleDrawer?.let { return it() }
+        Shell.launch("$APP_ID/${AllAppsActivity::class.java.name}")
+    }
+
+    /** [app] is a package or a component; as a launcher icon does, an open task comes to the front. */
+    fun switchTo(context: Context, app: String) {
+        val component = ComponentName.unflattenFromString(app)
+            ?: context.packageManager.getLaunchIntentForPackage(app)?.component
+        component?.let { Shell.bringOver(it) }
+    }
+
+    /** Closes home's drawer: a raised home gets no new intent. */
+    fun goHome(context: Context) {
+        val display = Shell.active ?: return
+        if (HomeBars.drawerOpen) HomeBars.toggleDrawer?.invoke()
+        migrateHomeApp(context)
+        try {
+            display.launch(LAUNCHER)
+        } catch (e: RemoteException) {
+            Log.w(TAG, "Home lost", e)
+        }
     }
 }

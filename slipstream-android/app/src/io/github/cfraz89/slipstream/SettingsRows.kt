@@ -41,11 +41,11 @@ fun pairedDevices(context: Context): List<Pair<String, String>> {
 }
 
 /** One per line. Not for the default. */
-fun headUnitsSummary(context: Context, id: String): String {
+fun devicesSummary(context: Context, id: String): String {
     val known = Devices.all(context)
     return Profiles.devicesOf(context, id)
         .joinToString("\n") { d -> known.firstOrNull { it.address.equals(d.address, ignoreCase = true) }?.title ?: d.name }
-        .ifEmpty { "No head units" }
+        .ifEmpty { "No devices" }
 }
 
 /** Lets stepping or typing settle before it applies. */

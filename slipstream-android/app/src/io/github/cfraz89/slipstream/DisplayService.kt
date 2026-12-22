@@ -97,7 +97,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         val WINDOW_PACKAGE = Regex("""Window\{\w+ u\d+ ([\w.]+)/""")
         const val ACTIVITY_TYPE_STANDARD = 1
         const val DEVICE_DROP_MS = 10_000L
-        /** Lets the unit reconnect first, as it would on its own. */
+        /** Lets the device reconnect first, as it would on its own. */
         const val DEVICE_SETTLE_MS = 2_000L
         val MAC = Regex("MAC: ([0-9a-fA-F:]{17})")
 
@@ -712,7 +712,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         )
     }
 
-    /** Drops [address]'s link and reconnects it, which restarts the unit's iAP offers. Blocks. */
+    /** Drops [address]'s link and reconnects it, which restarts the device's iAP offers. Blocks. */
     override fun reconnectDevice(address: String): Boolean {
         fun fail(why: String, e: Exception? = null): Boolean {
             Log.w(TAG, "Couldn't reconnect $address: $why", e)
@@ -843,7 +843,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     }
 
     /**
-     * Joins the head unit's AP as the primary network, with network switching locked and autojoin
+     * Joins the device's AP as the primary network, with network switching locked and autojoin
      * off so it's never joined outside a session.
      */
     override fun joinPrimary(ssid: String, passphrase: String?): Boolean {
@@ -901,7 +901,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         run("cmd", "wifi", "reset-connected-score")
     }
 
-    // Hidden, need READ_WALLPAPER_INTERNAL. For cropping the original wallpaper to the head unit's shape.
+    // Hidden, need READ_WALLPAPER_INTERNAL. For cropping the original wallpaper to the device's shape.
 
     override fun wallpaperOriginal(): ParcelFileDescriptor? = try {
         wallpapers().getWallpaperFile(WallpaperManager.FLAG_SYSTEM, false)

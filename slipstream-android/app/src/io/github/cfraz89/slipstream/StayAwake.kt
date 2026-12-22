@@ -7,7 +7,7 @@ import android.os.PowerManager
 import android.util.Log
 import io.github.cfraz89.slipstream.hidden.Hidden
 
-/** A partial wake lock while the head unit has a display. Runs as shell. */
+/** A partial wake lock while the device has a display. Runs as shell. */
 class StayAwake(private val shell: Context) {
     private companion object {
         const val TAG = "slipstream"

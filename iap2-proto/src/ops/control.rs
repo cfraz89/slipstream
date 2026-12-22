@@ -656,7 +656,7 @@ impl ControlMessage {
         )
     }
 
-    /// Otherwise the unit asks over HFP (`AT+CCLK?`).
+    /// Otherwise the accessory asks over HFP (`AT+CCLK?`).
     pub fn device_time_update(unix_seconds: u64, offset_minutes: u16, dst: u8) -> Self {
         Self::new(
             ControlMessageId::DeviceTimeUpdate,

@@ -87,7 +87,7 @@ private fun SwitchgearScreen(context: Context, device: KnownDevice, onClose: () 
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Page({ TopBar("Switchgear", onClose, subtitle = device.title) }) {
-            val ownMappings = Mappings.forUnit(context, address)
+            val ownMappings = Mappings.forDevice(context, address)
             if (ownMappings.isNotEmpty()) {
                 Heading("For ${device.title}")
                 SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
@@ -113,7 +113,7 @@ private fun SwitchgearScreen(context: Context, device: KnownDevice, onClose: () 
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
             )
             val automatic = Mappings.automatic(context, address)
-            val auto = automatic.copy(id = "", name = "Automatic", description = "Picks the mapping for the head unit. Now: ${automatic.name}")
+            val auto = automatic.copy(id = "", name = "Automatic", description = "Picks the mapping for the device. Now: ${automatic.name}")
             val matches = (listOf(auto) + Mappings.all(context)).filter {
                 query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) ||
                     it.description.contains(query.trim(), ignoreCase = true)
@@ -126,7 +126,7 @@ private fun SwitchgearScreen(context: Context, device: KnownDevice, onClose: () 
                 }
                 for (mapping in matches) {
                     if (mapping === auto) {
-                        MappingRow(auto, chosen == null, glyph = UiR.drawable.ic_sl_unit) { choose(null) }
+                        MappingRow(auto, chosen == null, glyph = UiR.drawable.ic_sl_device) { choose(null) }
                         continue
                     }
                     MappingRow(

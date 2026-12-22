@@ -34,7 +34,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import io.github.cfraz89.slipstream.launcher.LauncherPreview
 import io.github.cfraz89.slipstream.aa.AndroidAuto
 
-/** The head unit's display, Slipstream's or Android Auto's, rendered on the phone. Closes when its app exits. */
+/** The device's display, Slipstream's or Android Auto's, rendered on the phone. Closes when its app exits. */
 class PreviewActivity : ComponentActivity(), ProfileEditor {
     override val editingProfile: String?
         get() = intent.getStringExtra(Profiles.EXTRA_PROFILE)
@@ -75,7 +75,7 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
         super.onCreate(savedInstanceState)
         // Settings won't open it then; this is the shell's way in.
         if (PhoneRemoteActivity.connected) {
-            Log.w("slipstream", "No preview while the head unit's connected")
+            Log.w("slipstream", "No preview while the device's connected")
             finish()
             return
         }

@@ -94,7 +94,7 @@ impl SessionCtl {
             let au = split_access_unit(data, sink.codec);
             if !au.parameter_sets.is_empty() {
                 if au.parameter_sets != sink.parameter_sets {
-                    // To set against a reference stream when a unit shows nothing.
+                    // To set against a reference stream when a device shows nothing.
                     tracing::info!(sets = ?au.parameter_sets, "Encoder parameter sets");
                 }
                 sink.parameter_sets = au.parameter_sets;
@@ -275,7 +275,7 @@ pub async fn run(
         };
         offer(creds, &mut join);
     }
-    // With the credentials in hand the join outlives the iAP link, which some units reset here.
+    // With the credentials in hand the join outlives the iAP link, which some devices reset here.
     let wifi = join
         .take()
         .ok_or_else(|| eyre!("No WiFi join started"))?
@@ -333,7 +333,7 @@ pub async fn run(
             while keyframe_rx.recv().await.is_some() {
                 answer_with_config.store(true, Ordering::Relaxed);
                 platform.request_keyframe();
-                // MediaCodec folds requests close together into one keyframe, and a unit that
+                // MediaCodec folds requests close together into one keyframe, and a device that
                 // asked twice waits for two; so the next request waits for this one's answer.
                 for _ in 0..KEYFRAME_ANSWER_POLLS {
                     if !answer_with_config.load(Ordering::Relaxed) {

@@ -1,7 +1,7 @@
 # Slipstream Android behaviour checklist
 
 Checked items link to automated coverage. Open items are hands-on checks. Use a parked
-bike for switchgear and head unit checks. Record the phone, Android version, head unit
+bike for switchgear and device checks. Record the phone, Android version, device
 and result when checking a release. Change the expectation here when a decision changes.
 
 Run `just slipstream-unit-test` for the JVM checks and `API=33 just slipstream-emulator-test`
@@ -48,7 +48,7 @@ The process restart check does not exercise a phone reboot.
   [HomeNavigationTest]
 - [x] Highlighting leaves the neighbour unchanged. Entering keeps focus and dims the other pane.
   Covering home suppresses both effects. [HomeLayoutTest]
-- [ ] **Head unit** Enter a widget and move to each boundary. Focus must stay inside it.
+- [ ] **Device** Enter a widget and move to each boundary. Focus must stay inside it.
   Check the highlighted outline and light wash, the outline without wash after entry, dimmed
   neighbours, faded navbar and circular taskbar focus rings.
 
@@ -80,9 +80,9 @@ The process restart check does not exercise a phone reboot.
   Right and Top stay fixed. Turning the bar off removes its strip. [HomeLayoutTest]
 - [x] Home uses the dock appearance. A fullscreen app uses the flat bar. A vertical or
   immersive flat bar is solid. [NavbarLookTest]
-- [ ] **Head unit** Open a favourite by touch, switch tasks and check the blue ring follows the
+- [ ] **Device** Open a favourite by touch, switch tasks and check the blue ring follows the
   top app. Return home without restarting home. With the navbar off, verify the taskbar is absent.
-- [ ] **Head unit** Check that a horizontal bar floats over a non-immersive app and a side bar
+- [ ] **Device** Check that a horizontal bar floats over a non-immersive app and a side bar
   sits beside it. Check solid bars span the full edge.
 
 ## Immersive
@@ -92,7 +92,7 @@ The process restart check does not exercise a phone reboot.
 - [x] On each edge, a swipe may start up to 32 dp inward of the grip and must travel 40 dp
   inward. Short, outward and sideways motion fail. The reveal lasts 5 s from the last use.
   [HomeLayoutTest]
-- [ ] **Head unit** With Ignore immersive off, tap the centred grip and swipe from each edge.
+- [ ] **Device** With Ignore immersive off, tap the centred grip and swipe from each edge.
   The bar must overlay the app without resizing it. With Ignore immersive on, check the app
   stays clear of the bar and the bar never hides.
 
@@ -103,7 +103,7 @@ The process restart check does not exercise a phone reboot.
 - [x] A docked app opens in its pane and returns there after Back even if Android keeps
   its task hidden. [DockingTest], [DockTest]
 - [x] The launcher is excluded from the phone's recents. [HomeLayoutTest]
-- [ ] **Phone and head unit** Check Auto uses the last connected unit's orientation. Start a
+- [ ] **Phone and device** Check Auto uses the last connected device's orientation. Start a
   session with an app in front on the phone. It must stay there. Check recents after disconnect.
 
 ## Phone remote
@@ -125,24 +125,24 @@ The process restart check does not exercise a phone reboot.
   Stale results cannot overwrite a newer request. [HomeStateTest], [LoadableTest], [RefreshedTest]
 - [x] Updates report download progress, ignore duplicate requests and return to idle after
   failure or installation. [UpdatesInstallTest]
-- [ ] **Phone and head unit** Check system navigation stops growing at its maximum size and
+- [ ] **Phone and device** Check system navigation stops growing at its maximum size and
   Home becomes Apps when home is shown. Check a round d-pad and a cross in button mode.
   Verify each mapped key produces one down and up on the virtual keyboard, including cancellation.
   Check Apps is first with several favourites and confirm Disconnect ends the session.
 - [ ] **Phone** Delay updates, weather and drawer loading. Each shows progress until the result
   arrives. Check automatic dimming and touch recovery under changing ambient light.
 
-## Head units and streaming
+## Devices and streaming
 
-- [x] The waiting card offers every nearby disabled or unpaired unit. Disabled units have
-  distinct notification identities and connect actions. [NearbyUnitsTest], [UnitNoticeTest]
-- [x] A paused unit stays eligible until its hold expires. Projection renews the hold and
+- [x] The waiting card offers every nearby disabled or unpaired device. Disabled devices have
+  distinct notification identities and connect actions. [NearbyDevicesTest], [DeviceNoticeTest]
+- [x] A paused device stays eligible until its hold expires. Projection renews the hold and
   the stored hold survives an app restart. [HoldTest], [HoldStoreTest]
 - [x] Session notices offer Disconnect. Failures offer retry and stop. [NoticeTest]
 - [x] Available emulator encoders produce frames and exercise format fallback. [EncoderTest]
-- [ ] **Two head units** Check each nearby unit has its own button and each disabled unit
+- [ ] **Two devices** Check each nearby device has its own button and each disabled device
   has a separate notification. Act on one and check the other stays available.
-- [ ] **Phone and head unit** Connect, verify live video and input, disconnect and reconnect.
+- [ ] **Phone and device** Connect, verify live video and input, disconnect and reconnect.
   Check the session display turns off between connections. Repeat after a phone reboot.
 
 [DockTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DockTest.kt
@@ -156,7 +156,7 @@ The process restart check does not exercise a phone reboot.
 [HomeStateTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeStateTest.kt
 [LoadableTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/LoadableTest.kt
 [NavbarLookTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NavbarLookTest.kt
-[NearbyUnitsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NearbyUnitsTest.kt
+[NearbyDevicesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NearbyDevicesTest.kt
 [NoticeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NoticeTest.kt
 [PairingTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PairingTest.kt
 [PhoneRemoteTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PhoneRemoteTest.kt
@@ -167,6 +167,6 @@ The process restart check does not exercise a phone reboot.
 [ServerTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ServerTest.kt
 [SetupTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupTest.kt
 [TaskbarTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/TaskbarTest.kt
-[UnitNoticeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/UnitNoticeTest.kt
+[DeviceNoticeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeviceNoticeTest.kt
 [UpdatesInstallTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/UpdatesInstallTest.kt
 [WirelessPairingTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/WirelessPairingTest.kt

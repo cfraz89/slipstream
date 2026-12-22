@@ -41,7 +41,7 @@
     <!-- The mobile data network's type, for the system bar. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
 
-    <!-- The apps the head unit can be given, for the picker and the launcher; and the home app. -->
+    <!-- The apps the device can be given, for the picker and the launcher; and the home app. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -69,13 +69,13 @@
         <activity
             android:name=".AppPickerActivity"
             android:exported="false" />
-        <!-- Exported to the shell only, for screenshots at a head unit's size. -->
+        <!-- Exported to the shell only, for screenshots at a device's size. -->
         <activity
             android:name=".PreviewActivity"
             android:exported="true"
             android:permission="android.permission.DUMP"
             android:theme="@style/SlipstreamTheme" />
-        <!-- The app's own screen: waiting for the head unit, then the remote once a session is up,
+        <!-- The app's own screen: waiting for the device, then the remote once a session is up,
              brought forward when one starts. A task of its own, gone from recents once closed:
              closing it at the session's end goes back to whatever was showing before. -->
         <activity
@@ -105,8 +105,8 @@
             android:exported="true"
             android:permission="android.permission.DUMP" />
 
-        <!-- The launcher (launcher/), which Slipstream opens on the head unit's display by
-             component: not a home app on the phone. Shown when locked: the head unit's display sits
+        <!-- The launcher (launcher/), which Slipstream opens on the device's display by
+             component: not a home app on the phone. Shown when locked: the device's display sits
              in the phone's display group, which the lock screen otherwise blacks out. -->
         <activity
             android:name="io.github.cfraz89.slipstream.launcher.HomeActivity"
@@ -119,7 +119,7 @@
             android:clearTaskOnLaunch="true"
             android:showWhenLocked="true"
             android:configChanges="keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode" />
-        <!-- The taskbar's app drawer, over whatever's on the head unit: a task of its own, so it
+        <!-- The taskbar's app drawer, over whatever's on the device: a task of its own, so it
              never joins the app beneath. -->
         <activity
             android:name="io.github.cfraz89.slipstream.launcher.AllAppsActivity"

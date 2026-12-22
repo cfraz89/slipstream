@@ -73,7 +73,7 @@ async fn attempt_iap2_link(
                 _ = tokio::time::sleep(wait) => {
                     let device = ctx.device.borrow().clone();
                     let Some(device) = device else {
-                        tracing::debug!("No iAP channel offered; head unit not resolved yet");
+                        tracing::debug!("No iAP channel offered; device not resolved yet");
                         continue;
                     };
                     tracing::info!(?wait, "No iAP channel offered; cycling the link");
@@ -87,7 +87,7 @@ async fn attempt_iap2_link(
         if !request_is_target(&ctx.host.adapter, from, &ctx.target, ctx.wanted).await {
             tracing::warn!(
                 %from, target = %ctx.target,
-                "Rejecting iAP2 connection from a device that is not the configured head unit"
+                "Rejecting iAP2 connection from a device that is not the configured one"
             );
             rq.reject(ReqError::Rejected);
             continue;
@@ -131,7 +131,7 @@ pub async fn wireless_carplay(
                     }
                     let _ = device_tx.send(Some(device));
                 }
-                Err(e) => tracing::warn!(?e, "Could not resolve the configured head unit"),
+                Err(e) => tracing::warn!(?e, "Could not resolve the configured device"),
             }
         }
     }));

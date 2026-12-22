@@ -116,7 +116,7 @@ object ServerStarter {
     }
 
     /**
-     * After a reboot away from known Wi-Fi, the head unit's is the first network wireless debugging
+     * After a reboot away from known Wi-Fi, the device's is the first network wireless debugging
      * can start the server over.
      */
     fun startOverAccessoryWifi(context: Context) {

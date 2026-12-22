@@ -7,15 +7,15 @@ import org.junit.Test
 class NoticeTest {
     private val app = "Slipstream"
 
-    private fun notice(home: HomeState, status: Status = Status("Connecting to Head Unit")) =
+    private fun notice(home: HomeState, status: Status = Status("Connecting to Dash")) =
         Notice.of(session = false, app = app, status = status) { home }
 
     @Test
     fun inASessionTheAppOverItsStatusWithDisconnect() {
-        val notice = Notice.of(session = true, app = app, status = Status("Streaming to Head Unit")) {
+        val notice = Notice.of(session = true, app = app, status = Status("Streaming to Dash")) {
             throw AssertionError("home read in a session")
         }
-        assertEquals(Notice(app, "Streaming to Head Unit", listOf(NoticeAction.DISCONNECT)), notice)
+        assertEquals(Notice(app, "Streaming to Dash", listOf(NoticeAction.DISCONNECT)), notice)
     }
 
     @Test

@@ -41,12 +41,12 @@ data class Notice(val title: CharSequence, val text: String?, val actions: List<
     }
 }
 
-/** A disabled unit's offer to connect, one per unit, tagged by its [address]. */
-data class UnitNotice(val tag: String, val title: String, val text: String, val address: String) {
+/** A disabled device's offer to connect, one per device, tagged by its [address]. */
+data class DeviceNotice(val tag: String, val title: String, val text: String, val address: String) {
     companion object {
-        fun of(address: String, title: String): UnitNotice {
+        fun of(address: String, title: String): DeviceNotice {
             val tag = address.uppercase()
-            return UnitNotice(tag, "$title (Disabled)", "Tap to connect", tag)
+            return DeviceNotice(tag, "$title (Disabled)", "Tap to connect", tag)
         }
     }
 }
@@ -58,7 +58,7 @@ object Home {
         retryable: Boolean,
         pausedFor: BluetoothDevice?,
         setup: Loadable<List<String>>,
-        units: List<String>,
+        devices: List<String>,
         enabled: Boolean = true,
         pairing: String? = null,
     ): HomeState = when {
@@ -70,7 +70,7 @@ object Home {
             HomeState(HomeMode.CONNECTING, status, null)
         pairing != null -> HomeState(HomeMode.CONNECTING, "Pairing with $pairing", null)
         !setup.getOrNull().isNullOrEmpty() -> HomeState(HomeMode.WAITING, "Setup needed", setup.getOrNull().orEmpty().joinToString("\n"))
-        else -> HomeState(HomeMode.WAITING, status, waiting(units))
+        else -> HomeState(HomeMode.WAITING, status, waiting(devices))
     }
 
     private fun name(device: BluetoothDevice): String = try {
@@ -79,16 +79,16 @@ object Home {
         device.address
     }
 
-    private fun paused(context: Context, unit: BluetoothDevice): String {
-        val title = Devices.title(context, unit.address, name(unit))
+    private fun paused(context: Context, device: BluetoothDevice): String {
+        val title = Devices.title(context, device.address, name(device))
         return if (Bluetooth.pausedOnAndroidAuto) "$title using Android Auto" else "Allowing Android Auto on $title"
     }
 
-    private fun waiting(units: List<String>): String = when (units.size) {
+    private fun waiting(devices: List<String>): String = when (devices.size) {
         0 -> "No devices enabled"
-        1 -> "Waiting for ${units[0]}"
-        else -> "Waiting for one of:\n" + units.joinToString("\n")
+        1 -> "Waiting for ${devices[0]}"
+        else -> "Waiting for one of:\n" + devices.joinToString("\n")
     }
 
-    fun enabledUnits(context: Context): List<String> = Devices.all(context).filter { it.enabled }.map { it.title }
+    fun enabledDevices(context: Context): List<String> = Devices.all(context).filter { it.enabled }.map { it.title }
 }

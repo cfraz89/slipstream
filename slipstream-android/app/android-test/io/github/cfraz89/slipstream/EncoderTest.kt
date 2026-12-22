@@ -26,7 +26,7 @@ class EncoderTest(private val mime: String, private val width: Int, private val 
         @JvmStatic
         @Parameterized.Parameters(name = "{0} {1,number,#}x{2,number,#}@{3}")
         fun cases() = listOf(
-            // Issue #1's head unit.
+            // Issue #1's device.
             arrayOf<Any>(MediaFormat.MIMETYPE_VIDEO_AVC, 800, 480, 60),
             arrayOf<Any>(MediaFormat.MIMETYPE_VIDEO_AVC, 1080, 600, 30),
             arrayOf<Any>(MediaFormat.MIMETYPE_VIDEO_HEVC, 800, 480, 60),

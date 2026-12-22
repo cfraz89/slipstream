@@ -24,7 +24,7 @@ for a while, so it hasn't been updated recently.
 
 ## Features
 
-- **Slipstream mode:** the head unit becomes a second Android screen, separate from your phone's,
+- **Slipstream mode:** the device becomes a second Android screen, separate from your phone's,
   so you can run any app on it. It comes with a launcher made for the dash, with large app icons,
   what's playing, the weather, and a status bar showing signal, battery and temperature.
 - **Touchscreen and d-pad support:** you can choose what each button does.

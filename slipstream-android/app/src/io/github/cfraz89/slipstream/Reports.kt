@@ -40,7 +40,7 @@ object Reports {
             options.isSendDefaultPii = false
             options.maxBreadcrumbs = 200
             options.maxAttachmentSize = MAX_ATTACHMENT
-            // A ride on the head unit's offline WiFi queues a log envelope every few seconds.
+            // A ride on the device's offline WiFi queues a log envelope every few seconds.
             options.maxCacheItems = MAX_CACHE_ITEMS
             options.logs.isEnabled = true
             options.beforeSend = SentryOptions.BeforeSendCallback { event, hint ->

@@ -95,7 +95,7 @@ object PreviewDisplay {
     class Open(val close: Runnable, val touch: Touch)
 
     /**
-     * [context]'s profile into [out], at the scale of its head unit this size, or [scale]; null
+     * [context]'s profile into [out], at the scale of its device this size, or [scale]; null
      * without the service. On [worker].
      */
     fun open(context: Context, out: Surface, width: Int, height: Int, scale: Int? = null): Open? {
@@ -105,14 +105,14 @@ object PreviewDisplay {
         val relay = Relay(out, width, height, d, emptyList(), 60)
         LauncherPreview.profile = Profiles.currentId(context)
         val density = ScreenStream.density(context, address, scale)
-        val close = HeadUnitDisplay.openPreview(context, d.width(), d.height(), density, relay.start())
+        val close = DeviceDisplay.openPreview(context, d.width(), d.height(), density, relay.start())
         if (close == null) {
             relay.stop()
             LauncherPreview.profile = null
             return null
         }
-        val bars = if (SlipstreamMode.isOn(context)) HeadUnitDisplay.showBars(context, layout) else null
-        val touch = HeadUnitDisplay.touch(d.left, d.top, d.width(), d.height())
+        val bars = if (SlipstreamMode.isOn(context)) DeviceDisplay.showBars(context, layout) else null
+        val touch = DeviceDisplay.touch(d.left, d.top, d.width(), d.height())
         val token = Any()
         latest = token
         return Open(Runnable {
@@ -130,11 +130,10 @@ object PreviewDisplay {
 /** [base] editing [editingProfile]. */
 class ProfileContext(base: Context, override val editingProfile: String) : ContextWrapper(base), ProfileEditor
 
-/** A head unit screen to preview at. */
-/** A head unit to preview at; [size] is null until it has streamed. */
+/** A device to preview at; [size] is null until it has streamed. */
 data class PreviewScreen(val address: String, val title: String, val size: Pair<Int, Int>?)
 
-/** [id]'s head units, first assigned first. The default profile's are those in no other. */
+/** [id]'s devices, first assigned first. The default profile's are those in no other. */
 fun previewScreens(context: Context, id: String): List<PreviewScreen> {
     val known = Devices.all(context)
     val addresses = if (id == Profiles.default(context).id) {
@@ -149,22 +148,22 @@ fun previewScreens(context: Context, id: String): List<PreviewScreen> {
     }
 }
 
-/** Of [screens] that have streamed, the connected head unit's, else the first. */
-private fun defaultScreen(screens: List<PreviewScreen>, lastUnit: String? = null): PreviewScreen? {
+/** Of [screens] that have streamed, the connected device's, else the first. */
+private fun defaultScreen(screens: List<PreviewScreen>, lastDevice: String? = null): PreviewScreen? {
     val streamed = screens.filter { it.size != null }
-    val connected = Profiles.activeUnitAddress()?.takeIf { PhoneRemoteActivity.connected }
-    return listOfNotNull(connected, lastUnit).firstNotNullOfOrNull { address ->
+    val connected = Profiles.activeDeviceAddress()?.takeIf { PhoneRemoteActivity.connected }
+    return listOfNotNull(connected, lastDevice).firstNotNullOfOrNull { address ->
         streamed.firstOrNull { it.address.equals(address, ignoreCase = true) }
     } ?: streamed.firstOrNull()
 }
 
-/** [id]'s connected or last connected head unit's screen. */
-fun headUnitScreen(context: Context, id: String): Pair<Int, Int>? =
-    defaultScreen(previewScreens(context, id), Bluetooth.lastUnit(context))?.size
+/** [id]'s connected or last connected device's screen. */
+fun deviceScreen(context: Context, id: String): Pair<Int, Int>? =
+    defaultScreen(previewScreens(context, id), Bluetooth.lastDevice(context))?.size
 
-/** [id]'s connected or first head unit's screen, else the phone's. */
+/** [id]'s connected or first device's screen, else the phone's. */
 fun previewPanel(context: Context, id: String): Pair<Int, Int> =
-    headUnitScreen(context, id) ?: panelSize(context)
+    deviceScreen(context, id) ?: panelSize(context)
 
 /**
  * The display and phone previews side by side, each opening full screen on a tap, the display at
@@ -185,7 +184,7 @@ fun ProfilePreviews(
     /** Taps on the cards. */
     onDisplay: (() -> Unit)? = null,
     onPhone: (() -> Unit)? = null,
-    /** The head unit screen picked to preview at. */
+    /** The device screen picked to preview at. */
     onScreen: (Pair<Int, Int>?) -> Unit = {},
     /** On each preview, ahead of its size. */
     displayModifier: Modifier = Modifier,
@@ -195,7 +194,7 @@ fun ProfilePreviews(
     val phone = config.screenWidthDp.toFloat() / config.screenHeightDp
     val id = remember { Profiles.currentId(context) }
     val screens = remember { previewScreens(context, id) }
-    var address by rememberSaveable(id) { mutableStateOf(defaultScreen(screens, Bluetooth.lastUnit(context))?.address) }
+    var address by rememberSaveable(id) { mutableStateOf(defaultScreen(screens, Bluetooth.lastDevice(context))?.address) }
     val screen = screens.firstOrNull { it.address == address }
     val panel = screen?.size ?: remember { panelSize(context) }
     val panelAspect = panel.first / panel.second.toFloat()
@@ -209,7 +208,7 @@ fun ProfilePreviews(
         val phoneFull = maxWidth * PHONE_SHARE / phone
         fun fit(full: Dp) = minOf(full, maxHeight)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (showDisplay) PreviewCard(if (labels) "Head unit" else null, onDisplay) {
+            if (showDisplay) PreviewCard(if (labels) "Device" else null, onDisplay) {
                 // Connected, the session keeps it current.
                 val capture = if (slipstream && !editingBar && !PhoneRemoteActivity.connected) RetakeOnChange(context, id, panel) else null
                 Box(displayModifier.height(fit(displayFull)).aspectRatio(panelAspect).clip(SHAPE).background(Color.Black)) {
@@ -278,7 +277,7 @@ private fun AndroidAutoTile(context: Context, modifier: Modifier) {
     }
 }
 
-/** Which of [screens] the head unit preview shows. */
+/** Which of [screens] the device preview shows. */
 @Composable
 private fun ScreenPicker(
     screens: List<PreviewScreen>,
@@ -375,7 +374,7 @@ private fun PhoneThumbnail(
     val tones = remember { RemoteTones(context) }
     val scene by produceState<RemoteScene?>(null, revision) { value = withContext(Dispatchers.IO) { RemoteScene.load(context, tones) } }
     val config = LocalConfiguration.current
-    val title = remember { Profiles.activeUnitName(context) ?: "Connected" }
+    val title = remember { Profiles.activeDeviceName(context) ?: "Connected" }
     Box(modifier.background(tones.surface)) {
         scene?.let { saved ->
             val shown = if (draft == null) saved else RemoteScene(
@@ -396,7 +395,7 @@ private fun panelSize(context: Context): Pair<Int, Int> {
 }
 
 /**
- * [id]'s head unit, at [panel] or [previewPanel], and phone remote; at list-icon size unless sized to
+ * [id]'s device, at [panel] or [previewPanel], and phone remote; at list-icon size unless sized to
  * fill [width].
  */
 @Composable
@@ -432,7 +431,7 @@ private val WIDE_GAP = 8.dp
 fun miniatureHeight(config: Configuration, width: Dp, panel: Pair<Int, Int>): Dp =
     (width - WIDE_GAP) / (panel.first / panel.second.toFloat() + config.screenWidthDp.toFloat() / config.screenHeightDp)
 
-/** Stills of each profile's head unit screen, taken one at a time. */
+/** Stills of each profile's device screen, taken one at a time. */
 object DisplayStills {
     private const val TAG = "SlipstreamStills"
     /** In case the launcher never says it has drawn. */
@@ -498,7 +497,7 @@ object DisplayStills {
         waiting?.countDown()
     }
 
-    /** From the head unit's stream. Doesn't block. */
+    /** From the device's stream. Doesn't block. */
     fun live(context: Context, id: String, panel: Pair<Int, Int>, still: Bitmap) {
         executor.execute { keep(context, id, panel, still) }
     }

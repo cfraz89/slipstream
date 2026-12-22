@@ -49,7 +49,7 @@ class Session(
     private var layout: Navbar.Layout? = null
     private var stream: ScreenStream? = null
     @Volatile private var touch: Touch? = null
-    @Volatile private var headUnit: HeadUnit? = null
+    @Volatile private var identity: DeviceIdentity? = null
     /** Video started at some point. */
     @Volatile var streamed = false
         private set
@@ -100,9 +100,9 @@ class Session(
         } catch (e: SecurityException) {
             null
         }
-        val unit = HeadUnit(bluetoothName, name, model, manufacturer, vehicle, socket.remoteDevice.address)
-        headUnit = unit
-        Mappings.identified(context, unit)
+        val device = DeviceIdentity(bluetoothName, name, model, manufacturer, vehicle, socket.remoteDevice.address)
+        identity = device
+        Mappings.identified(context, device)
         val address = socket.remoteDevice.address
         Devices.identified(
             context, address, bluetoothName ?: address, listOfNotNull(name, model, manufacturer, vehicle).joinToString(" "),
@@ -114,7 +114,7 @@ class Session(
 
     /** After a mid-session profile switch. */
     fun profileChanged() {
-        headUnit?.let { Mappings.identified(context, it) }
+        identity?.let { Mappings.identified(context, it) }
         layoutChanged()
     }
 
@@ -150,12 +150,12 @@ class Session(
                 "view_width" to viewWidth, "view_height" to viewHeight, "hevc" to hevc, "dpi" to dpi,
             ),
         )
-        val unit = try {
+        val device = try {
             socket.remoteDevice.name
         } catch (e: SecurityException) {
             null
         } ?: socket.remoteDevice.address
-        status("Connected to $unit")
+        status("Connected to $device")
         streaming(true)
         val v = Video(width, height, fps, viewX, viewY, viewWidth, viewHeight, hevc, dpi)
         handler.post {
@@ -209,8 +209,8 @@ class Session(
 
     private fun touchFor(layout: Navbar.Layout): Touch {
         val d = layout.display
-        val display = HeadUnitDisplay.touch(d.left, d.top, d.width(), d.height())
-        val bar = layout.bar.takeUnless { HeadUnitDisplay.barsInDisplay(context) } ?: return display
+        val display = DeviceDisplay.touch(d.left, d.top, d.width(), d.height())
+        val bar = layout.bar.takeUnless { DeviceDisplay.barsInDisplay(context) } ?: return display
         val strip = Navbar.strip(context, bar)
         // A pointer stays with whichever it went down on.
         val onBar = BooleanArray(16)
@@ -260,7 +260,7 @@ class Session(
         }
     }
 
-    /** Keeps the profile's preview still current from the head unit's screen. */
+    /** Keeps the profile's preview still current from the device's screen. */
     private val still = object : Runnable {
         override fun run() {
             val v = opened ?: return
@@ -280,7 +280,7 @@ class Session(
     }
 
     override fun key(code: Int, down: Boolean) {
-        HeadUnitDisplay.switchgear(context, code, down)
+        DeviceDisplay.switchgear(context, code, down)
     }
 
     override fun ended(error: String?) {
