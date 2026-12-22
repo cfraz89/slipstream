@@ -52,6 +52,7 @@ object Adb {
         val port = AtomicInteger(0)
         val seen = mutableSetOf<Int>()
         val found = CountDownLatch(1)
+        val cleanup = mutableListOf<() -> Unit>()
         fun resolved(info: NsdServiceInfo, addresses: List<InetAddress>) {
             if (info.port == 0) return
             Log.i(TAG, "${info.serviceName} at $addresses:${info.port}")
@@ -60,7 +61,6 @@ object Adb {
         }
 
         val legacy = if (Build.VERSION.SDK_INT < 34) LegacyResolver(nsd, ::resolved) else null
-        val callbacks = mutableListOf<NsdManager.ServiceInfoCallback>()
         val listener = object : NsdManager.DiscoveryListener {
             override fun onServiceFound(service: NsdServiceInfo) {
                 Log.i(TAG, "Found ${service.serviceName} ($type)")
@@ -74,8 +74,11 @@ object Adb {
                     override fun onServiceLost() = Unit
                     override fun onServiceInfoCallbackUnregistered() = Unit
                 }
-                synchronized(callbacks) { callbacks += callback }
-                nsd.registerServiceInfoCallback(service, callbacksExecutor, callback)
+                synchronized(cleanup) {
+                    if (found.count == 0L) return
+                    nsd.registerServiceInfoCallback(service, callbacksExecutor, callback)
+                    cleanup += { nsd.unregisterServiceInfoCallback(callback) }
+                }
             }
 
             override fun onDiscoveryStarted(serviceType: String) = Unit
@@ -89,11 +92,19 @@ object Adb {
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
         }
         nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener)
-        found.await(timeoutMs, TimeUnit.MILLISECONDS)
         try {
-            nsd.stopServiceDiscovery(listener)
-            if (legacy == null) synchronized(callbacks) { callbacks.forEach(nsd::unregisterServiceInfoCallback) }
-        } catch (ignored: IllegalArgumentException) {
+            found.await(timeoutMs, TimeUnit.MILLISECONDS)
+        } finally {
+            found.countDown()
+            synchronized(cleanup) {
+                cleanup += { nsd.stopServiceDiscovery(listener) }
+                cleanup.forEach { stop ->
+                    try {
+                        stop()
+                    } catch (ignored: IllegalArgumentException) {
+                    }
+                }
+            }
         }
         port.get().takeIf { it != 0 }?.let { return it }
         val only = synchronized(seen) { seen.singleOrNull() }
