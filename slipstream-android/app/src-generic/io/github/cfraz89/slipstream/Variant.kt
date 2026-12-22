@@ -413,8 +413,9 @@ object Variant {
 
     /** Toggles home's app drawer; without home there, one over whatever's on the display. */
     fun allApps() {
+        if (AllAppsActivity.close()) return
         HomeBars.toggleDrawer?.let { return it() }
-        if (!AllAppsActivity.close()) Shell.launch("$APP_ID/${AllAppsActivity::class.java.name}")
+        Shell.launch("$APP_ID/${AllAppsActivity::class.java.name}")
     }
 
     /** The launcher's shortcuts, in slot order. */

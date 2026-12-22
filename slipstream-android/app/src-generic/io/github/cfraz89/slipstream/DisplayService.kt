@@ -458,18 +458,22 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
                 Docking.focusable(isHome, task.taskId == top?.taskId, pkg, dock != null, task.taskId in focusable, keys, Variant.APP_ID)
                     ?.let { focus(atm, task, it) }
             }
-            reopenClosed(running, top)
+            val visible = tasks.mapNotNull { if (it.isVisible) it.baseActivity?.packageName else null }.toSet()
+            reopenClosed(visible, top)
         } catch (e: RuntimeException) {
             Log.w(TAG, "Couldn't fit tasks on display $id", e)
         }
     }
 
     /** A docked app closed (by back, say) opens again in its dock, while home shows. */
-    private fun reopenClosed(running: Set<String>, top: RootTaskInfo?) {
+    private fun reopenClosed(visible: Set<String>, top: RootTaskInfo?) {
         val homeShows = top?.baseActivity?.flattenToString() == home ||
             Docking.docked(top?.baseActivity?.packageName, docks.keys, undocked)
         val now = SystemClock.uptimeMillis()
-        Docking.toReopen(docks.keys.toList(), undocked, running, homeShows, launched, now, REOPEN_MS).forEach(::open)
+        Docking.toReopen(docks.keys.toList(), undocked, visible, homeShows, launched, now, REOPEN_MS).forEach { app ->
+            open(app)
+            launched[app] = now
+        }
     }
 
     /** Sets [task]'s inset of [type] to [frame], in display coordinates, or clears it. */

@@ -201,7 +201,7 @@ object BarWindow {
     }
 
     /** Starting in [zone], [distance] px along ([dx], [dy]) reveals [shown]. */
-    private class EdgeSwipe(val zone: Rect, val dx: Int, val dy: Int, val distance: Int, val shown: Shown)
+    private class EdgeSwipe(val gesture: GripSwipe, val shown: Shown)
 
     @Volatile private var edge: EdgeSwipe? = null
     /** Where a swipe that may reveal the navbar began. On the touch thread. */
@@ -210,20 +210,27 @@ object BarWindow {
     /** The collapsed navbar's [grip], with room inward for a gloved finger, in display pixels. */
     private fun edgeSwipe(context: Context, grip: Rect, view: Rect, shown: Shown): EdgeSwipe {
         val px = ScreenStream.density(context, UnitSettings.current(context), null) / 160f
-        val reach = (SWIPE_START_DP * px).toInt()
-        val (dx, dy) = when {
-            grip.height() == view.height() && grip.left == view.left -> 1 to 0
-            grip.height() == view.height() -> -1 to 0
-            grip.top == view.top -> 0 to 1
-            else -> 0 to -1
+        return EdgeSwipe(GripSwipe(grip, view, px), shown)
+    }
+
+    internal class GripSwipe(grip: Rect, view: Rect, px: Float) {
+        private val distance = (SWIPE_DP * px).toInt()
+        private val reach = (SWIPE_START_DP * px).toInt()
+        private val vertical = grip.height() == view.height()
+        private val inward = if (vertical) grip.left == view.left else grip.top == view.top
+        private val zone = Rect(grip).apply {
+            if (vertical) {
+                if (inward) right += reach else left -= reach
+            } else {
+                if (inward) bottom += reach else top -= reach
+            }
         }
-        val zone = Rect(grip).apply {
-            if (dx > 0) right += reach
-            if (dx < 0) left -= reach
-            if (dy > 0) bottom += reach
-            if (dy < 0) top -= reach
+
+        fun starts(x: Float, y: Float) = zone.contains(x.toInt(), y.toInt())
+        fun reveals(dx: Float, dy: Float): Boolean {
+            val travel = if (vertical) dx else dy
+            return if (inward) travel >= distance else travel <= -distance
         }
-        return EdgeSwipe(zone, dx, dy, (SWIPE_DP * px).toInt(), shown)
     }
 
     /** A swipe in from the collapsed navbar's edge reveals it. */
@@ -232,10 +239,10 @@ object BarWindow {
         if (pointer != 0) return
         when (action) {
             Touch.DOWN -> swipeFrom = android.graphics.PointF(x, y).takeIf {
-                swipe.shown.collapsed.value && swipe.zone.contains(x.toInt(), y.toInt())
+                swipe.shown.collapsed.value && swipe.gesture.starts(x, y)
             }
             Touch.MOVE -> swipeFrom?.let { from ->
-                if ((x - from.x) * swipe.dx + (y - from.y) * swipe.dy >= swipe.distance) {
+                if (swipe.gesture.reveals(x - from.x, y - from.y)) {
                     swipeFrom = null
                     main.post { swipe.shown.reveal() }
                 }
@@ -256,8 +263,21 @@ object BarWindow {
         val covered = mutableStateOf(false)
         /** The top app hides the system bars. */
         var immersive by mutableStateOf(false)
-        /** A touch on the grip, or a swipe in, shows the bar for a while. */
-        var revealed by mutableStateOf(false)
+    }
+
+    internal class GripReveal(private val scope: CoroutineScope) {
+        var visible by mutableStateOf(false)
+            private set
+        private var recollapse: kotlinx.coroutines.Job? = null
+
+        fun reveal() {
+            visible = true
+            recollapse?.cancel()
+            recollapse = scope.launch {
+                delay(REVEAL_MS)
+                visible = false
+            }
+        }
     }
 
     /**
@@ -279,19 +299,19 @@ object BarWindow {
     ) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         private val state = State()
+        private val grip = GripReveal(scope)
         private val tapped = Channel<Unit>(Channel.CONFLATED)
         /** An app fills the apps' bounds over home. */
         val covered: androidx.compose.runtime.State<Boolean> get() = state.covered
         private val look = derivedStateOf {
             NavbarLook.of(
-                state.covered.value, full, state.immersive, bar?.vertical == true, grips, state.revealed,
+                state.covered.value, full, state.immersive, bar?.vertical == true, grips, grip.visible,
                 !preview && HomeFocus.onNavbar(HomeBars.focus),
             )
         }
         val flat: androidx.compose.runtime.State<Boolean> = derivedStateOf { look.value.flat }
         val solid: androidx.compose.runtime.State<Boolean> = derivedStateOf { look.value.solid }
         val collapsed: androidx.compose.runtime.State<Boolean> = derivedStateOf { look.value.collapsed }
-        private var recollapse: kotlinx.coroutines.Job? = null
 
         init {
             state.modules = Navbar.modules(settings)
@@ -347,14 +367,7 @@ object BarWindow {
             }
         }
 
-        fun reveal() {
-            state.revealed = true
-            recollapse?.cancel()
-            recollapse = scope.launch {
-                delay(REVEAL_MS)
-                state.revealed = false
-            }
-        }
+        fun reveal() = grip.reveal()
 
         @Composable
         private fun Modifier.at(bar: Navbar.Bar): Modifier {
@@ -399,7 +412,7 @@ object BarWindow {
             if (preview) return
             thread(name = "slipstream-bar") { action() }
             // Use of a revealed bar keeps it up.
-            if (state.revealed) reveal()
+            if (grip.visible) reveal()
             // Shows the switch without waiting for the next poll.
             scope.launch {
                 delay(TAPPED_MS)

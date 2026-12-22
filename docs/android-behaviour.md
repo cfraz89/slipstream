@@ -1,0 +1,172 @@
+# Slipstream Android behaviour checklist
+
+Checked items link to automated coverage. Open items are hands-on checks. Use a parked
+bike for switchgear and head unit checks. Record the phone, Android version, head unit
+and result when checking a release. Change the expectation here when a decision changes.
+
+Run `just slipstream-unit-test` for the JVM checks and `API=33 just slipstream-emulator-test`
+for both emulator suites. Use 33, 34, 35, 36 or 37.2. GitHub runs the JVM suite once and
+both emulator suites on Android 13–17 before building a release. The emulator tests use
+a disposable Google APIs image and reinstall Slipstream.
+
+## Setup and reconnect
+
+- [x] A fresh install distinguishes Developer options off, wireless debugging off and a missing
+  pairing. Android 17 hides the developer setting. Only the applicable server issue appears.
+  [SetupTest]
+- [x] Allow requests the required permissions. Android 14+ can grant limited photo access; the
+  warning stays until photo access is usable. Without it, home falls back to the built-in wallpaper.
+  A connected server grants permissions without a dialog. [SetupTest], [ServerTest]
+- [x] Pair opens Developer options and the pairing dialog. Slipstream pairs with Android, starts
+  the server and connects again after stopping both processes. [WirelessPairingTest]
+- [x] A failed code allows another attempt. A second code during pairing is ignored. The manual
+  path offers notification input. [PairingTest]
+- [x] An update keeps the server. Clearing data or reinstalling refuses the previous server.
+  [ServerTest]
+- [ ] **Phone** On a fresh install check the accessibility consent flow and manual notification
+  reply separately. Enter a wrong code, then a fresh valid one. Reboot, reconnect to Wi-Fi
+  and verify the service comes back without another pairing.
+
+The automatic pairing scenario grants notification and secure settings permissions so the app
+can enable its reader. Android supplies the pairing dialog and performs the pairing. The runner
+opens the classic ADB port before instrumentation because restarting adbd interrupts the test.
+The process restart check does not exercise a phone reboot.
+
+## D-pad and focus on home
+
+- [x] Arrows move to the nearest target in the direction pressed, preferring targets in line.
+  Next and Previous step through panes, then along the navbar. [HomeNavigationTest]
+- [x] The first arrow highlights the first target. Moving from a pane to the navbar lands on
+  the first taskbar entry, or Apps if empty. [HomeNavigationTest], [HomeKeysTest]
+- [x] Select or a touch enters a pane. Touching the navbar or the gap leaves the entered
+  pane unchanged. [HomeKeysTest]
+- [x] An entered app receives keys. Other docked apps cannot take them. Entering a widget
+  routes keys to home. [DockingTest], [HomeNavigationTest], [HomeKeysTest]
+- [x] Home leaves an entered pane. Back leaves a widget, goes to an entered app, or clears
+  the highlight when nothing is entered. [HomeKeysTest], [HomeNavigationTest]
+- [x] A fullscreen app or open drawer gets the d-pad and clears the highlight.
+  [HomeNavigationTest]
+- [x] Highlighting leaves the neighbour unchanged. Entering keeps focus and dims the other pane.
+  Covering home suppresses both effects. [HomeLayoutTest]
+- [ ] **Head unit** Enter a widget and move to each boundary. Focus must stay inside it.
+  Check the highlighted outline and light wash, the outline without wash after entry, dimmed
+  neighbours, faded navbar and circular taskbar focus rings.
+
+## Long-press middle
+
+- [x] Holding the middle for about 0.6 s focuses Home, or Apps when already home. A tap sends
+  Select on release. Arrows pass through as held for repeat. [PressesTest], [HomeKeysTest]
+- [x] Left goes to Back, right along the taskbar and up into the panes on home.
+  [HomeNavigationTest], [HomeKeysTest]
+- [x] Select acts on the focused button. Back, another hold or 8 s idle restore the prior
+  focus, including an entered pane. [HomeNavigationTest], [HomeKeysTest]
+- [x] Apps can close the open drawer. Releases follow the destination of their presses.
+  [HomeNavigationTest], [HomeKeysTest]
+- [x] Focusing the navbar holds it open over an immersive app. [NavbarLookTest]
+- [ ] **Switchgear** Repeat the tap, hold, arrow repeat and release checks on the bike while
+  switching between an app, a widget and the drawer. Check that no key stays down.
+
+## Taskbar and navbar
+
+- [x] Favourites come first in slot order. Open favourites appear once. New apps join the end,
+  existing entries keep their places and the least recent drop off at capacity. [TaskbarTest]
+- [x] An entry identifies the app to open. Selecting a docked app makes it fullscreen.
+  An existing task is raised. A launch less than 5 s old is left to start. [TaskbarTest],
+  [DockingTest], [DockTest]
+- [x] The drawer opens and closes over the current app. The launcher stays out of the list of
+  recent apps used by the taskbar. [DockTest]
+- [x] Home becomes Apps on home. Apps again or Home closes the drawer. [HomeKeysTest]
+- [x] Auto places the bar at the bottom in portrait and left in landscape. Bottom, Left,
+  Right and Top stay fixed. Turning the bar off removes its strip. [HomeLayoutTest]
+- [x] Home uses the dock appearance. A fullscreen app uses the flat bar. A vertical or
+  immersive flat bar is solid. [NavbarLookTest]
+- [ ] **Head unit** Open a favourite by touch, switch tasks and check the blue ring follows the
+  top app. Return home without restarting home. With the navbar off, verify the taskbar is absent.
+- [ ] **Head unit** Check that a horizontal bar floats over a non-immersive app and a side bar
+  sits beside it. Check solid bars span the full edge.
+
+## Immersive
+
+- [x] An immersive fullscreen app with grips enabled collapses the unfocused, unrevealed bar.
+  Disabling grips prevents collapse. [NavbarLookTest]
+- [x] On each edge, a swipe may start up to 32 dp inward of the grip and must travel 40 dp
+  inward. Short, outward and sideways motion fail. The reveal lasts 5 s from the last use.
+  [HomeLayoutTest]
+- [ ] **Head unit** With Ignore immersive off, tap the centred grip and swipe from each edge.
+  The bar must overlay the app without resizing it. With Ignore immersive on, check the app
+  stays clear of the bar and the bar never hides.
+
+## Home layout and docks
+
+- [x] The split steps through 0, ¼, ⅓, ½, ⅔, ¾ and 1. Auto follows the long axis.
+  Horizontal and Vertical override it. A single app tile fills the display. [HomeLayoutTest]
+- [x] A docked app opens in its pane and returns there after Back even if Android keeps
+  its task hidden. [DockingTest], [DockTest]
+- [x] The launcher is excluded from the phone's recents. [HomeLayoutTest]
+- [ ] **Phone and head unit** Check Auto uses the last connected unit's orientation. Start a
+  session with an app in front on the phone. It must stay there. Check recents after disconnect.
+
+## Phone remote
+
+- [x] Rows hold at most two modules. Navigation and favourites each occupy a separate row.
+  Spare height is shared around and between rows. [PhoneRemoteTest]
+- [x] The grid rejects overlap. Switching from d-pad to controller buttons allocates distinct
+  mappings or refuses the change when full. Text, icons and colours survive saving.
+  [PhoneRemoteTest]
+- [x] Apps opens the phone drawer. Favourites use only the rows needed and page when full.
+  Disconnect in the app bar asks first and Cancel keeps the session. [RemoteScreenTest],
+  [PhoneRemoteTest]
+- [x] Dimming and automatic brightness default on. After 10 s untouched, the idle setting is
+  33% of active brightness by default. Touch restores brightness and restarts the timer.
+  [PhoneRemoteTest], [RemoteDimTest]
+- [x] Unconnected home stays awake for 2 minutes after the last touch. A live session keeps
+  it awake. [PhoneRemoteTest]
+- [x] Loading, failure and a loaded value are distinct. A pending setup check shows as loading.
+  Stale results cannot overwrite a newer request. [HomeStateTest], [LoadableTest], [RefreshedTest]
+- [x] Updates report download progress, ignore duplicate requests and return to idle after
+  failure or installation. [UpdatesInstallTest]
+- [ ] **Phone and head unit** Check system navigation stops growing at its maximum size and
+  Home becomes Apps when home is shown. Check a round d-pad and a cross in button mode.
+  Verify each mapped key produces one down and up on the virtual keyboard, including cancellation.
+  Check Apps is first with several favourites and confirm Disconnect ends the session.
+- [ ] **Phone** Delay updates, weather and drawer loading. Each shows progress until the result
+  arrives. Check automatic dimming and touch recovery under changing ambient light.
+
+## Head units and streaming
+
+- [x] The waiting card offers every nearby disabled or unpaired unit. Disabled units have
+  distinct notification identities and connect actions. [NearbyUnitsTest], [UnitNoticeTest]
+- [x] A paused unit stays eligible until its hold expires. Projection renews the hold and
+  the stored hold survives an app restart. [HoldTest], [HoldStoreTest]
+- [x] Session notices offer Disconnect. Failures offer retry and stop. [NoticeTest]
+- [x] Available emulator encoders produce frames and exercise format fallback. [EncoderTest]
+- [ ] **Two head units** Check each nearby unit has its own button and each disabled unit
+  has a separate notification. Act on one and check the other stays available.
+- [ ] **Phone and head unit** Connect, verify live video and input, disconnect and reconnect.
+  Check the session display turns off between connections. Repeat after a phone reboot.
+
+[DockTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DockTest.kt
+[DockingTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DockingTest.kt
+[EncoderTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/EncoderTest.kt
+[HoldStoreTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldStoreTest.kt
+[HoldTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldTest.kt
+[HomeKeysTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/HomeKeysTest.kt
+[HomeLayoutTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeLayoutTest.kt
+[HomeNavigationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeNavigationTest.kt
+[HomeStateTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeStateTest.kt
+[LoadableTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/LoadableTest.kt
+[NavbarLookTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NavbarLookTest.kt
+[NearbyUnitsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NearbyUnitsTest.kt
+[NoticeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NoticeTest.kt
+[PairingTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PairingTest.kt
+[PhoneRemoteTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PhoneRemoteTest.kt
+[PressesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PressesTest.kt
+[RefreshedTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/RefreshedTest.kt
+[RemoteDimTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/RemoteDimTest.kt
+[RemoteScreenTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/RemoteScreenTest.kt
+[ServerTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ServerTest.kt
+[SetupTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupTest.kt
+[TaskbarTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/TaskbarTest.kt
+[UnitNoticeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/UnitNoticeTest.kt
+[UpdatesInstallTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/UpdatesInstallTest.kt
+[WirelessPairingTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/WirelessPairingTest.kt
