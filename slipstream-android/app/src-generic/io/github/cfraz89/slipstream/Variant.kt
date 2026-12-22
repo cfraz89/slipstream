@@ -13,7 +13,6 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.Rect
-import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -29,7 +28,7 @@ import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import io.github.cfraz89.slipstream.launcher.Prefs as LauncherPrefs
 
-/** The generic build: a normal app, using its shell server for what the platform build gets as a system app. */
+/** A normal app, using its shell server for what a system app would get. */
 object Variant {
     private const val TAG = "slipstream"
 
@@ -239,8 +238,6 @@ object Variant {
 
     /** The phone's home isn't offered: Pixel Launcher crashes or draws nothing on a second display. */
     val ON_CONNECT = listOf(Choices.LAUNCHER)
-
-    fun launcherIcon(context: Context): Drawable? = context.getDrawable(R.drawable.ic_launcher)
 
     private fun appFor(context: Context): String {
         homeAppToLayout(context)

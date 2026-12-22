@@ -66,9 +66,6 @@
             android:name=".SettingsActivity"
             android:exported="true" />
         <activity
-            android:name=".OnConnectActivity"
-            android:exported="false" />
-        <activity
             android:name=".AppPickerActivity"
             android:exported="false" />
         <activity

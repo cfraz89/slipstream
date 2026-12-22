@@ -8,7 +8,7 @@ allprojects {
     layout.buildDirectory = rootDir.resolve("../target/gradle/$name")
 }
 
-// The native core, cross-built with the NDK, for both apps' jniLibs.
+// The native core, cross-built with the NDK, for the app's jniLibs.
 val nativeLibs: File = layout.buildDirectory.dir("cargo-jni").get().asFile
 extra["nativeLibs"] = nativeLibs
 tasks.register<Exec>("cargoNdk") {

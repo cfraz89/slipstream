@@ -446,7 +446,7 @@ class Bluetooth(
         if (!device.fetchUuidsWithSdp()) probeTimeout.run()
     }
 
-    /** Bonds only on the platform build; on a phone the user pairs, and two bonds fail both. */
+    /** Bonds only where [Variant.canPage]; on a phone the user pairs, and two bonds fail both. */
     private fun pair(device: BluetoothDevice) {
         if (!Devices.disabled(context, device.address)) {
             sightedAt = SystemClock.elapsedRealtime()

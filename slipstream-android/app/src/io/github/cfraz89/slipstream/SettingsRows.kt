@@ -3,7 +3,6 @@ package io.github.cfraz89.slipstream
 import android.Manifest
 import android.bluetooth.BluetoothManager
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -12,8 +11,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,14 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.cfraz89.slipstream.ui.R
-
-// Settings rows shared by both builds. [onChange] makes the screen re-read its settings.
-
-/** Percent. */
-private val SCALES = listOf(75, 90, 100, 115, 130, 150, 175)
 
 /** CarPlay hosts, as name and address. */
 fun pairedDevices(context: Context): List<Pair<String, String>> {
@@ -55,32 +46,6 @@ fun headUnitsSummary(context: Context, id: String): String {
     return Profiles.devicesOf(context, id)
         .joinToString("\n") { d -> known.firstOrNull { it.address.equals(d.address, ignoreCase = true) }?.title ?: d.name }
         .ifEmpty { "No head units" }
-}
-
-@Composable
-fun OnConnectRow() {
-    val context = LocalContext.current
-    val app = Choices.current(context)
-    val glyph = app == Previews.HOME && Choices.homeApp(context) == null
-    ListItem(
-        onClick = { context.startActivity(Profiles.editing(context, Intent(context, OnConnectActivity::class.java))) },
-        leadingContent = { PictureBadge(Choices.icon(context, app), tinted = glyph) },
-        supportingContent = { Text(Choices.name(context, app)) },
-        trailingContent = { Chevron() },
-        colors = ListItemDefaults.onCard(),
-    ) { Text("Home screen") }
-}
-
-/** A legacy absolute density shows as Custom. */
-@Composable
-fun ScaleRow(onChange: () -> Unit) {
-    val context = LocalContext.current
-    val custom = Variant.setting(context, ScreenStream.KEY_SCALE, "").isEmpty() &&
-        Variant.setting(context, ScreenStream.KEY_DENSITY, "").isNotEmpty()
-    PercentRow(R.drawable.ic_sl_text_size, "Scale", "Scale on the head unit", ScreenStream.KEY_SCALE, SCALES, if (custom) "Custom" else null) {
-        Variant.prefs(context).edit().remove(ScreenStream.KEY_DENSITY).apply()
-        onChange()
-    }
 }
 
 /** Lets stepping or typing settle before it applies. */
@@ -117,28 +82,6 @@ fun ScaleField(value: Int, range: IntRange, step: Int, onChange: (Int) -> Unit) 
         )
         FilledTonalIconButton({ step(1) }, enabled = value < range.last) {
             Icon(painterResource(R.drawable.ic_sl_add), "Larger")
-        }
-    }
-}
-
-/** Defaults to 100. [shown] overrides the displayed value. */
-@Composable
-private fun PercentRow(icon: Int, title: String, dialogTitle: String, key: String, options: List<Int>, shown: String?, onPicked: () -> Unit) {
-    val context = LocalContext.current
-    val value = Variant.setting(context, key, "100").toIntOrNull() ?: 100
-    var choosing by remember { mutableStateOf(false) }
-    ListItem(
-        onClick = { choosing = true },
-        leadingContent = { GlyphBadge(icon) },
-        supportingContent = { Text(shown ?: "$value%") },
-        trailingContent = { Chevron() },
-        colors = ListItemDefaults.onCard(),
-    ) { Text(title) }
-    if (choosing) {
-        ChoiceDialog(dialogTitle, options.map { "$it%" }, if (shown != null) -1 else options.indexOf(value), { choosing = false }) {
-            Variant.prefs(context).edit().putString(key, options[it].toString()).apply()
-            choosing = false
-            onPicked()
         }
     }
 }
