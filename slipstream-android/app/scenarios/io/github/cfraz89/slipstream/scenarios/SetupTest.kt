@@ -28,6 +28,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.math.abs
 import java.util.regex.Pattern
 
 /** What a fresh install, with no server, asks for. */
@@ -94,7 +95,17 @@ class SetupTest : Scenario() {
             val issue = ui.wait(Until.findObject(By.text(PERMISSIONS)), 5_000)
                 ?: error("Missing permissions row")
             val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
-            ui.click(issue.visibleBounds.right + (76 * density).toInt(), issue.visibleCenter.y)
+            val rowAction = ui.findObjects(By.clickable(true))
+                .filter {
+                    it.visibleBounds.left > issue.visibleBounds.right &&
+                        abs(it.visibleCenter.y - issue.visibleCenter.y) <= (26 * density).toInt()
+                }
+                .minByOrNull { it.visibleBounds.left - issue.visibleBounds.right }
+            if (rowAction != null) {
+                rowAction.click()
+            } else {
+                ui.click(issue.visibleBounds.right + (76 * density).toInt(), issue.visibleCenter.y)
+            }
         }
         // A dialog per permission group.
         val allow = By.res(Pattern.compile(".*:id/permission_allow.*_button"))
