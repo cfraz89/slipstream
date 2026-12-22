@@ -190,7 +190,7 @@ class PairingReader : AccessibilityService() {
     }
 
     private fun find(node: AccessibilityNodeInfo, text: String): AccessibilityNodeInfo? {
-        if (node.text?.toString() == text && node.isVisibleToUser) return node
+        if ((node.text?.toString() == text || node.contentDescription?.toString() == text) && node.isVisibleToUser) return node
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
             find(child, text)?.let { return it }
@@ -199,12 +199,12 @@ class PairingReader : AccessibilityService() {
     }
 
     private fun scrollable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        if (node.isScrollable) return node
+        // The preferences list can sit inside a scrollable header container.
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
             scrollable(child)?.let { return it }
         }
-        return null
+        return node.takeIf { it.isScrollable }
     }
 
     /** The title's clickable parent is the row; the switch beside it is a sibling. */

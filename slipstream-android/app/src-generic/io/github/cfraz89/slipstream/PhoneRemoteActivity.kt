@@ -14,6 +14,7 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewTreeObserver
+import android.view.Window
 import android.view.WindowManager
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -158,7 +159,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         private const val LOADING_MS = 300L
         /** Longest the launch screen is held; the loading arc takes over after. */
         private const val SPLASH_MS = 1_000L
-        private const val AWAKE_MS = 120_000L
         private const val KEYCODE_HOME = 3
         private const val HOME_POLL_MS = 1_000L
 
@@ -331,14 +331,9 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         super.onPause()
     }
 
-    private val allowSleep = Runnable { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    private val awake by lazy { RemoteAwake(window, main) }
 
-    /** Through a session; otherwise for [AWAKE_MS] after this. */
-    private fun keepAwake() {
-        main.removeCallbacks(allowSleep)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (!connected || preview) main.postDelayed(allowSleep, AWAKE_MS)
-    }
+    private fun keepAwake() = awake.refresh(connected && !preview)
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         dim.touched()
@@ -360,6 +355,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         if (current.get() === this) current = WeakReference(null)
         ShortcutStore.listeners -= shortcutsChanged
         main.removeCallbacks(pollHeadUnit)
+        awake.stop()
         background.shutdown()
         polls.shutdown()
         super.onDestroy()
@@ -1096,6 +1092,18 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         startService(Intent(this, SlipstreamService::class.java).setAction(SlipstreamService.ACTION_DISCONNECT))
     }
 
+}
+
+internal class RemoteAwake(private val window: Window, private val main: Handler) {
+    private val allowSleep = Runnable { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+
+    fun refresh(live: Boolean) {
+        main.removeCallbacks(allowSleep)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (!live) main.postDelayed(allowSleep, 120_000L)
+    }
+
+    fun stop() = main.removeCallbacks(allowSleep)
 }
 
 /** Separate so a preview opens fresh over settings. */

@@ -1,13 +1,14 @@
 package io.github.cfraz89.slipstream.scenarios
 
+import android.app.UiAutomation
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
-import androidx.test.uiautomator.Until
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import java.util.UUID
@@ -27,7 +28,10 @@ object Device {
     const val PERMISSIONS = "Slipstream needs permissions"
 
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
-    val ui: UiDevice by lazy { UiDevice.getInstance(instrumentation) }
+    val ui: UiDevice by lazy {
+        Configurator.getInstance().uiAutomationFlags = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        UiDevice.getInstance(instrumentation)
+    }
 
     /** Pushed there by run.sh. */
     private val apk: String
@@ -35,7 +39,8 @@ object Device {
 
     /** [script] through sh as the shell user; its output. */
     fun sh(script: String): String {
-        val (out, input) = instrumentation.uiAutomation.executeShellCommandRw("sh")
+        val automation = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        val (out, input) = automation.executeShellCommandRw("sh")
         ParcelFileDescriptor.AutoCloseOutputStream(input).use { it.write("$script\n".toByteArray()) }
         return ParcelFileDescriptor.AutoCloseInputStream(out).use { it.readBytes().decodeToString() }
     }
@@ -73,20 +78,52 @@ object Device {
     fun apkPath(): String = sh("pm path $PKG").lineSequence().first { it.startsWith("package:") }.removePrefix("package:")
 
     fun settings(developerOptions: Boolean, wirelessDebugging: Boolean) {
-        sh("settings put global development_settings_enabled ${if (developerOptions) 1 else 0}")
-        sh("settings put global adb_wifi_enabled ${if (wirelessDebugging) 1 else 0}")
-        if (!wirelessDebugging) return
-        // SystemUI turns it back off until the network's allowed.
-        ui.wait(Until.findObject(By.res("android:id/alwaysUse")), 3_000)?.let { always ->
-            if (!always.isChecked) always.click()
-            ui.findObject(By.res("android:id/button1")).click()
+        if (wirelessDebugging) connectWifi()
+        val developer = if (developerOptions) 1 else 0
+        val wireless = if (wirelessDebugging) 1 else 0
+        sh("settings put global development_settings_enabled $developer; settings put global adb_wifi_enabled $wireless")
+        // SystemUI can revert the write while asking for network approval.
+        var since = SystemClock.uptimeMillis()
+        waitFor("developer options=$developerOptions, wireless debugging=$wirelessDebugging") {
+            if (wirelessDebugging) allowDebuggingNetwork()
+            val state = sh("settings get global development_settings_enabled; settings get global adb_wifi_enabled")
+            val matches = state.trim() == "$developer\n$wireless"
+            if (!matches) since = SystemClock.uptimeMillis()
+            matches && (!wirelessDebugging || SystemClock.uptimeMillis() - since >= 2_000)
         }
-        waitFor("wireless debugging on", 5_000) { sh("settings get global adb_wifi_enabled").trim() == "1" }
+    }
+
+    private fun connectWifi() {
+        fun connected() = "Wifi is connected to" in sh("cmd wifi status")
+        if (connected()) return
+        sh("svc wifi enable")
+        waitFor("Wi-Fi enabled") { "Wifi is enabled" in sh("cmd wifi status") }
+        if (connected()) return
+        sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; am start -W -a android.settings.WIFI_SETTINGS")
+        waitFor("AndroidWifi") {
+            try {
+                connected() || ui.findObject(By.text("AndroidWifi"))?.click() != null
+            } catch (_: StaleObjectException) {
+                false
+            }
+        }
+        waitFor("Wi-Fi connection", check = ::connected)
+        ui.pressHome()
+    }
+
+    private fun allowDebuggingNetwork() {
+        try {
+            val always = ui.findObject(By.res("android:id/alwaysUse")) ?: return
+            if (!always.isChecked) always.click()
+            ui.findObject(By.res("android:id/button1"))?.click()
+        } catch (_: StaleObjectException) {
+            // The dialog can disappear between lookups.
+        }
     }
 
     fun granted(permission: String) = "$permission: granted=true" in sh("dumpsys package $PKG")
 
-    fun listening() = ok("nc -z 127.0.0.1 $PORT")
+    fun listening() = ok("nc -w 1 127.0.0.1 $PORT </dev/null")
 
     /** What the app does to fetch the server's binder. */
     fun knock() {
@@ -173,7 +210,8 @@ object Device {
 
     /** [issue] shown, and none of the other server issues. */
     fun assertServerIssue(issue: String) {
-        awaitText(issue)
-        (SERVER_ISSUES - issue).forEach(::assertNoText)
+        waitFor("only $issue among server issues") {
+            shows(issue) && (SERVER_ISSUES - issue).none(::shows)
+        }
     }
 }

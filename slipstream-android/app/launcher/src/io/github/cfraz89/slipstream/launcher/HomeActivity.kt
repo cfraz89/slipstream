@@ -1,6 +1,7 @@
 package io.github.cfraz89.slipstream.launcher
 
 import android.app.WallpaperManager
+import io.github.cfraz89.slipstream.launcher.HomeBars.PaneLook
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.animation.ValueAnimator
@@ -573,9 +574,6 @@ class HomeActivity : ComponentActivity() {
         return focusProperties { onExit = { if (entered) cancelFocusChange() } }.focusRequester(requester).focusGroup()
     }
 
-    /** How the d-pad's focus shows on a pane. */
-    private enum class PaneLook { NONE, HIGHLIGHTED, ENTERED, DIMMED }
-
     /**
      * Over [side]'s app: the focus indicator while the d-pad has it, washed until entered, and a
      * scrim while another pane is entered.
@@ -587,13 +585,7 @@ class HomeActivity : ComponentActivity() {
         val radius = dimensionResource(R.dimen.corner_radius) / 2
         val look = remember(side.index) {
             derivedStateOf {
-                val focus = HomeBars.focus as? HomeBars.Focus.Pane
-                when {
-                    covered.value || focus == null -> PaneLook.NONE
-                    focus.index == side.index -> if (focus.entered) PaneLook.ENTERED else PaneLook.HIGHLIGHTED
-                    focus.entered -> PaneLook.DIMMED
-                    else -> PaneLook.NONE
-                }
+                HomeBars.paneLook(HomeBars.focus, side.index, covered.value)
             }
         }
         val hidden = remember(look) { derivedStateOf { look.value == PaneLook.NONE } }

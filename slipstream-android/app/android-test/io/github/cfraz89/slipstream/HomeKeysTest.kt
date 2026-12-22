@@ -77,6 +77,35 @@ class HomeKeysTest {
     }
 
     @Test
+    fun onlyTouchesInsidePanesEnterThem() {
+        val bars = requireNotNull(HomeBars.current)
+        val (first, second) = bars.split.map { it.rect }
+        fun touch(x: Int, y: Int) = HomeFocus.touched((x + bars.view.left).toFloat(), (y + bars.view.top).toFloat())
+        touch(first.centerX(), first.centerY())
+        val entered = Focus.Pane(0, entered = true)
+        awaitFocus(entered)
+        touch((first.right + second.left) / 2, first.centerY())
+        assertEquals(entered, HomeBars.focus)
+        val apps = HomeFocus.navbar.getValue(Focus.Apps)
+        touch(apps.centerX(), apps.centerY())
+        assertEquals(entered, HomeBars.focus)
+        touch(second.centerX(), second.centerY())
+        awaitFocus(Focus.Pane(1, entered = true))
+        press(KEYCODE_BACK)
+        awaitFocus(Focus.Pane(1))
+    }
+
+    @Test
+    fun centreTapSelectsOnlyOnRelease() {
+        press(KEYCODE_DPAD_RIGHT)
+        awaitFocus(Focus.Pane(0))
+        key(KEYCODE_DPAD_CENTER, true)
+        assertEquals(Focus.Pane(0), HomeBars.focus)
+        key(KEYCODE_DPAD_CENTER, false)
+        awaitFocus(Focus.Pane(0, entered = true))
+    }
+
+    @Test
     fun selectEntersTheAppPane() = enterFirstPane()
 
     @Test

@@ -161,7 +161,7 @@ slipstream-unit-test: (_gradle ":slipstream:testDebugUnitTest")
 # classes (app:DockTest); all by default. adb gets its own server port, clear of other versions'.
 # API picks the image (36 by default; 37.2 is Android 17).
 [script('bash')]
-slipstream-emulator-test *suites: (_gradle ":slipstream:assembleDebug" ":slipstream:assembleDebugAndroidTest" ":scenarios:assembleDebug")
+slipstream-emulator-test *suites: (_gradle "-Pemulator" ":slipstream:assembleDebug" ":slipstream:assembleDebugAndroidTest" ":scenarios:assembleDebug")
     set -euo pipefail
     export ANDROID_HOME=${ANDROID_HOME:-$HOME/Android/Sdk} ANDROID_ADB_SERVER_PORT=5038
     export ANDROID_SERIAL=emulator-5560 ADB=$ANDROID_HOME/platform-tools/adb

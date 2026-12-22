@@ -59,6 +59,7 @@ data class RemoteLayout(val pieces: List<Piece>) {
         override fun at(column: Int, row: Int) = copy(column = column, row = row)
         override fun resized(column: Int, row: Int, width: Int, height: Int) =
             if (width == height && width in PAD_SIZES) copy(column = column, row = row, size = width) else null
+        fun code(direction: Direction) = if (mode == Mode.BUTTONS) binding(direction).code else direction.key
         fun binding(direction: Direction) = bindings[direction] ?: Binding.of(direction)
     }
 

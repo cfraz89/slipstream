@@ -12,19 +12,19 @@ class RefreshedTest {
     private val loads = AtomicInteger()
     private val finished = AtomicInteger()
 
-    /** Per key, a permit per load allowed to finish. */
-    private val gates = ConcurrentHashMap<String, Semaphore>()
+    /** Per load, numbered from 1 in the order they start, a permit to finish. */
+    private val gates = ConcurrentHashMap<Int, Semaphore>()
     private val failure = IllegalStateException("no")
 
-    private fun gate(key: String) = gates.computeIfAbsent(key) { Semaphore(0) }
+    private fun gate(n: Int) = gates.computeIfAbsent(n) { Semaphore(0) }
 
-    private fun release(key: String = "a") = gate(key).release()
+    private fun release(n: Int) = gate(n).release()
 
-    /** Loads "key#n", n counting loads; key "bad" throws. */
+    /** Loads "key#n"; key "bad" throws. */
     private fun refreshed(staleMs: Long = 60_000) = Refreshed<String, String>("test", staleMs) { key ->
         val n = loads.incrementAndGet()
         try {
-            assertTrue("load released", gate(key).tryAcquire(WAIT_MS, TimeUnit.MILLISECONDS))
+            assertTrue("load $n released", gate(n).tryAcquire(WAIT_MS, TimeUnit.MILLISECONDS))
             if (key == "bad") throw failure
             "$key#$n"
         } finally {
@@ -39,6 +39,10 @@ class RefreshedTest {
             Thread.sleep(POLL_MS)
         }
     }
+
+    /** [key]'s value, once its load has started as load [n]. */
+    private fun Refreshed<String, String>.start(key: String, n: Int): Loadable<String> =
+        get(key).also { await("load $n started") { loads.get() == n } }
 
     private fun Refreshed<String, String>.awaitValue(key: String, value: Loadable<String>) =
         await("$key gives $value") { get(key) == value }
@@ -56,19 +60,18 @@ class RefreshedTest {
     @Test
     fun loadingUntilTheLoadFinishes() {
         val r = refreshed()
-        assertEquals(Loadable.Loading, r.get("a"))
-        release()
+        assertEquals(Loadable.Loading, r.start("a", 1))
+        release(1)
         r.awaitValue("a", Loadable.Loaded("a#1"))
     }
 
     @Test
     fun oneLoadAtATime() {
         val r = refreshed()
-        r.get("a")
-        await("load started") { loads.get() == 1 }
+        r.start("a", 1)
         assertEquals(Loadable.Loading, r.get("a"))
         assertEquals(Loadable.Loading, r.get("a"))
-        release()
+        release(1)
         r.awaitValue("a", Loadable.Loaded("a#1"))
         assertEquals(1, loads.get())
     }
@@ -76,8 +79,8 @@ class RefreshedTest {
     @Test
     fun aFreshResultIsKept() {
         val r = refreshed()
-        r.get("a")
-        release()
+        r.start("a", 1)
+        release(1)
         r.awaitValue("a", Loadable.Loaded("a#1"))
         Thread.sleep(POLL_MS * 2)
         assertEquals(Loadable.Loaded("a#1"), r.get("a"))
@@ -87,75 +90,69 @@ class RefreshedTest {
     @Test
     fun aStaleResultReloadsWhileStillGiven() {
         val r = refreshed(staleMs = STALE_MS)
-        r.get("a")
-        release()
+        r.start("a", 1)
+        release(1)
         r.awaitValue("a", Loadable.Loaded("a#1"))
         Thread.sleep(STALE_MS * 2)
+        assertEquals(Loadable.Loaded("a#1"), r.start("a", 2))
         assertEquals(Loadable.Loaded("a#1"), r.get("a"))
-        await("reload started") { loads.get() == 2 }
-        assertEquals(Loadable.Loaded("a#1"), r.get("a"))
-        release()
+        release(2)
         r.awaitValue("a", Loadable.Loaded("a#2"))
     }
 
     @Test
     fun expireReloadsOnTheNextGet() {
         val r = refreshed()
-        r.get("a")
-        release()
+        r.start("a", 1)
+        release(1)
         r.awaitValue("a", Loadable.Loaded("a#1"))
         r.expire()
-        assertEquals(Loadable.Loaded("a#1"), r.get("a"))
-        await("reload started") { loads.get() == 2 }
-        release()
+        assertEquals(Loadable.Loaded("a#1"), r.start("a", 2))
+        release(2)
         r.awaitValue("a", Loadable.Loaded("a#2"))
     }
 
     @Test
     fun aNewKeyLoadsAtOnceAndALateOldLoadIsDropped() {
         val r = refreshed()
-        r.get("a")
-        assertEquals(Loadable.Loading, r.get("b"))
-        await("b's load started with a's held") { loads.get() == 2 }
-        release("b")
+        r.start("a", 1)
+        assertEquals(Loadable.Loading, r.start("b", 2))
+        release(2)
         r.awaitValue("b", Loadable.Loaded("b#2"))
-        release("a")
+        release(1)
         assertEquals(Loadable.Loaded("b#2"), r.settle("b", finishedLoads = 2))
     }
 
     @Test
     fun aNewKeyIsUnaffectedWhicheverLoadFinishesFirst() {
         val r = refreshed()
-        r.get("a")
-        assertEquals(Loadable.Loading, r.get("b"))
-        await("both loads started") { loads.get() == 2 }
-        release("a")
+        r.start("a", 1)
+        r.start("b", 2)
+        release(1)
         await("a's load finished") { finished.get() == 1 }
         assertEquals(Loadable.Loading, r.get("b"))
-        release("b")
+        release(2)
         assertEquals(Loadable.Loaded("b#2"), r.settle("b", finishedLoads = 2))
     }
 
     @Test
-    fun goingBackToAKeyEndsWithItsOwnValue() {
+    fun goingBackToAKeyEndsWithItsLatestLoad() {
         val r = refreshed()
-        r.get("a")
-        r.get("b")
-        assertEquals(Loadable.Loading, r.get("a"))
-        await("three loads started") { loads.get() == 3 }
-        release("b")
-        release("a")
-        release("a")
-        val value = r.settle("a", finishedLoads = 3)
-        assertTrue("a ends with $value", value.getOrNull()?.startsWith("a#") == true)
-        assertEquals(3, loads.get())
+        r.start("a", 1)
+        r.start("b", 2)
+        assertEquals(Loadable.Loading, r.start("a", 3))
+        release(2)
+        release(3)
+        r.awaitValue("a", Loadable.Loaded("a#3"))
+        release(1)
+        assertEquals(Loadable.Loaded("a#3"), r.settle("a", finishedLoads = 3))
     }
 
     @Test
     fun aThrowingLoadFails() {
         val r = refreshed()
-        r.get("bad")
-        release("bad")
+        r.start("bad", 1)
+        release(1)
         r.awaitValue("bad", Loadable.Failed(failure))
     }
 

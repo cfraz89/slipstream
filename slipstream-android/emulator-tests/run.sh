@@ -40,9 +40,9 @@ report() {
 
 instrument() {
     local out
-    out=$("$adb" shell am instrument -w -r "$@" | tr -d '\r')
+    out=$("$adb" shell am instrument -w -r "$@" | tr -d '\r') || { report <<<"$out" >&2; return 1; }
     report <<<"$out" >&2
-    grep '^OK (' <<<"$out" >/dev/null
+    grep -E '^OK \([1-9][0-9]* tests?\)$' <<<"$out" >/dev/null
 }
 
 # Opened up front: the app opening it restarts adbd, killing am instrument.
@@ -76,7 +76,13 @@ freeform() {
     on || { echo "Freeform support didn't survive the reboot" >&2; return 1; }
 }
 
-"$adb" wait-for-device
+"$adb" wait-for-device || exit 1
+api=$("$adb" shell getprop ro.build.version.sdk | tr -d '\r') || exit 1
+echo "Running on Android API $api" >&2
+if [[ -n ${API:-} && $api != "${API%%.*}" ]]; then
+    echo "Expected API $API, got $api" >&2
+    exit 1
+fi
 freeform || exit 1
 failed=()
 for suite in $suites; do

@@ -73,7 +73,7 @@ android {
         // CI's build number, and a version other than versionName for dev and beta builds.
         System.getenv("SLIPSTREAM_BUILD")?.takeIf { it.isNotEmpty() }?.let { versionCode = it.toInt() }
         System.getenv("SLIPSTREAM_VERSION")?.takeIf { it.isNotEmpty() }?.let { versionName = it }
-        ndk.abiFilters += "arm64-v8a"
+        ndk.abiFilters += rootProject.extra["abi"] as String
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures {
@@ -134,6 +134,7 @@ dependencies {
     protoc("com.google.protobuf:protoc:${libs.versions.protobuf.get()}:linux-x86_64@exe")
 
     androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.ext.junit)
 
     testImplementation(libs.junit)

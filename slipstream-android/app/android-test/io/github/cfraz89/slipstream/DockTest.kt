@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.DOCKED
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.WIDTH
+import io.github.cfraz89.slipstream.launcher.HomeBars
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -38,7 +39,14 @@ class DockTest {
         home.awaitDocked()
         Variant.switchTo(home.context, DOCKED)
         home.waitFor("$DOCKED fullscreen") { home.bounds(DOCKED)?.let { it.width() > WIDTH / 2 } == true }
-        home.waitFor("home covered") { Shell.coversHome() }
+        home.waitFor("home covered") { Shell.coversHome() && HomeBars.current?.covered?.value == true }
+        val recent = Shell.recentApps()
+        assertTrue(DOCKED in recent)
+        assertTrue(Variant.APP_ID !in recent)
+        Variant.allApps()
+        home.waitFor("drawer over $DOCKED") { HomeBars.drawerOpen && Shell.coversHome() }
+        Variant.allApps()
+        home.waitFor("drawer closed over $DOCKED") { !HomeBars.drawerOpen && Shell.coversHome() }
     }
 
     private companion object {
