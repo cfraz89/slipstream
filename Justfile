@@ -174,12 +174,6 @@ slipstream-emulator-test *suites: (_gradle "-Pemulator" ":slipstream:assembleDeb
         target/gradle/slipstream/outputs/apk/androidTest/debug/slipstream-debug-androidTest.apk \
         target/gradle/scenarios/outputs/apk/debug/scenarios-debug.apk {{suites}}
 
-# Motopod, the app in motopod's image, into target/Motopod.apk. Needs motopod's `just platform-sdk`
-# once, for the framework and platform key. Installs over the image's copy: adb install -r.
-motopod: (_gradle ":motopod:motopodApk")
-    cp target/gradle/motopod/outputs/Motopod.apk target/Motopod.apk
-    ls -l target/Motopod.apk
-
 # Slipstream released: tags HEAD slipstream-v<versionName> and pushes the tag, and GitHub Actions
 # (.github/workflows/slipstream-release.yml) builds, signs and publishes it, where the app's update
 # check picks it up. Set versionName in slipstream-android/gradle/slipstream/build.gradle.kts to the
