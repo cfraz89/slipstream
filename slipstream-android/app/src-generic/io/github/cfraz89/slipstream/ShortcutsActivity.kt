@@ -2,18 +2,17 @@ package io.github.cfraz89.slipstream
 
 import android.content.ComponentName
 import android.content.Intent
-import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -53,49 +52,46 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** Home's shortcuts, which its grid shows row by row in this order. */
-class ShortcutsActivity : ComponentActivity(), ProfileEditor {
-    override val editingProfile: String? get() = intent.getStringExtra(Profiles.EXTRA_PROFILE)
+@Composable
+fun FavouritesEditor(context: android.content.Context) {
+    remember(context) { Favourites(context) }.Content()
+}
 
-    private val shortcuts = mutableStateListOf<ComponentName>()
+private class Favourites(private val context: android.content.Context) {
+    private val shortcuts = mutableStateListOf<ComponentName>().apply { addAll(ShortcutStore.all(context)) }
     private val snackbars = SnackbarHostState()
+    private val packageManager get() = context.packageManager
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        window.setDecorFitsSystemWindows(false)
-        shortcuts += ShortcutStore.all(this)
-        save()
-        setContent {
-            SlipstreamTheme {
-                val add = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-                    val pkg = result.data?.getStringExtra(AppPickerActivity.EXTRA_PACKAGE) ?: return@rememberLauncherForActivityResult
-                    packageManager.getLaunchIntentForPackage(pkg)?.component?.takeIf { it !in shortcuts }?.let {
-                        shortcuts += it
-                        save()
-                    }
-                }
-                Box(Modifier.fillMaxSize()) {
-                    Page({ TopBar("Favourites", onBack = { finish() }) }) {
-                        HeadingNote("Shown on home in this order. Drag to reorder, swipe away to remove.")
-                        if (shortcuts.isNotEmpty()) SectionCard(MaterialTheme.colorScheme.surfaceContainer) { List() }
-                        // Clear of the button.
-                        Spacer(Modifier.height(80.dp))
-                    }
-                    ExtendedFloatingActionButton(
-                        { Text("Add favourite") },
-                        { Icon(painterResource(R.drawable.ic_sl_add), null) },
-                        {
-                            add.launch(
-                                Profiles.editing(this@ShortcutsActivity, Intent(this@ShortcutsActivity, AppPickerActivity::class.java))
-                                    .putExtra(AppPickerActivity.EXTRA_CURRENT, null as String?),
-                            )
-                        },
-                        Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                    )
-                    SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
-                }
+    @Composable
+    fun Content() {
+        val add = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val pkg = result.data?.getStringExtra(AppPickerActivity.EXTRA_PACKAGE) ?: return@rememberLauncherForActivityResult
+            packageManager.getLaunchIntentForPackage(pkg)?.component?.takeIf { it !in shortcuts }?.let {
+                shortcuts += it
+                save()
             }
+        }
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                HeadingNote("Shown on home in this order. Drag to reorder, swipe away to remove.")
+                if (shortcuts.isNotEmpty()) SectionCard(MaterialTheme.colorScheme.surfaceContainer) { List() }
+                // Clear of the button.
+                Spacer(Modifier.height(80.dp))
+            }
+            ExtendedFloatingActionButton(
+                { Text("Add favourite") },
+                { Icon(painterResource(R.drawable.ic_sl_add), null) },
+                {
+                    add.launch(
+                        Profiles.editing(context, Intent(context, AppPickerActivity::class.java))
+                            .putExtra(AppPickerActivity.EXTRA_CURRENT, null as String?),
+                    )
+                },
+                Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter))
         }
     }
 
@@ -170,7 +166,7 @@ class ShortcutsActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    private fun save() = ShortcutStore.setAll(this, shortcuts.toList())
+    private fun save() = ShortcutStore.setAll(context, shortcuts.toList())
 
     private fun label(component: ComponentName): String? =
         runCatching { packageManager.getActivityInfo(component, 0).loadLabel(packageManager).toString() }.getOrNull()

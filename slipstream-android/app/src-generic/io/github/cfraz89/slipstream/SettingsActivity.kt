@@ -1,8 +1,6 @@
 package io.github.cfraz89.slipstream
 
 import android.Manifest
-import android.content.Intent
-import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -15,7 +13,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.foundation.pager.HorizontalPager
@@ -33,9 +32,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.fillMaxSize
@@ -114,6 +110,15 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         UI("Slipstream UI", R.drawable.ic_sl_home),
     }
 
+    private enum class Editor(val title: String, val icon: Int) {
+        LAYOUT("Layout", R.drawable.ic_sl_split_side),
+        WALLPAPER("Wallpaper", R.drawable.ic_sl_wallpaper),
+        FAVOURITES("Favourites", R.drawable.ic_sl_shortcuts),
+        NAVBAR("Navbar", R.drawable.ic_sl_bar_edge),
+        CONTROLS("Controls", R.drawable.ic_sl_remote),
+        DISPLAY("Display", R.drawable.ic_sl_brightness),
+    }
+
     private var nav: NavHostController? = null
     override val editingProfile: String?
         get() = nav?.currentBackStackEntry?.takeIf { it.destination.route == PROFILE }?.arguments?.getString(ARG_ID)
@@ -130,7 +135,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         private const val MENU = "menu"
         private const val LOGGING = "logging"
         private const val UPDATES = "updates"
-        private const val FAVOURITES_SHOWN = 8
         /** A profile id to open straight into; back then closes settings. */
         const val EXTRA_PROFILE = "io.github.cfraz89.slipstream.settings.PROFILE"
         /** Likewise a head unit's address. */
@@ -411,13 +415,12 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         sectionNav = inner
         val entry by inner.currentBackStackEntryAsState()
         val section = Section.entries.firstOrNull { it.name == entry?.destination?.route }
-        val collapse = remember(id) { PreviewsCollapse() }
         // Outside the key, so typing doesn't rebuild under the text field.
         var title by remember(id) { mutableStateOf(Profiles.all(this).firstOrNull { it.id == id }?.name.orEmpty()) }
         fun up() {
             if (!inner.popBackStack()) back()
         }
-        Surface(Modifier.fillMaxSize().nestedScroll(collapse.connection), color = MaterialTheme.colorScheme.surface) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 key(revision, id) { Profiles.all(this@SettingsActivity).firstOrNull { it.id == id }?.let { profile ->
                     val isDefault = Profiles.default(this@SettingsActivity).id == profile.id
@@ -450,11 +453,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                             }
                         }
                         for (s in Section.entries) composable(s.name) {
-                            // Above the page's scroll, shrinking as it scrolls.
-                            Column {
-                                Previews(id, s, Modifier.padding(start = 32.dp, end = 32.dp, bottom = 12.dp), collapse, page = this@composable)
-                                MenuPage(id) { _, _ -> SectionContent(s) }
-                            }
+                            Workspace(id, s, this@composable)
                         }
                     }
                 }
@@ -475,64 +474,50 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** The first [FAVOURITES_SHOWN] favourites' icons, opening their editor. */
+    @OptIn(ExperimentalSharedTransitionApi::class)
     @Composable
-    private fun FavouritesCard() {
-        val context = this
-        val favourites = ShortcutStore.all(context)
-        val icons = remember(favourites) {
-            favourites.take(FAVOURITES_SHOWN).mapNotNull { runCatching { packageManager.getActivityIcon(it) }.getOrNull() }
+    private fun SharedTransitionScope.Workspace(id: String, section: Section, page: AnimatedVisibilityScope) {
+        val context = this@SettingsActivity
+        val tools = when (section) {
+            Section.UI -> listOf(Editor.LAYOUT, Editor.WALLPAPER, Editor.FAVOURITES, Editor.NAVBAR)
+            Section.REMOTE -> listOf(Editor.CONTROLS, Editor.DISPLAY)
         }
-        SectionCard(
-            MaterialTheme.colorScheme.surfaceContainer,
-            Modifier.clickable { startActivity(Profiles.editing(context, Intent(context, ShortcutsActivity::class.java))) },
-            PaddingValues(16.dp),
-        ) {
-            if (icons.isEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_sl_add), null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(12.dp))
-                    Text("Add favourites", color = MaterialTheme.colorScheme.primary)
+        var tool by rememberSaveable(id, section) { mutableStateOf(tools.first()) }
+        val panel = previewScreen ?: remember(id) { previewPanel(context, id) }
+        var draft by remember(tool) { mutableStateOf<List<List<RemoteControl>>?>(null) }
+        val navbar = remember(id) { NavbarSettings(ProfileContext(context, id)) }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val previewHeight = minOf(224.dp, maxHeight * 0.32f)
+            Column {
+                Box(Modifier.fillMaxWidth().height(previewHeight).padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
+                    Previews(
+                        id, section, Modifier.padding(horizontal = 24.dp), page,
+                        navbar = navbar, editingBar = tool == Editor.NAVBAR, draft = draft,
+                    )
                 }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    for (icon in icons) {
-                        Image(
-                            remember(icon) { icon.toBitmap().asImageBitmap() }, null,
-                            Modifier.weight(1f, fill = false).sizeIn(maxWidth = 44.dp, maxHeight = 44.dp).aspectRatio(1f),
-                        )
-                    }
-                    if (favourites.size > FAVOURITES_SHOWN) {
-                        Text("+${favourites.size - FAVOURITES_SHOWN}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                PrimaryTabRow(selectedTabIndex = tools.indexOf(tool), containerColor = MaterialTheme.colorScheme.surface) {
+                    tools.forEach { item ->
+                        Tab(tool == item, { tool = item }) {
+                            Icon(painterResource(item.icon), null, Modifier.padding(top = 8.dp).size(22.dp))
+                            Text(item.title, Modifier.padding(top = 4.dp, bottom = 8.dp), style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 }
-            }
-        }
-    }
-
-    private fun setNavbar(on: Boolean) {
-        Navbar.setOn(this, on)
-        Session.current?.navbarChanged()
-        revision++
-    }
-
-    @Composable
-    private fun SectionContent(section: Section) {
-        val card = MaterialTheme.colorScheme.surfaceContainer
-        when (section) {
-            Section.REMOTE -> {
-                Heading("Controls")
-                HeadingNote("What controls to show on the phone during a session")
-                RemoteCard()
-                Heading("Display")
-                SectionCard(card) { RemoteDim.SettingsRows { revision++ } }
-            }
-            Section.UI -> {
-                LauncherCard(this)
-                Heading("Favourites")
-                FavouritesCard()
-                Heading("Navbar")
-                NavbarCard()
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (tool) {
+                        Editor.NAVBAR -> navbar.Editor(panel)
+                        Editor.WALLPAPER -> WallpaperEditor(context)
+                        Editor.FAVOURITES -> FavouritesEditor(context)
+                        Editor.LAYOUT -> MenuPage(id) { _, _ -> LayoutEditor(context, panel) }
+                        Editor.CONTROLS -> MenuPage(id) { _, _ ->
+                            HeadingNote("Hold and drag controls to arrange them")
+                            RemoteEditor({ draft = it }) { revision++ }
+                        }
+                        Editor.DISPLAY -> MenuPage(id) { _, _ ->
+                            SectionCard(MaterialTheme.colorScheme.surfaceContainer) { RemoteDim.SettingsRows { revision++ } }
+                        }
+                    }
+                }
             }
         }
     }
@@ -614,11 +599,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         ),
     )
 
-    @Composable
-    private fun RemoteCard() {
-        RemoteEditor { revision++ }
-    }
-
     /** As cards on the menu; bare above a [section]. */
     @OptIn(ExperimentalSharedTransitionApi::class)
     @Composable
@@ -626,8 +606,10 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         id: String,
         section: Section?,
         modifier: Modifier = Modifier,
-        collapse: PreviewsCollapse? = null,
         page: AnimatedVisibilityScope,
+        navbar: NavbarSettings? = null,
+        editingBar: Boolean = false,
+        draft: List<List<RemoteControl>>? = null,
     ) {
         val context = remember(id) { ProfileContext(this@SettingsActivity, id) }
         @Composable
@@ -641,7 +623,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             showDisplay = section != Section.REMOTE,
             showPhone = section != Section.UI,
             labels = menu,
-            collapse = collapse,
             onDisplay = when {
                 !menu -> null
                 slipstream -> { -> openSection(Section.UI) }
@@ -652,11 +633,15 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             onScreen = { previewScreen = it },
             displayModifier = shared("display"),
             phoneModifier = shared("phone"),
+            phoneRevision = revision,
+            draft = draft,
+            navbar = navbar,
+            editingBar = editingBar,
         )
     }
 
-    /** The head unit screen the previews show, for the fullscreen preview. */
-    private var previewScreen: Pair<Int, Int>? = null
+    /** The head unit screen shared by the preview and editors. */
+    private var previewScreen by mutableStateOf<Pair<Int, Int>?>(null)
 
     private fun previewDisplay(id: String) {
         if (PhoneRemoteActivity.connected) {
@@ -669,45 +654,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     }
 
     private fun previewPhone(id: String) = PhoneRemoteActivity.preview(ProfileContext(this, id))
-
-    @Composable
-    private fun NavbarCard() {
-        val context = this
-        fun changed() {
-            Session.current?.navbarChanged()
-            revision++
-        }
-        val on = Navbar.isOn(context)
-        SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
-            ListItem(
-                checked = on,
-                onCheckedChange = { setNavbar(it) },
-                leadingContent = { GlyphBadge(R.drawable.ic_sl_screen) },
-                trailingContent = { RowSwitch(on) },
-                colors = ListItemDefaults.onCard(),
-            ) { Text("Show navbar") }
-            if (on) {
-                val ignores = Navbar.ignoresImmersive(context)
-                ListItem(
-                    checked = ignores,
-                    onCheckedChange = {
-                        Navbar.setIgnoresImmersive(context, it)
-                        changed()
-                    },
-                    leadingContent = { GlyphBadge(R.drawable.ic_sl_fullscreen) },
-                    supportingContent = { Text(if (ignores) "Navbar stays up" else "Navbar hides to a grip") },
-                    trailingContent = { RowSwitch(ignores) },
-                    colors = ListItemDefaults.onCard(),
-                ) { Text("Ignore immersive") }
-            }
-        }
-        if (on) {
-            Heading("Modules")
-            HeadingNote("Tap to arrange")
-            NavbarPreview()
-            NavbarFrame { revision++ }
-        }
-    }
 
     @Composable
     private fun HelpCard() {

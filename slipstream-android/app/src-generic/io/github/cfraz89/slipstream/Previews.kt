@@ -48,18 +48,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import android.media.Image
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.lerp
 import android.os.Handler
 import android.os.HandlerThread
 import java.util.concurrent.atomic.AtomicReference
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -74,6 +68,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import io.github.cfraz89.slipstream.launcher.LauncherPreview
+import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import io.github.cfraz89.slipstream.ui.R as UiR
 import android.content.pm.PackageManager
 import androidx.core.graphics.drawable.toBitmap
@@ -183,7 +178,10 @@ fun ProfilePreviews(
     showDisplay: Boolean = true,
     showPhone: Boolean = true,
     labels: Boolean = true,
-    collapse: PreviewsCollapse? = null,
+    phoneRevision: Int = 0,
+    draft: List<List<RemoteControl>>? = null,
+    navbar: NavbarSettings? = null,
+    editingBar: Boolean = false,
     /** Taps on the cards. */
     onDisplay: (() -> Unit)? = null,
     onPhone: (() -> Unit)? = null,
@@ -197,45 +195,46 @@ fun ProfilePreviews(
     val phone = config.screenWidthDp.toFloat() / config.screenHeightDp
     val id = remember { Profiles.currentId(context) }
     val screens = remember { previewScreens(context, id) }
-    var screen by remember { mutableStateOf(defaultScreen(screens, Bluetooth.lastUnit(context))) }
+    var address by rememberSaveable(id) { mutableStateOf(defaultScreen(screens, Bluetooth.lastUnit(context))?.address) }
+    val screen = screens.firstOrNull { it.address == address }
     val panel = screen?.size ?: remember { panelSize(context) }
     val panelAspect = panel.first / panel.second.toFloat()
     LaunchedEffect(screen) { onScreen(screen?.size) }
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val fraction = collapse?.fraction ?: 0f
         val carded = labels
         val inner = if (carded) maxWidth - CARD_PADDING * 2 else maxWidth
         // Its short side at most half the phone's.
         val shortest = minOf(config.screenWidthDp, config.screenHeightDp).dp / 2 / minOf(1f, panelAspect)
         val displayFull = minOf(inner / panelAspect, shortest)
         val phoneFull = maxWidth * PHONE_SHARE / phone
-        fun shrunk(full: Dp) = lerp(full, minOf(COLLAPSED, full), fraction)
-        if (collapse != null) {
-            val shrinks = listOfNotNull(
-                (displayFull - minOf(COLLAPSED, displayFull)).takeIf { showDisplay },
-                (phoneFull - minOf(COLLAPSED, phoneFull)).takeIf { showPhone },
-            )
-            val range = with(LocalDensity.current) { shrinks.fold(0.dp) { a, b -> a + b }.toPx() }
-            SideEffect { collapse.range = range }
-        }
+        fun fit(full: Dp) = minOf(full, maxHeight)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (showDisplay) PreviewCard(if (labels) "Head unit" else null, onDisplay) {
                 // Connected, the session keeps it current.
-                if (slipstream && !PhoneRemoteActivity.connected) RetakeOnChange(context, id, panel)
-                Box(displayModifier.height(shrunk(displayFull)).aspectRatio(panelAspect).clip(SHAPE).background(Color.Black)) {
+                val capture = if (slipstream && !editingBar && !PhoneRemoteActivity.connected) RetakeOnChange(context, id, panel) else null
+                Box(displayModifier.height(fit(displayFull)).aspectRatio(panelAspect).clip(SHAPE).background(Color.Black)) {
                     val still = DisplayStills.cached(context, id, panel)
-                    if (still != null) {
+                    if (navbar != null && (editingBar || capture is Loadable.Loading || capture is Loadable.Failed || still == null)) {
+                        navbar.Preview(panel)
+                    } else if (still != null) {
                         Image(still.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     } else if (!slipstream) {
                         AndroidAutoTile(context, Modifier.align(Alignment.Center))
+                    } else if (capture is Loadable.Loading) {
+                        Loader(Modifier.align(Alignment.Center), size = 32.dp)
+                    } else {
+                        Text(
+                            "No preview", Modifier.align(Alignment.Center),
+                            style = MaterialTheme.typography.labelMedium, color = Color.White,
+                        )
                     }
                     if (screens.isNotEmpty()) {
-                        ScreenPicker(screens, screen, Modifier.align(Alignment.TopStart).padding(6.dp)) { screen = it }
+                        ScreenPicker(screens, screen, Modifier.align(Alignment.TopStart).padding(6.dp)) { address = it.address }
                     }
                 }
             }
             if (showPhone) PreviewCard(if (labels) "Phone" else null, onPhone) {
-                PhoneThumbnail(context, phoneModifier.height(shrunk(phoneFull)).aspectRatio(phone).clip(SHAPE), null)
+                PhoneThumbnail(context, phoneModifier.height(fit(phoneFull)).aspectRatio(phone).clip(SHAPE), null, phoneRevision, draft)
             }
         }
     }
@@ -278,33 +277,6 @@ private fun AndroidAutoTile(context: Context, modifier: Modifier) {
         Text("Android Auto", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, color = Color.White)
     }
 }
-
-/** Shrinks [ProfilePreviews] as the page scrolls down, before the page itself moves. */
-class PreviewsCollapse {
-    /** Pixels between full and collapsed. */
-    var range by mutableFloatStateOf(0f)
-    private var offset by mutableFloatStateOf(0f)
-    val fraction get() = if (range <= 0f) 0f else (offset / range).coerceIn(0f, 1f)
-
-    val connection = object : NestedScrollConnection {
-        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-            if (available.y >= 0f) return Offset.Zero
-            val take = maxOf(available.y, offset - range)
-            offset -= take
-            return Offset(0f, take)
-        }
-
-        // Grows back only once the page is at its top.
-        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-            if (available.y <= 0f) return Offset.Zero
-            val take = minOf(available.y, offset)
-            offset -= take
-            return Offset(0f, take)
-        }
-    }
-}
-
-private val COLLAPSED = 128.dp
 
 /** Which of [screens] the head unit preview shows. */
 @Composable
@@ -361,35 +333,54 @@ private fun ScreenPicker(
 
 /** Retakes [id]'s still when its settings change, and on resume, after changes made elsewhere. */
 @Composable
-private fun RetakeOnChange(context: Context, id: String, panel: Pair<Int, Int>) {
+private fun RetakeOnChange(context: Context, id: String, panel: Pair<Int, Int>): Loadable<Unit> {
+    var capture by remember(id, panel) { mutableStateOf<Loadable<Unit>>(Loadable.Loading) }
     var changes by remember { mutableIntStateOf(0) }
     DisposableEffect(id) {
+        val favourites: () -> Unit = { changes++ }
+        ShortcutStore.listeners += favourites
         val prefs = Profiles.prefsOf(context, id)
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> changes++ }
         prefs.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        onDispose {
+            ShortcutStore.listeners -= favourites
+            prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        }
     }
     val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val resumed = state.isAtLeast(Lifecycle.State.RESUMED)
     LaunchedEffect(id, panel, changes, resumed) {
         if (!resumed) return@LaunchedEffect
+        capture = Loadable.Loading
         // Lets a run of changes settle into one retake.
         delay(RETAKE_DELAY_MS)
-        withContext(DisplayStills.dispatcher) { DisplayStills.take(context, id, panel) }
+        capture = withContext(DisplayStills.dispatcher) {
+            Loadable.of { checkNotNull(DisplayStills.take(context, id, panel)) }.map { Unit }
+        }
     }
+    return capture
 }
 
 private const val RETAKE_DELAY_MS = 300L
 
 /** The phone remote at the phone's size, scaled down and inert. */
 @Composable
-private fun PhoneThumbnail(context: Context, modifier: Modifier, onTap: (() -> Unit)?) {
+private fun PhoneThumbnail(
+    context: Context,
+    modifier: Modifier,
+    onTap: (() -> Unit)?,
+    revision: Int = 0,
+    draft: List<List<RemoteControl>>? = null,
+) {
     val tones = remember { RemoteTones(context) }
-    val scene by produceState<RemoteScene?>(null) { value = withContext(Dispatchers.IO) { RemoteScene.load(context, tones) } }
+    val scene by produceState<RemoteScene?>(null, revision) { value = withContext(Dispatchers.IO) { RemoteScene.load(context, tones) } }
     val config = LocalConfiguration.current
     val title = remember { Profiles.activeUnitName(context) ?: "Connected" }
     Box(modifier.background(tones.surface)) {
-        scene?.let { shown ->
+        scene?.let { saved ->
+            val shown = if (draft == null) saved else RemoteScene(
+                tones, draft, saved.layout, saved.shortcuts, draft.any { RemoteControl.APPS in it },
+            )
             Box(Modifier.scaledFrom(config.screenWidthDp.dp, config.screenHeightDp.dp)) {
                 RemoteControls(shown, Modifier.fillMaxSize()) { RemoteHeader(tones, title, it) }
             }

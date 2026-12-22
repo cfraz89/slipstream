@@ -51,18 +51,18 @@ fun headUnitsSummary(context: Context, id: String): String {
 /** Lets stepping or typing settle before it applies. */
 const val SCALE_SETTLE_MS = 400L
 
-private fun multiplier(percent: Int) = (percent / 100f).toString()
+fun scaleMultiplier(percent: Int) = (percent / 100f).toString().removeSuffix(".0")
 
 /** A percent [value] shown as a multiplier, stepped by [step] or typed. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ScaleField(value: Int, range: IntRange, step: Int, onChange: (Int) -> Unit) {
-    var typed by remember { mutableStateOf(multiplier(value)) }
+    var typed by remember { mutableStateOf(scaleMultiplier(value)) }
     fun step(by: Int) {
         // Onto the grid first, so a typed 1.3 steps to 1.25 or 1.5.
         val snapped = if (by > 0) (value / step + 1) * step else (value + step - 1) / step * step - step
         val next = snapped.coerceIn(range.first, range.last)
-        typed = multiplier(next)
+        typed = scaleMultiplier(next)
         onChange(next)
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -72,7 +72,7 @@ fun ScaleField(value: Int, range: IntRange, step: Int, onChange: (Int) -> Unit) 
         OutlinedTextField(
             typed,
             { text ->
-                typed = text.filter { it.isDigit() || it == '.' }.take(4)
+                typed = text.replace(',', '.').filter { it.isDigit() || it == '.' }.take(4)
                 typed.toFloatOrNull()?.let { (it * 100).roundToInt() }?.takeIf { it in range }?.let(onChange)
             },
             Modifier.width(96.dp).padding(horizontal = 8.dp),

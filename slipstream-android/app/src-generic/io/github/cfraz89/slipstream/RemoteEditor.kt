@@ -71,7 +71,7 @@ private sealed interface Drop {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RemoteEditor(onChanged: () -> Unit) {
+fun RemoteEditor(preview: (List<List<RemoteControl>>?) -> Unit, onChanged: () -> Unit) {
     val context = LocalContext.current
     val apps = SlipstreamMode.isOn(context)
     var rows by remember { mutableStateOf(RemoteControl.rows(context)) }
@@ -136,14 +136,18 @@ fun RemoteEditor(onChanged: () -> Unit) {
         onChanged()
     }
 
-    fun land(at: Drop, dragged: RemoteControl) {
+    fun proposed(at: Drop, dragged: RemoteControl): List<List<RemoteControl>> {
         val next = base().map { it.toMutableList() }.toMutableList()
         when (at) {
             is Drop.Join -> next[at.row].add(at.at.coerceAtMost(next[at.row].size), dragged)
             is Drop.NewRow -> next.add(at.at.coerceAtMost(next.size), mutableListOf(dragged))
             Drop.Hide -> {}
         }
-        save(next)
+        return next
+    }
+
+    androidx.compose.runtime.SideEffect {
+        preview(dragging?.let { control -> drop?.let { proposed(it, control) } })
     }
 
     LaunchedEffect(snapping, dragging) {
@@ -179,7 +183,7 @@ fun RemoteEditor(onChanged: () -> Unit) {
                 val control = dragging
                 val at = drop
                 snapping = true
-                if (control != null && at != null) land(at, control)
+                if (control != null && at != null) save(proposed(at, control))
                 dragging = null
                 drop = null
             },
@@ -343,7 +347,8 @@ private fun Tile(control: RemoteControl, modifier: Modifier, lifted: Boolean = f
             control.title,
             Modifier.weight(1f),
             color = tint,
-            maxLines = 1,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         if (onSettings != null) {

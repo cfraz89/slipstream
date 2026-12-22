@@ -111,8 +111,8 @@ object Navbar {
 
     /** From the bar's start; any number of spacers, each other module at most once. */
     fun modules(context: Context): List<Part> {
-        val saved = Variant.setting(context, KEY_MODULES, "")
-        val modules = if (saved.isEmpty()) {
+        val saved = Variant.prefs(context).getString(KEY_MODULES, null)
+        val modules = if (saved == null) {
             DEFAULT_MODULES.filter { it.shown(context) }
         } else {
             saved.split(',').mapNotNull { name -> Part.entries.firstOrNull { it.name == name } }

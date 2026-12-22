@@ -80,18 +80,16 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.res.stringResource
-import io.github.cfraz89.slipstream.launcher.Wallpapers
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
 @Composable
-fun LauncherCard(context: Context) {
-    Variant.homeAppToLayout(context)
+fun LayoutEditor(context: Context, panel: Pair<Int, Int>) {
     var sides by remember { mutableStateOf(List(Prefs.SIDES) { Prefs.side(context, it) }) }
     var resets by remember { mutableIntStateOf(0) }
-    Heading("Layout") {
+    Heading("Split") {
         ResetButton {
             Prefs.resetLayout(context)
             sides = List(Prefs.SIDES) { Prefs.side(context, it) }
@@ -100,17 +98,12 @@ fun LauncherCard(context: Context) {
         }
     }
     HeadingNote("Tap a side to change it, drag between them to resize")
-    key(resets) { LayoutCard(context, sides) { sides = it } }
-    Heading("Wallpaper")
-    WallpaperThumb(
-        context, Wallpapers.choice(context),
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp).clickable { context.startActivity(WallpapersActivity.intent(context)) },
-    )
+    key(resets) { LayoutCard(context, panel.first / panel.second.toFloat(), sides) { sides = it } }
 }
 
 /** Home's sides to tap and resize, with its orientations along the top and left. */
 @Composable
-private fun LayoutCard(context: Context, sides: List<String?>, onSides: (List<String?>) -> Unit) {
+private fun LayoutCard(context: Context, aspect: Float, sides: List<String?>, onSides: (List<String?>) -> Unit) {
     var layout by remember { mutableStateOf(Prefs.splitLayout(context)) }
     var picking by rememberSaveable { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf<Prefs.Panel?>(null) }
@@ -137,9 +130,6 @@ private fun LayoutCard(context: Context, sides: List<String?>, onSides: (List<St
         relayout()
     }
     SectionCard(MaterialTheme.colorScheme.surfaceContainer, padding = PaddingValues(16.dp)) {
-        val aspect = remember {
-            headUnitScreen(context, Profiles.currentId(context))?.let { (w, h) -> w / h.toFloat() } ?: SKETCH_ASPECT
-        }
         BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             val height = minOf((maxWidth - RULE - RULE_GAP) / aspect, LAYOUT_MAX_HEIGHT)
             val width = height * aspect
@@ -372,7 +362,5 @@ private fun WidgetSettingsList(context: Context, panel: Prefs.Panel) {
     }
 }
 
-/** Width over height, like most head units. */
-private const val SKETCH_ASPECT = 1.8f
 private val LAYOUT_MAX_HEIGHT = 360.dp
 

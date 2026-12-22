@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.TextUnit
 import io.github.cfraz89.slipstream.launcher.HomeActivity
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.Prefs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -408,8 +409,7 @@ object BarWindow {
 
         /** [Navbar.modules] in order, the flexible ones sharing the room the rest leave. */
         @Composable
-        private fun NavbarContent(bar: Navbar.Bar) {
-            val modules = state.modules
+        fun NavbarContent(bar: Navbar.Bar, modules: List<Navbar.Part> = state.modules) {
             val end = endInset(bar)
             val none = 0f.dp()
             val inset = { part: Navbar.Part? -> if (part != null && part.status) end else none }
@@ -434,7 +434,7 @@ object BarWindow {
 
         /** Between [previous] and [part] when both are status modules. */
         @Composable
-        fun Gap(bar: Navbar.Bar, previous: Navbar.Part?, part: Navbar.Part) {
+        private fun Gap(bar: Navbar.Bar, previous: Navbar.Part?, part: Navbar.Part) {
             if (previous?.status != true || !part.status) return
             val h = Navbar.contentHeight(bar.thickness, bar.padding).toFloat()
             Spacer(Modifier.size((h * if (bar.vertical) STACKED_GAP else 0.4f).dp()))
@@ -442,18 +442,21 @@ object BarWindow {
 
         /** Between a status module and the bar's end. */
         @Composable
-        fun endInset(bar: Navbar.Bar): Dp {
+        private fun endInset(bar: Navbar.Bar): Dp {
             val h = Navbar.contentHeight(bar.thickness, bar.padding).toFloat()
             return (h * if (bar.vertical) STACKED_STATUS_END else STATUS_END).dp()
         }
 
         private fun homeButton() = if (state.covered.value) HomeBars.Focus.Home else HomeBars.Focus.Apps
 
+        val temperature get() = state.status?.temperature
+
         /** One module as the bar draws it; a flexible one fills [modifier]. */
         @Composable
         fun Module(bar: Navbar.Bar, part: Navbar.Part, modifier: Modifier = Modifier) {
             val h = Navbar.contentHeight(bar.thickness, bar.padding).toFloat()
             val stacked = bar.vertical
+            val iconHeight = (h * LocalBarScale.current).roundToInt()
             val status = state.status
             val text = TextStyle(color = Color(Navbar.FOREGROUND), fontSize = (h * if (stacked) 0.3f else 0.36f).sp())
             when (part) {
@@ -482,7 +485,7 @@ object BarWindow {
                     }
                     Canvas(Modifier.width(Navbar.signalWidth(h.toInt()).dp()).height((h * 0.4f).dp())) {
                         drawIntoCanvas {
-                            Navbar.drawSignal(it.nativeCanvas, size.width, size.height / 2, h.toInt(), status?.signal, Navbar.FOREGROUND)
+                            Navbar.drawSignal(it.nativeCanvas, size.width, size.height / 2, iconHeight, status?.signal, Navbar.FOREGROUND)
                         }
                     }
                 }
@@ -490,7 +493,7 @@ object BarWindow {
                     val icon: @Composable () -> Unit = {
                         Canvas(Modifier.width(Navbar.batteryWidth(h.toInt()).dp()).height((h * 0.36f).dp())) {
                             if (status != null) drawIntoCanvas {
-                                Navbar.drawBattery(it.nativeCanvas, size.width, size.height / 2, h.toInt(), status, Navbar.FOREGROUND)
+                                Navbar.drawBattery(it.nativeCanvas, size.width, size.height / 2, iconHeight, status, Navbar.FOREGROUND)
                             }
                         }
                     }
