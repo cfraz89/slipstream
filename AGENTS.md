@@ -46,6 +46,8 @@ AI attribution trailers.
 - `just test` and `just test-run` for the Linux side; see `docs/tooling.md`.
 
 ## On a device
+- After Android app changes, default to installing the updated build on the user's connected
+  phone for inspection. Preserve app data and verify the installed APK.
 - The app's log file reads stale over adb. Live lines are in `/data/local/tmp/slipstream-system.log*`,
   written by the shell server.
 - The session display outlives a session. Only `state ON` on the "slipstream" display in
