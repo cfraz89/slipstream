@@ -2,7 +2,6 @@ package io.github.cfraz89.slipstream
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.util.Log
 
 /** Slipstream mode or Android Auto, per profile and switchable mid-session; plus the listening switch. */
@@ -25,8 +24,7 @@ object SlipstreamMode {
     fun name(context: Context) = if (isOn(context)) "Slipstream mode" else "Android Auto"
 
     /** What a connected-device foreground service needs to start. */
-    fun ready(context: Context) =
-        SettingsActivity.PERMISSIONS.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+    fun ready(context: Context) = SetupIssue.permissionsGranted(context)
 
     /** Disconnect turns it off. */
     fun isListening(context: Context) = Profiles.global(context).getBoolean("listening", true)
