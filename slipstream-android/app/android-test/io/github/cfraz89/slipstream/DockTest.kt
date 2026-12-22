@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.DOCKED
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.WIDTH
+import io.github.cfraz89.slipstream.launcher.AllAppsActivity
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -37,18 +38,17 @@ class DockTest {
     @Test
     fun switchingToItFromTheTaskbarMakesItFullscreen() {
         home.awaitDocked()
-        HeadUnitDisplay.switchTo(home.context, DOCKED)
+        DeviceDisplay.switchTo(home.context, DOCKED)
         home.waitFor("$DOCKED fullscreen") { home.bounds(DOCKED)?.let { it.width() > WIDTH / 2 } == true }
         home.waitFor("home covered") { Shell.coversHome() && HomeBars.current?.covered?.value == true }
         val recent = Shell.recentApps()
         assertTrue(DOCKED in recent)
         assertTrue(APP_ID !in recent)
-        HeadUnitDisplay.allApps()
+        DeviceDisplay.allApps()
         home.waitFor("drawer over $DOCKED") {
-            (HomeBars.drawerOpen || home.taskVisible("${APP_ID}/${APP_ID}.launcher.AllAppsActivity")) &&
-                Shell.coversHome()
+            (HomeBars.drawerOpen || AllAppsActivity.isShowing) && Shell.coversHome()
         }
-        HeadUnitDisplay.allApps()
+        DeviceDisplay.allApps()
         home.waitFor("drawer closed over $DOCKED") {
             !HomeBars.drawerOpen &&
                 !home.taskVisible("${APP_ID}/${APP_ID}.launcher.AllAppsActivity") &&

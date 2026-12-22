@@ -107,7 +107,7 @@ class VirtualDevices(private val context: Context) {
             .redirectErrorStream(true).start()
         val out = process.inputStream.bufferedReader().use { it.readText() }.trim()
         process.waitFor()
-        Log.i(TAG, "Companion association for the head unit's display: $out")
+        Log.i(TAG, "Companion association for the device's display: $out")
         repeat(POLL_ATTEMPTS) {
             association()?.let { return it }
             Thread.sleep(POLL_MS)

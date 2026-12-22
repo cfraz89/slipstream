@@ -307,7 +307,7 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
         render(t.timestamp)
     }
 
-    /** The encoder only repeats a few frames, and units go black without frames. */
+    /** The encoder only repeats a few frames, and devices go black without frames. */
     private val idleRedraw = object : Runnable {
         override fun run() {
             if (texture == null) return

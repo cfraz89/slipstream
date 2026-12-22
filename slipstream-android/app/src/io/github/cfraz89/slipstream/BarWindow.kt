@@ -175,7 +175,7 @@ object BarWindow {
             },
         )
         val bars = HomeBars.Bars(
-            id, insets, panels, split, shown.covered, { HeadUnitDisplay.goHome(context) },
+            id, insets, panels, split, shown.covered, { DeviceDisplay.goHome(context) },
             { Session.current?.splitChanged() }, view,
         )
         main.post { HomeBars.current = bars }
@@ -205,7 +205,7 @@ object BarWindow {
 
     /** The collapsed navbar's [grip], with room inward for a gloved finger, in display pixels. */
     private fun edgeSwipe(context: Context, grip: Rect, view: Rect, shown: Shown): EdgeSwipe {
-        val px = ScreenStream.density(context, UnitSettings.current(context), null) / 160f
+        val px = ScreenStream.density(context, DevicePrefs.current(context), null) / 160f
         return EdgeSwipe(GripSwipe(grip, view, px), shown)
     }
 
@@ -469,7 +469,7 @@ object BarWindow {
             when (part) {
                 Navbar.Part.BUTTONS -> {
                     val buttons: @Composable () -> Unit = {
-                        Button(bar, h, R.drawable.ic_sl_nav_back, "Back", focus = HomeBars.Focus.Back) { HeadUnitDisplay.key(settings, Navbar.KEYCODE_BACK) }
+                        Button(bar, h, R.drawable.ic_sl_nav_back, "Back", focus = HomeBars.Focus.Back) { DeviceDisplay.key(settings, Navbar.KEYCODE_BACK) }
                         // On home, its docked apps included, it opens the app drawer.
                         val focus = homeButton()
                         val home = focus == HomeBars.Focus.Apps
@@ -478,7 +478,7 @@ object BarWindow {
                             bar, h, if (home) R.drawable.ic_sl_apps else R.drawable.ic_sl_nav_home, if (home) "Apps" else "Home", drawer,
                             focus,
                         ) {
-                            if (home) HeadUnitDisplay.allApps() else HeadUnitDisplay.goHome(settings)
+                            if (home) DeviceDisplay.allApps() else DeviceDisplay.goHome(settings)
                         }
                     }
                     if (stacked) Column(modifier) { buttons() } else Row(modifier.fillMaxHeight()) { buttons() }
@@ -591,7 +591,7 @@ object BarWindow {
                 val cells: @Composable () -> Unit = {
                     for (entry in apps) {
                         val focus = HomeBars.Focus.Entry(entry)
-                        Cell(bar, pitch, across, Taskbar.appOf(entry) == state.active, focus, { HeadUnitDisplay.switchTo(settings, entry) }) { size ->
+                        Cell(bar, pitch, across, Taskbar.appOf(entry) == state.active, focus, { DeviceDisplay.switchTo(settings, entry) }) { size ->
                             DrawableImage(Taskbar.icon(settings, entry), Modifier.size(size))
                         }
                     }
@@ -650,7 +650,7 @@ object BarWindow {
     }
 }
 
-/** Panel pixels to the bar's drawn size, for one drawn off the head unit. */
+/** Panel pixels to the bar's drawn size, for one drawn off the device. */
 val LocalBarScale = compositionLocalOf { 1f }
 
 @Composable

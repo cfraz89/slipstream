@@ -5,7 +5,7 @@ import android.util.Log
 import org.json.JSONObject
 
 /**
- * A head unit Slipstream has seen, with [name] as last seen and [label] as the user named it. [icon]
+ * A device Slipstream has seen, with [name] as last seen and [label] as the user named it. [icon]
  * is the user's pick; [identity] is how it identified itself over iAP2. [screen] is its view's size as
  * last streamed to. [androidAuto] is null until seen or set.
  */
@@ -24,7 +24,7 @@ data class KnownDevice(
     val shownIcon: DeviceIcon get() = icon ?: DeviceIcon.guess(listOfNotNull(name, identity).joinToString(" "))
 }
 
-/** Which head units may connect. Each starts disabled until the user enables it. */
+/** Which devices may connect. Each starts disabled until the user enables it. */
 object Devices {
     private const val TAG = "slipstream"
     private const val KEY = "devices"
@@ -69,7 +69,7 @@ object Devices {
     fun androidAuto(context: Context, address: String): Boolean =
         read(context).any { it.address.equals(address, ignoreCase = true) && it.androidAuto == true }
 
-    /** Marks a listed unit as taking Android Auto, unless the user has said otherwise. */
+    /** Marks a listed device as taking Android Auto, unless the user has said otherwise. */
     fun sawAndroidAuto(context: Context, address: String, how: String) {
         val device = read(context).firstOrNull { it.address.equals(address, ignoreCase = true) } ?: return
         if (device.androidAuto != null) return
@@ -77,7 +77,7 @@ object Devices {
         update(context, address) { it!!.copy(androidAuto = true) }
     }
 
-    /** A unit not yet listed may take Android Auto the moment it pairs. */
+    /** A device not yet listed may take Android Auto the moment it pairs. */
     fun suppressesAndroidAuto(context: Context, address: String?): Boolean {
         val device = address?.let { a -> read(context).firstOrNull { it.address.equals(a, ignoreCase = true) } }
             ?: return true
@@ -128,7 +128,7 @@ object Devices {
     }
 
     /**
-     * Updates start with the head units the app connected to before, enabled. Written once; waits
+     * Updates start with the devices the app connected to before, enabled. Written once; waits
      * while Bluetooth can't be read.
      */
     private fun carriedOver(context: Context): List<KnownDevice> {

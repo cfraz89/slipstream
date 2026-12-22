@@ -48,7 +48,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.cfraz89.slipstream.ui.R as UiR
 
-/** Every head unit seen or paired. */
+/** Every device seen or paired. */
 fun listedDevices(context: Context): List<KnownDevice> {
     val known = Devices.all(context)
     return known + pairedDevices(context)
@@ -117,11 +117,11 @@ fun NoDevices() {
 fun ProfilesList(context: Context, onOpen: (String) -> Unit) {
     val default = Profiles.default(context).id
     for (profile in Profiles.all(context)) {
-        val units = if (profile.id == default) null else headUnitsSummary(context, profile.id)
+        val devices = if (profile.id == default) null else devicesSummary(context, profile.id)
         ListItem(
             onClick = { onOpen(profile.id) },
             leadingContent = { ProfileMiniature(context, profile.id) },
-            supportingContent = units?.let {
+            supportingContent = devices?.let {
                 {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(UiR.drawable.ic_sl_bluetooth), null, Modifier.size(16.dp))
@@ -148,7 +148,7 @@ fun setDeviceEnabled(context: Context, device: KnownDevice, enabled: Boolean) {
     Devices.setEnabled(context, device.address, device.name, enabled)
 }
 
-/** The name saves as it's typed; blank goes back to the head unit's own. */
+/** The name saves as it's typed; blank goes back to the device's own. */
 @Composable
 fun DeviceSettings(
     context: Context,
@@ -211,7 +211,7 @@ fun DeviceSettings(
                 val cardWidth = (maxWidth - CARD_GAP) / 2
                 val miniature = cardWidth - CARD_PADDING * 2
                 val profiles = Profiles.all(context)
-                // This head unit's screen, else each profile's own.
+                // This device's screen, else each profile's own.
                 val panels = profiles.associate { it.id to (device.screen ?: previewPanel(context, it.id)) }
                 val tallest = panels.values.maxOf { miniatureHeight(config, miniature, it) }
                 val cardHeight = CARD_PADDING * 2 + tallest + CARD_NAME
@@ -241,7 +241,7 @@ fun DeviceSettings(
             }
         }
         Section("Display") {
-            SectionCard(MaterialTheme.colorScheme.surfaceContainer) { DeviceDisplay(context, device) }
+            SectionCard(MaterialTheme.colorScheme.surfaceContainer) { DeviceDisplaySettings(context, device) }
         }
         SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
             AndroidAutoRows(context, device, onChange)
@@ -324,7 +324,7 @@ private fun AndroidAutoRows(context: Context, device: KnownDevice, onChange: () 
             title = { Text("Suppress Android Auto") },
             text = {
                 Text(
-                    "Head units that support both CarPlay and Android Auto can latch onto Android Auto " +
+                    "Devices that support both CarPlay and Android Auto can latch onto Android Auto " +
                         "and stop offering CarPlay. Turning Android Auto off while Slipstream connects keeps " +
                         "CarPlay connecting reliably. It's turned back on once the connection ends.",
                 )

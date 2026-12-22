@@ -31,10 +31,10 @@ object HomeFocus {
         val out = HomeNavigation.key(HomeBars.focusState, action, down, panes(), navbar, !drawer && Shell.coversHome(), drawer)
         set(out.state)
         when (val effect = out.effect) {
-            FocusEffect.Back -> HeadUnitDisplay.key(context, KeyEvent.KEYCODE_BACK)
-            FocusEffect.GoHome -> HeadUnitDisplay.goHome(context)
-            FocusEffect.OpenDrawer -> HeadUnitDisplay.allApps()
-            is FocusEffect.Open -> HeadUnitDisplay.switchTo(context, effect.entry)
+            FocusEffect.Back -> DeviceDisplay.key(context, KeyEvent.KEYCODE_BACK)
+            FocusEffect.GoHome -> DeviceDisplay.goHome(context)
+            FocusEffect.OpenDrawer -> DeviceDisplay.allApps()
+            is FocusEffect.Open -> DeviceDisplay.switchTo(context, effect.entry)
             null -> {}
         }
         if (out.claimed && down) {

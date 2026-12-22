@@ -60,11 +60,11 @@ object Navbar {
         val length get() = if (vertical) rect.height() else rect.width()
     }
 
-    /** A view split between apps and the navbar, null when hidden; [display] is [apps] unless [HeadUnitDisplay.barsInDisplay]. */
+    /** A view split between apps and the navbar, null when hidden; [display] is [apps] unless [DeviceDisplay.barsInDisplay]. */
     data class Layout(val display: Rect, val bar: Bar?, val apps: Rect)
 
     /** [scale] as for [ScreenStream.density]. */
-    fun layout(context: Context, view: Rect, address: String? = UnitSettings.current(context), scale: Int? = null): Layout {
+    fun layout(context: Context, view: Rect, address: String? = DevicePrefs.current(context), scale: Int? = null): Layout {
         val apps = Rect(view)
         val thickness = thickness(context, address, scale)
         val margin = dockMargin(context, address, scale)
@@ -81,7 +81,7 @@ object Navbar {
             dock.inset(margin, margin)
             Bar(dock, edge == Edge.LEFT || edge == Edge.RIGHT, padding(context, address, scale))
         }
-        return Layout(if (HeadUnitDisplay.barsInDisplay(context)) Rect(view) else Rect(apps), bar, apps)
+        return Layout(if (DeviceDisplay.barsInDisplay(context)) Rect(view) else Rect(apps), bar, apps)
     }
 
     /** A module on the bar; [TASKBAR] and [SPACER] take the room the others leave. */
@@ -104,7 +104,7 @@ object Navbar {
         fun shown(context: Context) = Profiles.setting(context, pref, "true").toBoolean()
 
         /** The taskbar is drawn by the launcher, so only with the bars in the display. */
-        fun offered(context: Context) = this != TASKBAR || HeadUnitDisplay.barsInDisplay(context)
+        fun offered(context: Context) = this != TASKBAR || DeviceDisplay.barsInDisplay(context)
     }
 
     private const val KEY_MODULES = "navbar_modules"
@@ -147,7 +147,7 @@ object Navbar {
 
     /** Along [bar]'s edge of [view], [GRIP_DP] deep; in [view]'s coordinates. */
     fun grip(context: Context, bar: Bar, view: Rect): Rect {
-        val depth = (GRIP_DP * ScreenStream.density(context, UnitSettings.current(context), null) / 160f).roundToInt()
+        val depth = (GRIP_DP * ScreenStream.density(context, DevicePrefs.current(context), null) / 160f).roundToInt()
         val r = bar.rect
         return Rect(view).apply {
             when {
@@ -179,7 +179,7 @@ object Navbar {
     }
 
     /** At [size] percent, in panel pixels. */
-    fun thicknessAt(context: Context, size: Int, address: String? = UnitSettings.current(context), scale: Int? = null): Int {
+    fun thicknessAt(context: Context, size: Int, address: String? = DevicePrefs.current(context), scale: Int? = null): Int {
         val content = HEIGHT_DP * ScreenStream.density(context, address, scale) / 160f * size / 100
         return maxOf(MIN_HEIGHT, content.roundToInt() + 2 * padding(context, address, scale))
     }
@@ -189,7 +189,7 @@ object Navbar {
         edge.takeUnless { it == Edge.AUTO } ?: if (height > width) Edge.BOTTOM else Edge.LEFT
 
     /** Above and below the contents, in panel pixels. */
-    fun padding(context: Context, address: String? = UnitSettings.current(context), scale: Int? = null): Int =
+    fun padding(context: Context, address: String? = DevicePrefs.current(context), scale: Int? = null): Int =
         (PADDING_DP * ScreenStream.density(context, address, scale) / 160f).roundToInt()
 
     private const val PADDING_DP = 2
@@ -197,7 +197,7 @@ object Navbar {
     /** Around each bar, which floats as a dock. */
     private const val DOCK_MARGIN_DP = 6
 
-    fun dockMargin(context: Context, address: String? = UnitSettings.current(context), scale: Int? = null): Int =
+    fun dockMargin(context: Context, address: String? = DevicePrefs.current(context), scale: Int? = null): Int =
         (DOCK_MARGIN_DP * ScreenStream.density(context, address, scale) / 160f).roundToInt()
 
     /** [bar] with its margin, as [layout] took it off the view. */

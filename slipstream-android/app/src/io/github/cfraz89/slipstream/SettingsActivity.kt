@@ -138,7 +138,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         private const val UPDATES = "updates"
         /** A profile id to open straight into; back then closes settings. */
         const val EXTRA_PROFILE = "io.github.cfraz89.slipstream.settings.PROFILE"
-        /** Likewise a head unit's address. */
+        /** Likewise a device's address. */
         const val EXTRA_DEVICE = "io.github.cfraz89.slipstream.settings.DEVICE"
         /** Opens the issue report with this title. */
         const val EXTRA_REPORT = "io.github.cfraz89.slipstream.settings.REPORT"
@@ -381,7 +381,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                 DevicesList(devices) { openDevice(it) }
             }
             SettingsTab.PROFILES -> {
-                TabNote("The settings used for assigned head units.")
+                TabNote("The settings used for assigned devices.")
                 ProfilesList(this@SettingsActivity) { openProfile(it) }
             }
             SettingsTab.HELP -> HelpCard()
@@ -598,7 +598,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     private val MODES = listOf(
         Mode(
             true, "Slipstream", "Custom tablet UI, run full apps",
-            "Slipstream's own tablet-style UI on the head unit. Runs your full phone apps, side by side.",
+            "Slipstream's own tablet-style UI on the device. Runs your full phone apps, side by side.",
         ),
         Mode(
             false, "Android Auto", "Google's simplified UI, limited apps",
@@ -647,12 +647,12 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         )
     }
 
-    /** The head unit screen shared by the preview and editors. */
+    /** The device screen shared by the preview and editors. */
     private var previewScreen by mutableStateOf<Pair<Int, Int>?>(null)
 
     private fun previewDisplay(id: String) {
         if (PhoneRemoteActivity.connected) {
-            notify("Not while the head unit's connected")
+            notify("Not while the device's connected")
             return
         }
         DisplayStills.cancel()
@@ -876,7 +876,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                         checked = video,
                         onCheckedChange = { video = it },
                         supportingContent = {
-                            Text("The first seconds of the last few sessions, as sent to the head unit. Shows what was on screen.")
+                            Text("The first seconds of the last few sessions, as sent to the device. Shows what was on screen.")
                         },
                         trailingContent = { RowSwitch(video) },
                         colors = ListItemDefaults.onCard(),

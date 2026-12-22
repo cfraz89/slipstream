@@ -843,7 +843,7 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    /** On the head unit, where it's tapped. */
+    /** On the device, where it's tapped. */
     private fun open(item: Notifications.Item, displayId: Int) {
         val intent = item.open ?: return
         val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId)

@@ -137,7 +137,7 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
 
 /**
- * The main screen: connection state and setup issues while waiting, a remote for the head unit
+ * The main screen: connection state and setup issues while waiting, a remote for the device
  * during a session. Keeps the screen on while showing.
  */
 open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
@@ -160,7 +160,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             current.get()?.let { it.runOnUiThread { it.shownRemote = false } }
         }
 
-        private const val HEAD_UNIT_MS = 2_000L
+        private const val SETUP_POLL_MS = 2_000L
         private const val LOADING_MS = 300L
         /** Longest the launch screen is held; the loading arc takes over after. */
         private const val SPLASH_MS = 1_000L
@@ -212,14 +212,14 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private var shortcuts by mutableStateOf(emptyList<AppEntry>())
     private var allApps by mutableStateOf(appsCache.orEmpty())
     private var drawerOpen by mutableStateOf(false)
-    /** The head unit shows home; polled. */
+    /** The device shows home; polled. */
     private var atHome by mutableStateOf(false)
     private val shortcutsChanged: () -> Unit = {
         if (!background.isShutdown) background.execute { refreshLauncher() }
     }
     private var profile by mutableStateOf<Profile?>(null)
-    private var unitName by mutableStateOf<String?>(null)
-    private var unit by mutableStateOf<KnownDevice?>(null)
+    private var deviceName by mutableStateOf<String?>(null)
+    private var device by mutableStateOf<KnownDevice?>(null)
     /** Opened from settings outside a session. */
     private var preview = false
 
@@ -272,8 +272,8 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         super.onStart()
         if (!preview) Bluetooth.remoteShown(true)
         // Run now so it's queued ahead of onResume's slower background work.
-        main.removeCallbacks(pollHeadUnit)
-        pollHeadUnit.run()
+        main.removeCallbacks(pollSetup)
+        pollSetup.run()
     }
 
     /** Settings opened from here may have changed things. */
@@ -308,8 +308,8 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     }
 
     private fun refreshProfile() {
-        unitName = Profiles.activeUnitName(this)
-        unit = Profiles.activeUnitAddress()?.let { address ->
+        deviceName = Profiles.activeDeviceName(this)
+        device = Profiles.activeDeviceAddress()?.let { address ->
             Devices.all(this).firstOrNull { it.address.equals(address, ignoreCase = true) }
         }
         profile = Profiles.current(this)
@@ -347,11 +347,11 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     }
 
     override fun onStop() {
-        main.removeCallbacks(pollHeadUnit)
+        main.removeCallbacks(pollSetup)
         if (!preview) {
             Bluetooth.remoteShown(false)
-            // Units are only searched for while this shows.
-            NearbyUnits.removeAll(NearbyUnit.State.UNPAIRED)
+            // Devices are only searched for while this shows.
+            NearbyDevices.removeAll(NearbyDevice.State.UNPAIRED)
         }
         super.onStop()
     }
@@ -359,7 +359,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     override fun onDestroy() {
         if (current.get() === this) current = WeakReference(null)
         ShortcutStore.listeners -= shortcutsChanged
-        main.removeCallbacks(pollHeadUnit)
+        main.removeCallbacks(pollSetup)
         awake.stop()
         background.shutdown()
         polls.shutdown()
@@ -368,12 +368,12 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
     private fun send(code: Int, down: Boolean) {
         if (preview) return
-        // As the head unit's bar does: home's home key opens the app drawer.
+        // At home, the home key opens the app drawer.
         if (code == KEYCODE_HOME && atHome) {
-            if (!down) background.execute { HeadUnitDisplay.allApps() }
+            if (!down) background.execute { DeviceDisplay.allApps() }
             return
         }
-        background.execute { HeadUnitDisplay.remote(this, code, down) }
+        background.execute { DeviceDisplay.remote(this, code, down) }
     }
 
     private fun press(code: Int) {
@@ -381,26 +381,26 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         send(code, false)
     }
 
-    /** Names of the enabled head units; read in [onCreate]. */
+    /** Names of the enabled devices; read in [onCreate]. */
     private var listenedFor by mutableStateOf(emptyList<String>())
 
-    private fun listenedFor(): List<String> = Home.enabledUnits(this)
+    private fun listenedFor(): List<String> = Home.enabledDevices(this)
 
-    private fun pair(unit: NearbyUnit) {
-        // Android Auto takes a unit the moment it pairs.
-        AndroidAutoSwitch.update(this, unit.address)
-        val device = getSystemService(android.bluetooth.BluetoothManager::class.java).adapter.getRemoteDevice(unit.address)
+    private fun pair(device: NearbyDevice) {
+        // Android Auto takes a device the moment it pairs.
+        AndroidAutoSwitch.update(this, device.address)
+        val remote = getSystemService(android.bluetooth.BluetoothManager::class.java).adapter.getRemoteDevice(device.address)
         try {
-            if (device.createBond()) {
-                NearbyUnits.put(unit.copy(state = NearbyUnit.State.PAIRING))
+            if (remote.createBond()) {
+                NearbyDevices.put(device.copy(state = NearbyDevice.State.PAIRING))
                 // Pairing from here is consent to connect.
-                Devices.setEnabled(this, unit.address, unit.name, true)
+                Devices.setEnabled(this, device.address, device.name, true)
             } else {
-                NearbyUnits.remove(unit.address)
+                NearbyDevices.remove(device.address)
             }
         } catch (e: SecurityException) {
-            Log.w("slipstream", "Can't pair with ${unit.address}: ${e.message}")
-            NearbyUnits.remove(unit.address)
+            Log.w("slipstream", "Can't pair with ${device.address}: ${e.message}")
+            NearbyDevices.remove(device.address)
         }
     }
 
@@ -410,7 +410,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 .setAction(SlipstreamService.ACTION_ENABLE)
                 .putExtra(SlipstreamService.EXTRA_ADDRESS, address),
         )
-        NearbyUnits.remove(address, NearbyUnit.State.DISABLED)
+        NearbyDevices.remove(address, NearbyDevice.State.DISABLED)
         repoll()
     }
 
@@ -422,8 +422,8 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     }
 
     private fun repoll() {
-        main.removeCallbacks(pollHeadUnit)
-        main.post(pollHeadUnit)
+        main.removeCallbacks(pollSetup)
+        main.post(pollSetup)
     }
 
     @Deprecated("Deprecated in Java")
@@ -432,7 +432,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         recheck()
     }
 
-    private val pollHeadUnit = object : Runnable {
+    private val pollSetup = object : Runnable {
         override fun run() {
             // A poll's reply can post the next after onDestroy.
             if (polls.isShutdown) return
@@ -442,17 +442,17 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 val found = SetupActions.steps(this@PhoneRemoteActivity)
                 // The first list isn't settled until an automatic start has had its say.
                 val settled = !ServerStarter.starting
-                val units = listenedFor()
+                val devices = listenedFor()
                 val newer = if (preview) Loadable.Loaded(null) else Updates.available(this@PhoneRemoteActivity)
                 Log.d("slipstream", "Setup poll: ${found.map { steps -> steps.map { it.issue } }} in ${SystemClock.uptimeMillis() - startedAt}ms")
                 main.post {
                     listening = on
                     setup = if (!settled && setup is Loadable.Loading) Loadable.Loading else setup.updatedBy(found)
                     update = update.updatedBy(newer)
-                    listenedFor = units
+                    listenedFor = devices
                     val adapter = getSystemService(android.bluetooth.BluetoothManager::class.java).adapter
                     fun bond(address: String) = adapter.getRemoteDevice(address).bondState
-                    NearbyUnits.settle({ bond(it) == BluetoothDevice.BOND_BONDED }, { bond(it) == BluetoothDevice.BOND_BONDING })
+                    NearbyDevices.settle({ bond(it) == BluetoothDevice.BOND_BONDED }, { bond(it) == BluetoothDevice.BOND_BONDING })
                     if (!settled || found is Loadable.Loading) {
                         // Soon after this poll, not on a timer, so slow polls don't queue up.
                         main.removeCallbacks(this)
@@ -460,7 +460,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     }
                 }
             }
-            main.postDelayed(this, HEAD_UNIT_MS)
+            main.postDelayed(this, SETUP_POLL_MS)
         }
     }
 
@@ -472,7 +472,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 LaunchedEffect(connected) {
                     if (connected) shownRemote = true
                 }
-                // Taps must not take focus from the head unit; the drawer needs it for back.
+                // Taps must not take focus from the device; the drawer needs it for back.
                 val unfocusable = connected && !preview && !drawerOpen
                 LaunchedEffect(unfocusable) {
                     if (unfocusable) {
@@ -553,7 +553,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         )
     }
 
-    /** Opens on the head unit. */
+    /** Opens on the device. */
     @Composable
     private fun AllApps() {
         BackHandler { drawerOpen = false }
@@ -609,14 +609,14 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     @Composable
     private fun Header(shared: Shared, modifier: Modifier) = Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         RemoteHeader(
-            tones, unitName ?: "Connected", Modifier.fillMaxWidth(),
+            tones, deviceName ?: "Connected", Modifier.fillMaxWidth(),
             logo = Modifier.shared(shared, LOGO),
             titled = Modifier.shared(shared, STATUS),
             onEditProfile = profile?.id?.takeUnless { preview }?.let { id ->
                 { startActivity(Intent(this@PhoneRemoteActivity, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_PROFILE, id)) }
             },
-            device = unit?.shownIcon ?: DeviceIcon.SCREEN,
-            onDevice = unit?.address?.takeUnless { preview }?.let { address ->
+            device = device?.shownIcon ?: DeviceIcon.SCREEN,
+            onDevice = device?.address?.takeUnless { preview }?.let { address ->
                 {
                     startActivity(
                         Intent(this@PhoneRemoteActivity, SettingsActivity::class.java)
@@ -629,7 +629,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     finish()
                 } else {
                     ask = Ask(
-                        "Disconnect?", "Ends the session with ${unitName ?: "the head unit"}.",
+                        "Disconnect?", "Ends the session with ${deviceName ?: "the device"}.",
                         "Disconnect", ::disconnect, "Cancel", {},
                     )
                 }
@@ -675,7 +675,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         val home = Home.state(
             this, SessionStatus.current.text, SessionStatus.current.retryable, Bluetooth.pausedFor,
             setup.map { steps -> steps.map { it.issue.text } }, listenedFor, listening,
-            NearbyUnits.pairing(NearbyUnits.all)?.let { Devices.title(this, it.address, it.name) },
+            NearbyDevices.pairing(NearbyDevices.all)?.let { Devices.title(this, it.address, it.name) },
         )
         Column(Modifier.fillMaxSize().background(surface).safeDrawingPadding()) {
             HudAppBar(
@@ -804,14 +804,14 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     /** The notices, button and cards below the hint. */
     @Composable
     private fun Actions(home: HomeState) {
-        for (unit in NearbyUnits.offered(NearbyUnits.all, home.mode == HomeMode.WAITING)) {
-            val name = Devices.title(this@PhoneRemoteActivity, unit.address, unit.name)
-            when (unit.state) {
-                NearbyUnit.State.DISABLED ->
-                    Notice("$name (Disabled)", "Connect", icon = unitIcon(unit.address, name)) { enableDevice(unit.address) }
-                NearbyUnit.State.UNPAIRED ->
-                    Notice(name, "Pair and connect", icon = unitIcon(unit.address, name)) { pair(unit) }
-                NearbyUnit.State.PAIRING -> {}
+        for (nearby in NearbyDevices.offered(NearbyDevices.all, home.mode == HomeMode.WAITING)) {
+            val name = Devices.title(this@PhoneRemoteActivity, nearby.address, nearby.name)
+            when (nearby.state) {
+                NearbyDevice.State.DISABLED ->
+                    Notice("$name (Disabled)", "Connect", icon = deviceIcon(nearby.address, name)) { enableDevice(nearby.address) }
+                NearbyDevice.State.UNPAIRED ->
+                    Notice(name, "Pair and connect", icon = deviceIcon(nearby.address, name)) { pair(nearby) }
+                NearbyDevice.State.PAIRING -> {}
             }
         }
         home.action?.let { action ->
@@ -881,7 +881,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    private fun unitIcon(address: String, name: String): Int =
+    private fun deviceIcon(address: String, name: String): Int =
         (Devices.all(this).firstOrNull { it.address.equals(address, ignoreCase = true) }?.shownIcon ?: DeviceIcon.guess(name)).res
 
     /** With [action], [onTap] is its button's; else the whole notice's. */

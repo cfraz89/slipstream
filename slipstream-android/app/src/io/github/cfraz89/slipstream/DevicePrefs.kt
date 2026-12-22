@@ -3,18 +3,18 @@ package io.github.cfraz89.slipstream
 import android.content.Context
 import org.json.JSONObject
 
-/** Settings of a head unit's own screen, by its address. */
-object UnitSettings {
+/** Settings of a device's screen, by its address. */
+object DevicePrefs {
     private const val KEY = "unit_settings"
     private const val KEY_CARRIED = "unit_settings_carried"
 
-    /** Copied from each profile's prefs to its units on first read, then removed there. */
+    /** Copied from each profile's prefs to its devices on first read, then removed there. */
     private val CARRIED = listOf(
         ScreenStream.KEY_SCALE, ScreenStream.KEY_DENSITY, VideoInsets.KEY, VideoInsets.KEY_CUSTOM,
     )
 
-    /** The unit connected, else the last to link. */
-    fun current(context: Context): String? = Profiles.activeUnitAddress() ?: Bluetooth.lastUnit(context)
+    /** The device connected, else the last to link. */
+    fun current(context: Context): String? = Profiles.activeDeviceAddress() ?: Bluetooth.lastDevice(context)
 
     /** [address]'s value, else [Profiles.setting]'s. */
     fun get(context: Context, address: String?, key: String, fallback: String): String {
@@ -26,9 +26,9 @@ object UnitSettings {
     @Synchronized
     fun put(context: Context, address: String, key: String, value: String?) {
         val all = read(context)
-        val unit = all.optJSONObject(address.uppercase()) ?: JSONObject()
-        if (value == null) unit.remove(key) else unit.put(key, value)
-        all.put(address.uppercase(), unit)
+        val device = all.optJSONObject(address.uppercase()) ?: JSONObject()
+        if (value == null) device.remove(key) else device.put(key, value)
+        all.put(address.uppercase(), device)
         Profiles.global(context).edit().putString(KEY, all.toString()).apply()
     }
 
@@ -46,9 +46,9 @@ object UnitSettings {
             val addresses = Profiles.devicesOf(context, profile.id).map { it.address.uppercase() } +
                 if (profile.id == default) unassigned else emptyList()
             for (address in addresses) {
-                val unit = all.optJSONObject(address) ?: JSONObject()
-                for ((key, value) in values) if (!unit.has(key)) unit.put(key, value)
-                all.put(address, unit)
+                val device = all.optJSONObject(address) ?: JSONObject()
+                for ((key, value) in values) if (!device.has(key)) device.put(key, value)
+                all.put(address, device)
             }
             prefs.edit().apply { CARRIED.forEach(::remove) }.apply()
         }

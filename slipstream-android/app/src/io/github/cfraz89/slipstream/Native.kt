@@ -15,7 +15,7 @@ object Native {
 
         fun joinWifi(ssid: String, passphrase: String?, bssid: String?)
 
-        /** [dpi] is 0 when the unit doesn't report its size. */
+        /** [dpi] is 0 when the device doesn't report its size. */
         fun startVideo(
             width: Int, height: Int, fps: Int, viewX: Int, viewY: Int, viewWidth: Int,
             viewHeight: Int, hevc: Boolean, dpi: Float,

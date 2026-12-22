@@ -132,11 +132,11 @@ fun WallpaperEditor(context: Context) {
 
 }
 
-/** Width over height, like most head units. */
+/** Width over height, like most devices. */
 const val WALLPAPER_ASPECT = 1.8f
 private const val THUMB_WIDTH = 480
 
-/** [id] as [Wallpapers.choice] gives it, cropped to a head unit's shape; outlined when [selected]. */
+/** [id] as [Wallpapers.choice] gives it, cropped to a device's shape; outlined when [selected]. */
 @Composable
 fun WallpaperThumb(context: Context, id: String, modifier: Modifier = Modifier, selected: Boolean = false) {
     val image by produceState<ImageBitmap?>(null, id) {

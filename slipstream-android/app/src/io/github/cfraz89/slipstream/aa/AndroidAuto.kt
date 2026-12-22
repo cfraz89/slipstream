@@ -254,7 +254,7 @@ object AndroidAuto {
         )
     }
 
-    /** Explains a missing or stuck server on the head unit, which would otherwise show black. */
+    /** Explains a missing or stuck server on the device, which would otherwise show black. */
     private fun showNotice(target: Surface, headingText: String, stepsText: String): Boolean {
         val canvas = try {
             target.lockCanvas(null)
@@ -315,7 +315,7 @@ object AndroidAuto {
         started.start()
     }
 
-    /** The coded frame, the margins that crop it to the view's shape, and the unit's density in frame pixels. */
+    /** The coded frame, the margins that crop it to the view's shape, and the device's density in frame pixels. */
     private fun geometry(context: Context, width: Int, height: Int): AaGeometry {
         val portrait = height > width
         val (frameWidth, frameHeight) = if (portrait) 720 to 1280 else 1280 to 720

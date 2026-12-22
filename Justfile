@@ -1,10 +1,10 @@
 set dotenv-load
 
-# Is the targetedd unit reachable? 
+# Is the targeted device reachable?
 [script('bash')]
 reachable device=env('SLIPSTREAM.BLUETOOTH.DEVICE', ''):
     set -uo pipefail
-    if [ -z "{{device}}" ]; then echo "no head unit configured" >&2; exit 2; fi
+    if [ -z "{{device}}" ]; then echo "no device configured" >&2; exit 2; fi
     echo "Scanning for {{device}} ..." >&2
     if timeout 25s bluetoothctl --timeout 18 scan on 2>/dev/null | grep -qiF "{{device}}"; then
         echo "present" >&2
@@ -109,7 +109,7 @@ test-bin +flags="":
 test-proto +flags="":
     cargo test -p iap2-proto {{flags}} < /dev/null
 
-# The libslipstream unit tests (iAP2 session logic, against bytes captured from real head units).
+# The libslipstream unit tests (iAP2 session logic, against bytes captured from real devices).
 test-lib +flags="":
     {{toolbox_build}}cargo test -p libslipstream --lib {{flags}} < /dev/null
 

@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], application = Application::class)
 class HomeStateTest {
     private val context get() = RuntimeEnvironment.getApplication()
-    private val unit by lazy {
+    private val device by lazy {
         context.getSystemService(BluetoothManager::class.java)!!.adapter.getRemoteDevice("00:11:22:33:44:55")
     }
 
@@ -26,7 +26,7 @@ class HomeStateTest {
         setup: Loadable<List<String>> = Loadable.Loaded(emptyList()),
         enabled: Boolean = true,
         pairing: String? = null,
-    ) = Home.state(context, status, retryable, unit.takeIf { paused }, setup, emptyList(), enabled, pairing)
+    ) = Home.state(context, status, retryable, device.takeIf { paused }, setup, emptyList(), enabled, pairing)
 
     private fun issues(vararg texts: String) = Loadable.Loaded(texts.toList())
 
@@ -57,7 +57,7 @@ class HomeStateTest {
 
     @Test
     fun anyOtherStatusIsConnecting() {
-        assertEquals(HomeState(HomeMode.CONNECTING, "Connecting to Head Unit", null), state("Connecting to Head Unit"))
+        assertEquals(HomeState(HomeMode.CONNECTING, "Connecting to Dash", null), state("Connecting to Dash"))
     }
 
     @Test
@@ -67,7 +67,7 @@ class HomeStateTest {
 
     @Test
     fun pairingShowsAsConnecting() {
-        assertEquals(HomeState(HomeMode.CONNECTING, "Pairing with Head Unit", null), state(pairing = "Head Unit"))
+        assertEquals(HomeState(HomeMode.CONNECTING, "Pairing with Dash", null), state(pairing = "Dash"))
     }
 
     @Test

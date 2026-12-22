@@ -3,7 +3,7 @@
 The one place for how to work in this repo, for people and agents alike. `CLAUDE.md` only imports
 it; put new guidance here, not in agent-specific files or private notes.
 
-slipstream bridges a phone or desktop to a CarPlay head unit. The main target is a motorbike (a
+slipstream bridges a phone or desktop to a CarPlay device. The main target is a motorbike (a
 CFMoto 1000MT-X), so think gloves and glances; don't frame things in car terms.
 
 ## Code design
@@ -33,6 +33,9 @@ goes in `docs/`. Comments aren't evidence: verify claims against code, captures 
 ## Wording
 Compact UI copy reads as fragments, not full sentences, with no sublabel where the label speaks for
 itself. Keep the shape of copy you're given. Don't use "own" as an intensifier; name the thing.
+
+The CarPlay screen we connect to is a device, not a head unit; the phone is the phone. Exceptions:
+iAP2 code, where it's the accessory and the device is us, and Android Auto's head unit server.
 
 ## Commits
 Terse subject, one line where it suffices. A short body only for what the diff can't show. No

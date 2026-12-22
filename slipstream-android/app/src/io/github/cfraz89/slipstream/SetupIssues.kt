@@ -21,8 +21,8 @@ enum class SetupIssue(val text: String) {
     ANDROID_AUTO_SERVER("Android Auto server not running"),
     PERMISSIONS("Slipstream needs permissions"),
     BLUETOOTH_OFF("Bluetooth is off"),
-    TAILSCALE("Tailscale blocks the head unit: exclude Slipstream in split tunneling"),
-    VPN("A VPN blocks the head unit: exclude Slipstream, or turn it off"),
+    TAILSCALE("Tailscale blocks the device: exclude Slipstream in split tunneling"),
+    VPN("A VPN blocks the device: exclude Slipstream, or turn it off"),
     ;
 
     companion object {
@@ -67,7 +67,7 @@ enum class SetupIssue(val text: String) {
             // With the server these are fixed automatically.
             if (!served && !permissionsGranted(context)) issues += PERMISSIONS
             if (!bluetoothOn(context)) issues += BLUETOOTH_OFF
-            // Inside a VPN the app can't reach the head unit's WiFi.
+            // Inside a VPN the app can't reach the device's WiFi.
             if (inVpn(context)) {
                 issues += if (pm.getLaunchIntentForPackage(TAILSCALE_PACKAGE) != null) TAILSCALE else VPN
             }

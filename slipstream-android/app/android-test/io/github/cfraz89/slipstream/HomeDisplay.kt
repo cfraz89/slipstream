@@ -64,9 +64,9 @@ class HomeDisplay : ExternalResource() {
     private fun inLeftPane(bounds: Rect) = !bounds.isEmpty && bounds.right <= WIDTH / 2 && bounds.width() < WIDTH / 2
 
     override fun before() {
-        assumeTrue("no freeform support", HeadUnitDisplay.barsInDisplay(context))
+        assumeTrue("no freeform support", DeviceDisplay.barsInDisplay(context))
         if (display == null) open()
-        HeadUnitDisplay.goHome(context)
+        DeviceDisplay.goHome(context)
         HomeFocus.reset()
         waitFor("home") { !Shell.coversHome() && !HomeBars.drawerOpen }
     }

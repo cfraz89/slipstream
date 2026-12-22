@@ -15,6 +15,9 @@ class AllAppsActivity : ComponentActivity() {
     companion object {
         @Volatile private var showing = WeakReference<AllAppsActivity>(null)
 
+        /** Whether [close] would close it. */
+        val isShowing get() = showing.get() != null
+
         /** False where it isn't showing. */
         fun close(): Boolean {
             val activity = showing.get() ?: return false

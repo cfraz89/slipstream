@@ -97,7 +97,7 @@ class RemoteScene(
     val showsApps: Boolean,
     val press: RemotePress? = null,
     val openApp: (AppEntry) -> Unit = {},
-    /** The head unit shows home, where its home key opens the app drawer instead. */
+    /** The device shows home, where its home key opens the app drawer instead. */
     val atHome: Boolean = false,
     /** Opens the phone's app drawer. */
     val allApps: () -> Unit = {},
@@ -144,7 +144,7 @@ fun RemoteControls(scene: RemoteScene, modifier: Modifier, header: @Composable (
     }
 }
 
-/** The logo, [title], and head unit, edit profile and disconnect buttons; null taps leave them inert. */
+/** The logo, [title], and device, edit profile and disconnect buttons; null taps leave them inert. */
 @Composable
 fun RemoteHeader(
     tones: RemoteTones,
@@ -174,7 +174,7 @@ fun RemoteHeader(
             Box(Modifier.padding(start = 12.dp)) { Image(painterResource(R.drawable.ic_sl_app), null, logo.size(44.dp)) }
         },
     ) {
-        HeaderButton(tones, device.res, "Head unit settings", onDevice)
+        HeaderButton(tones, device.res, "Device settings", onDevice)
         HeaderButton(tones, UiR.drawable.ic_sl_profiles, "Edit profile", onEditProfile)
         HeaderButton(tones, UiR.drawable.ic_sl_power, "Disconnect", onDisconnect)
     }
@@ -345,7 +345,7 @@ private fun KeyButton(
     }
 }
 
-/** All apps, then the head unit launcher's shortcuts. */
+/** All apps, then the launcher's shortcuts. */
 @Composable
 private fun RemoteLauncher(scene: RemoteScene, modifier: Modifier, compact: Boolean = false) {
     val tones = scene.tones

@@ -156,7 +156,7 @@ class NavbarSettings(private val context: Context) {
     @Composable
     private fun renderer(bar: Navbar.Bar): BarWindow.Shown {
         val shown = remember {
-            BarWindow.Shown(context, bar.rect, bar, HeadUnitDisplay.barsInDisplay(context), preview = true)
+            BarWindow.Shown(context, bar.rect, bar, DeviceDisplay.barsInDisplay(context), preview = true)
         }
         DisposableEffect(shown) { onDispose { shown.close() } }
         return shown

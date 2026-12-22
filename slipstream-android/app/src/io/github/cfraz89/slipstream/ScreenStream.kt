@@ -26,7 +26,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Encodes [HeadUnitDisplay] for the core. */
+/** Encodes [DeviceDisplay] for the core. */
 class ScreenStream(
     private val context: Context,
     private val session: Long,
@@ -37,7 +37,7 @@ class ScreenStream(
             private set
 
         private const val TAG = "slipstream"
-        /** Every unit's at scale 1; reported physical sizes are too often wrong to go by. */
+        /** Every device's at scale 1; reported physical sizes are too often wrong to go by. */
         const val DENSITY = 240
         /** Android Auto's at scale 1, which suits its larger UI. */
         const val AA_DENSITY = 200
@@ -68,18 +68,18 @@ class ScreenStream(
         const val KEY_DENSITY = "density"
 
         /** [address]'s [KEY_SCALE], ignoring the legacy density. */
-        fun scale(context: Context, address: String? = UnitSettings.current(context)): Int =
-            UnitSettings.get(context, address, KEY_SCALE, "").toIntOrNull() ?: 100
+        fun scale(context: Context, address: String? = DevicePrefs.current(context)): Int =
+            DevicePrefs.get(context, address, KEY_SCALE, "").toIntOrNull() ?: 100
 
         /** [scale] overrides [address]'s setting. */
-        fun density(context: Context, address: String? = UnitSettings.current(context), scale: Int? = null): Int {
-            (scale ?: UnitSettings.get(context, address, KEY_SCALE, "").toIntOrNull())?.let { return DENSITY * it / 100 }
-            return UnitSettings.get(context, address, KEY_DENSITY, "").toIntOrNull() ?: DENSITY
+        fun density(context: Context, address: String? = DevicePrefs.current(context), scale: Int? = null): Int {
+            (scale ?: DevicePrefs.get(context, address, KEY_SCALE, "").toIntOrNull())?.let { return DENSITY * it / 100 }
+            return DevicePrefs.get(context, address, KEY_DENSITY, "").toIntOrNull() ?: DENSITY
         }
 
         /**
          * HEVC Main VBR, or H.264 Constrained Baseline CBR. Phone encoders default to High, which
-         * head units stop reading.
+         * devices stop reading.
          */
         fun applyProfile(
             format: MediaFormat, caps: MediaCodecInfo.CodecCapabilities, hevc: Boolean,
@@ -112,7 +112,7 @@ class ScreenStream(
             }
         }
 
-        /** The lowest level whose limits fit; head units may not read higher. */
+        /** The lowest level whose limits fit; devices may not read higher. */
         fun level(hevc: Boolean, width: Int, height: Int, fps: Int, bitrate: Int): Int {
             val (size, levels) = if (hevc) {
                 width.toLong() * height to HEVC_LEVELS
@@ -164,7 +164,7 @@ class ScreenStream(
             return sized.sortedBy { if (it.isHardwareAccelerated) 0 else 1 }.map { it.name }
         }
 
-        /** Tuning some encoders refuse; the profile head units need stays. */
+        /** Tuning some encoders refuse; the profile devices need stays. */
         internal val OPTIONAL_KEYS = listOf(
             MediaFormat.KEY_VIDEO_QP_I_MIN, MediaFormat.KEY_VIDEO_QP_P_MIN, MediaFormat.KEY_MAX_FPS_TO_ENCODER,
             MediaFormat.KEY_PRIORITY, MediaFormat.KEY_BITRATE_MODE,
@@ -301,7 +301,7 @@ class ScreenStream(
         c.start()
 
         // The relay also keeps a still screen sending.
-        val bar = layout.bar.takeUnless { HeadUnitDisplay.barsInDisplay(context) }
+        val bar = layout.bar.takeUnless { DeviceDisplay.barsInDisplay(context) }
         val strip = bar?.let { Navbar.strip(context, it) }
         val overlays = listOfNotNull(
             strip?.let { Relay.Overlay(it, Bitmap.createBitmap(it.width(), it.height(), Bitmap.Config.ARGB_8888)) },
@@ -326,13 +326,13 @@ class ScreenStream(
             // A fresh surface: Android Auto's decoder may still hold the last one.
             // Fresh, for a scale changed since.
             val now = density(context)
-            closeDisplay = HeadUnitDisplay.open(context, viewWidth, viewHeight, now, r.newInputSurface())
-            if (closeDisplay != null) closeBars = HeadUnitDisplay.showBars(context, layout)
+            closeDisplay = DeviceDisplay.open(context, viewWidth, viewHeight, now, r.newInputSurface())
+            if (closeDisplay != null) closeBars = DeviceDisplay.showBars(context, layout)
         }
         reshowBars = {
             if (closeDisplay != null) {
                 closeBars?.run()
-                closeBars = HeadUnitDisplay.showBars(context, layout)
+                closeBars = DeviceDisplay.showBars(context, layout)
             }
         }
         // Set before opening: Android Auto crops through it on connect.
@@ -406,7 +406,7 @@ class ScreenStream(
         }
     }
 
-    /** The view and bar as the head unit shows them, scaled by [scale]. On the relay's thread. */
+    /** The view and bar as the device shows them, scaled by [scale]. On the relay's thread. */
     fun captureScreen(scale: Float, sink: (Bitmap) -> Unit) {
         relay?.captureScreen(scale, sink)
     }
