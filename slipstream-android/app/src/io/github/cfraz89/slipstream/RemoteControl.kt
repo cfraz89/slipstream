@@ -11,6 +11,10 @@ enum class RemoteControl(private val legacyPrefs: List<String>, val title: Strin
     MEDIA(listOf("remote_media"), "Media buttons", R.drawable.ic_sl_music, false),
     NAV(listOf("remote_nav"), "System navigation", R.drawable.ic_sl_home, true);
 
+    private val solo get() = this == APPS || this == NAV
+
+    fun canJoin(row: List<RemoteControl>) = !solo && row.size == 1 && !row.single().solo && this !in row
+
     fun shown(context: Context) = rows(context).any { this in it }
 
     companion object {
@@ -24,11 +28,12 @@ enum class RemoteControl(private val legacyPrefs: List<String>, val title: Strin
             val saved = prefs.getString(ROWS, null)
                 ?: return entries.filter { c -> c.legacyPrefs.any { prefs.getBoolean(it, c.byDefault) } }.map { listOf(it) }
             val seen = mutableSetOf<RemoteControl>()
-            return saved.split(';').map { row ->
-                row.split(',').mapNotNull { name ->
+            return saved.split(';').flatMap { row ->
+                val tiles = row.split(',').mapNotNull { name ->
                     (if (name in MERGED) REMOTE else entries.firstOrNull { it.name == name })?.takeIf(seen::add)
                 }
-            }.filter { it.isNotEmpty() }
+                if (tiles.size == 2 && tiles.last().canJoin(tiles.take(1))) listOf(tiles) else tiles.map { listOf(it) }
+            }
         }
 
         fun setRows(context: Context, rows: List<List<RemoteControl>>) {

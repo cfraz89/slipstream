@@ -51,6 +51,15 @@ object HomeBars {
     /** [held]: keys whose press home took, so their releases are home's too. */
     data class FocusState(val focus: Focus? = null, val beforeNavbar: Focus? = null, val held: Set<Enum<*>> = emptySet())
 
+    enum class PaneLook { NONE, HIGHLIGHTED, ENTERED, DIMMED }
+
+    fun paneLook(focus: Focus?, index: Int, covered: Boolean) = when {
+        covered || focus !is Focus.Pane -> PaneLook.NONE
+        focus.index == index -> if (focus.entered) PaneLook.ENTERED else PaneLook.HIGHLIGHTED
+        focus.entered -> PaneLook.DIMMED
+        else -> PaneLook.NONE
+    }
+
     /** Written by the d-pad's thread. */
     var focusState by mutableStateOf(FocusState())
 

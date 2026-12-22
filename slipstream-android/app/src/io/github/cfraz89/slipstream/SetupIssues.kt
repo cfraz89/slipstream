@@ -74,8 +74,20 @@ enum class SetupIssue(val text: String) {
             return issues
         }
 
-        fun permissionsGranted(context: Context) = SettingsActivity.PERMISSIONS.all {
-            context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+        fun permissionsGranted(context: Context): Boolean {
+            val media = if (Build.VERSION.SDK_INT >= 34) {
+                SettingsActivity.PERMISSIONS.filter {
+                    it == android.Manifest.permission.READ_MEDIA_IMAGES ||
+                        it == android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+                }.any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+            } else {
+                context.checkSelfPermission(android.Manifest.permission.READ_MEDIA_IMAGES) ==
+                    PackageManager.PERMISSION_GRANTED
+            }
+            return media && SettingsActivity.PERMISSIONS.filterNot {
+                it == android.Manifest.permission.READ_MEDIA_IMAGES ||
+                    it == android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+            }.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
         }
 
         fun bluetoothOn(context: Context): Boolean =

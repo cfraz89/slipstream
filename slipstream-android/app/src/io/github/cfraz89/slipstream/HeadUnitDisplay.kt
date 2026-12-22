@@ -174,8 +174,9 @@ object HeadUnitDisplay {
 
     /** Toggles home's app drawer; without home there, one over whatever's on the display. */
     fun allApps() {
+        if (AllAppsActivity.close()) return
         HomeBars.toggleDrawer?.let { return it() }
-        if (!AllAppsActivity.close()) Shell.launch("$APP_ID/${AllAppsActivity::class.java.name}")
+        Shell.launch("$APP_ID/${AllAppsActivity::class.java.name}")
     }
 
     /** [app] is a package or a component; as a launcher icon does, an open task comes to the front. */

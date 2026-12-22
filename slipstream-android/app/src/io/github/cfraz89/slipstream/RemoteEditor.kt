@@ -113,7 +113,7 @@ fun RemoteEditor(preview: (List<List<RemoteControl>>?) -> Unit, onChanged: () ->
         if (row >= base.size) return Drop.NewRow(base.size)
         val within = local - row * pitch
         val edge = tileHeight / 4
-        val joinable = dragged != RemoteControl.APPS && RemoteControl.APPS !in base[row] && base[row].size < MAX_PER_ROW
+        val joinable = dragged.canJoin(base[row])
         return when {
             within > tileHeight -> Drop.NewRow(row + 1)
             !joinable -> Drop.NewRow(if (within < tileHeight / 2) row else row + 1)
@@ -369,4 +369,3 @@ private val CANVAS_PAD_TOP = 12.dp
 /** With the tiles' own half gaps, 12 dp to the edge. */
 private val CANVAS_PAD_SIDE = 8.dp
 private const val SLOT_MS = 200
-private const val MAX_PER_ROW = 2

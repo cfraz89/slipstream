@@ -33,11 +33,11 @@ object Docking {
         else -> Open.LAUNCH
     }
 
-    /** Docked apps not running, while home shows, at most once each [gapMs]. */
+    /** Docked apps out of view, while home shows, at most once each [gapMs]. */
     fun toReopen(
         docks: List<String>,
         undocked: Map<String, Long>,
-        running: Set<String>,
+        visible: Set<String>,
         homeShows: Boolean,
         reopened: Map<String, Long>,
         now: Long,
@@ -45,6 +45,6 @@ object Docking {
     ) = if (!homeShows) {
         emptyList()
     } else {
-        docks.filter { it !in running && it !in undocked && now - (reopened[it] ?: 0L) >= gapMs }
+        docks.filter { it !in visible && it !in undocked && now - (reopened[it] ?: 0L) >= gapMs }
     }
 }

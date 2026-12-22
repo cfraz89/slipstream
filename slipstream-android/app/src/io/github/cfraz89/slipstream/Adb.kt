@@ -3,6 +3,7 @@ package io.github.cfraz89.slipstream
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.os.Build
 import android.util.Log
 import java.io.File
 import java.io.IOException
@@ -52,16 +53,23 @@ object Adb {
         val seen = mutableSetOf<Int>()
         val found = CountDownLatch(1)
         val cleanup = mutableListOf<() -> Unit>()
+        fun resolved(info: NsdServiceInfo, addresses: List<InetAddress>) {
+            if (info.port == 0) return
+            Log.i(TAG, "${info.serviceName} at $addresses:${info.port}")
+            synchronized(seen) { seen += info.port }
+            if (addresses.any { it in ours } && port.compareAndSet(0, info.port)) found.countDown()
+        }
+
+        val legacy = if (Build.VERSION.SDK_INT < 34) LegacyResolver(nsd, ::resolved) else null
         val listener = object : NsdManager.DiscoveryListener {
             override fun onServiceFound(service: NsdServiceInfo) {
                 Log.i(TAG, "Found ${service.serviceName} ($type)")
+                if (legacy != null) {
+                    legacy.add(service)
+                    return
+                }
                 val callback = object : NsdManager.ServiceInfoCallback {
-                    override fun onServiceUpdated(info: NsdServiceInfo) {
-                        Log.i(TAG, "${info.serviceName} at ${info.hostAddresses}:${info.port}")
-                        if (info.port != 0) synchronized(seen) { seen += info.port }
-                        if (info.hostAddresses.any { it in ours } && port.compareAndSet(0, info.port)) found.countDown()
-                    }
-
+                    override fun onServiceUpdated(info: NsdServiceInfo) = resolved(info, info.hostAddresses)
                     override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) = Unit
                     override fun onServiceLost() = Unit
                     override fun onServiceInfoCallbackUnregistered() = Unit
@@ -102,6 +110,32 @@ object Adb {
         val only = synchronized(seen) { seen.singleOrNull() }
         Log.w(TAG, "No $type on this phone's addresses $ours; candidates $seen")
         return only
+    }
+
+    /** Android 13 resolves one service at a time. NSD delivers these callbacks on its handler. */
+    @Suppress("DEPRECATION")
+    private class LegacyResolver(
+        private val nsd: NsdManager,
+        private val resolved: (NsdServiceInfo, List<InetAddress>) -> Unit,
+    ) : NsdManager.ResolveListener {
+        private val pending = ArrayDeque<NsdServiceInfo>()
+
+        fun add(service: NsdServiceInfo) {
+            pending.addLast(service)
+            if (pending.size == 1) nsd.resolveService(service, this)
+        }
+
+        private fun next() {
+            pending.removeFirst()
+            pending.firstOrNull()?.let { nsd.resolveService(it, this) }
+        }
+
+        override fun onServiceResolved(info: NsdServiceInfo) {
+            resolved(info, listOfNotNull(info.host))
+            next()
+        }
+
+        override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) = next()
     }
 
     private fun ownAddresses(): Set<InetAddress> = try {

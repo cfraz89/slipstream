@@ -433,7 +433,7 @@ private fun AppTile(
 }
 
 /** Spare height split evenly around and between the items, the gaps between at least [min]. */
-private class EvenGaps(private val min: Dp) : Arrangement.Vertical {
+internal class EvenGaps(private val min: Dp) : Arrangement.Vertical {
     override val spacing = min
 
     override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
