@@ -34,12 +34,16 @@ class WirelessPairingTest : Scenario() {
         settings(developerOptions = true, wirelessDebugging = true)
         // Automatic pairing uses the reader when Slipstream can enable it.
         sh("pm grant $PKG android.permission.WRITE_SECURE_SETTINGS")
+        check(Device.granted("android.permission.WRITE_SECURE_SETTINGS"))
         sh("pm grant $PKG android.permission.POST_NOTIFICATIONS")
         openApp()
         assertServerIssue(NOT_PAIRED)
         mark()
         val pair = ui.wait(Until.findObject(By.text("PAIR")), 10_000) ?: error("Missing Pair action")
         pair.click()
+        waitFor("the pairing reader to open Settings") {
+            "Opened the pairing dialog" in Device.logs() || "Opened wireless debugging" in Device.logs()
+        }
         awaitLog("Opened the pairing dialog")
         awaitLog("Server connected")
 

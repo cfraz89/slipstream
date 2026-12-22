@@ -44,9 +44,16 @@ class DockTest {
         assertTrue(DOCKED in recent)
         assertTrue(Variant.APP_ID !in recent)
         Variant.allApps()
-        home.waitFor("drawer over $DOCKED") { HomeBars.drawerOpen && Shell.coversHome() }
+        home.waitFor("drawer over $DOCKED") {
+            (HomeBars.drawerOpen || home.taskVisible("${Variant.APP_ID}/${Variant.APP_ID}.launcher.AllAppsActivity")) &&
+                Shell.coversHome()
+        }
         Variant.allApps()
-        home.waitFor("drawer closed over $DOCKED") { !HomeBars.drawerOpen && Shell.coversHome() }
+        home.waitFor("drawer closed over $DOCKED") {
+            !HomeBars.drawerOpen &&
+                !home.taskVisible("${Variant.APP_ID}/${Variant.APP_ID}.launcher.AllAppsActivity") &&
+                Shell.coversHome()
+        }
     }
 
     private companion object {

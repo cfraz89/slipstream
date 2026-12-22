@@ -70,7 +70,7 @@ class ServerTest : Scenario() {
     fun reinstalledServerRefused() {
         connectedServer()
         mark()
-        freshInstall()
+        freshInstall(stopServer = false)
         knock()
         assertRefused()
     }

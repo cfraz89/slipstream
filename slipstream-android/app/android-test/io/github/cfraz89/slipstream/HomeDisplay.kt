@@ -51,6 +51,10 @@ class HomeDisplay : ExternalResource() {
         return null
     }
 
+    fun taskVisible(component: String) = sh("am stack list").lineSequence().any {
+        it.contains("$component ") && "visible=true" in it
+    }
+
     fun awaitDocked(timeoutMs: Long = 20_000): Rect {
         var bounds: Rect? = null
         waitFor("$DOCKED in its dock", timeoutMs) { bounds(DOCKED)?.also { bounds = it }?.let(::inLeftPane) == true }

@@ -70,7 +70,8 @@ object Device {
 
     fun install() = assertTrue("installed $apk", "Success" in sh("pm install -r -t $apk 2>&1"))
 
-    fun freshInstall() {
+    fun freshInstall(stopServer: Boolean = true) {
+        if (stopServer) stopServers()
         sh("pm uninstall $PKG")
         install()
     }
