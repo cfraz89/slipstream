@@ -41,10 +41,18 @@ class WirelessPairingTest : Scenario() {
         mark()
         val pair = ui.wait(Until.findObject(By.text("PAIR")), 10_000) ?: error("Missing Pair action")
         pair.click()
+        waitFor("PairingReader enabled") {
+            "io.github.cfraz89.slipstream/io.github.cfraz89.slipstream.PairingReader" in
+                sh("settings get secure enabled_accessibility_services")
+        }
         waitFor("the pairing reader to open Settings") {
             "Opened the pairing dialog" in Device.logs() || "Opened wireless debugging" in Device.logs()
         }
-        awaitLog("Opened the pairing dialog")
+        try {
+            awaitLog("Opened the pairing dialog")
+        } catch (failure: AssertionError) {
+            throw AssertionError("Pairing reader log: ${Device.logs()}", failure)
+        }
         awaitLog("Server connected")
 
         sh("am force-stop $PKG")

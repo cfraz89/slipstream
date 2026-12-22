@@ -21,6 +21,7 @@ import io.github.cfraz89.slipstream.scenarios.Device.mark
 import io.github.cfraz89.slipstream.scenarios.Device.openApp
 import io.github.cfraz89.slipstream.scenarios.Device.setPaired
 import io.github.cfraz89.slipstream.scenarios.Device.settings
+import io.github.cfraz89.slipstream.scenarios.Device.sh
 import io.github.cfraz89.slipstream.scenarios.Device.ui
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -32,7 +33,10 @@ import java.util.regex.Pattern
 @RunWith(AndroidJUnit4::class)
 class SetupTest : Scenario() {
     @Before
-    fun install() = freshInstall()
+    fun install() {
+        freshInstall()
+        REQUIRED.forEach { sh("pm revoke ${Device.PKG} $it") }
+    }
 
     @Test
     fun developerOptionsOff() {
@@ -70,9 +74,10 @@ class SetupTest : Scenario() {
     fun allowPromptsForPermissions() {
         openApp()
         awaitText(PERMISSIONS)
-        ui.wait(Until.findObject(By.text("ALLOW")), 5_000)!!.click()
+        val setupAllow = By.text(Pattern.compile("(?i)allow"))
+        (ui.wait(Until.findObject(setupAllow), 5_000) ?: error("Missing permissions action")).click()
         // A dialog per permission group.
-        val allow = By.res(Pattern.compile("$CONTROLLER:id/permission_allow(_all)?_button"))
+        val allow = By.res(Pattern.compile("$CONTROLLER:id/permission_allow.*_button"))
         var answered = 0
         while (answered < 10) {
             val button = ui.wait(Until.findObject(allow), 5_000) ?: break
@@ -83,7 +88,10 @@ class SetupTest : Scenario() {
             }
             ui.waitForIdle()
         }
-        assertTrue("no permission dialog", answered > 0)
+        assertTrue(
+            "no permission dialog: ${ui.findObjects(By.pkg(CONTROLLER)).map { "${it.text} (${it.resourceName})" }}",
+            answered > 0,
+        )
         REQUIRED.forEach { assertTrue("$it granted", granted(it)) }
         awaitGone(PERMISSIONS)
     }
