@@ -97,7 +97,7 @@ class SetupTest : Scenario() {
             ui.click(issue.visibleBounds.right + (114 * density).toInt(), issue.visibleCenter.y)
         }
         // A dialog per permission group.
-        val allow = By.res(Pattern.compile("$CONTROLLER:id/permission_allow.*_button"))
+        val allow = By.res(Pattern.compile(".*:id/permission_allow.*_button"))
         var answered = 0
         val clicked = mutableListOf<String>()
         while (answered < 10) {
@@ -111,7 +111,7 @@ class SetupTest : Scenario() {
             ui.waitForIdle()
         }
         assertTrue(
-            "no permission dialog: ${ui.findObjects(By.pkg(CONTROLLER)).map { "${it.text} (${it.resourceName})" }}",
+            "no permission dialog: ${ui.findObjects(By.res(Pattern.compile(".*permission.*"))).map { "${it.text} (${it.resourceName})" }}",
             answered > 0,
         )
         val media = if (Build.VERSION.SDK_INT >= 34) {
