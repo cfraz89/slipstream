@@ -151,7 +151,7 @@ data class RemoteLayout(val pieces: List<Piece>) {
         fun newId() = System.nanoTime()
 
         fun load(context: Context): RemoteLayout {
-            val saved = Variant.prefs(context).getString(PREF, null) ?: return RemoteLayout(listOf(Pad(newId(), 0, 0)))
+            val saved = Profiles.prefs(context).getString(PREF, null) ?: return RemoteLayout(listOf(Pad(newId(), 0, 0)))
             return try {
                 val list = JSONObject(saved).getJSONArray("pieces")
                 RemoteLayout((0 until list.length()).mapNotNull { piece(list.getJSONObject(it)) })
@@ -162,7 +162,7 @@ data class RemoteLayout(val pieces: List<Piece>) {
 
         fun save(context: Context, layout: RemoteLayout) {
             val json = JSONObject().put("pieces", JSONArray(layout.pieces.map(::json)))
-            Variant.prefs(context).edit().putString(PREF, json.toString()).apply()
+            Profiles.prefs(context).edit().putString(PREF, json.toString()).apply()
         }
 
         private fun binding(json: JSONObject?, default: Binding) = if (json == null) default else Binding(

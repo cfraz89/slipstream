@@ -28,9 +28,9 @@ import io.github.cfraz89.slipstream.Input
 import io.github.cfraz89.slipstream.Mappings
 import io.github.cfraz89.slipstream.Presses
 import io.github.cfraz89.slipstream.Profiles
+import io.github.cfraz89.slipstream.R
 import io.github.cfraz89.slipstream.ScreenStream
 import io.github.cfraz89.slipstream.Shell
-import io.github.cfraz89.slipstream.Variant
 import io.github.cfraz89.slipstream.aa.proto.Control.Service.MediaSinkService.VideoConfiguration
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -245,7 +245,7 @@ object AndroidAuto {
         manager.notify(
             STUCK_ID,
             Notification.Builder(context, CHANNEL)
-                .setSmallIcon(Variant.NOTIFICATION_ICON)
+                .setSmallIcon(R.drawable.ic_sl_notify)
                 .setContentTitle("Android Auto is stuck")
                 .setContentText(text)
                 .setContentIntent(open)

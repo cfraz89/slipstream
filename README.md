@@ -88,7 +88,7 @@ dissector I wrote along the way.
 
 Licensed under either [Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option.
 The exception is Slipstream's Android Auto receiver (`slipstream-android/app/aa-proto` and
-`slipstream-android/app/src-generic/io/github/cfraz89/slipstream/aa`). It's adapted from
+`slipstream-android/app/src/io/github/cfraz89/slipstream/aa`). It's adapted from
 [OpenCfMoto](https://github.com/zanderp/open-cfmoto) and
 [headunit-revived](https://github.com/andreknieriem/headunit-revived), and licensed under the
 [GNU AGPL v3](https://www.gnu.org/licenses/agpl-3.0.html). Because the Slipstream APK includes it,

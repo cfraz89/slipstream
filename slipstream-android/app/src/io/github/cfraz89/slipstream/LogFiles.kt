@@ -8,6 +8,7 @@ import java.io.IOException
 /** The logs [Logging] sets: the app's, in Android/data/.../files, and the shell server's system log. */
 object LogFiles {
     private const val TAG = "slipstream"
+    const val APP_LOG = "slipstream.log"
     private var logcat: Process? = null
 
     private fun dir(context: Context) = context.getExternalFilesDir(null)
@@ -20,7 +21,7 @@ object LogFiles {
         val dir = dir(context) ?: return
         try {
             logcat = ProcessBuilder(
-                "logcat", "-v", "time", "-T", "1", "-f", File(dir, Variant.LOG_FILE).path,
+                "logcat", "-v", "time", "-T", "1", "-f", File(dir, APP_LOG).path,
                 "-r", Logging.appFileKb(context).toString(), "-n", (Logging.APP_FILES - 1).toString(), "*:I",
             ).start()
         } catch (e: IOException) {
@@ -60,6 +61,6 @@ object LogFiles {
         files(context).sumOf { it.length() } + Shell.systemLogSize()
 
     private fun files(context: Context): List<File> =
-        dir(context)?.listFiles { _, name -> name.startsWith(Variant.LOG_FILE) || name.startsWith(ScreenStream.SAMPLE_PREFIX) }
+        dir(context)?.listFiles { _, name -> name.startsWith(APP_LOG) || name.startsWith(ScreenStream.SAMPLE_PREFIX) }
             ?.toList().orEmpty()
 }

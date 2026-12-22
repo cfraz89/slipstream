@@ -64,9 +64,9 @@ class HomeDisplay : ExternalResource() {
     private fun inLeftPane(bounds: Rect) = !bounds.isEmpty && bounds.right <= WIDTH / 2 && bounds.width() < WIDTH / 2
 
     override fun before() {
-        assumeTrue("no freeform support", Variant.barsInDisplay(context))
+        assumeTrue("no freeform support", HeadUnitDisplay.barsInDisplay(context))
         if (display == null) open()
-        Variant.goHome(context)
+        HeadUnitDisplay.goHome(context)
         HomeFocus.reset()
         waitFor("home") { !Shell.coversHome() && !HomeBars.drawerOpen }
     }
@@ -83,7 +83,7 @@ class HomeDisplay : ExternalResource() {
 
         val reader = ImageReader.newInstance(WIDTH, HEIGHT, PixelFormat.RGBA_8888, 2)
         reader.setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, Handler(Looper.getMainLooper()))
-        display = Shell.open(reader.surface, WIDTH, HEIGHT, DENSITY, LAUNCHER, LAUNCHER)
+        display = Shell.open(reader.surface, WIDTH, HEIGHT, DENSITY, LAUNCHER)
         assertNotNull("no display", display)
         surface = reader
         BarWindow.show(context, Navbar.layout(context, Rect(0, 0, WIDTH, HEIGHT)))

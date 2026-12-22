@@ -19,7 +19,7 @@ for d in sorted(APP.iterdir()):
         problems.append(f"app/{d.name} has Kotlin sources nothing builds")
 
 declared = set(re.findall(r'<(?:activity|service|receiver|provider)\s[^>]*?android:name="[^"]*?\.?(\w+)"',
-                          (APP / "generic/AndroidManifest.xml").read_text(), re.S))
+                          (APP / "AndroidManifest.xml").read_text(), re.S))
 for source in sorted((APP / "src").rglob("*.kt")):
     for component in re.findall(r"^class (\w+)\s*:\s*\w*(?:Activity|Service|Receiver|Provider)\(",
                                 source.read_text(), re.M):

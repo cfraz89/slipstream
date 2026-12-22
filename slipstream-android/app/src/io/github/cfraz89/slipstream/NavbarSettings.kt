@@ -156,7 +156,7 @@ class NavbarSettings(private val context: Context) {
     @Composable
     private fun renderer(bar: Navbar.Bar): BarWindow.Shown {
         val shown = remember {
-            BarWindow.Shown(context, bar.rect, bar, Variant.barsInDisplay(context), preview = true)
+            BarWindow.Shown(context, bar.rect, bar, HeadUnitDisplay.barsInDisplay(context), preview = true)
         }
         DisposableEffect(shown) { onDispose { shown.close() } }
         return shown
@@ -217,7 +217,7 @@ class NavbarSettings(private val context: Context) {
     private fun HomeSketch(area: Rect, scale: Float) {
         var revision by remember { mutableIntStateOf(0) }
         DisposableEffect(context) {
-            val prefs = Variant.prefs(context)
+            val prefs = Profiles.prefs(context)
             val changed: () -> Unit = { revision++ }
             val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> changed() }
             prefs.registerOnSharedPreferenceChangeListener(listener)

@@ -24,10 +24,7 @@ data class KnownDevice(
     val shownIcon: DeviceIcon get() = icon ?: DeviceIcon.guess(listOfNotNull(name, identity).joinToString(" "))
 }
 
-/**
- * Which head units may connect. Each starts disabled until the user enables it, where
- * [Variant.APPROVES_DEVICES]; elsewhere every one is allowed.
- */
+/** Which head units may connect. Each starts disabled until the user enables it. */
 object Devices {
     private const val TAG = "slipstream"
     private const val KEY = "devices"
@@ -50,10 +47,10 @@ object Devices {
 
     /** Listed and switched off; an unknown device isn't. */
     fun disabled(context: Context, address: String): Boolean =
-        Variant.APPROVES_DEVICES && read(context).any { it.address.equals(address, ignoreCase = true) && !it.enabled }
+        read(context).any { it.address.equals(address, ignoreCase = true) && !it.enabled }
 
     fun enabled(context: Context, address: String): Boolean =
-        !Variant.APPROVES_DEVICES || read(context).any { it.address.equals(address, ignoreCase = true) && it.enabled }
+        read(context).any { it.address.equals(address, ignoreCase = true) && it.enabled }
 
     fun setEnabled(context: Context, address: String, name: String, enabled: Boolean) {
         Log.i(TAG, "$name ${if (enabled) "enabled" else "disabled"}")

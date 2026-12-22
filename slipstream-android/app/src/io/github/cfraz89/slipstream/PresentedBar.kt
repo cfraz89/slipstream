@@ -26,15 +26,15 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 
 /**
- * [bar] in Compose on a private display the size of [strip], each frame handed to [draw]; touches
- * go straight to its views.
+ * [bar] in Compose on a private display the size of [strip], each frame handed to [draw] for the relay
+ * to show beside the display; touches go straight to its views.
  */
 class PresentedBar(
     context: Context,
     private val strip: Rect,
     bar: Navbar.Bar,
     private val draw: (Bitmap) -> Unit,
-) : RelayBar {
+) : Touch {
     private val main = Handler(Looper.getMainLooper())
     private val frames = HandlerThread("slipstream-bar").apply { start() }
     private val reader = ImageReader.newInstance(strip.width(), strip.height(), PixelFormat.RGBA_8888, 2)
@@ -96,7 +96,7 @@ class PresentedBar(
         }
     }
 
-    override fun close() {
+    fun close() {
         main.post {
             presentation?.dismiss()
             presentation = null

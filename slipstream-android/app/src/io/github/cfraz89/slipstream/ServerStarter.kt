@@ -115,6 +115,19 @@ object ServerStarter {
         Thread({ start(app) }, "slipstream-server-start").start()
     }
 
+    /**
+     * After a reboot away from known Wi-Fi, the head unit's is the first network wireless debugging
+     * can start the server over.
+     */
+    fun startOverAccessoryWifi(context: Context) {
+        if (Shell.available() || !paired(context)) return
+        val app = context.applicationContext
+        Thread({
+            Log.i(TAG, "Starting the server over the accessory's WiFi")
+            if (!start(app)) Log.w(TAG, "Couldn't start the server over the accessory's WiFi: $lastError")
+        }, "slipstream-server-start").start()
+    }
+
     /** Blocks for up to several seconds. */
     @Synchronized
     fun start(context: Context): Boolean {

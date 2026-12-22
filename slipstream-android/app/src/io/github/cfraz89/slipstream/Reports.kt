@@ -44,7 +44,7 @@ object Reports {
             options.maxCacheItems = MAX_CACHE_ITEMS
             options.logs.isEnabled = true
             options.beforeSend = SentryOptions.BeforeSendCallback { event, hint ->
-                logTail(app)?.let { hint.addAttachment(Attachment(it, Variant.LOG_FILE, "text/plain")) }
+                logTail(app)?.let { hint.addAttachment(Attachment(it, LogFiles.APP_LOG, "text/plain")) }
                 event
             }
         }
@@ -116,7 +116,7 @@ object Reports {
     private fun logTail(context: Context): ByteArray? {
         val dir = context.getExternalFilesDir(null) ?: return null
         return try {
-            RandomAccessFile(File(dir, Variant.LOG_FILE), "r").use { log ->
+            RandomAccessFile(File(dir, LogFiles.APP_LOG), "r").use { log ->
                 val start = maxOf(0L, log.length() - LOG_TAIL)
                 val tail = ByteArray((log.length() - start).toInt())
                 log.seek(start)

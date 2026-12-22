@@ -29,7 +29,7 @@ class HomeKeysTest {
         HomeBars.focusState = HomeBars.FocusState()
     }
 
-    private fun key(code: Int, down: Boolean) = Variant.remote(home.context, code, down)
+    private fun key(code: Int, down: Boolean) = HeadUnitDisplay.remote(home.context, code, down)
 
     private fun press(code: Int) {
         key(code, true)

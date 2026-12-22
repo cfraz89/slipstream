@@ -37,21 +37,21 @@ class DockTest {
     @Test
     fun switchingToItFromTheTaskbarMakesItFullscreen() {
         home.awaitDocked()
-        Variant.switchTo(home.context, DOCKED)
+        HeadUnitDisplay.switchTo(home.context, DOCKED)
         home.waitFor("$DOCKED fullscreen") { home.bounds(DOCKED)?.let { it.width() > WIDTH / 2 } == true }
         home.waitFor("home covered") { Shell.coversHome() && HomeBars.current?.covered?.value == true }
         val recent = Shell.recentApps()
         assertTrue(DOCKED in recent)
-        assertTrue(Variant.APP_ID !in recent)
-        Variant.allApps()
+        assertTrue(APP_ID !in recent)
+        HeadUnitDisplay.allApps()
         home.waitFor("drawer over $DOCKED") {
-            (HomeBars.drawerOpen || home.taskVisible("${Variant.APP_ID}/${Variant.APP_ID}.launcher.AllAppsActivity")) &&
+            (HomeBars.drawerOpen || home.taskVisible("${APP_ID}/${APP_ID}.launcher.AllAppsActivity")) &&
                 Shell.coversHome()
         }
-        Variant.allApps()
+        HeadUnitDisplay.allApps()
         home.waitFor("drawer closed over $DOCKED") {
             !HomeBars.drawerOpen &&
-                !home.taskVisible("${Variant.APP_ID}/${Variant.APP_ID}.launcher.AllAppsActivity") &&
+                !home.taskVisible("${APP_ID}/${APP_ID}.launcher.AllAppsActivity") &&
                 Shell.coversHome()
         }
     }

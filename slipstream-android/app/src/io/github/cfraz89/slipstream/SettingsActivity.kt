@@ -222,7 +222,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         super.onResume()
         refresh()
         SlipstreamMode.listen(this)
-        Thread { Variant.rememberBluetoothAddress(this) }.start()
+        Thread { BluetoothAddress.read(this) }.start()
     }
 
     @Deprecated("Deprecated in Java")

@@ -16,10 +16,10 @@ object UnitSettings {
     /** The unit connected, else the last to link. */
     fun current(context: Context): String? = Profiles.activeUnitAddress() ?: Bluetooth.lastUnit(context)
 
-    /** [address]'s value, else [Variant.setting]'s. */
+    /** [address]'s value, else [Profiles.setting]'s. */
     fun get(context: Context, address: String?, key: String, fallback: String): String {
         val stored = address?.let { read(context).optJSONObject(it.uppercase())?.optString(key)?.ifEmpty { null } }
-        return stored ?: Variant.setting(context, key, fallback)
+        return stored ?: Profiles.setting(context, key, fallback)
     }
 
     /** Null removes it. */

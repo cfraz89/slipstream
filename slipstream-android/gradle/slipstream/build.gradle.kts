@@ -1,4 +1,4 @@
-// Slipstream: the generic app, on the public SDK, for any phone with wireless debugging.
+// Slipstream, on the public SDK, for any phone with wireless debugging.
 import java.security.KeyStore
 
 plugins {
@@ -26,7 +26,7 @@ fun gitCommit(): String {
 }
 
 // Sentry's DSN, kept out of the repo: from the environment (the Justfile loads slipstream's .env).
-// It replaces the empty one in generic/res, as a build type's resources override main's.
+// It replaces the empty one in app/res, as a build type's resources override main's.
 val sentryRes = layout.buildDirectory.dir("generated/sentry-res").get().asFile
 sentryRes.resolve("values").mkdirs()
 sentryRes.resolve("values/sentry.xml").writeText(
@@ -83,11 +83,11 @@ android {
     // raw/aa_privkey is the head unit key every open Android Auto receiver ships, public already.
     lint { disable += "PackagedPrivateKey" }
     sourceSets["main"].apply {
-        manifest.srcFile(app.resolve("generic/AndroidManifest.xml"))
-        kotlin.directories += listOf(app.resolve("src").path, app.resolve("src-generic").path)
-        aidl.directories += app.resolve("src-generic").path
+        manifest.srcFile(app.resolve("AndroidManifest.xml"))
+        kotlin.directories += app.resolve("src").path
+        aidl.directories += app.resolve("src").path
         java.directories += aaProtoOut.path
-        res.directories += app.resolve("generic/res").path
+        res.directories += app.resolve("res").path
         jniLibs.directories += (rootProject.extra["nativeLibs"] as File).path
     }
     // Run on an emulator: slipstream-android/emulator-tests.

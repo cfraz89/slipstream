@@ -145,10 +145,15 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
     companion object {
         var connected by mutableStateOf(false)
-        /** The last thing that went wrong, as [Variant.onFailure] gives it. */
+        /** The last thing that went wrong, a connection say, shown a while. */
         var failure by mutableStateOf<Failure?>(null)
+            private set
 
         class Failure(val message: String, val atUptimeMs: Long)
+
+        fun failed(message: String) {
+            failure = Failure(message, SystemClock.uptimeMillis())
+        }
 
         /** Shows the connection screen in place of the remote. */
         fun home() {
@@ -294,7 +299,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         override fun run() {
             if (!preview && !background.isShutdown) {
                 background.execute {
-                    val home = Variant.topPackage() == Variant.APP_ID
+                    val home = Shell.topPackage() == APP_ID
                     main.post { atHome = home }
                 }
             }
@@ -365,10 +370,10 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         if (preview) return
         // As the head unit's bar does: home's home key opens the app drawer.
         if (code == KEYCODE_HOME && atHome) {
-            if (!down) background.execute { Variant.allApps() }
+            if (!down) background.execute { HeadUnitDisplay.allApps() }
             return
         }
-        background.execute { Variant.remote(this, code, down) }
+        background.execute { HeadUnitDisplay.remote(this, code, down) }
     }
 
     private fun press(code: Int) {
@@ -383,7 +388,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
     private fun pair(unit: NearbyUnit) {
         // Android Auto takes a unit the moment it pairs.
-        Variant.carPlayBusy(this, unit.address)
+        AndroidAutoSwitch.update(this, unit.address)
         val device = getSystemService(android.bluetooth.BluetoothManager::class.java).adapter.getRemoteDevice(unit.address)
         try {
             if (device.createBond()) {

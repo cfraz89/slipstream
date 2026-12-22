@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.TextUnit
 import io.github.cfraz89.slipstream.launcher.HomeActivity
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.Prefs
+import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -120,15 +121,14 @@ object BarWindow {
     fun show(context: Context, layout: Navbar.Layout): Runnable? {
         val view = layout.display
         val id = Shell.displayId
-        val dashboard = Variant.opensLauncher(context)
-        if (id == null || (layout.bar == null && !dashboard)) {
+        if (id == null) {
             Shell.setBounds(null)
             return null
         }
         // Home's bars and headers sit over apps, and as system overlays, over them with the phone locked.
         if (!overlaysAllowed) {
-            overlaysAllowed = Shell.setAppOp(Variant.APP_ID, "SYSTEM_ALERT_WINDOW", true) &&
-                Shell.setAppOp(Variant.APP_ID, "SYSTEM_APPLICATION_OVERLAY", true)
+            overlaysAllowed = Shell.setAppOp(APP_ID, "SYSTEM_ALERT_WINDOW", true) &&
+                Shell.setAppOp(APP_ID, "SYSTEM_APPLICATION_OVERLAY", true)
         }
         val apps = Rect(layout.apps).apply { offset(-view.left, -view.top) }
         // Up to the navbar itself: the split's margin is the gap to it.
@@ -142,13 +142,9 @@ object BarWindow {
                 }
             }
         }
-        val split = if (dashboard) {
-            HomeBars.split(area, (0 until Prefs.SIDES).map { Prefs.side(context, it) }, 0, Prefs.splitLayout(context))
-                // Where a fullscreen app goes.
-                .map { if (it.full) HomeBars.Side(it.index, Rect(apps), 0, it.value, full = true) else it }
-        } else {
-            emptyList()
-        }
+        val split = HomeBars.split(area, (0 until Prefs.SIDES).map { Prefs.side(context, it) }, 0, Prefs.splitLayout(context))
+            // Where a fullscreen app goes.
+            .map { if (it.full) HomeBars.Side(it.index, Rect(apps), 0, it.value, full = true) else it }
         val full = split.any { it.full }
         val whole = Rect(0, 0, view.width(), view.height())
         val grip = layout.bar?.takeUnless { Navbar.ignoresImmersive(context) }
@@ -165,7 +161,7 @@ object BarWindow {
         }
         val shown = Shown(
             context, view, layout.bar, Navbar.Part.TASKBAR in Navbar.parts(context),
-            dashboard = dashboard, full = full, grips = grip != null,
+            full = full, grips = grip != null,
         )
         val insets = Rect(apps.left, apps.top, view.width() - apps.right, view.height() - apps.bottom)
         val strip = layout.bar?.let { Navbar.strip(context, it).apply { offset(-view.left, -view.top) } }
@@ -179,7 +175,7 @@ object BarWindow {
             },
         )
         val bars = HomeBars.Bars(
-            id, insets, panels, split, shown.covered, { Variant.goHome(context) },
+            id, insets, panels, split, shown.covered, { HeadUnitDisplay.goHome(context) },
             { Session.current?.splitChanged() }, view,
         )
         main.post { HomeBars.current = bars }
@@ -282,9 +278,8 @@ object BarWindow {
 
     /**
      * [settings] is read for the profile's choices; the bar is placed relative to [view], tinted with
-     * [tint]'s alpha. With a [dashboard], home's apps are tracked too; a [full] one shows as if
-     * fullscreen. With [grips], it collapses to a grip under an immersive app. A [preview] is
-     * inert, its taskbar showing the favourites.
+     * [tint]'s alpha. [full] shows it as if under a fullscreen app. With [grips], it collapses to a
+     * grip under an immersive app. A [preview] is inert, its taskbar showing the favourites.
      */
     class Shown(
         private val settings: Context,
@@ -292,7 +287,6 @@ object BarWindow {
         private val bar: Navbar.Bar?,
         private val taskbar: Boolean,
         private val tint: Float = TINT,
-        private val dashboard: Boolean = false,
         private val full: Boolean = false,
         private val grips: Boolean = false,
         private val preview: Boolean = false,
@@ -316,7 +310,7 @@ object BarWindow {
         init {
             state.modules = Navbar.modules(settings)
             if (bar != null) scope.launch { refreshStatus() }
-            if (!preview && (bar != null || dashboard)) scope.launch { refreshApps() }
+            if (!preview) scope.launch { refreshApps() }
         }
 
         /** The navbar, placed and tinted. */
@@ -395,13 +389,13 @@ object BarWindow {
         private suspend fun refreshApps() {
             while (true) {
                 val (active, covered, immersive) = withContext(Dispatchers.IO) {
-                    Triple(Variant.topPackage(), Shell.coversHome(), Shell.immersiveApps())
+                    Triple(Shell.topPackage(), Shell.coversHome(), Shell.immersiveApps())
                 }
                 state.active = active
                 state.covered.value = covered
                 state.immersive = active in immersive
                 if (taskbar) {
-                    val (recent, pinned) = withContext(Dispatchers.IO) { Variant.recentApps() to Variant.pinnedApps(settings) }
+                    val (recent, pinned) = withContext(Dispatchers.IO) { Shell.recentApps() to ShortcutStore.all(settings) }
                     state.apps = Taskbar.arrange(state.apps, pinned, recent, state.capacity)
                 }
                 withTimeoutOrNull(TASKBAR_REFRESH_MS) { tapped.receive() }
@@ -475,7 +469,7 @@ object BarWindow {
             when (part) {
                 Navbar.Part.BUTTONS -> {
                     val buttons: @Composable () -> Unit = {
-                        Button(bar, h, R.drawable.ic_sl_nav_back, "Back", focus = HomeBars.Focus.Back) { Variant.key(settings, Navbar.KEYCODE_BACK) }
+                        Button(bar, h, R.drawable.ic_sl_nav_back, "Back", focus = HomeBars.Focus.Back) { HeadUnitDisplay.key(settings, Navbar.KEYCODE_BACK) }
                         // On home, its docked apps included, it opens the app drawer.
                         val focus = homeButton()
                         val home = focus == HomeBars.Focus.Apps
@@ -484,7 +478,7 @@ object BarWindow {
                             bar, h, if (home) R.drawable.ic_sl_apps else R.drawable.ic_sl_nav_home, if (home) "Apps" else "Home", drawer,
                             focus,
                         ) {
-                            if (home) Variant.allApps() else Variant.goHome(settings)
+                            if (home) HeadUnitDisplay.allApps() else HeadUnitDisplay.goHome(settings)
                         }
                     }
                     if (stacked) Column(modifier) { buttons() } else Row(modifier.fillMaxHeight()) { buttons() }
@@ -587,7 +581,7 @@ object BarWindow {
                     tapped.trySend(Unit)
                 }
                 val apps = if (preview) {
-                    remember(capacity) { Taskbar.arrange(emptyList(), Variant.pinnedApps(settings), emptyList(), capacity) }
+                    remember(capacity) { Taskbar.arrange(emptyList(), ShortcutStore.all(settings), emptyList(), capacity) }
                 } else {
                     state.apps
                 }
@@ -597,7 +591,7 @@ object BarWindow {
                 val cells: @Composable () -> Unit = {
                     for (entry in apps) {
                         val focus = HomeBars.Focus.Entry(entry)
-                        Cell(bar, pitch, across, Taskbar.appOf(entry) == state.active, focus, { Variant.switchTo(settings, entry) }) { size ->
+                        Cell(bar, pitch, across, Taskbar.appOf(entry) == state.active, focus, { HeadUnitDisplay.switchTo(settings, entry) }) { size ->
                             DrawableImage(Taskbar.icon(settings, entry), Modifier.size(size))
                         }
                     }

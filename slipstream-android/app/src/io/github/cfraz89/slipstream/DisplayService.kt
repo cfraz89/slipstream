@@ -455,7 +455,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
                     inset(atm, task, android.view.WindowInsets.Type.navigationBars(), navFrame)
                 }
                 // Under an app, a tap on home's bars mustn't raise it or take the app's keys.
-                Docking.focusable(isHome, task.taskId == top?.taskId, pkg, dock != null, task.taskId in focusable, keys, Variant.APP_ID)
+                Docking.focusable(isHome, task.taskId == top?.taskId, pkg, dock != null, task.taskId in focusable, keys, APP_ID)
                     ?.let { focus(atm, task, it) }
             }
             val visible = tasks.mapNotNull { if (it.isVisible) it.baseActivity?.packageName else null }.toSet()
@@ -507,7 +507,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
                 found += pkg
             }
         }
-        immersive = found - Variant.APP_ID
+        immersive = found - APP_ID
     }
 
     override fun immersiveApps(): Array<String> = immersive.toTypedArray()
@@ -531,7 +531,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(id)
                 .filter { it.topActivityType == ACTIVITY_TYPE_STANDARD }
                 .mapNotNull { it.baseActivity?.packageName }
-                .filter { it != Variant.APP_ID }.distinct().toTypedArray()
+                .filter { it != APP_ID }.distinct().toTypedArray()
         } catch (e: RuntimeException) {
             Log.w(TAG, "No tasks for display $id", e)
             emptyArray()
@@ -571,7 +571,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     /** Moves [app]'s full-screen tasks from the phone to the display. */
     private fun moveOver(app: String, id: Int) {
         // Slipstream's own screens belong on the phone.
-        if (app == Variant.APP_ID) return
+        if (app == APP_ID) return
         try {
             val atm = ActivityTaskManager.getService()
             for (task in atm.getAllRootTaskInfosOnDisplay(Display.DEFAULT_DISPLAY)) {
@@ -632,7 +632,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         return try {
             val top = ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(id)
                 .firstOrNull { it.isVisible && it.topActivityType == ACTIVITY_TYPE_STANDARD } ?: return false
-            Docking.coversHome(top.baseActivity?.packageName, docks.keys, undocked, Variant.APP_ID)
+            Docking.coversHome(top.baseActivity?.packageName, docks.keys, undocked, APP_ID)
         } catch (e: RuntimeException) {
             Log.w(TAG, "No top app for display $id", e)
             false

@@ -71,10 +71,10 @@ object Shell {
     }
 
     /**
-     * Resumes the kept display, else creates one showing [app], over
-     * [home] so backing out lands there. Returns what detaches it; null without the server.
+     * Resumes the kept display, else creates one showing [home]. Returns what detaches it; null
+     * without the server.
      */
-    fun open(target: Surface, width: Int, height: Int, density: Int, app: String, home: String): Runnable? {
+    fun open(target: Surface, width: Int, height: Int, density: Int, home: String): Runnable? {
         val s = bind() ?: return null
         return try {
             var id = s.resume(target, width, height, density)
@@ -84,7 +84,6 @@ object Shell {
                 id = s.create(target, width, height, density)
                 if (id < 0) return null
                 s.launch(home)
-                if (app != home) s.launch(app)
                 Log.i(TAG, "Display up")
             }
             displayId = id

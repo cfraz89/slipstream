@@ -13,7 +13,7 @@ import java.io.FileNotFoundException
 /** Serves [LogBundle]s to the app they're shared with. */
 class LogsProvider : ContentProvider() {
     companion object {
-        const val AUTHORITY = Variant.APP_ID + ".logs"
+        const val AUTHORITY = APP_ID + ".logs"
 
         fun uriFor(bundle: File): Uri = Uri.Builder().scheme("content").authority(AUTHORITY)
             .appendPath(bundle.name).build()
