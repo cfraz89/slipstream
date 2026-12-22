@@ -83,6 +83,14 @@ if [[ -n ${API:-} && $api != "${API%%.*}" ]]; then
     echo "Expected API $API, got $api" >&2
     exit 1
 fi
+# The app refuses a server that isn't the shell user's.
+if [ "$("$adb" shell id -u | tr -d '\r')" = 0 ]; then
+    echo "Turning adb root off" >&2
+    "$adb" unroot >/dev/null
+    sleep 2
+    "$adb" wait-for-device
+    [ "$("$adb" shell id -u | tr -d '\r')" != 0 ] || { echo "adb is still root" >&2; exit 1; }
+fi
 freeform || exit 1
 failed=()
 for suite in $suites; do

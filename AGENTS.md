@@ -49,8 +49,11 @@ AI attribution trailers.
 ## Build and check
 - `just slipstream`: the Android app, into `target/Slipstream.apk`.
 - `just lint`: clippy and detekt. Keep it clean on every change.
-- `just slipstream-unit-test`: JVM tests. `just slipstream-emulator-test`: emulator suites. Both
-  come with the `cfraz89/emulator-tests` branch.
+- Missing build dependencies on the host: `TOOLBOX_BUILD=true` runs the cargo rules in a toolbox or
+  the `slipstream-dev` distrobox. Install what's missing there, and never skip a check for it.
+- `just slipstream-unit-test`: JVM tests. `just slipstream-emulator-test`: emulator suites, run
+  without adb root, as the app refuses a server that isn't the shell user's. The runner turns it
+  off; do the same after using `adb root` by hand.
 - `docs/android-behaviour.md` is the app's intended behaviour. Update it with any behaviour change.
 - `just test` and `just test-run` for the Linux side; see `docs/tooling.md`.
 
