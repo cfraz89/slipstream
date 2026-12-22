@@ -51,7 +51,7 @@ class SetupTest : Scenario() {
         openApp()
         // Android 17 hides the setting from apps.
         assertServerIssue(if (Build.VERSION.SDK_INT >= 37) WIRELESS_DEBUGGING else DEVELOPER_OPTIONS)
-        awaitText(PERMISSIONS)
+        awaitPermissionsIssue()
     }
 
     @Test
@@ -82,7 +82,7 @@ class SetupTest : Scenario() {
         mark()
         openApp()
         try {
-            awaitText(PERMISSIONS)
+            awaitPermissionsIssue()
         } catch (failure: AssertionError) {
             throw AssertionError(
                 "Permission state ${REQUIRED.associateWith(::granted)}, listening=${Device.listening()}, " +
@@ -143,6 +143,24 @@ class SetupTest : Scenario() {
             ui.pressBack()
             awaitText(PERMISSIONS)
         }
+    }
+
+    private fun awaitPermissionsIssue() {
+        val permissions = By.text(PERMISSIONS)
+        val serverIssue = By.text(Pattern.compile("${Pattern.quote(DEVELOPER_OPTIONS)}|${Pattern.quote(WIRELESS_DEBUGGING)}"))
+        repeat(4) {
+            if (ui.hasObject(permissions)) return
+            val visible = ui.wait(Until.findObject(serverIssue), 2_000) ?: return@repeat
+            ui.swipe(
+                visible.visibleCenter.x,
+                ui.displayHeight * 3 / 4,
+                visible.visibleCenter.x,
+                ui.displayHeight / 4,
+                20,
+            )
+            ui.waitForIdle()
+        }
+        awaitText(PERMISSIONS)
     }
 
     companion object {
