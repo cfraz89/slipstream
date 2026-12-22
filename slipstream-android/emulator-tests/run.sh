@@ -27,7 +27,7 @@ report() {
         /^INSTRUMENTATION_STATUS: class=/ { cls = val($0); sub(/.*\./, "", cls) }
         /^INSTRUMENTATION_STATUS: test=/ { name = val($0) }
         /^INSTRUMENTATION_STATUS: stack=/ { inStack = 1; stack = val($0); lines = 1; next }
-        inStack { if (lines++ < 12) stack = stack "\n" $0; next }
+        inStack { if (lines++ < 32) stack = stack "\n" $0; next }
         /^INSTRUMENTATION_STATUS_CODE: / {
             if ($2 == 1) next
             outcome = $2 == 0 ? "passed" : $2 <= -3 ? "skipped" : "FAILED"

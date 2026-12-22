@@ -30,10 +30,8 @@ class WirelessPairingTest : Scenario() {
     @Test
     fun pairAndRestart() {
         tapPair()
-        waitFor("the pairing reader to open Settings") {
-            "Opened the pairing dialog" in Device.logs() || "Opened wireless debugging" in Device.logs()
-        }
-        awaitReader("Opened the pairing dialog")
+        awaitLog("Opened wireless debugging")
+        awaitLog("Opened the pairing dialog")
         awaitLog("Server connected")
 
         sh("am force-stop $PKG")
@@ -53,13 +51,7 @@ class WirelessPairingTest : Scenario() {
         check("Server connected" !in Device.logs()) { "Paired before the reader was turned off" }
         mark()
         sh("settings put secure enabled_accessibility_services $READER")
-        awaitReader("Server connected")
-    }
-
-    private fun awaitReader(log: String) = try {
-        awaitLog(log)
-    } catch (failure: AssertionError) {
-        throw AssertionError("Pairing reader log: ${Device.logs()}", failure)
+        awaitLog("Server connected")
     }
 
     /** Leaves the reader turned on, and Settings opening. */

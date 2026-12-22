@@ -18,6 +18,8 @@ import java.util.regex.Pattern
 object Device {
     const val PKG = "io.github.cfraz89.slipstream"
     private const val PORT = 47231
+    /** Fits run.sh's report. */
+    private const val LOG_LINES = 25
 
     /** SetupIssue's texts while the server is down. */
     const val DEVELOPER_OPTIONS = "Developer options off"
@@ -66,7 +68,11 @@ object Device {
     /** The app's and the server's, both tagged slipstream. */
     fun logs(): String = sh("logcat -d -s slipstream").substringAfter(mark, "")
 
-    fun awaitLog(text: String) = waitFor("\"$text\" in the log") { text in logs() }
+    fun awaitLog(text: String) = try {
+        waitFor("\"$text\" in the log") { text in logs() }
+    } catch (failure: AssertionError) {
+        throw AssertionError("${failure.message}:\n${logs().trim().lines().takeLast(LOG_LINES).joinToString("\n")}", failure)
+    }
 
     fun install() = assertTrue("installed $apk", "Success" in sh("pm install -r -t $apk 2>&1"))
 

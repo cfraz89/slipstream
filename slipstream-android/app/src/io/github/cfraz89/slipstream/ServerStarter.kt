@@ -67,7 +67,7 @@ object ServerStarter {
         Shell.globalSetting(Settings.Global.ADB_ENABLED)?.trim()?.toIntOrNull()?.let { it == 0 }
     }
 
-    private fun listening(port: Int) = try {
+    fun listening(port: Int) = try {
         Socket().use { it.connect(InetSocketAddress(ShellServer.LOOPBACK, port), 500) }
         true
     } catch (e: IOException) {

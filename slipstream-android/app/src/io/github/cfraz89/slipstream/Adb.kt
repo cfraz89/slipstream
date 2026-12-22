@@ -56,6 +56,11 @@ object Adb {
         fun resolved(info: NsdServiceInfo, addresses: List<InetAddress>) {
             if (info.port == 0) return
             Log.i(TAG, "${info.serviceName} at $addresses:${info.port}")
+            // mDNS caches adverts past their service's end; the current one follows as an update.
+            if (!ServerStarter.listening(info.port)) {
+                Log.i(TAG, "Nothing listening on ${info.port}")
+                return
+            }
             synchronized(seen) { seen += info.port }
             if (addresses.any { it in ours } && port.compareAndSet(0, info.port)) found.countDown()
         }

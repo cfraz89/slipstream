@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.provider.Settings
+import android.util.Log
 
 /**
  * Pairs with the phone's own wireless debugging. The code from Android's "Pair device with pairing
@@ -139,6 +140,7 @@ object Pairing {
                 "while entering the code, stay on Wi-Fi, and turn off any VPN."
         }
         if (error != null) {
+            Log.w("slipstream", "Pairing failed on port $port: $error")
             on(Event.FAILED)
             show(context, "Pairing failed", error, true)
             return
