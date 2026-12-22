@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.DOCKED
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.WIDTH
+import io.github.cfraz89.slipstream.launcher.AllAppsActivity
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -45,8 +46,7 @@ class DockTest {
         assertTrue(APP_ID !in recent)
         DeviceDisplay.allApps()
         home.waitFor("drawer over $DOCKED") {
-            (HomeBars.drawerOpen || home.taskVisible("${APP_ID}/${APP_ID}.launcher.AllAppsActivity")) &&
-                Shell.coversHome()
+            (HomeBars.drawerOpen || AllAppsActivity.isShowing) && Shell.coversHome()
         }
         DeviceDisplay.allApps()
         home.waitFor("drawer closed over $DOCKED") {
