@@ -29,6 +29,41 @@ class WirelessPairingTest : Scenario() {
 
     @Test
     fun pairAndRestart() {
+        tapPair()
+        waitFor("the pairing reader to open Settings") {
+            "Opened the pairing dialog" in Device.logs() || "Opened wireless debugging" in Device.logs()
+        }
+        awaitReader("Opened the pairing dialog")
+        awaitLog("Server connected")
+
+        sh("am force-stop $PKG")
+        stopServers()
+        mark()
+        openApp()
+        awaitLog("Server connected")
+    }
+
+    @Test
+    fun readerConnectingAfterSettingsHasDrawn() {
+        tapPair()
+        sh("settings delete secure enabled_accessibility_services")
+        waitFor("Settings") { ui.hasObject(By.pkg("com.android.settings")) }
+        ui.waitForIdle()
+        Thread.sleep(SETTLE_MS)
+        check("Server connected" !in Device.logs()) { "Paired before the reader was turned off" }
+        mark()
+        sh("settings put secure enabled_accessibility_services $READER")
+        awaitReader("Server connected")
+    }
+
+    private fun awaitReader(log: String) = try {
+        awaitLog(log)
+    } catch (failure: AssertionError) {
+        throw AssertionError("Pairing reader log: ${Device.logs()}", failure)
+    }
+
+    /** Leaves the reader turned on, and Settings opening. */
+    private fun tapPair() {
         freshInstall()
         enableDeveloperOptions()
         settings(developerOptions = true, wirelessDebugging = true)
@@ -41,25 +76,12 @@ class WirelessPairingTest : Scenario() {
         mark()
         val pair = ui.wait(Until.findObject(By.text("PAIR")), 10_000) ?: error("Missing Pair action")
         pair.click()
-        waitFor("PairingReader enabled") {
-            "io.github.cfraz89.slipstream/io.github.cfraz89.slipstream.PairingReader" in
-                sh("settings get secure enabled_accessibility_services")
-        }
-        waitFor("the pairing reader to open Settings") {
-            "Opened the pairing dialog" in Device.logs() || "Opened wireless debugging" in Device.logs()
-        }
-        try {
-            awaitLog("Opened the pairing dialog")
-        } catch (failure: AssertionError) {
-            throw AssertionError("Pairing reader log: ${Device.logs()}", failure)
-        }
-        awaitLog("Server connected")
+        waitFor("PairingReader enabled") { READER in sh("settings get secure enabled_accessibility_services") }
+    }
 
-        sh("am force-stop $PKG")
-        stopServers()
-        mark()
-        openApp()
-        awaitLog("Server connected")
+    private companion object {
+        const val READER = "$PKG/$PKG.PairingReader"
+        const val SETTLE_MS = 5_000L
     }
 
     // Writing the global setting alone can leave the Settings activity disabled.

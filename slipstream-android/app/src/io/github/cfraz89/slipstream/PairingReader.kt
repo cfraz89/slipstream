@@ -86,6 +86,8 @@ class PairingReader : AccessibilityService() {
         running = this
         handler.postDelayed({ if (!Pairing.busy) disableSelf() }, TIMEOUT_MS)
         if (Pairing.beginWhenReading) Pairing.begin(this)
+        // Settings may have drawn already.
+        look()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -96,7 +98,11 @@ class PairingReader : AccessibilityService() {
 
     // Android 17's dialog draws the code after its last event, so each event starts a burst of reads.
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        if (!Pairing.waiting || event.packageName?.toString() != SETTINGS) return
+        if (event.packageName?.toString() == SETTINGS) look()
+    }
+
+    private fun look() {
+        if (!Pairing.waiting) return
         readsLeft = READS
         handler.removeCallbacks(tick)
         handler.post(tick)
