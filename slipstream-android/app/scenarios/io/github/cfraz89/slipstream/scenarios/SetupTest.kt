@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.Until
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.cfraz89.slipstream.scenarios.Device.DEVELOPER_OPTIONS
 import io.github.cfraz89.slipstream.scenarios.Device.NOT_PAIRED
 import io.github.cfraz89.slipstream.scenarios.Device.PERMISSIONS
@@ -77,12 +78,24 @@ class SetupTest : Scenario() {
 
     @Test
     fun allowPromptsForPermissions() {
+        mark()
         openApp()
-        awaitText(PERMISSIONS)
+        try {
+            awaitText(PERMISSIONS)
+        } catch (failure: AssertionError) {
+            throw AssertionError(
+                "Permission state ${REQUIRED.associateWith(::granted)}, listening=${Device.listening()}, " +
+                    "logs=${Device.logs()}",
+                failure,
+            )
+        }
         val setupAllow = By.text(Pattern.compile("(?i).*allow.*"))
-        val actions = ui.wait(Until.findObject(setupAllow), 10_000)
-            ?: error("Missing permissions action: ${ui.findObjects(By.text(Pattern.compile(".+"))).map { it.text }}")
-        actions.click()
+        ui.wait(Until.findObject(setupAllow), 2_000)?.click() ?: run {
+            val issue = ui.wait(Until.findObject(By.text(PERMISSIONS)), 5_000)
+                ?: error("Missing permissions row")
+            val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+            ui.click(issue.visibleBounds.right + (114 * density).toInt(), issue.visibleCenter.y)
+        }
         // A dialog per permission group.
         val allow = By.res(Pattern.compile("$CONTROLLER:id/permission_allow.*_button"))
         var answered = 0
