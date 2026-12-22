@@ -35,7 +35,12 @@ class SetupTest : Scenario() {
     @Before
     fun install() {
         freshInstall()
-        REQUIRED.forEach { sh("pm revoke ${Device.PKG} $it") }
+        Device.stopServers()
+        check(!Device.listening()) { "shell server still listening after reinstall" }
+        REQUIRED.forEach {
+            val result = sh("pm revoke ${Device.PKG} $it")
+            check(!granted(it)) { "$it still granted after revoke: $result" }
+        }
     }
 
     @Test
@@ -74,14 +79,18 @@ class SetupTest : Scenario() {
     fun allowPromptsForPermissions() {
         openApp()
         awaitText(PERMISSIONS)
-        val setupAllow = By.text(Pattern.compile("(?i)allow"))
-        (ui.wait(Until.findObject(setupAllow), 5_000) ?: error("Missing permissions action")).click()
+        val setupAllow = By.text(Pattern.compile("(?i).*allow.*"))
+        val actions = ui.wait(Until.findObject(setupAllow), 10_000)
+            ?: error("Missing permissions action: ${ui.findObjects(By.text(Pattern.compile(".+"))).map { it.text }}")
+        actions.click()
         // A dialog per permission group.
         val allow = By.res(Pattern.compile("$CONTROLLER:id/permission_allow.*_button"))
         var answered = 0
+        val clicked = mutableListOf<String>()
         while (answered < 10) {
             val button = ui.wait(Until.findObject(allow), 5_000) ?: break
             try {
+                clicked += "${button.resourceName}: ${button.text}"
                 button.click()
                 answered++
             } catch (_: StaleObjectException) {
@@ -92,8 +101,22 @@ class SetupTest : Scenario() {
             "no permission dialog: ${ui.findObjects(By.pkg(CONTROLLER)).map { "${it.text} (${it.resourceName})" }}",
             answered > 0,
         )
-        REQUIRED.forEach { assertTrue("$it granted", granted(it)) }
-        awaitGone(PERMISSIONS)
+        val media = if (Build.VERSION.SDK_INT >= 34) {
+            granted(Manifest.permission.READ_MEDIA_IMAGES) ||
+                granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        } else {
+            granted(Manifest.permission.READ_MEDIA_IMAGES)
+        }
+        REQUIRED.filterNot {
+            it == Manifest.permission.READ_MEDIA_IMAGES ||
+                it == Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+        }.forEach { assertTrue("$it granted; clicked=$clicked", granted(it)) }
+        if (media) {
+            awaitGone(PERMISSIONS)
+        } else {
+            ui.pressBack()
+            awaitText(PERMISSIONS)
+        }
     }
 
     companion object {
@@ -106,7 +129,13 @@ class SetupTest : Scenario() {
             Manifest.permission.BLUETOOTH_ADVERTISE,
             Manifest.permission.NEARBY_WIFI_DEVICES,
             Manifest.permission.POST_NOTIFICATIONS,
-            Manifest.permission.READ_MEDIA_IMAGES,
-        )
+        ) + if (Build.VERSION.SDK_INT >= 34) {
+            listOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+            )
+        } else {
+            listOf(Manifest.permission.READ_MEDIA_IMAGES)
+        }
     }
 }

@@ -14,8 +14,9 @@ a disposable Google APIs image and reinstall Slipstream.
 - [x] A fresh install distinguishes Developer options off, wireless debugging off and a missing
   pairing. Android 17 hides the developer setting. Only the applicable server issue appears.
   [SetupTest]
-- [x] Allow requests the required permissions and clears the warning. A connected server grants
-  them without a dialog. [SetupTest], [ServerTest]
+- [x] Allow requests the required permissions. Android 14+ can grant limited photo access; the
+  warning stays until photo access is usable. Without it, home falls back to the built-in wallpaper.
+  A connected server grants permissions without a dialog. [SetupTest], [ServerTest]
 - [x] Pair opens Developer options and the pairing dialog. Slipstream pairs with Android, starts
   the server and connects again after stopping both processes. [WirelessPairingTest]
 - [x] A failed code allows another attempt. A second code during pairing is ignored. The manual

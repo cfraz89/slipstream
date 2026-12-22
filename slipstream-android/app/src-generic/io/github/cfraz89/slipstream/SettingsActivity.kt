@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -144,9 +145,15 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             Manifest.permission.BLUETOOTH_ADVERTISE,
             Manifest.permission.NEARBY_WIFI_DEVICES,
             Manifest.permission.POST_NOTIFICATIONS,
-            // The launcher shows the phone's wallpaper.
-            Manifest.permission.READ_MEDIA_IMAGES,
-        )
+        ) + if (Build.VERSION.SDK_INT >= 34) {
+            arrayOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+            )
+        } else {
+            // Android 13 grants full access with READ_MEDIA_IMAGES.
+            arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+        }
     }
 
     private var help by mutableStateOf<Help?>(null)

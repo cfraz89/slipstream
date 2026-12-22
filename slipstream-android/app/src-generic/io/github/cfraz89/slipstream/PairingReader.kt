@@ -190,7 +190,7 @@ class PairingReader : AccessibilityService() {
     }
 
     private fun find(node: AccessibilityNodeInfo, text: String): AccessibilityNodeInfo? {
-        if ((node.text?.toString() == text || node.contentDescription?.toString() == text) && node.isVisibleToUser) return node
+        if (node.text?.toString() == text || node.contentDescription?.toString() == text) return node
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
             find(child, text)?.let { return it }
