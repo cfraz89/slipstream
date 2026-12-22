@@ -111,7 +111,8 @@ class SetupTest : Scenario() {
             ui.waitForIdle()
         }
         assertTrue(
-            "no permission dialog: ${ui.findObjects(By.res(Pattern.compile(".*permission.*"))).map { "${it.text} (${it.resourceName})" }}",
+            "no permission dialog; screen=${ui.findObjects(By.text(Pattern.compile(".+"))).map { "${it.text} ${it.visibleBounds}" }}; " +
+                "permission=${ui.findObjects(By.res(Pattern.compile(".*permission.*"))).map { "${it.text} (${it.resourceName})" }}",
             answered > 0,
         )
         val media = if (Build.VERSION.SDK_INT >= 34) {
