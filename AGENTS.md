@@ -37,6 +37,11 @@ itself. Keep the shape of copy you're given. Don't use "own" as an intensifier; 
 The CarPlay screen we connect to is a device, not a head unit; the phone is the phone. Exceptions:
 iAP2 code, where it's the accessory and the device is us, and Android Auto's head unit server.
 
+## Errors
+A failure is shown as an error: `UserError` for what failed and why, `ErrorCard` on screen, an alerting
+notification where the app may not be open. Something the user has yet to set up is a `SetupIssue`.
+Never show a default status in place of a state that hasn't been checked.
+
 ## Commits
 Terse subject, one line where it suffices. A short body only for what the diff can't show. No
 AI attribution trailers.
@@ -51,7 +56,8 @@ AI attribution trailers.
 
 ## On a device
 - After Android app changes, default to installing the updated build on the user's connected
-  phone for inspection. Preserve app data and verify the installed APK.
+  phone for inspection. Preserve app data and verify the installed APK, and that it's listening:
+  `dumpsys activity services` has `SlipstreamService` with `isForeground=true`.
 - The app's log file reads stale over adb. Live lines are in `/data/local/tmp/slipstream-system.log*`,
   written by the shell server.
 - The session display outlives a session. Only `state ON` on the "slipstream" display in

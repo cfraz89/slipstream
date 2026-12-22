@@ -36,6 +36,8 @@ object SetupActions {
 
     @Volatile private var settingUp = false
     @Volatile private var optionalTried = false
+    @Volatile var grantTried = false
+        private set
     @Volatile private var bluetoothTappedAt = 0L
     private const val BLUETOOTH_MS = 10_000L
 
@@ -140,6 +142,7 @@ object SetupActions {
                 activity.packageName, SettingsActivity.PERMISSIONS + OPTIONAL_PERMISSIONS,
                 if (listener) media.flattenToString() else null,
             )
+            if (grant) grantTried = true
             activity.runOnUiThread {
                 settingUp = false
                 done()

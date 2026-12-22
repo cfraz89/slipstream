@@ -64,8 +64,8 @@ enum class SetupIssue(val text: String) {
                     issues += ANDROID_AUTO_SERVER
                 }
             }
-            // With the server these are fixed automatically.
-            if (!served && !permissionsGranted(context)) issues += PERMISSIONS
+            // The server grants these, where Android lets it.
+            if ((!served || SetupActions.grantTried) && !permissionsGranted(context)) issues += PERMISSIONS
             if (!bluetoothOn(context)) issues += BLUETOOTH_OFF
             // Inside a VPN the app can't reach the device's WiFi.
             if (inVpn(context)) {

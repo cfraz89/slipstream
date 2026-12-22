@@ -132,7 +132,8 @@ class RefreshedTest {
         await("a's load finished") { finished.get() == 1 }
         assertEquals(Loadable.Loading, r.get("b"))
         release(2)
-        assertEquals(Loadable.Loaded("b#2"), r.settle("b", finishedLoads = 2))
+        r.settle("b", finishedLoads = 2)
+        r.awaitValue("b", Loadable.Loaded("b#2"))
     }
 
     @Test

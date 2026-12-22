@@ -23,6 +23,15 @@ a disposable Google APIs image and reinstall Slipstream.
   path offers notification input. [PairingTest]
 - [x] An update keeps the server. Clearing data or reinstalling refuses the previous server.
   [ServerTest]
+- [x] Slipstream listens for devices with full or selected photo access, and again after an update
+  without being opened. [ListeningServiceTest], [ListeningTest]
+- [x] Home, the notification and the tile only say Ready to connect while both Bluetooth services
+  are up. Until then they say it's starting, or list the setup issue in the way.
+  [HomeStateTest], [NoticeTest]
+- [x] Failing to start, stopping by itself or failing to register with Bluetooth for 10 s is an
+  error, not a setup issue: a card on home with the reason, Retry and Report issue, an alerting
+  notification, and Error on the tile. A failed connection uses the same card. [ListeningTest],
+  [ErrorCardTest], [HomeStateTest]
 - [ ] **Phone** On a fresh install check the accessibility consent flow and manual notification
   reply separately. Enter a wrong code, then a fresh valid one. Reboot, reconnect to Wi-Fi
   and verify the service comes back without another pairing.
@@ -148,6 +157,9 @@ The process restart check does not exercise a phone reboot.
 [DockTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DockTest.kt
 [DockingTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DockingTest.kt
 [EncoderTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/EncoderTest.kt
+[ErrorCardTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ErrorCardTest.kt
+[ListeningServiceTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ListeningServiceTest.kt
+[ListeningTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ListeningTest.kt
 [HoldStoreTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldStoreTest.kt
 [HoldTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldTest.kt
 [HomeKeysTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/HomeKeysTest.kt

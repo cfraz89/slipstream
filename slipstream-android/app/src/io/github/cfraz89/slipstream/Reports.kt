@@ -69,6 +69,10 @@ object Reports {
         }
     }
 
+    fun error(error: Throwable) {
+        if (Sentry.isEnabled()) Sentry.captureException(error)
+    }
+
     /** Errors and panics also become events. */
     val CORE = Native.Reporter { priority, target, message ->
         if (!Sentry.isEnabled()) return@Reporter

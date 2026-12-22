@@ -30,7 +30,10 @@ data class Notice(val title: CharSequence, val text: String?, val actions: List<
         fun of(session: Boolean, app: CharSequence, status: Status, home: () -> HomeState): Notice {
             if (session) return Notice(app, status.text, listOf(NoticeAction.DISCONNECT))
             val state = home()
-            if (state.mode == HomeMode.LOADING) return Notice(app, status.text, listOf(NoticeAction.STOP))
+            if (state.mode == HomeMode.LOADING) {
+                val text = if (status.text == SlipstreamService.WAITING) SlipstreamService.STARTING else status.text
+                return Notice(app, text, listOf(NoticeAction.STOP))
+            }
             val actions = when (state.action) {
                 HomeAction.RESUME -> listOf(NoticeAction.RESUME)
                 HomeAction.RETRY -> listOf(NoticeAction.RETRY, NoticeAction.STOP)
@@ -58,19 +61,27 @@ object Home {
         retryable: Boolean,
         pausedFor: BluetoothDevice?,
         setup: Loadable<List<String>>,
+        listening: Loadable<Unit>,
         devices: List<String>,
         enabled: Boolean = true,
         pairing: String? = null,
     ): HomeState = when {
         setup is Loadable.Loading -> HomeState(HomeMode.LOADING, "", null)
         !enabled -> HomeState(HomeMode.OFF, "Slipstream disabled", null)
+        listening is Loadable.Failed -> failure(listening.error)
         pausedFor != null -> HomeState(HomeMode.PAUSED, "Paused",paused(context, pausedFor))
         retryable -> HomeState(HomeMode.FAILED, status, null)
         status != SlipstreamService.WAITING && !status.startsWith("Session ended") ->
             HomeState(HomeMode.CONNECTING, status, null)
         pairing != null -> HomeState(HomeMode.CONNECTING, "Pairing with $pairing", null)
         !setup.getOrNull().isNullOrEmpty() -> HomeState(HomeMode.WAITING, "Setup needed", setup.getOrNull().orEmpty().joinToString("\n"))
+        listening is Loadable.Loading -> HomeState(HomeMode.LOADING, SlipstreamService.STARTING, null)
         else -> HomeState(HomeMode.WAITING, status, waiting(devices))
+    }
+
+    private fun failure(error: Throwable) = when (error) {
+        is UserError -> HomeState(HomeMode.FAILED, error.title, error.reason)
+        else -> HomeState(HomeMode.FAILED, "Slipstream failed", error.message)
     }
 
     private fun name(device: BluetoothDevice): String = try {

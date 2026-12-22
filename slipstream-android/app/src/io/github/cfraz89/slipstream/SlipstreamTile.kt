@@ -13,10 +13,14 @@ class SlipstreamTile : TileService() {
     override fun onStartListening() {
         Profiles.global(this).registerOnSharedPreferenceChangeListener(changed)
         Profiles.prefs(this).also { profile = it }.registerOnSharedPreferenceChangeListener(changed)
+        Listening.listeners += listeningChanged
         show()
     }
 
+    private val listeningChanged: () -> Unit = { mainExecutor.execute(::show) }
+
     override fun onStopListening() {
+        Listening.listeners -= listeningChanged
         Profiles.global(this).unregisterOnSharedPreferenceChangeListener(changed)
         profile?.unregisterOnSharedPreferenceChangeListener(changed)
         profile = null
@@ -33,10 +37,13 @@ class SlipstreamTile : TileService() {
         val tile = qsTile ?: return
         tile.state = if (SlipstreamMode.isOn(this)) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = if (SlipstreamMode.isOn(this)) "Slipstream mode" else "Android Auto"
-        tile.subtitle = if (SlipstreamMode.isListening(this)) {
-            Profiles.global(this).getString("status", null) ?: SlipstreamService.WAITING
-        } else {
-            "Off"
+        tile.subtitle = when {
+            !SlipstreamMode.isListening(this) -> "Off"
+            else -> when (Listening.current) {
+                is Loadable.Failed -> "Error"
+                Loadable.Loading -> "Not ready"
+                is Loadable.Loaded -> Profiles.global(this).getString("status", null) ?: SlipstreamService.WAITING
+            }
         }
         tile.updateTile()
     }

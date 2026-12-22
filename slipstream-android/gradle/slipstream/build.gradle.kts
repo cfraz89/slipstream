@@ -95,6 +95,10 @@ android {
     // On the JVM: just slipstream-unit-test.
     sourceSets["test"].kotlin.directories += app.resolve("unit-test").path
     testOptions.unitTests.isIncludeAndroidResources = true
+    // Robolectric's Android image, kept between containers.
+    testOptions.unitTests.all {
+        it.systemProperty("maven.repo.local", gradle.gradleUserHomeDir.resolve("robolectric").path)
+    }
     sourceSets["debug"].res.directories += sentryRes.path
     sourceSets["release"].res.directories += sentryRes.path
     signingConfigs {

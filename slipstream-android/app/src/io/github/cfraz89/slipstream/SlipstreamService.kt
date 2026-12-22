@@ -38,6 +38,7 @@ class SlipstreamService : Service() {
         const val EXTRA_ADDRESS = "io.github.cfraz89.slipstream.ADDRESS"
         const val ACTION_RESUME = "io.github.cfraz89.slipstream.RESUME"
         const val WAITING = "Ready to connect"
+        const val STARTING = "Starting"
         /** A session's error when we stop it. */
         private const val STOPPED = "Stopped"
         private const val BLOCKED_CHANNEL = "blocked"
@@ -78,6 +79,10 @@ class SlipstreamService : Service() {
         }
 
         private fun now() = SystemClock.elapsedRealtime()
+
+        /** In the foreground; whether devices can reach it is [Listening]. */
+        @Volatile var running = false
+            private set
     }
 
     private val thread = HandlerThread("slipstream")
@@ -129,13 +134,14 @@ class SlipstreamService : Service() {
         resumeAction = action("Resume", ACTION_RESUME, 4)
         notification = Notification.Builder(this, CHANNEL)
             .setContentTitle(applicationInfo.loadLabel(packageManager))
-            .setContentText(WAITING)
+            .setContentText(STARTING)
             .setSmallIcon(R.drawable.ic_sl_notify)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setContentIntent(openApp())
             .setActions(stopAction)
         startForeground(NOTIFICATION_ID, notification.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        running = true
         storeStatus(WAITING, false)
 
         Native.init(File(filesDir, "homekit.bin").path, Reports.CORE)
@@ -290,7 +296,9 @@ class SlipstreamService : Service() {
         val status = SessionStatus.current
         val notice = Notice.of(session != null, applicationInfo.loadLabel(packageManager), status) {
             val pausedFor = Bluetooth.pausedFor.takeIf { ::bluetooth.isInitialized && bluetooth.paused }
-            Home.state(this, status.text, status.retryable, pausedFor, setupIssues, Home.enabledDevices(this))
+            Home.state(
+                this, status.text, status.retryable, pausedFor, setupIssues, Listening.current, Home.enabledDevices(this),
+            )
         }
         if (notice == shown) return
         shown = notice
@@ -588,6 +596,8 @@ class SlipstreamService : Service() {
     }
 
     override fun onDestroy() {
+        running = false
+        Listening.set(this, Loadable.Loading)
         handler.removeCallbacks(watch)
         handler.removeCallbacks(checkSetup)
         pendingRelink?.let(handler::removeCallbacks)
@@ -613,6 +623,10 @@ class SlipstreamService : Service() {
         AccessoryWifi.afterShell {
             Shell.unbind()
             Handler(Looper.getMainLooper()).postDelayed({
+                // Disabling clears the switch first.
+                if (!running && SlipstreamMode.isListening(this)) {
+                    Listening.failed(applicationContext, "Slipstream stopped", "Android stopped it")
+                }
                 val state = ActivityManager.RunningAppProcessInfo()
                 ActivityManager.getMyMemoryState(state)
                 if (state.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE) {
