@@ -61,8 +61,8 @@ class UpdatesInstallTest {
     @After
     fun stop() {
         release.countDown()
-        server.stop(0)
         until { Updates.install == Install.Idle || Updates.install == Install.Installing }
+        server.stop(0)
         InstallOutcome.send(PackageInstaller.STATUS_FAILURE_ABORTED)
     }
 
