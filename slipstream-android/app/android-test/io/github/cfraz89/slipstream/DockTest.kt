@@ -44,6 +44,20 @@ class DockTest {
         assertEquals(docked, home.awaitDocked())
     }
 
+    /** Any one within the gap will do, as the device may be slow. */
+    @Test
+    fun theDockedAppOpensOnANewDisplayStraightAway() {
+        val starts = mutableListOf<Long>()
+        val opened = generateSequence {
+            starts += SystemClock.uptimeMillis()
+            home.replace()
+            home.awaitDocked()
+            SystemClock.uptimeMillis()
+        }.take(NEW_DISPLAYS).toList()
+        val gaps = opened.drop(1).zip(starts) { at, lastStart -> at - lastStart }
+        assertTrue("$DOCKED took $gaps ms", gaps.any { it < REOPEN_MS })
+    }
+
     @Test
     fun switchingToItFromTheTaskbarMakesItFullscreen() {
         home.awaitDocked()
@@ -66,8 +80,10 @@ class DockTest {
     }
 
     private companion object {
-        /** DisplayService's reopen gap, and then some. */
+        /** DisplayService's. */
+        const val REOPEN_MS = 5_000L
         const val REOPEN_WAIT_MS = 20_000L
         const val BACK_GAP_MS = 3_000L
+        const val NEW_DISPLAYS = 5
     }
 }

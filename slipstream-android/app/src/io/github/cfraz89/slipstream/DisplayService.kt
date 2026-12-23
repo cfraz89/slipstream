@@ -933,6 +933,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         appBounds = null
         home = null
         docks = emptyMap()
+        launched.clear()
         awake?.stop()
         awake = null
         display?.release()
