@@ -10,6 +10,9 @@ data class NearbyDevice(val address: String, val name: String, val state: State)
         /** Known but not allowed; it asked to connect. */
         DISABLED,
 
+        /** By hand; see [Disconnected]. */
+        DISCONNECTED,
+
         /** Found nearby, not paired. */
         UNPAIRED,
 
@@ -56,7 +59,7 @@ object NearbyDevices {
     /** An unpaired device leaves once bonded; pairing ends when bonding does. */
     fun settle(devices: List<NearbyDevice>, bonded: (String) -> Boolean, bonding: (String) -> Boolean) = devices.filter {
         when (it.state) {
-            NearbyDevice.State.DISABLED -> true
+            NearbyDevice.State.DISABLED, NearbyDevice.State.DISCONNECTED -> true
             NearbyDevice.State.UNPAIRED -> !bonded(it.address) && !bonding(it.address)
             NearbyDevice.State.PAIRING -> bonding(it.address)
         }
@@ -68,4 +71,7 @@ object NearbyDevices {
 
     /** For the headline. */
     fun pairing(devices: List<NearbyDevice>) = devices.firstOrNull { it.state == NearbyDevice.State.PAIRING }
+
+    /** For the hint. */
+    fun disconnected(devices: List<NearbyDevice>) = devices.firstOrNull { it.state == NearbyDevice.State.DISCONNECTED }
 }

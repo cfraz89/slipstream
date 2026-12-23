@@ -1,6 +1,7 @@
 package io.github.cfraz89.slipstream
 
 import io.github.cfraz89.slipstream.NearbyDevice.State.DISABLED
+import io.github.cfraz89.slipstream.NearbyDevice.State.DISCONNECTED
 import io.github.cfraz89.slipstream.NearbyDevice.State.PAIRING
 import io.github.cfraz89.slipstream.NearbyDevice.State.UNPAIRED
 import org.junit.Assert.assertEquals
@@ -29,6 +30,15 @@ class NearbyDevicesTest {
         assertEquals(listOf(car, van), NearbyDevices.offered(devices, waiting = true))
         assertEquals(pairing, NearbyDevices.pairing(devices))
         assertNull(NearbyDevices.pairing(listOf(car, van)))
+    }
+
+    @Test
+    fun aDisconnectedDeviceIsOfferedUntilRemoved() {
+        val disconnected = bike.copy(state = DISCONNECTED)
+        val devices = NearbyDevices.settle(listOf(car, disconnected), { true }, { false })
+        assertEquals(listOf(car, disconnected), NearbyDevices.offered(devices, waiting = true))
+        assertEquals(disconnected, NearbyDevices.disconnected(devices))
+        assertNull(NearbyDevices.disconnected(listOf(car, van)))
     }
 
     @Test

@@ -65,6 +65,7 @@ object Home {
         devices: List<String>,
         enabled: Boolean = true,
         pairing: String? = null,
+        disconnected: String? = null,
     ): HomeState = when {
         setup is Loadable.Loading -> HomeState(HomeMode.LOADING, "", null)
         !enabled -> HomeState(HomeMode.OFF, "Slipstream disabled", null)
@@ -76,7 +77,7 @@ object Home {
         pairing != null -> HomeState(HomeMode.CONNECTING, "Pairing with $pairing", null)
         !setup.getOrNull().isNullOrEmpty() -> HomeState(HomeMode.WAITING, "Setup needed", setup.getOrNull().orEmpty().joinToString("\n"))
         listening is Loadable.Loading -> HomeState(HomeMode.LOADING, SlipstreamService.STARTING, null)
-        else -> HomeState(HomeMode.WAITING, status, waiting(devices))
+        else -> HomeState(HomeMode.WAITING, status, disconnected?.let { "Disconnected from $it" } ?: waiting(devices))
     }
 
     private fun failure(error: Throwable) = when (error) {

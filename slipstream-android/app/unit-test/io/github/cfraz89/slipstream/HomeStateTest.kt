@@ -27,7 +27,10 @@ class HomeStateTest {
         enabled: Boolean = true,
         pairing: String? = null,
         listening: Loadable<Unit> = Loadable.Loaded(Unit),
-    ) = Home.state(context, status, retryable, device.takeIf { paused }, setup, listening, emptyList(), enabled, pairing)
+        disconnected: String? = null,
+    ) = Home.state(
+        context, status, retryable, device.takeIf { paused }, setup, listening, listOf("Dash"), enabled, pairing, disconnected,
+    )
 
     private val stopped = Loadable.Failed(UserError("Slipstream stopped", "Android stopped it"))
 
@@ -39,6 +42,15 @@ class HomeStateTest {
         assertEquals(HomeMode.WAITING, home.mode)
         assertEquals(SlipstreamService.WAITING, home.headline)
         assertNull(home.action)
+    }
+
+    @Test
+    fun aDeviceDisconnectedByHandIsntWaitedFor() {
+        assertEquals("Waiting for Dash", state().hint)
+        assertEquals(
+            HomeState(HomeMode.WAITING, SlipstreamService.WAITING, "Disconnected from Dash"),
+            state(disconnected = "Dash"),
+        )
     }
 
     @Test

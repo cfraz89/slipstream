@@ -62,7 +62,7 @@ fun DevicesList(devices: List<KnownDevice>, onOpen: (String) -> Unit) {
         val name = device.name.takeIf { it != device.title }
         ListItem(
             onClick = { onOpen(device.address) },
-            leadingContent = { GlyphBadge(device.shownIcon.res) },
+            leadingContent = { GlyphBadge(device.shownIcon.res, muted = !device.enabled) },
             supportingContent = name?.let { { Text(it) } },
             trailingContent = {
                 val colors = MaterialTheme.colorScheme
