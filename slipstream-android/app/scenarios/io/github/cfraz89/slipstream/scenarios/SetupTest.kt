@@ -113,7 +113,13 @@ class SetupTest : Scenario() {
         var answered = 0
         val clicked = mutableListOf<String>()
         while (answered < 10) {
-            val button = ui.wait(Until.findObject(allow), 5_000) ?: break
+            var button = ui.wait(Until.findObject(allow), 5_000)
+            if (button == null && answered == 0) {
+                // The panel may have moved under the first tap.
+                ui.findObject(setupAllow)?.click()
+                button = ui.wait(Until.findObject(allow), 5_000)
+            }
+            if (button == null) break
             try {
                 clicked += "${button.resourceName}: ${button.text}"
                 button.click()

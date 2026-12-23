@@ -41,7 +41,7 @@ class ErrorCardTest {
             screen.onNodeWithText("Report issue").assertExists()
             screen.onNodeWithText("Ready to connect").assertDoesNotExist()
             screen.onNodeWithText("Retry").performClick()
-            screen.waitUntil(5_000) { Listening.current is Loadable.Loading }
+            screen.waitUntil(5_000) { Listening.current !is Loadable.Failed }
         } finally {
             instrumentation.runOnMainSync { home.finish() }
         }

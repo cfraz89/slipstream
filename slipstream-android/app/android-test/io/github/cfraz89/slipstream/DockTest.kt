@@ -27,6 +27,7 @@ class DockTest {
     fun theDockedAppClosedWithBackReopensInItsPane() {
         val docked = home.awaitDocked()
         Shell.keysTo(DOCKED)
+        home.waitFor("$DOCKED to take keys") { "mCurrentFocus=.* $DOCKED/".toRegex() in home.sh("dumpsys window displays") }
         Shell.active!!.key(KeyEvent.KEYCODE_BACK, true, 0)
         Shell.active!!.key(KeyEvent.KEYCODE_BACK, false, 0)
         home.waitFor("$DOCKED to close") { home.bounds(DOCKED) == null }

@@ -25,7 +25,7 @@ class PairingReader : AccessibilityService() {
         private const val READS = 20
         private const val READ_MS = 250L
         private const val TIMEOUT_MS = 2 * 60_000L
-        private const val MAX_SCROLLS = 30
+        private const val MAX_SCROLLS = 120
 
         @Volatile private var running: PairingReader? = null
 
@@ -80,6 +80,8 @@ class PairingReader : AccessibilityService() {
     private var pairTapped = -1
     private var scrolledFor = -1
     private var scrolls = 0
+    /** Turned round at each end of the list. */
+    private var scroll = AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
 
     override fun onServiceConnected() {
         Log.i(TAG, "Pairing reader on, ${if (Pairing.beginWhenReading) "pairing" else "idle"}")
@@ -185,8 +187,15 @@ class PairingReader : AccessibilityService() {
             if (scrolledFor != attempt) {
                 scrolledFor = attempt
                 scrolls = 0
+                scroll = AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
             }
-            if (scrolls++ < MAX_SCROLLS) scrollable(root)?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            if (scrolls++ < MAX_SCROLLS && scrollable(root)?.performAction(scroll) == false) {
+                scroll = if (scroll == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) {
+                    AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                } else {
+                    AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                }
+            }
             return
         }
         if (click(wireless)) {

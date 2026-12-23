@@ -62,6 +62,15 @@ app() {
     instrument ${1:+-e class "$pkg.$1"} "$pkg.test/$runner"
 }
 
+# adb can drop out again just after boot.
+steady() {
+    local up=0
+    while [ $up -lt 5 ]; do
+        if "$adb" shell true 2>/dev/null; then up=$((up + 1)); else up=0; fi
+        sleep 1
+    done
+}
+
 # Home's docks need freeform windows, which Android only takes up at boot.
 freeform() {
     on() { [ "$("$adb" shell settings get global enable_freeform_support | tr -d '\r')" = 1 ]; }
@@ -73,6 +82,7 @@ freeform() {
     "$adb" wait-for-disconnect
     "$adb" wait-for-device
     until [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
+    steady
     on || { echo "Freeform support didn't survive the reboot" >&2; return 1; }
 }
 
