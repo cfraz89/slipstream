@@ -47,8 +47,14 @@ instrument() {
 
 # Opened up front: the app opening it restarts adbd, killing am instrument.
 classic_port() {
-    [ "$("$adb" shell getprop service.adb.tcp.port | tr -d '\r')" = 5555 ] && return
-    "$adb" tcpip 5555 >/dev/null && sleep 2 && "$adb" wait-for-device
+    open() { [ "$("$adb" shell getprop service.adb.tcp.port 2>/dev/null | tr -d '\r')" = 5555 ]; }
+    open && return
+    # The restart can cut off tcpip's reply.
+    "$adb" tcpip 5555 >/dev/null 2>&1
+    sleep 2
+    for _ in {1..30}; do open && return; sleep 1; done
+    echo "adb didn't open port 5555" >&2
+    return 1
 }
 
 scenarios() {
@@ -62,15 +68,6 @@ app() {
     instrument ${1:+-e class "$pkg.$1"} "$pkg.test/$runner"
 }
 
-# adb can drop out again just after boot.
-steady() {
-    local up=0
-    while [ $up -lt 5 ]; do
-        if "$adb" shell true 2>/dev/null; then up=$((up + 1)); else up=0; fi
-        sleep 1
-    done
-}
-
 # Home's docks need freeform windows, which Android only takes up at boot.
 freeform() {
     on() { [ "$("$adb" shell settings get global enable_freeform_support | tr -d '\r')" = 1 ]; }
@@ -82,7 +79,6 @@ freeform() {
     "$adb" wait-for-disconnect
     "$adb" wait-for-device
     until [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
-    steady
     on || { echo "Freeform support didn't survive the reboot" >&2; return 1; }
 }
 
