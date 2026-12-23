@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.hardware.display.VirtualDisplay
 import android.hardware.display.VirtualDisplayConfig
+import android.os.Build
 import android.os.Process
 import android.util.Log
 import android.view.Surface
@@ -43,9 +44,24 @@ class VirtualDevices(private val context: Context) {
 
     private val userId = Process.myUid() / PER_USER_RANGE
 
+    /** Android 13 can't make the display, and its system crashes on package changes while the shell has an association. */
+    private val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+
+    /** Clears the association where it's no use. */
+    fun tidy() {
+        if (supported) return
+        try {
+            if (association() != null) Log.i(TAG, "Companion association removed: ${companion("disassociate")}")
+        } catch (e: java.io.IOException) {
+            Log.w(TAG, "Couldn't remove the companion association", e)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't remove the companion association", e)
+        }
+    }
+
     /** Null if unsupported; the caller falls back to a plain virtual display. */
     fun create(name: String, width: Int, height: Int, density: Int, surface: Surface, flags: Int): Created? = try {
-        val association = association() ?: associate()
+        val association = if (supported) association() ?: associate() else null
         if (association == null) {
             Log.w(TAG, "No companion association for a VirtualDevice")
             null
@@ -103,16 +119,20 @@ class VirtualDevices(private val context: Context) {
 
     /** Polls: the command returns before the association is stored. */
     private fun associate(): Int? {
-        val process = ProcessBuilder("cmd", "companiondevice", "associate", userId.toString(), SHELL, MAC, PROFILE, "false")
-            .redirectErrorStream(true).start()
-        val out = process.inputStream.bufferedReader().use { it.readText() }.trim()
-        process.waitFor()
-        Log.i(TAG, "Companion association for the device's display: $out")
+        Log.i(TAG, "Companion association for the device's display: ${companion("associate", PROFILE, "false")}")
         repeat(POLL_ATTEMPTS) {
             association()?.let { return it }
             Thread.sleep(POLL_MS)
         }
         return null
+    }
+
+    private fun companion(command: String, vararg extras: String): String {
+        val process = ProcessBuilder("cmd", "companiondevice", command, userId.toString(), SHELL, MAC, *extras)
+            .redirectErrorStream(true).start()
+        val out = process.inputStream.bufferedReader().use { it.readText() }.trim()
+        process.waitFor()
+        return out
     }
 
     /** Reports the shell's package however the VirtualDevice service asks. */

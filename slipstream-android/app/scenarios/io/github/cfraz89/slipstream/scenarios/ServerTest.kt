@@ -1,5 +1,6 @@
 package io.github.cfraz89.slipstream.scenarios
 
+import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import io.github.cfraz89.slipstream.scenarios.Device.PERMISSIONS
@@ -24,6 +25,7 @@ import io.github.cfraz89.slipstream.scenarios.Device.ui
 import io.github.cfraz89.slipstream.scenarios.Device.waitFor
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,6 +44,16 @@ class ServerTest : Scenario() {
         SetupTest.REQUIRED.forEach { waitFor("$it granted") { granted(it) } }
         (SERVER_ISSUES + PERMISSIONS).forEach { awaitGone(it) }
         assertFalse("a permission dialog", ui.hasObject(By.pkg(SetupTest.CONTROLLER)))
+    }
+
+    @Test
+    fun serverClearsAndroid13sCompanionAssociation() {
+        assumeTrue("Android 13 only", Build.VERSION.SDK_INT == Build.VERSION_CODES.TIRAMISU)
+        fun associated() = "mPackageName='com.android.shell'" in sh("dumpsys companiondevice")
+        sh("cmd companiondevice associate 0 com.android.shell 02:73:6c:00:00:01")
+        waitFor("an association") { associated() }
+        connectedServer()
+        assertFalse("still associated", associated())
     }
 
     @Test

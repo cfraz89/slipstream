@@ -57,6 +57,7 @@ object ShellServer {
         }
         Looper.prepareMainLooper()
         val context = context()
+        VirtualDevices(context).tidy()
         val service = DisplayService(context)
         val deliveries = Executors.newSingleThreadExecutor()
         val deliver = Runnable { deliver(context, apk, token, service, socket) }
