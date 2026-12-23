@@ -110,16 +110,34 @@ class HomeDisplay : ExternalResource() {
     }
 
     /** PRIVATE takes whatever format the producer draws in. */
-    private fun reader() = ImageReader.newInstance(WIDTH, HEIGHT, ImageFormat.PRIVATE, 2).apply {
+    private fun reader(width: Int = WIDTH, height: Int = HEIGHT) = ImageReader.newInstance(width, height, ImageFormat.PRIVATE, 2).apply {
         setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, Handler(Looper.getMainLooper()))
     }
 
-    private fun show() {
-        val reader = reader()
-        display = Shell.open(reader.surface, WIDTH, HEIGHT, DENSITY, LAUNCHER)
+    /** [block] in a session on a [width] by [height] device, which resizes the kept display, then in the usual one. */
+    fun onDevice(width: Int, height: Int, block: () -> Unit) {
+        endSession()
+        try {
+            show(width, height)
+            block()
+        } finally {
+            endSession()
+            show()
+        }
+    }
+
+    private fun endSession() {
+        bars?.run()
+        display?.run()
+        surface?.close()
+    }
+
+    private fun show(width: Int = WIDTH, height: Int = HEIGHT) {
+        val reader = reader(width, height)
+        display = Shell.open(reader.surface, width, height, DENSITY, LAUNCHER)
         assertNotNull("no display", display)
         surface = reader
-        BarWindow.show(context, Navbar.layout(context, Rect(0, 0, WIDTH, HEIGHT)))
+        bars = BarWindow.show(context, Navbar.layout(context, Rect(0, 0, width, height)))
     }
 
     companion object {
@@ -130,6 +148,7 @@ class HomeDisplay : ExternalResource() {
         const val LAUNCHER = "io.github.cfraz89.slipstream/io.github.cfraz89.slipstream.launcher.HomeActivity"
         val BOUNDS = Regex("""bounds=\[(-?\d+),(-?\d+)]\[(-?\d+),(-?\d+)]""")
         private var display: Runnable? = null
+        private var bars: Runnable? = null
         private var surface: ImageReader? = null
     }
 }

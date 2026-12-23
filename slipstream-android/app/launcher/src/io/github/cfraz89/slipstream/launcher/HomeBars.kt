@@ -12,8 +12,8 @@ import kotlin.math.roundToInt
 object HomeBars {
     /**
      * A bar in a window of its own over home and its apps, blurring what's under it; [rect] and
-     * [corner] in px. While [flattened], it fills [flat] instead, square; [opaque] while that is.
-     * While [collapsed], it shrinks to [grip], opaque. Touches pass through one not [touchable].
+     * [corner] in px. While [flattened], it fills [flat] instead, square and opaque. While
+     * [collapsed], it shrinks to [grip], opaque. Touches pass through one not [touchable].
      */
     class Panel(
         val rect: Rect,
@@ -21,7 +21,6 @@ object HomeBars {
         val tint: Int,
         val flat: Rect? = null,
         val flattened: State<Boolean> = mutableStateOf(false),
-        val opaque: State<Boolean> = flattened,
         val hidden: State<Boolean> = mutableStateOf(false),
         val grip: Rect? = null,
         val collapsed: State<Boolean> = mutableStateOf(false),

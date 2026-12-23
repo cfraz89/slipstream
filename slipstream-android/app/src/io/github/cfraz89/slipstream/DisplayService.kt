@@ -27,7 +27,6 @@ import io.github.cfraz89.slipstream.hidden.IWindowManager
 import io.github.cfraz89.slipstream.hidden.InputManagerGlobal
 import io.github.cfraz89.slipstream.hidden.RootTaskInfo
 import io.github.cfraz89.slipstream.hidden.WindowContainerTransaction
-import io.github.cfraz89.slipstream.hidden.WindowContainerTransaction.Companion.addInsets
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.system.Os
@@ -368,13 +367,8 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     /** Of [docks], those switched to; see [Docking.undocked]. */
     @Volatile private var undocked: Map<String, Long> = emptyMap()
     private var fitting: ScheduledFuture<*>? = null
-    /** The navbar, which apps on the whole display lay out clear of. */
-    @Volatile private var navbar: Rect? = null
     /** Where apps hiding the system bars go, short of the navbar's grip; null keeps them in [appBounds]. */
     @Volatile private var immersiveBounds: Rect? = null
-    /** Each task's inset frames by type, as last given. On [repeater]. */
-    private val insetFrames = HashMap<Pair<Int, Int>, Rect>()
-    private val insetOwner = android.os.Binder()
     /** Packages whose windows hide the system bars, so are kept clear of ours. */
     @Volatile private var immersive: Set<String> = emptySet()
     private var immersiveAt = 0L
@@ -387,10 +381,9 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
 
     /** Freeform lets tasks take bounds short of the display. */
     @Synchronized
-    override fun setBounds(apps: IntArray, home: String, docks: IntArray, docked: Array<String>, navbar: IntArray, immersive: IntArray) {
+    override fun setBounds(apps: IntArray, home: String, docks: IntArray, docked: Array<String>, immersive: IntArray) {
         val id = displayId ?: return
         fun IntArray.rect(at: Int = 0) = if (size >= at + 4) Rect(this[at], this[at + 1], this[at + 2], this[at + 3]) else null
-        this.navbar = navbar.rect()
         immersiveBounds = immersive.rect()
         val bounds = apps.rect()
         appBounds = bounds
@@ -442,27 +435,20 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             undocked = Docking.undocked(undocked, running, SystemClock.uptimeMillis(), REOPEN_MS)
             focusable.keys.retainAll(tasks.map { it.taskId }.toSet())
             val keys = keyApp
-            // Apps pad for a bottom or top navbar, seldom one at the side.
-            val bar = navbar?.takeIf { it.width() > it.height() }
             for (task in tasks) {
                 if (task.topActivityType != ACTIVITY_TYPE_STANDARD) continue
                 val isHome = task.baseActivity?.flattenToString() == home
                 val pkg = task.baseActivity?.packageName
                 // One filling the apps' bounds is placed as if fullscreen.
                 val dock = docks[pkg]?.takeIf { Docking.docked(pkg, docks.keys, undocked) && it != bounds }
-                // Under our bars, laid out clear of them, unless it hides them or tasks can't take insets.
-                val under = pkg !in immersive && WindowContainerTransaction.localInsets
+                // Freeform windows get no navigation bar insets, so apps end at the navbar.
                 val target = when {
                     isHome -> whole
                     dock != null -> dock
                     pkg in immersive -> immersiveBounds ?: bounds
-                    else -> if (under && bar != null) whole else bounds
+                    else -> bounds
                 }
                 if (task.bounds != target) atm.resizeTask(task.taskId, target, 0 /* RESIZE_MODE_SYSTEM */)
-                if (!isHome) {
-                    val navFrame = if (dock == null && under) bar else null
-                    inset(atm, task, android.view.WindowInsets.Type.navigationBars(), navFrame)
-                }
                 // Under an app, a tap on home's bars mustn't raise it or take the app's keys.
                 Docking.focusable(isHome, task.taskId == top?.taskId, pkg, dock != null, task.taskId in focusable, keys, APP_ID)
                     ?.let { focus(atm, task, it) }
@@ -483,22 +469,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             open(app)
             launched[app] = now
         }
-    }
-
-    /** Sets [task]'s inset of [type] to [frame], in display coordinates, or clears it. */
-    private fun inset(atm: IActivityTaskManager, task: RootTaskInfo, type: Int, frame: Rect?) {
-        if (!WindowContainerTransaction.localInsets) return
-        val key = task.taskId to type
-        if (insetFrames[key] == frame) return
-        val wct = WindowContainerTransaction.new()
-        if (frame != null) {
-            wct.addInsets(task.token, insetOwner, type, frame, emptyList())
-            insetFrames[key] = frame
-        } else {
-            wct.removeInsetsSource(task.token, insetOwner, 0, type)
-            insetFrames -= key
-        }
-        atm.getWindowOrganizerController().applyTransaction(wct)
     }
 
     /** From each window's requested bar visibility; at most every [IMMERSIVE_MS]. */
