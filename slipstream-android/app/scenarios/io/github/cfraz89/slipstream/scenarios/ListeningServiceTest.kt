@@ -49,7 +49,8 @@ class ListeningServiceTest : Scenario() {
         assertListens()
         mark()
         Device.install()
-        awaitListening()
+        // The update's broadcast queues behind other apps' receivers.
+        awaitListening(BROADCAST_MS)
     }
 
     private fun grant(photos: String) = (BASE + photos).forEach {
@@ -63,13 +64,14 @@ class ListeningServiceTest : Scenario() {
         awaitListening()
     }
 
-    private fun awaitListening() {
-        awaitLog("Listening for Wireless iAP")
+    private fun awaitListening(timeoutMs: Long = 20_000) {
+        awaitLog("Listening for Wireless iAP", timeoutMs)
         awaitLog("Listening for CarPlay")
         waitFor("the service in the foreground") { "isForeground=true" in sh("dumpsys activity services $PKG/.SlipstreamService") }
     }
 
     private companion object {
+        const val BROADCAST_MS = 60_000L
         val BASE = listOf(
             Manifest.permission.BLUETOOTH_CONNECT,
             Manifest.permission.BLUETOOTH_SCAN,

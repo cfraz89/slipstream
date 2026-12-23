@@ -105,7 +105,7 @@ jobs:
             ~/.gradle/wrapper
             ~/.cargo/registry
             ~/.cargo/git
-          key: slipstream-${{ hashFiles('Cargo.lock', 'slipstream-android/**/*.kts', 'slipstream-android/gradle.properties') }}
+          key: slipstream-${{ hashFiles('Cargo.lock', 'slipstream-android/**/*.kts', 'slipstream-android/gradle/libs.versions.toml', 'slipstream-android/gradle.properties') }}
           restore-keys: slipstream-
 
       - name: Release key

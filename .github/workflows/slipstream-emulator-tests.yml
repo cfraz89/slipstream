@@ -43,15 +43,8 @@ jobs:
             ~/.gradle/wrapper
             ~/.cargo/registry
             ~/.cargo/git
-          key: slipstream-${{ hashFiles('Cargo.lock', 'slipstream-android/**/*.kts', 'slipstream-android/gradle.properties') }}
+          key: slipstream-${{ hashFiles('Cargo.lock', 'slipstream-android/**/*.kts', 'slipstream-android/gradle/libs.versions.toml', 'slipstream-android/gradle.properties') }}
           restore-keys: slipstream-
-
-      # Robolectric's Android image, which the unit tests download.
-      - uses: actions/cache@v6
-        with:
-          path: ~/.gradle/robolectric
-          key: robolectric-${{ hashFiles('slipstream-android/gradle/libs.versions.toml') }}
-          restore-keys: robolectric-
 
       # Signed with a debug key made for the run.
       - name: Build
@@ -104,7 +97,14 @@ jobs:
           arch: x86_64
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swangle_indirect
           script: >-
-            API=${{ matrix.api }} slipstream-android/emulator-tests/run.sh
+            API=${{ matrix.api }} REPORT=target/report slipstream-android/emulator-tests/run.sh
             target/gradle/slipstream/outputs/apk/debug/slipstream-debug.apk
             target/gradle/slipstream/outputs/apk/androidTest/debug/slipstream-debug-androidTest.apk
             target/gradle/scenarios/outputs/apk/debug/scenarios-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: report-${{ matrix.api }}-${{ github.run_attempt }}
+          path: target/report
+          if-no-files-found: ignore

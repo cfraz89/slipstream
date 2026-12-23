@@ -97,6 +97,8 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         /** "Window{hash u0 pkg/activity}". */
         val WINDOW_PACKAGE = Regex("""Window\{\w+ u\d+ ([\w.]+)/""")
         const val ACTIVITY_TYPE_STANDARD = 1
+        const val WINDOWING_MODE_FULLSCREEN = 1
+        const val WINDOWING_MODE_FREEFORM = 5
         const val DEVICE_DROP_MS = 10_000L
         /** Lets the device reconnect first, as it would on its own. */
         const val DEVICE_SETTLE_MS = 2_000L
@@ -448,7 +450,11 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
                     pkg in immersive -> immersiveBounds ?: bounds
                     else -> bounds
                 }
-                if (task.bounds != target) atm.resizeTask(task.taskId, target, 0 /* RESIZE_MODE_SYSTEM */)
+                if (!isHome && task.getWindowingMode() == WINDOWING_MODE_FULLSCREEN) {
+                    float(atm, task, target)
+                } else if (task.bounds != target) {
+                    atm.resizeTask(task.taskId, target, 0 /* RESIZE_MODE_SYSTEM */)
+                }
                 // Under an app, a tap on home's bars mustn't raise it or take the app's keys.
                 Docking.focusable(isHome, task.taskId == top?.taskId, pkg, dock != null, task.taskId in focusable, keys, APP_ID)
                     ?.let { focus(atm, task, it) }
@@ -458,6 +464,14 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         } catch (e: RuntimeException) {
             Log.w(TAG, "Couldn't fit tasks on display $id", e)
         }
+    }
+
+    /** An app's new task can open fullscreen, which ignores resizing. */
+    private fun float(atm: IActivityTaskManager, task: RootTaskInfo, bounds: Rect) {
+        val wct = WindowContainerTransaction.new()
+        wct.setWindowingMode(task.token, WINDOWING_MODE_FREEFORM)
+        wct.setBounds(task.token, bounds)
+        atm.getWindowOrganizerController().applyTransaction(wct)
     }
 
     /** A docked app closed (by back, say) opens again in its dock, while home shows. */

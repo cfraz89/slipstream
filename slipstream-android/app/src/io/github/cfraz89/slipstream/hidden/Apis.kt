@@ -35,6 +35,8 @@ interface IWindowOrganizerController {
 interface WindowContainerTransaction {
     fun setFocusable(container: Any, focusable: Boolean): Any
     fun reorder(container: Any, onTop: Boolean): Any
+    fun setWindowingMode(container: Any, mode: Int): Any
+    fun setBounds(container: Any, bounds: Rect): Any
 
     companion object {
         fun new(): WindowContainerTransaction = Hidden.new("android.window.WindowContainerTransaction")

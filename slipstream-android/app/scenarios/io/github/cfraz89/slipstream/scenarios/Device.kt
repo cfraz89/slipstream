@@ -6,6 +6,7 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
@@ -68,8 +69,8 @@ object Device {
     /** The app's and the server's, both tagged slipstream. */
     fun logs(): String = sh("logcat -d -s slipstream").substringAfter(mark, "")
 
-    fun awaitLog(text: String) = try {
-        waitFor("\"$text\" in the log") { text in logs() }
+    fun awaitLog(text: String, timeoutMs: Long = 20_000) = try {
+        waitFor("\"$text\" in the log", timeoutMs) { text in logs() }
     } catch (failure: AssertionError) {
         throw AssertionError("${failure.message}:\n${logs().trim().lines().takeLast(LOG_LINES).joinToString("\n")}", failure)
     }
@@ -190,10 +191,18 @@ object Device {
         }
     }
 
-    /** Whether [text] shows, read afresh: the cached tree can miss a changed text. */
-    private fun shows(text: String): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) instrumentation.uiAutomation.clearCache()
-        return ui.hasObject(By.textContains(text))
+    private fun shows(text: String) = shows(By.textContains(text))
+
+    /** Read afresh: the cached tree can miss a change. */
+    fun shows(what: BySelector): Boolean {
+        val automation = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            automation.clearCache()
+        } else {
+            // Setting it clears the cache.
+            automation.serviceInfo = automation.serviceInfo
+        }
+        return ui.hasObject(what)
     }
 
     private fun await(timeoutMs: Long, check: () -> Boolean): Boolean {

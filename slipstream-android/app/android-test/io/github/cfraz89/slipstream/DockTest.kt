@@ -46,6 +46,17 @@ class DockTest {
         assertEquals(docked, home.awaitDocked())
     }
 
+    /** As Settings opens a page of its own. */
+    @Test
+    fun aFullscreenTaskOfTheDockedAppIsDockedToo() {
+        home.awaitDocked()
+        val page = "$DOCKED/$DOCKED.Settings\$NetworkDashboardActivity"
+        // NEW_TASK | MULTIPLE_TASK, fullscreen.
+        home.sh("am start --display ${Shell.displayId} --windowingMode 1 -f 0x18000000 -n '$page'")
+        home.waitFor(page) { home.taskVisible(page) }
+        home.awaitDocked()
+    }
+
     /** Any one within the gap will do, as the device may be slow. */
     @Test
     fun theDockedAppOpensOnANewDisplayStraightAway() {

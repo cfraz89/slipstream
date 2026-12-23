@@ -2,6 +2,7 @@
 # Slipstream's emulator tests, on the device adb picks ($ANDROID_SERIAL where there are several).
 # `run.sh APK TEST_APK SCENARIOS_APK [suite...]`: suites `scenarios` (app/scenarios), `app`
 # (app/android-test), a scenario Class[#method], or app:Class[#method]; scenarios and app by default.
+# After a failure, the device's log, windows and screen go in $REPORT, if set.
 set -uo pipefail
 
 apk=$1 test_apk=$2 scenarios_apk=$3
@@ -98,6 +99,10 @@ if [ "$("$adb" shell id -u | tr -d '\r')" = 0 ]; then
     [ "$("$adb" shell id -u | tr -d '\r')" != 0 ] || { echo "adb is still root" >&2; exit 1; }
 fi
 freeform || exit 1
+# Another app's crash dialog would cover the screen for the rest of the run.
+"$adb" shell settings put global hide_error_dialogs 1
+"$adb" shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
+"$adb" logcat -G 16M
 failed=()
 for suite in $suites; do
     echo "== $suite" >&2
@@ -109,6 +114,13 @@ for suite in $suites; do
 done
 
 if [ ${#failed[@]} -gt 0 ]; then
+    if [ -n "${REPORT:-}" ]; then
+        mkdir -p "$REPORT"
+        "$adb" logcat -d -v threadtime >"$REPORT/logcat.txt"
+        "$adb" shell dumpsys activity activities >"$REPORT/activities.txt"
+        "$adb" shell dumpsys window >"$REPORT/windows.txt"
+        "$adb" exec-out screencap -p >"$REPORT/screen.png"
+    fi
     echo "Failed: ${failed[*]}" >&2
     exit 1
 fi

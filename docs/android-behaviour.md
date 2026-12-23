@@ -115,6 +115,7 @@ The process restart check does not exercise a phone reboot.
   Horizontal and Vertical override it. A single app tile fills the display. [HomeLayoutTest]
 - [x] A docked app opens in its pane and returns there after Back even if Android keeps
   its task hidden. [DockingTest], [DockTest]
+- [x] A task the docked app opens fullscreen goes in its pane too. [DockTest]
 - [x] The launcher is excluded from the phone's recents. [HomeLayoutTest]
 - [ ] **Phone and device** Check Auto uses the last connected device's orientation. Start a
   session with an app in front on the phone. It must stay there. Check recents after disconnect.

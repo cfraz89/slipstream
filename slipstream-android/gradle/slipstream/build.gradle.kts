@@ -60,6 +60,12 @@ val aaProto = tasks.register<Exec>("aaProto") {
 val keys = File(System.getenv("SLIPSTREAM_KEYS") ?: "${System.getProperty("user.home")}/.config/slipstream")
 val releaseKey = keys.resolve("release.jks").takeIf { it.exists() }
 
+val robolectricImage = configurations.create("robolectricImage") { isTransitive = false }
+val robolectricAndroid = tasks.register<Sync>("robolectricAndroid") {
+    from(robolectricImage)
+    into(layout.buildDirectory.dir("robolectric"))
+}
+
 android {
     namespace = "io.github.cfraz89.slipstream"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
@@ -96,9 +102,11 @@ android {
     // On the JVM: just slipstream-unit-test.
     sourceSets["test"].kotlin.directories += app.resolve("unit-test").path
     testOptions.unitTests.isIncludeAndroidResources = true
-    // Robolectric's Android image, kept between containers.
     testOptions.unitTests.all {
-        it.systemProperty("maven.repo.local", gradle.gradleUserHomeDir.resolve("robolectric").path)
+        // Robolectric's own download has no retries.
+        it.dependsOn(robolectricAndroid)
+        it.systemProperty("robolectric.offline", "true")
+        it.systemProperty("robolectric.dependency.dir", robolectricAndroid.get().destinationDir.path)
         // CI runs gradle -q.
         it.testLogging.quiet {
             events(org.gradle.api.tasks.testing.logging.TestLogEvent.FAILED)
@@ -149,4 +157,5 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    robolectricImage(libs.robolectric.android)
 }
