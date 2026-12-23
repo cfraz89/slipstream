@@ -97,7 +97,10 @@ class Session(
         Native.stopSession(handle)
     }
 
-    override fun identified(name: String?, model: String?, manufacturer: String?, vehicle: String?) {
+    override fun identified(
+        name: String, model: String?, manufacturer: String?, vehicle: String?, firmware: String?,
+        hardware: String?,
+    ) {
         val bluetoothName = try {
             socket.remoteDevice.name
         } catch (e: SecurityException) {
@@ -110,8 +113,13 @@ class Session(
         Devices.identified(
             context, address, bluetoothName ?: address, listOfNotNull(name, model, manufacturer, vehicle).joinToString(" "),
         )
+        // Sentry's "device" is the phone.
         Reports.context(
-            "head_unit", mapOf("name" to name, "model" to model, "manufacturer" to manufacturer, "vehicle" to vehicle),
+            "connected_device",
+            mapOf(
+                "name" to name, "model" to model, "manufacturer" to manufacturer, "vehicle" to vehicle,
+                "firmware" to firmware, "hardware" to hardware,
+            ),
         )
     }
 

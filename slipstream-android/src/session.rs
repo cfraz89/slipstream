@@ -13,7 +13,9 @@ use iap2_proto::iap2::Iap2;
 use libslipstream::access_unit::{NAL_SIZE_LEN, split_access_unit};
 use libslipstream::airplay::{AirPlayConnection, EncodedFrame, VideoCodec};
 use libslipstream::carplay_ctrl::wait_for_carplay_ctrl_probe;
-use libslipstream::carplay_init::{CarplayInit, DeviceIdentity, TouchEvent, WifiCredentials};
+use libslipstream::carplay_init::{
+    Accessory, CarplayInit, DeviceIdentity, TouchEvent, WifiCredentials,
+};
 use tokio::net::UnixStream;
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
@@ -45,6 +47,7 @@ impl std::error::Error for Unauthenticated {}
 
 /// What the app does for a session. Called from runtime threads; none of these may block.
 pub trait Platform: Send + Sync + 'static {
+    fn identified(&self, accessory: &Accessory);
     /// Join the accessory's AP, answering through [`SessionCtl::wifi_joined`].
     fn join_wifi(&self, creds: &WifiCredentials);
     /// Start encoding at the accessory's size, feeding [`SessionCtl::push_frame`].
@@ -235,6 +238,7 @@ pub async fn run(
     iap: UnixStream,
     params: SessionParams,
 ) -> Result<()> {
+    let (accessory_tx, mut accessory_rx) = mpsc::channel::<Accessory>(4);
     let (creds_tx, mut creds_rx) = mpsc::channel::<WifiCredentials>(4);
     let (ready_tx, ready_rx) = oneshot::channel::<()>();
     let handover = CancellationToken::new();
@@ -248,7 +252,7 @@ pub async fn run(
         let identity = params.identity.clone();
         let handover = handover.clone();
         async move {
-            CarplayInit::new(iap2, creds_tx, ready_tx, identity, handover)
+            CarplayInit::new(iap2, accessory_tx, creds_tx, ready_tx, identity, handover)
                 .run()
                 .await
         }
@@ -271,6 +275,8 @@ pub async fn run(
     loop {
         tokio::select! {
             biased;
+            // Ahead of the end, whose report carries it.
+            Some(accessory) = accessory_rx.recv() => platform.identified(&accessory),
             result = &mut carplay => return Err(carplay_ended(result)),
             Some(creds) = creds_rx.recv() => offer(creds, &mut join),
             _ = async { ready_rx.as_mut()?.await.ok() } => {
