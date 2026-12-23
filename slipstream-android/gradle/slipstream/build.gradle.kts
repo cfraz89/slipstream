@@ -92,6 +92,7 @@ android {
     }
     // Run on an emulator: slipstream-android/emulator-tests.
     sourceSets["androidTest"].kotlin.directories += app.resolve("android-test").path
+    sourceSets["androidTest"].manifest.srcFile(app.resolve("android-test/AndroidManifest.xml"))
     // On the JVM: just slipstream-unit-test.
     sourceSets["test"].kotlin.directories += app.resolve("unit-test").path
     testOptions.unitTests.isIncludeAndroidResources = true
