@@ -301,6 +301,7 @@ object BarWindow {
             NavbarLook.of(
                 state.covered.value, full, state.immersive, grips, grip.visible,
                 !preview && HomeFocus.onNavbar(HomeBars.focus),
+                !preview && (HomeBars.focus as? HomeBars.Focus.Pane)?.entered == true,
             )
         }
         val flat: androidx.compose.runtime.State<Boolean> = derivedStateOf { look.value.flat }
@@ -331,9 +332,7 @@ object BarWindow {
                     if (showGrip) {
                         Grip(it)
                     } else {
-                        // Faded while a pane has the keys.
-                        val entered = !preview && (HomeBars.focus as? HomeBars.Focus.Pane)?.entered == true
-                        val alpha by animateFloatAsState(if (entered) DIMMED else 1f, label = "dimmed")
+                        val alpha by animateFloatAsState(if (look.value.dimmed) DIMMED else 1f, label = "dimmed")
                         val size = Modifier.requiredSize(it.rect.width().toFloat().dp(), it.rect.height().toFloat().dp())
                         Box(size.graphicsLayer { this.alpha = alpha }) { NavbarContent(it) }
                     }
