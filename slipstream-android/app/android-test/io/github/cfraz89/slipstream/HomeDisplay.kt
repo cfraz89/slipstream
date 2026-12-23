@@ -8,6 +8,8 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.Prefs
 import io.github.cfraz89.slipstream.launcher.SplitLayout
@@ -66,9 +68,20 @@ class HomeDisplay : ExternalResource() {
     override fun before() {
         assumeTrue("no freeform support", DeviceDisplay.barsInDisplay(context))
         if (display == null) open()
+        // The runner finishes each test's activities.
+        waitFor("the last test's home to close") { !closing() }
         DeviceDisplay.goHome(context)
         HomeFocus.reset()
-        waitFor("home") { !Shell.coversHome() && !HomeBars.drawerOpen }
+        waitFor("home") { !Shell.coversHome() && !HomeBars.drawerOpen && HomeBars.toggleDrawer != null }
+    }
+
+    private fun closing(): Boolean {
+        var closing = false
+        instrumentation.runOnMainSync {
+            val monitor = ActivityLifecycleMonitorRegistry.getInstance()
+            closing = (Stage.entries - Stage.DESTROYED).flatMap(monitor::getActivitiesInStage).any { it.isFinishing }
+        }
+        return closing
     }
 
     /** Once per run, as a session does. */
