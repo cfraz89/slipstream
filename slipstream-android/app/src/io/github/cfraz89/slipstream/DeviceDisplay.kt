@@ -166,8 +166,8 @@ object DeviceDisplay {
             Settings.Global.getInt(context.contentResolver, "enable_freeform_support", 0) != 0
 
     /** Off the main thread. */
-    fun showBars(context: Context, layout: Navbar.Layout): Runnable? {
-        if (barsInDisplay(context)) return BarWindow.show(context, layout)
+    fun showBars(context: Context, layout: Navbar.Layout, openApps: Boolean = true): Runnable? {
+        if (barsInDisplay(context)) return BarWindow.show(context, layout, openApps)
         Shell.setBounds(null)
         return null
     }
