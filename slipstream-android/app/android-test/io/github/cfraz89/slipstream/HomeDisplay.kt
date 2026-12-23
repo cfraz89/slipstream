@@ -1,6 +1,6 @@
 package io.github.cfraz89.slipstream
 
-import android.graphics.PixelFormat
+import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.media.ImageReader
 import android.os.Handler
@@ -91,9 +91,31 @@ class HomeDisplay : ExternalResource() {
         old?.close()
     }
 
+    /** [block] while settings' preview has the display, then home again. */
+    fun preview(block: () -> Unit) {
+        val old = surface
+        val reader = reader()
+        val open = PreviewDisplay.worker.submit<PreviewDisplay.Open?> {
+            PreviewDisplay.open(context, reader.surface, WIDTH, HEIGHT)
+        }.get()
+        assertNotNull("no preview", open)
+        try {
+            block()
+        } finally {
+            PreviewDisplay.worker.submit(open!!.close).get()
+            show()
+            reader.close()
+            old?.close()
+        }
+    }
+
+    /** PRIVATE takes whatever format the producer draws in. */
+    private fun reader() = ImageReader.newInstance(WIDTH, HEIGHT, ImageFormat.PRIVATE, 2).apply {
+        setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, Handler(Looper.getMainLooper()))
+    }
+
     private fun show() {
-        val reader = ImageReader.newInstance(WIDTH, HEIGHT, PixelFormat.RGBA_8888, 2)
-        reader.setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, Handler(Looper.getMainLooper()))
+        val reader = reader()
         display = Shell.open(reader.surface, WIDTH, HEIGHT, DENSITY, LAUNCHER)
         assertNotNull("no display", display)
         surface = reader

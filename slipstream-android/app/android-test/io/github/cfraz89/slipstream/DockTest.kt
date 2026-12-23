@@ -8,6 +8,7 @@ import io.github.cfraz89.slipstream.HomeDisplay.Companion.WIDTH
 import io.github.cfraz89.slipstream.launcher.AllAppsActivity
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -56,6 +57,19 @@ class DockTest {
         }.take(NEW_DISPLAYS).toList()
         val gaps = opened.drop(1).zip(starts) { at, lastStart -> at - lastStart }
         assertTrue("$DOCKED took $gaps ms", gaps.any { it < REOPEN_MS })
+    }
+
+    @Test
+    fun aPreviewLeavesTheDockedAppClosed() {
+        home.preview {
+            home.waitFor("home in the preview") { home.bounds(APP_ID) != null }
+            val end = SystemClock.uptimeMillis() + REOPEN_MS + BACK_GAP_MS
+            while (SystemClock.uptimeMillis() < end) {
+                assertNull("$DOCKED opened", home.bounds(DOCKED))
+                Thread.sleep(200)
+            }
+        }
+        home.awaitDocked()
     }
 
     @Test

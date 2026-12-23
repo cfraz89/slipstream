@@ -111,7 +111,8 @@ object PreviewDisplay {
             LauncherPreview.profile = null
             return null
         }
-        val bars = if (SlipstreamMode.isOn(context)) DeviceDisplay.showBars(context, layout) else null
+        // Some apps restart themselves when a display's density differs from their last.
+        val bars = if (SlipstreamMode.isOn(context)) DeviceDisplay.showBars(context, layout, openApps = false) else null
         val touch = DeviceDisplay.touch(d.left, d.top, d.width(), d.height())
         val token = Any()
         latest = token

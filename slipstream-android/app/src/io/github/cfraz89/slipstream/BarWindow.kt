@@ -117,8 +117,8 @@ object BarWindow {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var overlaysAllowed = false
 
-    /** Blocks. */
-    fun show(context: Context, layout: Navbar.Layout): Runnable? {
+    /** Blocks. [openApps] into home's panes, else their tiles show. */
+    fun show(context: Context, layout: Navbar.Layout, openApps: Boolean = true): Runnable? {
         val view = layout.display
         val id = Shell.displayId
         if (id == null) {
@@ -180,7 +180,7 @@ object BarWindow {
         )
         main.post { HomeBars.current = bars }
         HomeFocus.reset()
-        val docked = split.filter { it.app != null }
+        val docked = split.filter { openApps && it.app != null }
         Shell.setBounds(
             apps, ComponentName(context, HomeActivity::class.java).flattenToString(),
             docked.map { it.rect }, docked.map { it.app!! }, strip, immersive,
