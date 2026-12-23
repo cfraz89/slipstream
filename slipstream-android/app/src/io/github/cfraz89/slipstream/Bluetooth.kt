@@ -571,6 +571,9 @@ class Bluetooth(
 
     fun isLinked(device: BluetoothDevice) = device == lastLinked
 
+    /** Whether or not another linked since. */
+    fun hasLink(address: String) = address in links
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             try {

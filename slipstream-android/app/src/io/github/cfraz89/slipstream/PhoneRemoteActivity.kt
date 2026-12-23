@@ -635,7 +635,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     finish()
                 } else {
                     ask = Ask(
-                        "Disconnect?", "Ends the session with ${deviceName ?: "the device"}.",
+                        "Disconnect?", "Ends the session with ${deviceName ?: "the device"} until next time.",
                         "Disconnect", ::disconnect, "Cancel", {},
                     )
                 }
@@ -682,6 +682,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             this, SessionStatus.current.text, SessionStatus.current.retryable, Bluetooth.pausedFor,
             setup.map { steps -> SetupIssue.blocking(steps.map { it.issue }) }, Listening.current, listenedFor, listening,
             NearbyDevices.pairing(NearbyDevices.all)?.let { Devices.title(this, it.address, it.name) },
+            NearbyDevices.disconnected(NearbyDevices.all)?.let { Devices.title(this, it.address, it.name) },
         )
         Column(Modifier.fillMaxSize().background(surface).safeDrawingPadding()) {
             HudAppBar(
@@ -833,7 +834,11 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             val name = Devices.title(this@PhoneRemoteActivity, nearby.address, nearby.name)
             when (nearby.state) {
                 NearbyDevice.State.DISABLED ->
-                    Notice("$name (Disabled)", "Connect", icon = deviceIcon(nearby.address, name)) { enableDevice(nearby.address) }
+                    Notice("$name (Disabled)", "Connect", icon = deviceIcon(nearby.address, name), muted = true) {
+                        enableDevice(nearby.address)
+                    }
+                NearbyDevice.State.DISCONNECTED ->
+                    Notice(name, "Reconnect", icon = deviceIcon(nearby.address, name)) { enableDevice(nearby.address) }
                 NearbyDevice.State.UNPAIRED ->
                     Notice(name, "Pair and connect", icon = deviceIcon(nearby.address, name)) { pair(nearby) }
                 NearbyDevice.State.PAIRING -> {}
@@ -918,6 +923,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         text: String,
         action: String? = null,
         icon: Int = UiR.drawable.ic_sl_bluetooth,
+        muted: Boolean = false,
         onTap: (() -> Unit)? = null,
     ) {
         Row(
@@ -928,7 +934,8 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(painterResource(icon), null, tint = onPrimaryContainer, modifier = Modifier.size(22.dp))
+            val tint = if (muted) onSurfaceVariant.copy(alpha = 0.6f) else onPrimaryContainer
+            Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(12.dp))
             Text(text, style = hudText(16.sp, FontWeight.Medium, onPrimaryContainer), modifier = Modifier.weight(1f))
             if (action != null && onTap != null) {
