@@ -229,6 +229,10 @@ pub extern "system" fn Java_io_github_cfraz89_slipstream_Native_startSession(
         // A failure to connect is an error, reported; the accessory going away isn't.
         match &result {
             Err(e) if e.is::<session::Ended>() => tracing::warn!("Session ended: {e}"),
+            Err(e) if e.is::<session::Unauthenticated>() => {
+                tracing::warn!("Session ended: {e}");
+                platform.call("authenticationFailed", "()V", &[]);
+            }
             Err(e) => tracing::error!("Session ended: {e}"),
             Ok(()) => {}
         }

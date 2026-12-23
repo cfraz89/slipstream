@@ -56,6 +56,9 @@ class Session(
     /** The core's reason it ended; null if it finished cleanly. */
     @Volatile var error: String? = null
         private set
+    /** The device failed CarPlay authentication, which another try won't change. */
+    @Volatile var unauthenticated = false
+        private set
     /** What went wrong, in the user's terms, where known. */
     @Volatile var failure: String? = null
         private set
@@ -281,6 +284,10 @@ class Session(
 
     override fun key(code: Int, down: Boolean) {
         DeviceDisplay.switchgear(context, code, down)
+    }
+
+    override fun authenticationFailed() {
+        unauthenticated = true
     }
 
     override fun ended(error: String?) {
