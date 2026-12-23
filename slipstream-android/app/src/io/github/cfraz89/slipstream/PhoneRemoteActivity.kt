@@ -680,7 +680,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private fun Connect(shared: Shared) {
         val home = Home.state(
             this, SessionStatus.current.text, SessionStatus.current.retryable, Bluetooth.pausedFor,
-            setup.map { steps -> steps.map { it.issue.text } }, Listening.current, listenedFor, listening,
+            setup.map { steps -> SetupIssue.blocking(steps.map { it.issue }) }, Listening.current, listenedFor, listening,
             NearbyDevices.pairing(NearbyDevices.all)?.let { Devices.title(this, it.address, it.name) },
         )
         Column(Modifier.fillMaxSize().background(surface).safeDrawingPadding()) {
@@ -815,7 +815,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             )
         }
         // Setup issues get their own card below.
-        val hint = home.hint.takeIf { setup.getOrNull().isNullOrEmpty() }
+        val hint = home.hint.takeIf { setup.getOrNull().orEmpty().none { it.issue.blocks } }
         AnimatedContent(hint, transitionSpec = { labelFade() }, label = "hint") { text ->
             if (text != null) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -843,15 +843,25 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         if (home.action == HomeAction.RESUME) {
             Pill(HomeAction.RESUME.label, icon = HomeAction.RESUME.icon) { Bluetooth.unpause() }
         }
-        val issues = setup.getOrNull().orEmpty()
-        if (issues.isNotEmpty()) {
+        val (issues, warnings) = setup.getOrNull().orEmpty().partition { it.issue.blocks }
+        Steps(issues)
+        Steps(warnings, warning = true)
+    }
+
+    @Composable
+    private fun Steps(steps: List<SetupStep>, warning: Boolean = false) {
+        if (steps.isNotEmpty()) {
             Column(
                 Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(sheet)
                     .padding(16.dp),
             ) {
-                for (step in issues) {
+                for (step in steps) {
                     Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            if (warning) {
+                                Icon(painterResource(UiR.drawable.ic_sl_warning), "Warning", Modifier.size(22.dp), tint = tertiary)
+                                Spacer(Modifier.width(12.dp))
+                            }
                             Text(
                                 step.issue.text,
                                 style = hudText(15.sp, FontWeight.Normal, onSurface),

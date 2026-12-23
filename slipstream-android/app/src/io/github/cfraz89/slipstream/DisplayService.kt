@@ -9,11 +9,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Point
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.view.Display
+import io.github.cfraz89.slipstream.hidden.ActivityManager
 import io.github.cfraz89.slipstream.hidden.ActivityTaskManager
 import io.github.cfraz89.slipstream.hidden.ActivityThread
 import io.github.cfraz89.slipstream.hidden.Hidden
@@ -26,9 +28,9 @@ import io.github.cfraz89.slipstream.hidden.InputManagerGlobal
 import io.github.cfraz89.slipstream.hidden.RootTaskInfo
 import io.github.cfraz89.slipstream.hidden.WindowContainerTransaction
 import io.github.cfraz89.slipstream.hidden.WindowContainerTransaction.Companion.addInsets
-import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.system.Os
 import android.util.Log
 import android.view.InputDevice
 import android.view.InputEvent
@@ -113,18 +115,25 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
 
         private val injector by lazy { InputManagerGlobal.getInstance() }
 
-        @Volatile var injectionRefused = false
-            private set
+        /** The last event was refused although [mayInject]. */
+        @Volatile private var refusedRegardless = false
 
         fun inject(event: InputEvent, displayId: Int) {
             Hidden.wrap<HiddenInputEvent>(event).setDisplayId(displayId)
             try {
                 injector.injectInputEvent(event, 0 /* INJECT_INPUT_EVENT_MODE_ASYNC */)
+                refusedRegardless = false
             } catch (e: SecurityException) {
-                injectionRefused = true
+                refusedRegardless = mayInject()
                 throw e
             }
         }
+
+        /** HyperOS and MIUI deny the shell this until Developer options' "USB debugging (Security settings)" is on. */
+        private fun mayInject() = ActivityManager.getService()
+            .checkPermission("android.permission.INJECT_EVENTS", Os.getpid(), Os.getuid()) == PackageManager.PERMISSION_GRANTED
+
+        fun injectionBlocked() = refusedRegardless || !mayInject()
 
         fun run(vararg command: String): String {
             try {
@@ -790,10 +799,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         if (out.isNotEmpty()) Log.e(TAG, "Couldn't force-stop $pkg: $out") else Log.i(TAG, "Force-stopped $pkg")
     }
 
-    /** HyperOS and MIUI refuse it until Developer options' "USB debugging (Security settings)" is on. */
-    override fun inputBlocked(): Boolean = injectionRefused ||
-        Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) &&
-        run("getprop", "persist.security.adbinput").trim() != "1"
+    override fun inputBlocked(): Boolean = injectionBlocked()
 
     override fun listening(port: Int): Boolean {
         val local = ":%04X".format(port)

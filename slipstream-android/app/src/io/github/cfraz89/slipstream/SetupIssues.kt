@@ -9,14 +9,14 @@ import android.provider.Settings
 import android.os.Build
 import io.github.cfraz89.slipstream.aa.AndroidAuto
 
-/** Problems that prevent a session. */
-enum class SetupIssue(val text: String) {
+/** Problems that prevent a session, or where it doesn't [block], are only warned about. */
+enum class SetupIssue(val text: String, val blocks: Boolean = true) {
     DEVELOPER_OPTIONS("Developer options off"),
     WIRELESS_DEBUGGING("Wireless debugging off"),
     NOT_PAIRED("Not paired with wireless debugging"),
     SERVER_STOPPED("Slipstream's service not running"),
     USB_DEBUGGING("USB debugging off"),
-    INPUT_BLOCKED("Touch and buttons blocked: USB debugging (Security settings) off"),
+    INPUT_BLOCKED("Touch and buttons blocked", blocks = false),
     ANDROID_AUTO_MISSING("Android Auto not installed"),
     ANDROID_AUTO_SERVER("Android Auto server not running"),
     PERMISSIONS("Slipstream needs permissions"),
@@ -27,6 +27,9 @@ enum class SetupIssue(val text: String) {
 
     companion object {
         const val TAILSCALE_PACKAGE = "com.tailscale.ipn"
+
+        /** What [Home.state] says needs setting up. */
+        fun blocking(issues: List<SetupIssue>): List<String> = issues.filter { it.blocks }.map { it.text }
 
         /** Blocks briefly; loading until wireless debugging is known, where that decides an issue. */
         fun of(context: Context): Loadable<List<SetupIssue>> {

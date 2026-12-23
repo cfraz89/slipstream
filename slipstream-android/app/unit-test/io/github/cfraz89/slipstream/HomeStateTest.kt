@@ -79,6 +79,15 @@ class HomeStateTest {
     }
 
     @Test
+    fun blockedInputOnlyWarns() {
+        assertEquals(state(), state(setup = Loadable.Loaded(SetupIssue.blocking(listOf(SetupIssue.INPUT_BLOCKED)))))
+        assertEquals(
+            state(setup = issues(SetupIssue.VPN.text)),
+            state(setup = Loadable.Loaded(SetupIssue.blocking(listOf(SetupIssue.INPUT_BLOCKED, SetupIssue.VPN)))),
+        )
+    }
+
+    @Test
     fun pausedOffersResume() {
         val home = state(paused = true)
         assertEquals(HomeMode.PAUSED, home.mode)
