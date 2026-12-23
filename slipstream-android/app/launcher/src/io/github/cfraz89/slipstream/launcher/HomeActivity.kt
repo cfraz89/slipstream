@@ -148,8 +148,6 @@ class HomeActivity : ComponentActivity() {
         /** Material's focus state layer opacity. */
         const val FOCUS_WASH = 0.12f
         const val FOCUS_SCRIM = 0.5f
-        /** The navbar's tint over the wallpaper's darkest gradient stop. */
-        const val COVERED_ALPHA = 0xe8
         const val DRAWER_START_SCALE = 1.12f
         /** A label line's height over its font size. */
         const val LABEL_LINE = 1.3f
@@ -373,7 +371,7 @@ class HomeActivity : ComponentActivity() {
                 val toggle = { runOnUiThread { if (drawerOpen) closeDrawer() else openDrawer() } }
                 HomeBars.toggleDrawer = toggle
                 onDispose {
-                    panels.forEach { it.dismiss() }
+                    panels.forEach { close -> close() }
                     if (HomeBars.toggleDrawer === toggle) HomeBars.toggleDrawer = null
                 }
             }
@@ -390,7 +388,7 @@ class HomeActivity : ComponentActivity() {
                         right -= bars.insets.right + gap
                         bottom -= bars.insets.bottom + gap
                     }
-                    val drawer = floating(
+                    val close = floating(
                         HomeBars.Panel(area, resources.getDimension(R.dimen.sheet_corner_radius), getColor(R.color.picker)) {
                             LauncherTheme { Drawer(sheet = false) }
                         },
@@ -398,7 +396,7 @@ class HomeActivity : ComponentActivity() {
                         R.style.SlipstreamAnimation_Drawer,
                         overlay = true,
                     )
-                    onDispose { drawer.dismiss() }
+                    onDispose { close() }
                 }
             }
         }
@@ -406,9 +404,9 @@ class HomeActivity : ComponentActivity() {
 
     /**
      * In a window of its own, so the system blurs home under it; keys stay with the apps. An
-     * [overlay] sits over apps too, where it's allowed.
+     * [overlay] sits over apps too, where it's allowed. Returns what closes it.
      */
-    private fun floating(panel: HomeBars.Panel, blur: Int, animation: Int? = null, overlay: Boolean = false) = ComponentDialog(this, R.style.SlipstreamTheme_Panel).apply {
+    private fun floating(panel: HomeBars.Panel, blur: Int, animation: Int? = null, overlay: Boolean = false): () -> Unit = ComponentDialog(this, R.style.SlipstreamTheme_Panel).run {
         // Padded to keep the content on [panel.rect] as the window grows to [panel.flat].
         val content = ComposeView(context)
         val frame = FrameLayout(context).apply { addView(content) }
@@ -421,16 +419,13 @@ class HomeActivity : ComponentActivity() {
         animation?.let { window?.setWindowAnimations(it) }
         val flat = panel.flat
         val tintAlpha = android.graphics.Color.alpha(panel.tint)
-        // How far to [flat], and to opaque.
         var shape = if (panel.flattened.value) 1f else 0f
-        var fill = if (panel.opaque.value) 1f else 0f
         var collapse = if (panel.collapsed.value) 1f else 0f
         fun place() {
             val expanded = if (flat == null) panel.rect else interpolate(panel.rect, flat, shape)
             val r = panel.grip?.let { interpolate(expanded, it, collapse) } ?: expanded
             background.cornerRadius = panel.corner * (1 - shape) * (1 - collapse)
-            // Flattened over an app, it's as dark as on home's darkened wallpaper.
-            val alpha = lerp(lerp(tintAlpha, COVERED_ALPHA, shape), 255, maxOf(fill, collapse))
+            val alpha = lerp(tintAlpha, 255, maxOf(shape, collapse))
             background.setColor((panel.tint and 0xffffff) or (alpha shl 24))
             val inset = 1f - collapse
             frame.setPadding(
@@ -476,28 +471,24 @@ class HomeActivity : ComponentActivity() {
             launch {
                 snapshotFlow { panel.hidden.value }.collect { if (it) hide() else showIfDisplayed() }
             }
-            if (flat != null) snapshotFlow { panel.flattened.value to panel.opaque.value }.collect { (flattened, opaque) ->
+            if (flat != null) snapshotFlow { panel.flattened.value }.collect { flattened ->
                 animator?.cancel()
-                val fromShape = shape
-                val fromFill = fill
-                val toShape = if (flattened) 1f else 0f
-                val toFill = if (opaque) 1f else 0f
-                animator = ValueAnimator.ofFloat(0f, 1f).apply {
+                animator = ValueAnimator.ofFloat(shape, if (flattened) 1f else 0f).apply {
                     duration = FLATTEN_MS.toLong()
                     interpolator = DecelerateInterpolator()
                     addUpdateListener {
-                        val t = it.animatedValue as Float
-                        shape = fromShape + (toShape - fromShape) * t
-                        fill = fromFill + (toFill - fromFill) * t
+                        shape = it.animatedValue as Float
                         place()
                     }
                     start()
                 }
             }
         }
-        setOnDismissListener {
+        // Dialogs never shown ignore dismissal.
+        return@run {
             job.cancel()
             animator?.cancel()
+            dismiss()
         }
     }
 
@@ -593,7 +584,7 @@ class HomeActivity : ComponentActivity() {
         val hidden = remember(look) { derivedStateOf { look.value == PaneLook.NONE } }
         DisposableEffect(side.rect, out) {
             val outer = Rect(side.rect).apply { inset(-out, -out) }
-            val window = floating(HomeBars.Panel(outer, 0f, 0, hidden = hidden, touchable = false) {
+            val close = floating(HomeBars.Panel(outer, 0f, 0, hidden = hidden, touchable = false) {
                 val shape = RoundedCornerShape(radius)
                 val accent = Palette.accent
                 val wash = Palette.text.copy(alpha = FOCUS_WASH)
@@ -607,7 +598,7 @@ class HomeActivity : ComponentActivity() {
                     },
                 )
             }, 0, overlay = true)
-            onDispose { window.dismiss() }
+            onDispose { close() }
         }
     }
 
@@ -642,7 +633,7 @@ class HomeActivity : ComponentActivity() {
                     }
                 }, 0, overlay = true)
             }
-            onDispose { windows.forEach { it.dismiss() } }
+            onDispose { windows.forEach { close -> close() } }
         }
     }
 

@@ -169,7 +169,7 @@ object BarWindow {
             layout.bar?.let {
                 HomeBars.Panel(
                     Rect(it.rect).apply { offset(-view.left, -view.top) }, Navbar.corner(it.thickness),
-                    Color(Navbar.BACKGROUND).copy(alpha = TINT).toArgb(), strip, shown.flat, shown.solid,
+                    Color(Navbar.BACKGROUND).copy(alpha = TINT).toArgb(), strip, shown.flat,
                     grip = grip, collapsed = shown.collapsed,
                 ) { shown.NavbarPanel(it) }
             },
@@ -183,7 +183,7 @@ object BarWindow {
         val docked = split.filter { openApps && it.app != null }
         Shell.setBounds(
             apps, ComponentName(context, HomeActivity::class.java).flattenToString(),
-            docked.map { it.rect }, docked.map { it.app!! }, strip, immersive,
+            docked.map { it.rect }, docked.map { it.app!! }, immersive,
         )
         val swipe = grip?.let { edgeSwipe(context, it, whole, shown) }
         edge = swipe
@@ -299,12 +299,11 @@ object BarWindow {
         val covered: androidx.compose.runtime.State<Boolean> get() = state.covered
         private val look = derivedStateOf {
             NavbarLook.of(
-                state.covered.value, full, state.immersive, bar?.vertical == true, grips, grip.visible,
+                state.covered.value, full, state.immersive, grips, grip.visible,
                 !preview && HomeFocus.onNavbar(HomeBars.focus),
             )
         }
         val flat: androidx.compose.runtime.State<Boolean> = derivedStateOf { look.value.flat }
-        val solid: androidx.compose.runtime.State<Boolean> = derivedStateOf { look.value.solid }
         val collapsed: androidx.compose.runtime.State<Boolean> = derivedStateOf { look.value.collapsed }
 
         init {

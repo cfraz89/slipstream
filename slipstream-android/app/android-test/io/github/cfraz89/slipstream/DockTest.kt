@@ -1,5 +1,6 @@
 package io.github.cfraz89.slipstream
 
+import android.graphics.Rect
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -76,7 +77,8 @@ class DockTest {
     fun switchingToItFromTheTaskbarMakesItFullscreen() {
         home.awaitDocked()
         DeviceDisplay.switchTo(home.context, DOCKED)
-        home.waitFor("$DOCKED fullscreen") { home.bounds(DOCKED)?.let { it.width() > WIDTH / 2 } == true }
+        val navbar = HomeBars.current!!.panels.single().flat!!
+        home.waitFor("$DOCKED filling the display to the navbar") { home.bounds(DOCKED) == Rect(0, 0, WIDTH, navbar.top) }
         home.waitFor("home covered") { Shell.coversHome() && HomeBars.current?.covered?.value == true }
         val recent = Shell.recentApps()
         assertTrue(DOCKED in recent)

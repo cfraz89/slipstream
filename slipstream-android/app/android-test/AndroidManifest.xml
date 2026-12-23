@@ -4,6 +4,5 @@
         <activity
             android:name="io.github.cfraz89.slipstream.ImmersiveActivity"
             android:exported="true"
-            android:noHistory="true" />
-    </application>
+            android:noHistory="true" />    </application>
 </manifest>
