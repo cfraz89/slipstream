@@ -46,6 +46,13 @@ jobs:
           key: slipstream-${{ hashFiles('Cargo.lock', 'slipstream-android/**/*.kts', 'slipstream-android/gradle.properties') }}
           restore-keys: slipstream-
 
+      # Robolectric's Android image, which the unit tests download.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.gradle/robolectric
+          key: robolectric-${{ hashFiles('slipstream-android/gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
+
       # Signed with a debug key made for the run.
       - name: Build
         run: |

@@ -99,6 +99,11 @@ android {
     // Robolectric's Android image, kept between containers.
     testOptions.unitTests.all {
         it.systemProperty("maven.repo.local", gradle.gradleUserHomeDir.resolve("robolectric").path)
+        // CI runs gradle -q.
+        it.testLogging.quiet {
+            events(org.gradle.api.tasks.testing.logging.TestLogEvent.FAILED)
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        }
     }
     sourceSets["debug"].res.directories += sentryRes.path
     sourceSets["release"].res.directories += sentryRes.path
