@@ -80,7 +80,18 @@ class HomeDisplay : ExternalResource() {
         Prefs.setSide(context, 0, DOCKED)
         Prefs.setSide(context, 1, Prefs.NOTIFICATIONS)
         Prefs.setSplitLayout(context, SplitLayout(stacked = false, share = 0.5f))
+        show()
+    }
 
+    /** Home on a new display, the last one closed. */
+    fun replace() {
+        val old = surface
+        Shell.active!!.release()
+        show()
+        old?.close()
+    }
+
+    private fun show() {
         val reader = ImageReader.newInstance(WIDTH, HEIGHT, PixelFormat.RGBA_8888, 2)
         reader.setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, Handler(Looper.getMainLooper()))
         display = Shell.open(reader.surface, WIDTH, HEIGHT, DENSITY, LAUNCHER)
