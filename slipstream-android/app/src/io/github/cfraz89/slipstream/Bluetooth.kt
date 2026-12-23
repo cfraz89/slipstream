@@ -166,13 +166,11 @@ class Bluetooth(
 
     /** Only while no other device, linked or found, isn't disabled. */
     private fun pauseFor(): BluetoothDevice? {
-        val linked = links.map(adapter::getRemoteDevice)
-        if (linked.any { !Devices.disabled(context, it.address) }) return null
         if (SystemClock.elapsedRealtime() - sightedAt < SIGHTING_MS) return null
         val now = System.currentTimeMillis()
         held?.let { val next = it.next(now, projecting, HOLD_MS); if (next != it) hold(next) }
-        val candidates = linked + listOfNotNull(held?.address?.let(adapter::getRemoteDevice))
-        return candidates.firstOrNull {
+        val candidates = pausable(links.toList(), held?.address) { Devices.disabled(context, it) }
+        return candidates.map(adapter::getRemoteDevice).firstOrNull {
             it.address != unpaused && (Devices.androidAuto(context, it.address) || advertisesAndroidAuto(it.uuids))
         }
     }

@@ -28,4 +28,21 @@ class HoldTest {
     fun otherwiseItStands() {
         assertEquals(hold, hold.next(9_999L, false, holdMs))
     }
+
+    @Test
+    fun aDisabledDevicePausesLinkedOrHeld() {
+        assertEquals(listOf("dash"), pausable(listOf("dash"), null) { true })
+        assertEquals(listOf("dash"), pausable(emptyList(), "dash") { true })
+    }
+
+    @Test
+    fun aHeldDeviceEnabledSinceDoesntPause() {
+        assertEquals(emptyList<String>(), pausable(emptyList(), "dash") { false })
+        assertEquals(listOf("car"), pausable(listOf("car"), "dash") { it == "car" })
+    }
+
+    @Test
+    fun nothingPausesWhileAnotherDeviceIsLinked() {
+        assertEquals(emptyList<String>(), pausable(listOf("car", "bike"), "dash") { it != "bike" })
+    }
 }
