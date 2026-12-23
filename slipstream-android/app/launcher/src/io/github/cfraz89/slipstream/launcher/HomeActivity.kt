@@ -413,6 +413,8 @@ class HomeActivity : ComponentActivity() {
         val content = ComposeView(context)
         val frame = FrameLayout(context).apply { addView(content) }
         setContentView(frame)
+        // A touch lifted outside a dialog cancels it.
+        setCancelable(false)
         val background = GradientDrawable()
         setUpPanel(overlay, blur, background)
         if (!panel.touchable) window?.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
