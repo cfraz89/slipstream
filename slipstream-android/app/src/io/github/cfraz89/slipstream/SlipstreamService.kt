@@ -418,6 +418,7 @@ class SlipstreamService : Service() {
         cyclesLeft = MAX_CYCLES
         val device = gaveUpOn ?: bluetooth.candidate()
         gaveUpOn = null
+        if (device != null && holdsOff(device)) disconnected(null)
         if (session != null || device == null) {
             status(if (session != null) "Already in a session" else WAITING)
             return
@@ -541,8 +542,9 @@ class SlipstreamService : Service() {
         Profiles.connecting(this, device.address, name(device))
         val started = Session(this, handler, socket, wifi, { status(it) }, ::promote) { ended ->
             if (session !== ended) return@Session
+            val unauthenticated = "${shown(device)} failed CarPlay authentication".takeIf { ended.unauthenticated }
             if (!ended.streamed && ended.error != null && ended.error != STOPPED) {
-                PhoneRemoteActivity.failed(ended.failure ?: "Couldn't connect to ${shown(device)}")
+                PhoneRemoteActivity.failed(unauthenticated ?: ended.failure ?: "Couldn't connect to ${shown(device)}")
             }
             session = null
             sessionDevice = null
@@ -550,6 +552,12 @@ class SlipstreamService : Service() {
             show()
             waitingSince = now()
             holdScanning()
+            if (unauthenticated != null) {
+                disconnected(Disconnected(device.address, now()))
+                gaveUpOn = device
+                status(unauthenticated, true)
+                return@Session
+            }
             if (ended.streamed) {
                 cyclesLeft = MAX_CYCLES
                 failures.clear()

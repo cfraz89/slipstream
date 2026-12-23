@@ -211,8 +211,10 @@ impl<S: Stream> CarplayInit<S> {
                         self.do_identification().await?;
                         continue;
                     }
-                    if let Err(e) = self.dispatch_packet(packet).await {
-                        tracing::warn!("Dispatch error: {e}");
+                    match self.dispatch_packet(packet).await {
+                        Ok(()) => {}
+                        Err(e @ Iap2Error::AuthenticationFailed) => return Err(e),
+                        Err(e) => tracing::warn!("Dispatch error: {e}"),
                     }
                 }
                 // Only the wait is in the select, so maintain() is never cancelled midway.
@@ -317,7 +319,18 @@ impl<S: Stream> CarplayInit<S> {
                     .find(|p| p.id == ParameterId::VEHICLE_INFORMATION)
                     .and_then(|p| group_string(&p.data, ParameterId::VEHICLE_DISPLAY_NAME));
                 let ids: Vec<u16> = msg.parameters.iter().map(|p| p.id.0).collect();
-                tracing::info!(?model, ?manufacturer, ?vehicle, ?ids, "Accessory identified: {}", name);
+                let firmware = msg.parameters.get_param::<String>(ParameterId::FIRMWARE_VERSION);
+                let hardware = msg.parameters.get_param::<String>(ParameterId::HARDWARE_VERSION);
+                tracing::info!(
+                    ?model,
+                    ?manufacturer,
+                    ?vehicle,
+                    ?firmware,
+                    ?hardware,
+                    ?ids,
+                    "Accessory identified: {}",
+                    name
+                );
                 self.accessory = Accessory { name: Some(name), model, manufacturer, vehicle };
                 self.accepted_messages = msg
                     .parameters
@@ -349,7 +362,7 @@ impl<S: Stream> CarplayInit<S> {
                     .get_param::<Vec<u8>>(ParameterId::AUTH_DATA)
                     .unwrap_or_default();
                 let len = challenge_len_for_certificate(&certificate);
-                tracing::debug!(
+                tracing::info!(
                     "Received authentication certificate ({} bytes, auth IC {}); challenging \
                      with {} bytes",
                     certificate.len(),
@@ -386,7 +399,7 @@ impl<S: Stream> CarplayInit<S> {
                         other_challenge_len(self.challenge_len),
                         self.challenge_len
                     );
-                    return Ok(());
+                    return Err(Iap2Error::AuthenticationFailed);
                 }
                 tracing::info!(
                     "Authentication complete ({} byte signature)",
@@ -655,5 +668,94 @@ mod tests {
     #[test]
     fn missing_certificate_falls_back_to_the_shorter_challenge() {
         assert_eq!(challenge_len_for_certificate(&[]), SHA1_CHALLENGE_LEN);
+    }
+
+    /// Answers every challenge without a signature; returns the challenges' lengths.
+    async fn accessory_that_cannot_sign(mut link: tokio::io::DuplexStream) -> Vec<usize> {
+        use iap2_proto::packet::{Frame, Packet};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        // SYN at seq 0xa8, control session id 1.
+        link.write_all(&unhex("ff5a001780a8000068017fffff07d003e81e0601000299"))
+            .await
+            .unwrap();
+        let mut seq = 0xa8;
+        let mut challenges = Vec::new();
+        let mut unread = Vec::new();
+        let mut chunk = [0u8; 1024];
+        while let Ok(n @ 1..) = link.read(&mut chunk).await {
+            unread.extend_from_slice(&chunk[..n]);
+            while let Ok((frame, len)) = Frame::read(&unread) {
+                unread.drain(..len);
+                let Frame::Iap2(packet) = frame else { continue };
+                let message = if packet.payload.is_empty() || packet.header.control.syn {
+                    None
+                } else {
+                    Some(ControlMessage::from_bytes((&packet.payload, 0)).unwrap().1)
+                };
+                let reply = match message.as_ref().map(|m| m.message_id) {
+                    Some(ControlMessageId::StartIdentification) => Some(ControlMessage::new(
+                        ControlMessageId::AuthenticationCertificate,
+                        vec![Parameter::new(
+                            ParameterId::AUTH_DATA,
+                            &unhex(ECC_CERTIFICATE_PREFIX)[..],
+                        )],
+                    )),
+                    Some(ControlMessageId::RequestAuthenticationChallengeResponse) => {
+                        let challenge = message
+                            .unwrap()
+                            .parameters
+                            .get_param::<Vec<u8>>(ParameterId::AUTH_DATA)
+                            .unwrap();
+                        challenges.push(challenge.len());
+                        Some(ControlMessage::new(
+                            ControlMessageId::AuthenticationResponse,
+                            vec![],
+                        ))
+                    }
+                    _ => None,
+                };
+                let (session, payload) = match reply {
+                    Some(reply) => {
+                        seq += 1;
+                        (1, reply.to_bytes().unwrap())
+                    }
+                    None if packet.header.control.syn => (0, vec![]),
+                    None => continue,
+                };
+                let packet =
+                    Packet::new(ControlByte::with_ack(), seq, packet.header.seq, session, payload);
+                link.write_all(&Frame::Iap2(packet).to_bytes().unwrap())
+                    .await
+                    .unwrap();
+            }
+        }
+        challenges
+    }
+
+    #[tokio::test]
+    async fn an_accessory_that_cannot_sign_ends_the_session() {
+        let (ours, theirs) = tokio::io::duplex(8192);
+        let accessory = tokio::spawn(accessory_that_cannot_sign(theirs));
+        let result = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let (wifi_tx, _wifi_rx) = mpsc::channel(1);
+            let (ready_tx, _ready_rx) = oneshot::channel();
+            let identity = DeviceIdentity {
+                name: "phone".into(),
+                bluetooth_address: "00:11:22:33:44:55".into(),
+            };
+            let iap2 = Iap2::start(ours).await.unwrap();
+            CarplayInit::new(iap2, wifi_tx, ready_tx, identity, CancellationToken::new())
+                .run()
+                .await
+        })
+        .await
+        .expect("the session should end by itself");
+
+        assert!(matches!(result, Err(Iap2Error::AuthenticationFailed)), "{result:?}");
+        assert_eq!(
+            accessory.await.unwrap(),
+            [SHA256_CHALLENGE_LEN, SHA1_CHALLENGE_LEN]
+        );
     }
 }

@@ -29,6 +29,9 @@ object Native {
         /** Android key code. */
         fun key(code: Int, down: Boolean)
 
+        /** The device couldn't prove itself a CarPlay accessory. Called just before [ended]. */
+        fun authenticationFailed()
+
         /** [error] is null for a clean end. */
         fun ended(error: String?)
     }

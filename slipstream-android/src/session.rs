@@ -8,6 +8,7 @@ use std::time::Duration;
 use backon::{ConstantBuilder, Retryable};
 use catplay_carplay::video::AvccConfig;
 use eyre::{Result, eyre};
+use iap2_proto::error::Iap2Error;
 use iap2_proto::iap2::Iap2;
 use libslipstream::access_unit::{NAL_SIZE_LEN, split_access_unit};
 use libslipstream::airplay::{AirPlayConnection, EncodedFrame, VideoCodec};
@@ -29,6 +30,18 @@ impl std::fmt::Display for Ended {
 }
 
 impl std::error::Error for Ended {}
+
+/// The accessory couldn't sign our challenge, already reported as an error.
+#[derive(Debug)]
+pub struct Unauthenticated;
+
+impl std::fmt::Display for Unauthenticated {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Accessory failed authentication")
+    }
+}
+
+impl std::error::Error for Unauthenticated {}
 
 /// What the app does for a session. Called from runtime threads; none of these may block.
 pub trait Platform: Send + Sync + 'static {
@@ -198,10 +211,11 @@ async fn discover_airplay_endpoint(
 }
 
 /// Until the WiFi credentials arrive, any end of the CarPlay task ends the session.
-fn carplay_ended(result: Result<Result<()>, tokio::task::JoinError>) -> eyre::Report {
+fn carplay_ended(result: Result<Result<(), Iap2Error>, tokio::task::JoinError>) -> eyre::Report {
     match result {
         Ok(Ok(())) => Ended("CarPlay session ended before it was ready".into()).into(),
-        Ok(Err(e)) => Ended(format!("CarPlay session error: {e}")).into(),
+        Ok(Err(Iap2Error::AuthenticationFailed)) => Unauthenticated.into(),
+        Ok(Err(e)) => Ended(format!("CarPlay session error: {e:?}")).into(),
         Err(e) => eyre!("CarPlay task panicked: {e}"),
     }
 }
@@ -237,7 +251,6 @@ pub async fn run(
             CarplayInit::new(iap2, creds_tx, ready_tx, identity, handover)
                 .run()
                 .await
-                .map_err(|e| eyre!("{e:?}"))
         }
     }));
 
