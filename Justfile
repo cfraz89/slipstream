@@ -26,7 +26,10 @@ install-hfp-config:
     systemctl --user restart wireplumber
     echo "Remove them and restart wireplumber to undo"
 
-toolbox_build := if env('TOOLBOX_PATH', '') != '' { '' } else if env('TOOLBOX_BUILD', '') == 'true' { 'toolbox run ' } else { '' }
+# TOOLBOX_BUILD=true builds in the default toolbox, or without toolbox, the slipstream-dev distrobox.
+in_container := env('TOOLBOX_PATH', '') + env('CONTAINER_ID', '')
+container_run := if shell('command -v toolbox || true') != '' { 'toolbox run ' } else { 'distrobox enter slipstream-dev -- ' }
+toolbox_build := if in_container != '' { '' } else if env('TOOLBOX_BUILD', '') == 'true' { container_run } else { '' }
 
 #Needed for nvidia zero-copy support, but also needs some extra deps
 cuda := "false"
@@ -115,7 +118,7 @@ test-lib +flags="":
 
 # Run linters
 lint:
-    cargo clippy --workspace --all-targets -q -- -D warnings
+    {{toolbox_build}}cargo clippy --workspace --all-targets -q -- -D warnings
     cd slipstream-android && mise exec -- detekt-cli --config detekt.yml --input app --excludes "**/build/**"
 
 # Gradle tasks for the Android apps, in a container (slipstream-android/Containerfile) with the SDK,

@@ -31,6 +31,13 @@ class NoticeTest {
     }
 
     @Test
+    fun itIsntReadyWhileLoading() {
+        val loading = HomeState(HomeMode.LOADING, "", null)
+        assertEquals("Starting", notice(loading, Status(SlipstreamService.WAITING)).text)
+        assertEquals("Connecting to Dash", notice(loading).text)
+    }
+
+    @Test
     fun pausedOffersResume() {
         assertEquals(listOf(NoticeAction.RESUME), notice(HomeState(HomeMode.PAUSED, "Paused", "x")).actions)
     }

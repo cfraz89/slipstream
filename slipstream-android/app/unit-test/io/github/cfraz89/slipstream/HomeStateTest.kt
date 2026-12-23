@@ -26,7 +26,10 @@ class HomeStateTest {
         setup: Loadable<List<String>> = Loadable.Loaded(emptyList()),
         enabled: Boolean = true,
         pairing: String? = null,
-    ) = Home.state(context, status, retryable, device.takeIf { paused }, setup, emptyList(), enabled, pairing)
+        listening: Loadable<Unit> = Loadable.Loaded(Unit),
+    ) = Home.state(context, status, retryable, device.takeIf { paused }, setup, listening, emptyList(), enabled, pairing)
+
+    private val stopped = Loadable.Failed(UserError("Slipstream stopped", "Android stopped it"))
 
     private fun issues(vararg texts: String) = Loadable.Loaded(texts.toList())
 
@@ -82,9 +85,29 @@ class HomeStateTest {
         assertEquals(HomeAction.RESUME, home.action)
     }
 
-    /** Loading, then disabled, then paused, then failed, then connecting, then pairing, then issues. */
+    @Test
+    fun notListeningYetIsStarting() {
+        assertEquals(HomeState(HomeMode.LOADING, "Starting", null), state(listening = Loadable.Loading))
+    }
+
+    @Test
+    fun failingToListenIsAnErrorWithRetry() {
+        val home = state(listening = stopped)
+        assertEquals(HomeState(HomeMode.FAILED, "Slipstream stopped", "Android stopped it"), home)
+        assertEquals(HomeAction.RETRY, home.action)
+    }
+
+    /** Bluetooth off or missing permissions, say. */
+    @Test
+    fun aSetupIssueExplainsNotListening() {
+        assertEquals("Setup needed", state(setup = issues("A"), listening = Loadable.Loading).headline)
+    }
+
+    /** Loading, then disabled, then not listening, then paused, then failed, then connecting, then pairing, then issues. */
     @Test
     fun precedence() {
+        assertEquals(HomeMode.OFF, state(enabled = false, listening = stopped).mode)
+        assertEquals("Slipstream stopped", state("x", true, true, issues("A"), pairing = "p", listening = stopped).headline)
         assertEquals(HomeMode.LOADING, state("x", true, true, Loadable.Loading, enabled = false, pairing = "p").mode)
         assertEquals(HomeMode.OFF, state("x", true, true, issues("A"), enabled = false, pairing = "p").mode)
         assertEquals(HomeMode.PAUSED, state("x", true, true, issues("A"), pairing = "p").mode)

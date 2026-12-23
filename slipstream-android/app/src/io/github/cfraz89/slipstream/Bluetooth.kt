@@ -44,6 +44,9 @@ class Bluetooth(
         /** Advertised only; devices check EIR for it while bonding. */
         val CARPLAY_DEVICE: UUID = UUID.fromString("2d8d2466-e14d-451c-88bc-7301abea291a")
 
+        private const val IAP_NAME = "Wireless iAP"
+        private const val CARPLAY_NAME = "CarPlay"
+
         private const val RELISTEN_DELAY_MS = 2000L
         private const val LAST_DEVICE = "last_unit"
 
@@ -152,6 +155,15 @@ class Bluetooth(
 
     val paused get() = !recordUp
 
+    /** Each listener's state, by its service's name. */
+    private val listening = HashMap<String, Loadable<Unit>>()
+
+    private fun listening(name: String, state: Loadable<Unit>) = synchronized(listening) {
+        if (!running) return
+        listening[name] = state
+        Listening.set(context, Listening.of(listening.values))
+    }
+
     /** Only while no other device, linked or found, isn't disabled. */
     private fun pauseFor(): BluetoothDevice? {
         val linked = links.map(adapter::getRemoteDevice)
@@ -225,9 +237,11 @@ class Bluetooth(
             priority = IntentFilter.SYSTEM_HIGH_PRIORITY
         }
         context.registerReceiver(receiver, filter, null, handler, Context.RECEIVER_EXPORTED)
+        // Listening means both are up.
+        listOf(IAP_NAME, CARPLAY_NAME).forEach { listening(it, Loadable.Loading) }
         // Listeners retry until the adapter is on.
-        listen(IAP_DEVICE, "Wireless iAP", onIap)
-        listen(CARPLAY_DEVICE, "CarPlay", ::closeQuietly)
+        listen(IAP_DEVICE, IAP_NAME, onIap)
+        listen(CARPLAY_DEVICE, CARPLAY_NAME, ::closeQuietly)
         findConnectedDevice(BluetoothProfile.HEADSET)
         findConnectedDevice(BluetoothProfile.A2DP)
         @Suppress("DEPRECATION")
@@ -314,6 +328,14 @@ class Bluetooth(
     /** Re-registers whenever the adapter comes back. */
     private fun listen(uuid: UUID, name: String, onAccept: (BluetoothSocket) -> Unit) {
         val thread = Thread({
+            /** Since when registering has failed with Bluetooth on. */
+            var failingSince: Long? = null
+            fun ended(e: Exception) {
+                if (recordUp) Log.w(TAG, "$name listener ended: ${e.message}")
+                val now = SystemClock.elapsedRealtime()
+                failingSince = if (recordUp && adapter.isEnabled) failingSince ?: now else null
+                listening(name, Listening.down(failingSince?.let { now - it }, e))
+            }
             while (running) {
                 if (!recordUp) {
                     try {
@@ -327,6 +349,8 @@ class Bluetooth(
                     adapter.listenUsingRfcommWithServiceRecord(name, uuid).use { server ->
                         servers.add(server)
                         Log.i(TAG, "Listening for $name")
+                        failingSince = null
+                        listening(name, Loadable.Loaded(Unit))
                         while (running && recordUp) {
                             val socket = server.accept()
                             Log.i(TAG, "$name connection from ${socket.remoteDevice}")
@@ -334,9 +358,9 @@ class Bluetooth(
                         }
                     }
                 } catch (e: IOException) {
-                    if (recordUp) Log.w(TAG, "$name listener ended: ${e.message}")
+                    ended(e)
                 } catch (e: SecurityException) {
-                    Log.w(TAG, "$name listener ended: ${e.message}")
+                    ended(e)
                 }
                 if (!recordUp) continue
                 try {

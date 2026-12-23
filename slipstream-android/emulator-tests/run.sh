@@ -27,7 +27,7 @@ report() {
         /^INSTRUMENTATION_STATUS: class=/ { cls = val($0); sub(/.*\./, "", cls) }
         /^INSTRUMENTATION_STATUS: test=/ { name = val($0) }
         /^INSTRUMENTATION_STATUS: stack=/ { inStack = 1; stack = val($0); lines = 1; next }
-        inStack { if (lines++ < 12) stack = stack "\n" $0; next }
+        inStack { if (lines++ < 32) stack = stack "\n" $0; next }
         /^INSTRUMENTATION_STATUS_CODE: / {
             if ($2 == 1) next
             outcome = $2 == 0 ? "passed" : $2 <= -3 ? "skipped" : "FAILED"
@@ -47,8 +47,14 @@ instrument() {
 
 # Opened up front: the app opening it restarts adbd, killing am instrument.
 classic_port() {
-    [ "$("$adb" shell getprop service.adb.tcp.port | tr -d '\r')" = 5555 ] && return
-    "$adb" tcpip 5555 >/dev/null && sleep 2 && "$adb" wait-for-device
+    open() { [ "$("$adb" shell getprop service.adb.tcp.port 2>/dev/null | tr -d '\r')" = 5555 ]; }
+    open && return
+    # The restart can cut off tcpip's reply.
+    "$adb" tcpip 5555 >/dev/null 2>&1
+    sleep 2
+    for _ in {1..30}; do open && return; sleep 1; done
+    echo "adb didn't open port 5555" >&2
+    return 1
 }
 
 scenarios() {
@@ -82,6 +88,14 @@ echo "Running on Android API $api" >&2
 if [[ -n ${API:-} && $api != "${API%%.*}" ]]; then
     echo "Expected API $API, got $api" >&2
     exit 1
+fi
+# The app refuses a server that isn't the shell user's.
+if [ "$("$adb" shell id -u | tr -d '\r')" = 0 ]; then
+    echo "Turning adb root off" >&2
+    "$adb" unroot >/dev/null
+    sleep 2
+    "$adb" wait-for-device
+    [ "$("$adb" shell id -u | tr -d '\r')" != 0 ] || { echo "adb is still root" >&2; exit 1; }
 fi
 freeform || exit 1
 failed=()

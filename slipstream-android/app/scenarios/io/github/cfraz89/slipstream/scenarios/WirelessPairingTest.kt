@@ -2,6 +2,8 @@ package io.github.cfraz89.slipstream.scenarios
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiScrollable
+import androidx.test.uiautomator.UiSelector
 import androidx.test.uiautomator.Until
 import io.github.cfraz89.slipstream.scenarios.Device.NOT_PAIRED
 import io.github.cfraz89.slipstream.scenarios.Device.PKG
@@ -29,6 +31,45 @@ class WirelessPairingTest : Scenario() {
 
     @Test
     fun pairAndRestart() {
+        tapPair()
+        awaitLog("Opened wireless debugging")
+        awaitLog("Opened the pairing dialog")
+        awaitLog("Server connected")
+
+        sh("am force-stop $PKG")
+        stopServers()
+        mark()
+        openApp()
+        awaitLog("Server connected")
+    }
+
+    @Test
+    fun readerConnectingAfterSettingsHasDrawn() = pairWithSettingsAlreadyOpen()
+
+    @Test
+    fun readerFindsTheRowAboveWhereSettingsIs() = pairWithSettingsAlreadyOpen {
+        UiScrollable(UiSelector().scrollable(true)).flingToEnd(MAX_FLINGS)
+        check(!ui.hasObject(By.text("Wireless debugging"))) { "The row is still on screen" }
+    }
+
+    private fun pairWithSettingsAlreadyOpen(prepare: () -> Unit = {}) {
+        tapPair()
+        sh("settings delete secure enabled_accessibility_services")
+        waitFor("Settings") { ui.hasObject(By.pkg("com.android.settings")) }
+        ui.waitForIdle()
+        Thread.sleep(SETTLE_MS)
+        check("Server connected" !in Device.logs()) { "Paired before the reader was turned off" }
+        // The reader may have got as far as the pairing dialog.
+        sh("am force-stop com.android.settings; am start -W -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS")
+        ui.waitForIdle()
+        prepare()
+        mark()
+        sh("settings put secure enabled_accessibility_services $READER")
+        awaitLog("Server connected")
+    }
+
+    /** Leaves the reader turned on, and Settings opening. */
+    private fun tapPair() {
         freshInstall()
         enableDeveloperOptions()
         settings(developerOptions = true, wirelessDebugging = true)
@@ -41,25 +82,13 @@ class WirelessPairingTest : Scenario() {
         mark()
         val pair = ui.wait(Until.findObject(By.text("PAIR")), 10_000) ?: error("Missing Pair action")
         pair.click()
-        waitFor("PairingReader enabled") {
-            "io.github.cfraz89.slipstream/io.github.cfraz89.slipstream.PairingReader" in
-                sh("settings get secure enabled_accessibility_services")
-        }
-        waitFor("the pairing reader to open Settings") {
-            "Opened the pairing dialog" in Device.logs() || "Opened wireless debugging" in Device.logs()
-        }
-        try {
-            awaitLog("Opened the pairing dialog")
-        } catch (failure: AssertionError) {
-            throw AssertionError("Pairing reader log: ${Device.logs()}", failure)
-        }
-        awaitLog("Server connected")
+        waitFor("PairingReader enabled") { READER in sh("settings get secure enabled_accessibility_services") }
+    }
 
-        sh("am force-stop $PKG")
-        stopServers()
-        mark()
-        openApp()
-        awaitLog("Server connected")
+    private companion object {
+        const val READER = "$PKG/$PKG.PairingReader"
+        const val SETTLE_MS = 5_000L
+        const val MAX_FLINGS = 20
     }
 
     // Writing the global setting alone can leave the Settings activity disabled.

@@ -128,6 +128,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.cfraz89.slipstream.launcher.AppEntry
 import io.github.cfraz89.slipstream.launcher.AppRepository
+import io.github.cfraz89.slipstream.launcher.Hud
 import io.github.cfraz89.slipstream.launcher.LauncherTheme
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import io.github.cfraz89.slipstream.launcher.hudCaption
@@ -443,6 +444,12 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 // The first list isn't settled until an automatic start has had its say.
                 val settled = !ServerStarter.starting
                 val devices = listenedFor()
+                // Permissions the server or the dialog has since granted.
+                if (!preview && !SlipstreamService.running && Listening.current is Loadable.Loading &&
+                    SlipstreamMode.ready(this@PhoneRemoteActivity)
+                ) {
+                    SlipstreamMode.listen(this@PhoneRemoteActivity)
+                }
                 val newer = if (preview) Loadable.Loaded(null) else Updates.available(this@PhoneRemoteActivity)
                 Log.d("slipstream", "Setup poll: ${found.map { steps -> steps.map { it.issue } }} in ${SystemClock.uptimeMillis() - startedAt}ms")
                 main.post {
@@ -520,17 +527,16 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 withDismissAction = true,
                 duration = SnackbarDuration.Indefinite,
             )
-            if (result == SnackbarResult.ActionPerformed) {
-                startActivity(
-                    Intent(this@PhoneRemoteActivity, SettingsActivity::class.java)
-                        .putExtra(SettingsActivity.EXTRA_REPORT, "Hardware encoding failed"),
-                )
-            }
+            if (result == SnackbarResult.ActionPerformed) report("Hardware encoding failed")
         }
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), contentAlignment = Alignment.TopCenter) {
             SnackbarHost(notices)
         }
     }
+
+    private fun report(title: String) = startActivity(
+        Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_REPORT, title),
+    )
 
     @Composable
     private fun AskDialog(question: Ask) {
@@ -674,7 +680,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private fun Connect(shared: Shared) {
         val home = Home.state(
             this, SessionStatus.current.text, SessionStatus.current.retryable, Bluetooth.pausedFor,
-            setup.map { steps -> steps.map { it.issue.text } }, listenedFor, listening,
+            setup.map { steps -> steps.map { it.issue.text } }, Listening.current, listenedFor, listening,
             NearbyDevices.pairing(NearbyDevices.all)?.let { Devices.title(this, it.address, it.name) },
         )
         Column(Modifier.fillMaxSize().background(surface).safeDrawingPadding()) {
@@ -742,7 +748,11 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
             SnackbarHost(snackbars) { data ->
                 if (data.visuals is FailureVisuals) {
-                    Snackbar(data)
+                    val colors = MaterialTheme.colorScheme
+                    Snackbar(
+                        data, containerColor = colors.errorContainer, contentColor = colors.onErrorContainer,
+                        dismissActionContentColor = colors.onErrorContainer,
+                    )
                     return@SnackbarHost
                 }
                 // The switch's snackbar takes the state's colour, as the pulse does.
@@ -773,6 +783,25 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
     @Composable
     private fun Waiting(home: HomeState, shared: Shared) {
+        if (home.mode == HomeMode.FAILED) {
+            ErrorCard(
+                home.headline, home.hint,
+                onReport = { report(home.headline) },
+                onRetry = { SlipstreamMode.retry(this) },
+                Modifier.shared(shared, STATUS),
+                Hud,
+            )
+        } else {
+            Headline(home, shared)
+        }
+        Spacer(Modifier.height(48.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            Actions(home)
+        }
+    }
+
+    @Composable
+    private fun Headline(home: HomeState, shared: Shared) {
         AnimatedContent(
             home.headline,
             Modifier.shared(shared, STATUS),
@@ -795,10 +824,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 }
             }
         }
-        Spacer(Modifier.height(48.dp))
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            Actions(home)
-        }
     }
 
     /** The notices, button and cards below the hint. */
@@ -814,16 +839,9 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 NearbyDevice.State.PAIRING -> {}
             }
         }
-        home.action?.let { action ->
-            Pill(action.label, icon = action.icon) {
-                when (action) {
-                    HomeAction.RESUME -> Bluetooth.unpause()
-                    HomeAction.RETRY -> startService(
-                        Intent(this@PhoneRemoteActivity, SlipstreamService::class.java)
-                            .setAction(SlipstreamService.ACTION_RETRY),
-                    )
-                }
-            }
+        // Retry is on the error card.
+        if (home.action == HomeAction.RESUME) {
+            Pill(HomeAction.RESUME.label, icon = HomeAction.RESUME.icon) { Bluetooth.unpause() }
         }
         val issues = setup.getOrNull().orEmpty()
         if (issues.isNotEmpty()) {

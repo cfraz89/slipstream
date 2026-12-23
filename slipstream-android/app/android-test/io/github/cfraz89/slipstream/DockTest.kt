@@ -1,5 +1,6 @@
 package io.github.cfraz89.slipstream
 
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.DOCKED
@@ -27,9 +28,17 @@ class DockTest {
     fun theDockedAppClosedWithBackReopensInItsPane() {
         val docked = home.awaitDocked()
         Shell.keysTo(DOCKED)
-        Shell.active!!.key(KeyEvent.KEYCODE_BACK, true, 0)
-        Shell.active!!.key(KeyEvent.KEYCODE_BACK, false, 0)
-        home.waitFor("$DOCKED to close") { home.bounds(DOCKED) == null }
+        // Settings may have a page open over its first.
+        var nextBack = 0L
+        home.waitFor("$DOCKED to close") {
+            val closed = home.bounds(DOCKED) == null
+            if (!closed && SystemClock.uptimeMillis() >= nextBack) {
+                Shell.active!!.key(KeyEvent.KEYCODE_BACK, true, 0)
+                Shell.active!!.key(KeyEvent.KEYCODE_BACK, false, 0)
+                nextBack = SystemClock.uptimeMillis() + BACK_GAP_MS
+            }
+            closed
+        }
         Shell.keysTo(null)
         home.waitFor("$DOCKED to reopen", REOPEN_WAIT_MS) { home.bounds(DOCKED) != null }
         assertEquals(docked, home.awaitDocked())
@@ -59,5 +68,6 @@ class DockTest {
     private companion object {
         /** DisplayService's reopen gap, and then some. */
         const val REOPEN_WAIT_MS = 20_000L
+        const val BACK_GAP_MS = 3_000L
     }
 }
