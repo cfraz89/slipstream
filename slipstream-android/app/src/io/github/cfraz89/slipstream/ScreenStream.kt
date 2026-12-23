@@ -301,18 +301,17 @@ class ScreenStream(
         c.start()
 
         // The relay also keeps a still screen sending.
-        val bar = layout.bar.takeUnless { DeviceDisplay.barsInDisplay(context) }
-        val strip = bar?.let { Navbar.strip(context, it) }
-        val overlays = listOfNotNull(
-            strip?.let { Relay.Overlay(it, Bitmap.createBitmap(it.width(), it.height(), Bitmap.Config.ARGB_8888)) },
-        )
+        val bars = if (DeviceDisplay.barsInDisplay(context)) emptyList() else layout.bars.map { it to Navbar.strip(context, it) }
+        val overlays = bars.map { (_, strip) ->
+            Relay.Overlay(strip, Bitmap.createBitmap(strip.width(), strip.height(), Bitmap.Config.ARGB_8888))
+        }
         val r = Relay(input, width, height, layout.display, overlays, fps)
         relay = r
         r.start()
-        if (bar != null && strip != null) {
-            showBar = { PresentedBar(context, strip, bar) { r.overlay(0, it) } }
-            relayBar = showBar?.invoke()
+        showBars = {
+            bars.withIndex().associate { (i, bar) -> bar.first.kind to PresentedBar(context, bar.second, bar.first) { r.overlay(i, it) } }
         }
+        relayBars = showBars()
         val cueSize = (viewHeight * CUE_FRACTION).roundToInt()
         backCue = Cues.back(cueSize)
         selectCue = Cues.select(cueSize)
@@ -369,20 +368,21 @@ class ScreenStream(
     }
 
     private var labelHeight = 0
-    private var showBar: (() -> PresentedBar)? = null
-    @Volatile private var relayBar: PresentedBar? = null
+    private var showBars: () -> Map<Navbar.Kind, PresentedBar> = { emptyMap() }
+    /** Empty with the bars in the display. */
+    @Volatile private var relayBars = emptyMap<Navbar.Kind, PresentedBar>()
 
-    /** Rebuilt, for its parts. */
-    fun redrawBar() {
+    /** Rebuilt, for their parts. */
+    fun redrawBars() {
         watchdogHandler.post {
-            relayBar?.close()
-            relayBar = showBar?.invoke()
+            relayBars.values.forEach { it.close() }
+            relayBars = showBars()
         }
     }
 
-    /** Panel pixels in the bar's [Navbar.strip]. */
-    fun touchBar(action: Int, pointer: Int, panelX: Float, panelY: Float) {
-        relayBar?.touch(action, pointer, panelX, panelY)
+    /** Panel pixels in [bar]'s [Navbar.strip]. */
+    fun touchBar(bar: Navbar.Kind, action: Int, pointer: Int, panelX: Float, panelY: Float) {
+        relayBars[bar]?.touch(action, pointer, panelX, panelY)
     }
 
     fun flash(text: String) {
@@ -422,9 +422,9 @@ class ScreenStream(
     fun stop() {
         if (current === this) current = null
         watchdogHandler.removeCallbacks(watchdog)
-        showBar = null
-        relayBar?.close()
-        relayBar = null
+        showBars = { emptyMap() }
+        relayBars.values.forEach { it.close() }
+        relayBars = emptyMap()
         reopen = null
         reshowBars = null
         closeBars?.run()

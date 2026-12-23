@@ -115,7 +115,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         LAYOUT("Layout", R.drawable.ic_sl_split_side),
         WALLPAPER("Wallpaper", R.drawable.ic_sl_wallpaper),
         FAVOURITES("Favourites", R.drawable.ic_sl_shortcuts),
-        NAVBAR("Navbar", R.drawable.ic_sl_bar_edge),
+        BARS("Bars",R.drawable.ic_sl_bar_edge),
         CONTROLS("Controls", R.drawable.ic_sl_remote),
         DISPLAY("Display", R.drawable.ic_sl_brightness),
     }
@@ -486,20 +486,20 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     private fun SharedTransitionScope.Workspace(id: String, section: Section, page: AnimatedVisibilityScope) {
         val context = this@SettingsActivity
         val tools = when (section) {
-            Section.UI -> listOf(Editor.LAYOUT, Editor.WALLPAPER, Editor.FAVOURITES, Editor.NAVBAR)
+            Section.UI -> listOf(Editor.LAYOUT, Editor.WALLPAPER, Editor.FAVOURITES, Editor.BARS)
             Section.REMOTE -> listOf(Editor.CONTROLS, Editor.DISPLAY)
         }
         var tool by rememberSaveable(id, section) { mutableStateOf(tools.first()) }
         val panel = previewScreen ?: remember(id) { previewPanel(context, id) }
         var draft by remember(tool) { mutableStateOf<List<List<RemoteControl>>?>(null) }
-        val navbar = remember(id) { NavbarSettings(ProfileContext(context, id)) }
+        val bars = remember(id) { BarsSettings(ProfileContext(context, id)) }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val previewHeight = minOf(224.dp, maxHeight * 0.32f)
             Column {
                 Box(Modifier.fillMaxWidth().height(previewHeight).padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
                     Previews(
                         id, section, Modifier.padding(horizontal = 24.dp), page,
-                        navbar = navbar, editingBar = tool == Editor.NAVBAR, draft = draft,
+                        bars = bars, editingBars = tool == Editor.BARS, draft = draft,
                     )
                 }
                 PrimaryTabRow(selectedTabIndex = tools.indexOf(tool), containerColor = MaterialTheme.colorScheme.surface) {
@@ -512,7 +512,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (tool) {
-                        Editor.NAVBAR -> navbar.Editor(panel)
+                        Editor.BARS -> bars.Editor(panel)
                         Editor.WALLPAPER -> WallpaperEditor(context)
                         Editor.FAVOURITES -> FavouritesEditor(context)
                         Editor.LAYOUT -> MenuPage(id) { _, _ -> LayoutEditor(context, panel) }
@@ -614,8 +614,8 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         section: Section?,
         modifier: Modifier = Modifier,
         page: AnimatedVisibilityScope,
-        navbar: NavbarSettings? = null,
-        editingBar: Boolean = false,
+        bars: BarsSettings? = null,
+        editingBars: Boolean = false,
         draft: List<List<RemoteControl>>? = null,
     ) {
         val context = remember(id) { ProfileContext(this@SettingsActivity, id) }
@@ -642,8 +642,8 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             phoneModifier = shared("phone"),
             phoneRevision = revision,
             draft = draft,
-            navbar = navbar,
-            editingBar = editingBar,
+            bars = bars,
+            editingBars = editingBars,
         )
     }
 

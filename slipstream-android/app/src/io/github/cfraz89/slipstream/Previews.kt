@@ -180,8 +180,8 @@ fun ProfilePreviews(
     labels: Boolean = true,
     phoneRevision: Int = 0,
     draft: List<List<RemoteControl>>? = null,
-    navbar: NavbarSettings? = null,
-    editingBar: Boolean = false,
+    bars: BarsSettings? = null,
+    editingBars: Boolean = false,
     /** Taps on the cards. */
     onDisplay: (() -> Unit)? = null,
     onPhone: (() -> Unit)? = null,
@@ -211,11 +211,11 @@ fun ProfilePreviews(
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (showDisplay) PreviewCard(if (labels) "Device" else null, onDisplay) {
                 // Connected, the session keeps it current.
-                val capture = if (slipstream && !editingBar && !PhoneRemoteActivity.connected) RetakeOnChange(context, id, panel) else null
+                val capture = if (slipstream && !editingBars &&!PhoneRemoteActivity.connected) RetakeOnChange(context, id, panel) else null
                 Box(displayModifier.height(fit(displayFull)).aspectRatio(panelAspect).clip(SHAPE).background(Color.Black)) {
                     val still = DisplayStills.cached(context, id, panel)
-                    if (navbar != null && (editingBar || capture is Loadable.Loading || capture is Loadable.Failed || still == null)) {
-                        navbar.Preview(panel)
+                    if (bars != null && (editingBars ||capture is Loadable.Loading || capture is Loadable.Failed || still == null)) {
+                        bars.Preview(panel)
                     } else if (still != null) {
                         Image(still.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     } else if (!slipstream) {

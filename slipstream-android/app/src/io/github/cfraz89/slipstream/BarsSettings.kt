@@ -47,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -79,6 +80,7 @@ import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.core.graphics.drawable.toBitmap
+import io.github.cfraz89.slipstream.Navbar.Kind
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.Prefs
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
@@ -104,16 +106,28 @@ private val Navbar.Edge.normal: Offset
         else -> Offset(0f, 1f)
     }
 
-class NavbarSettings(private val context: Context) {
-    private class Slot(val part: Navbar.Part)
+/** The navbar's and status bar's modules, sizes and visibility, and the navbar's position. */
+class BarsSettings(private val context: Context) {
+    /** The [nth] [part] on [kind], or one in the tray. */
+    private data class Slot(val part: Navbar.Part, val kind: Kind? = null, val nth: Int = 0)
     private class Drag(val slot: Slot, val pointer: Offset)
+    private class Target(val kind: Kind, val index: Int)
 
-    private var slots by mutableStateOf(Navbar.modules(context).map(::Slot))
+    private var modules by mutableStateOf(Navbar.modules(context))
     private var edge by mutableStateOf(Navbar.edge(context))
-    private var percent by mutableIntStateOf(Navbar.size(context))
-    private var on by mutableStateOf(Navbar.isOn(context))
+    private val percents = mutableStateMapOf<Kind, Int>().apply { Kind.entries.forEach { put(it, Navbar.size(context, it)) } }
+
+    private fun percent(kind: Kind) = percents.getValue(kind)
+
     // Keep the smallest modules touchable while the screen preview shows the exact scale.
-    private val depth get() = 48.dp + 16.dp * ((percent - Navbar.SIZES.first) / 100f)
+    private fun depth(kind: Kind) = ((percent(kind) - Navbar.SIZES.first) / 100f).let {
+        if (kind == Kind.STATUS) 40.dp + 12.dp * it else 48.dp + 16.dp * it
+    }
+
+    private fun slots(kind: Kind): List<Slot> = modules.shown(kind).let { parts ->
+        parts.mapIndexed { i, part -> Slot(part, kind, parts.take(i).count { it == part }) }
+    }
+
     private data class Move(val pointer: Offset, val gripOffset: Offset, val centre: Offset, val auto: Bounds) {
         val edge get() = if (auto.contains(pointer)) Navbar.Edge.AUTO else nearestEdge(
             Offset(pointer.x / centre.x - 1f, pointer.y / centre.y - 1f),
@@ -122,42 +136,49 @@ class NavbarSettings(private val context: Context) {
 
     private var moving by mutableStateOf<Move?>(null)
     private var drag by mutableStateOf<Drag?>(null)
-    private var strip = Bounds.Zero
+    private val strips = mutableMapOf<Kind, Bounds>()
 
     private val position get() = moving?.edge ?: edge
-    private val index: Int?
+    private val target: Target?
         get() {
-            val point = drag?.pointer ?: return null
-            if (!strip.inflate(minOf(strip.height, strip.width) / 3).contains(point)) return null
+            val held = drag ?: return null
+            val point = held.pointer
+            val near = Kind.entries.filter {
+                val strip = strips[it]
+                it in modules.on && strip != null && strip.inflate(minOf(strip.height, strip.width) / 3).contains(point)
+            }
+            val kind = near.firstOrNull { strips.getValue(it).contains(point) } ?: near.firstOrNull() ?: return null
+            val strip = strips.getValue(kind)
             val along = if (strip.height > strip.width) (point.y - strip.top) / strip.height else (point.x - strip.left) / strip.width
-            val count = if (drag?.slot in slots) slots.size else slots.size + 1
-            return (along * count).toInt().coerceIn(0, count - 1)
+            val count = slots(kind).size + if (held.slot.kind == kind) 0 else 1
+            return Target(kind, (along * count).toInt().coerceIn(0, count - 1))
         }
 
-    private fun proposed(): List<Slot> {
-        val held = drag?.slot ?: return slots
-        val rest = (slots - held).toMutableList()
-        index?.let { rest.add(it, held) }
+    private fun proposed(kind: Kind): List<Slot> {
+        val held = drag?.slot ?: return slots(kind)
+        val rest = (slots(kind) - held).toMutableList()
+        target?.takeIf { it.kind == kind }?.let { rest.add(it.index, held) }
         return rest
     }
 
-    private fun save(next: List<Slot>) {
-        slots = next
-        Navbar.setModules(context, next.map { it.part })
-        Session.current?.navbarChanged()
+    private fun proposed(): BarModules =
+        Kind.entries.filter { it in modules.on }.fold(modules) { all, kind -> all.with(kind, proposed(kind).map { it.part }) }
+
+    private fun save(next: BarModules) {
+        modules = next
+        Navbar.setModules(context, next)
+        Session.current?.barsChanged()
     }
 
     private fun choose(side: Navbar.Edge) {
         edge = side
         Navbar.setEdge(context, side)
-        Session.current?.navbarChanged()
+        Session.current?.barsChanged()
     }
 
     @Composable
-    private fun renderer(bar: Navbar.Bar): BarWindow.Shown {
-        val shown = remember {
-            BarWindow.Shown(context, bar.rect, bar, DeviceDisplay.barsInDisplay(context), preview = true)
-        }
+    private fun renderer(): BarWindow.Shown {
+        val shown = remember { BarWindow.Shown(context, Rect(), preview = true) }
         DisposableEffect(shown) { onDispose { shown.close() } }
         return shown
     }
@@ -168,11 +189,17 @@ class NavbarSettings(private val context: Context) {
         val placed = Navbar.placed(position, w, h)
         val vertical = placed.vertical
         val margin = Navbar.dockMargin(context)
-        val length = ((if (vertical) h else w) - 2 * margin).coerceAtLeast(1)
-        val thickness = Navbar.thicknessAt(context, percent)
+        val held = proposed()
+        val statusModules = held.shown(Kind.STATUS)
+        val statusHeight = if (statusModules.isEmpty()) 0 else Navbar.thicknessAt(context, Kind.STATUS, percent(Kind.STATUS))
+        val length = ((if (vertical) h - statusHeight else w) - 2 * margin).coerceAtLeast(1)
+        val thickness = Navbar.thicknessAt(context, Kind.NAVBAR, percent(Kind.NAVBAR))
         val rect = if (vertical) Rect(0, 0, thickness, length) else Rect(0, 0, length, thickness)
-        val bar = Navbar.Bar(rect, vertical, Navbar.padding(context))
-        val modules = proposed().map { it.part }
+        val padding = Navbar.padding(context)
+        val bar = Navbar.Bar(rect, vertical, padding)
+        val status = Navbar.Bar(Rect(0, 0, w, statusHeight), vertical = false, padding, Kind.STATUS)
+        val navbarModules = held.shown(Kind.NAVBAR)
+        val shown = renderer()
         val alignment = when (placed) {
             Navbar.Edge.LEFT -> Alignment.CenterStart
             Navbar.Edge.RIGHT -> Alignment.CenterEnd
@@ -184,9 +211,8 @@ class NavbarSettings(private val context: Context) {
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         ) {
             val scale = constraints.maxWidth / w.toFloat()
-            val visible = on && modules.isNotEmpty()
-            val inset = if (visible) thickness + 2 * margin else 0
-            val area = Rect(0, 0, w, h).apply {
+            val inset = if (navbarModules.isEmpty()) 0 else thickness + 2 * margin
+            val area = Rect(0, statusHeight, w, h).apply {
                 when (placed) {
                     Navbar.Edge.LEFT -> left += inset
                     Navbar.Edge.RIGHT -> right -= inset
@@ -195,17 +221,27 @@ class NavbarSettings(private val context: Context) {
                 }
             }
             HomeSketch(area, scale)
-            if (visible) {
-                val shown = renderer(bar)
+            CompositionLocalProvider(LocalBarScale provides scale) {
                 with(LocalDensity.current) {
-                    Box(
-                        Modifier.align(alignment).padding((margin * scale).toDp())
-                            .size((rect.width() * scale).toDp(), (rect.height() * scale).toDp())
-                            .clip(RoundedCornerShape((Navbar.corner(thickness) * scale).toDp()))
-                            .background(Color(Navbar.BACKGROUND))
-                            .clearAndSetSemantics { contentDescription = "Navbar preview, ${placed.title}" },
-                    ) {
-                        CompositionLocalProvider(LocalBarScale provides scale) { shown.NavbarContent(bar, modules) }
+                    if (statusModules.isNotEmpty()) {
+                        Box(
+                            Modifier.fillMaxWidth().height((statusHeight * scale).toDp()).background(Color(Navbar.BACKGROUND))
+                                .clearAndSetSemantics { contentDescription = "Status bar preview" },
+                        ) {
+                            shown.Modules(status, statusModules)
+                            shown.ScreenCorners(Modifier.fillMaxSize())
+                        }
+                    }
+                    if (navbarModules.isNotEmpty()) {
+                        Box(Modifier.fillMaxSize().padding(top = (statusHeight * scale).toDp())) {
+                            Box(
+                                Modifier.align(alignment).padding((margin * scale).toDp())
+                                    .size((rect.width() * scale).toDp(), (rect.height() * scale).toDp())
+                                    .clip(RoundedCornerShape((Navbar.corner(thickness) * scale).toDp()))
+                                    .background(Color(Navbar.BACKGROUND))
+                                    .clearAndSetSemantics { contentDescription = "Navbar preview, ${placed.title}" },
+                            ) { shown.Modules(bar, navbarModules) }
+                        }
                     }
                 }
             }
@@ -263,27 +299,26 @@ class NavbarSettings(private val context: Context) {
     @Composable
     fun Editor(panel: Pair<Int, Int>) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val viewport = maxHeight.coerceAtLeast(396.dp)
+            val viewport = maxHeight.coerceAtLeast(500.dp)
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).height(viewport)) {
-                Visibility(on) {
-                    on = it
-                    Navbar.setOn(context, it)
-                    Session.current?.navbarChanged()
-                }
-                if (on) Workspace(panel)
+                Visibility()
+                if (modules.on.isNotEmpty()) Workspace(panel)
             }
         }
     }
+
+    /** For drawing modules at the editor's scale. */
+    private fun sampleBar(vertical: Boolean) =
+        Navbar.Bar(if (vertical) Rect(0, 0, 48, 600) else Rect(0, 0, 600, 48), vertical, 2)
 
     @Composable
     private fun Workspace(panel: Pair<Int, Int>) {
         val placed = Navbar.placed(position, panel.first, panel.second)
         val dock = Navbar.placed(edge, panel.first, panel.second)
-        val bar = remember(placed.vertical) {
-            val rect = if (placed.vertical) Rect(0, 0, 48, 600) else Rect(0, 0, 600, 48)
-            Navbar.Bar(rect, placed.vertical, 2)
-        }
-        val shown = renderer(bar)
+        val navbar = Kind.NAVBAR in modules.on
+        val status = Kind.STATUS in modules.on
+        val bar = remember(placed.vertical, navbar) { sampleBar(navbar && placed.vertical) }
+        val shown = renderer()
         var origin by remember { mutableStateOf(Offset.Zero) }
         val frame = RoundedCornerShape(24.dp)
         val colors = MaterialTheme.colorScheme
@@ -293,7 +328,8 @@ class NavbarSettings(private val context: Context) {
                 .border(1.dp, colors.outlineVariant, frame)
                 .onGloballyPositioned { origin = it.positionInRoot() },
         ) {
-            val inset = depth + 56.dp
+            val top = if (status) depth(Kind.STATUS) + 56.dp else 0.dp
+            val inset = if (navbar) depth(Kind.NAVBAR) + 56.dp else 0.dp
             val available = if (dock.vertical) maxWidth - inset else maxWidth
             val padding = when (dock) {
                 Navbar.Edge.LEFT -> PaddingValues(start = inset)
@@ -301,17 +337,25 @@ class NavbarSettings(private val context: Context) {
                 Navbar.Edge.TOP -> PaddingValues(top = inset)
                 else -> PaddingValues(bottom = inset)
             }
-            Column(
-                Modifier.fillMaxSize().padding(padding).alpha(if (moving == null) 1f else 0.3f)
-                    .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Tray(shown, bar, if (available < 320.dp) 2 else 3)
-                HeadingNote("Drag modules onto the bar, along it or off it")
+            Box(Modifier.fillMaxSize().padding(top = top)) {
+                Column(
+                    Modifier.fillMaxSize().padding(padding).alpha(if (moving == null) 1f else 0.3f)
+                        .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Tray(shown, bar, if (available < 320.dp) 2 else 3)
+                    HeadingNote("Drag modules onto a bar, along it or off it")
+                }
+                if (navbar) MovableBar(shown, bar, dock, placed)
             }
-            MovableBar(shown, bar, dock, placed)
+            if (status) {
+                Column(Modifier.fillMaxWidth().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Strip(shown, remember { sampleBar(vertical = false) }, Kind.STATUS, Modifier.fillMaxWidth().height(depth(Kind.STATUS)))
+                    SizeHandle(Kind.STATUS, Modifier.size(64.dp, 48.dp), Navbar.Edge.TOP, Navbar.Edge.TOP)
+                }
+            }
             drag?.let { held ->
                 val offset = held.pointer - origin
-                val remove = held.slot in slots && index == null
+                val remove = held.slot.kind != null && target == null
                 Column(
                     Modifier.offset { IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) }
                         .offset((-52).dp, (-72).dp).width(104.dp)
@@ -329,6 +373,7 @@ class NavbarSettings(private val context: Context) {
     @Composable
     private fun MovableBar(shown: BarWindow.Shown, bar: Navbar.Bar, dock: Navbar.Edge, placed: Navbar.Edge) {
         val haptic = LocalHapticFeedback.current
+        val depth = depth(Kind.NAVBAR)
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val centre = Offset(constraints.maxWidth / 2f, constraints.maxHeight / 2f)
             val grip = with(LocalDensity.current) { (depth + 32.dp).toPx() }
@@ -377,7 +422,7 @@ class NavbarSettings(private val context: Context) {
                     if (vertical) 8.dp.toPx() else mid.y - half,
                 ).round()
             }
-            Strip(shown, bar, Modifier.offset { corner }.size(width, height))
+            Strip(shown, bar, Kind.NAVBAR, Modifier.offset { corner }.size(width, height))
             val confirming = moving == null && pulse.value > 0f
             for (side in Navbar.Edge.entries) {
                 if (side == Navbar.Edge.AUTO) continue
@@ -459,14 +504,13 @@ class NavbarSettings(private val context: Context) {
                         text = { Text("Reset position and size") },
                         onClick = {
                             picking = false
-                            percent = 100
-                            Navbar.setSize(context, percent)
+                            applySize(Kind.NAVBAR, 100)
                             select(Navbar.Edge.BOTTOM)
                         },
                     )
                 }
             }
-            SizeHandle(Modifier.offset { (handle + along - handleHalf).round() }.then(target), dock, placed)
+            SizeHandle(Kind.NAVBAR, Modifier.offset { (handle + along - handleHalf).round() }.then(target), dock, placed)
             if (moving != null || (confirming && edge == Navbar.Edge.AUTO)) {
                 val selected = position == Navbar.Edge.AUTO
                 val colors = MaterialTheme.colorScheme
@@ -525,53 +569,54 @@ class NavbarSettings(private val context: Context) {
         }
     }
 
-    private fun applySize(value: Int) {
-        percent = value
-        Navbar.setSize(context, value)
-        Session.current?.navbarChanged()
+    private fun applySize(kind: Kind, value: Int) {
+        percents[kind] = value
+        Navbar.setSize(context, kind, value)
+        Session.current?.barsChanged()
     }
 
     @Composable
-    private fun SizeHandle(modifier: Modifier, dock: Navbar.Edge, placed: Navbar.Edge) {
+    private fun SizeHandle(kind: Kind, modifier: Modifier, dock: Navbar.Edge, placed: Navbar.Edge) {
         val haptic = LocalHapticFeedback.current
+        val percent = percent(kind)
         var open by remember { mutableStateOf(false) }
         var dragging by remember { mutableStateOf(false) }
         val ratio = "${scaleMultiplier(percent)}×"
         Box(
             modifier
                 .semantics {
-                    contentDescription = "Resize navbar"
+                    contentDescription = "Resize ${kind.title.lowercase()}"
                     stateDescription = ratio
                 }
-                .clickable(onClickLabel = "Edit navbar size") { open = true }
+                .clickable(onClickLabel = "Edit ${kind.title.lowercase()} size") { open = true }
                 .pointerInput(dock) {
                     val step = Navbar.SIZE_STEP
                     val pitch = 12.dp.toPx()
-                    var start = percent
+                    var start = percent(kind)
                     var distance = 0f
                     detectDragGestures(
                         onDragStart = {
-                            start = percent
+                            start = percent(kind)
                             distance = 0f
                             dragging = true
                             open = true
                         },
                         onDragCancel = {
-                            percent = start
+                            percents[kind] = start
                             dragging = false
                             open = false
                         },
                         onDragEnd = {
                             dragging = false
-                            if (start != percent) applySize(percent)
+                            if (start != percent(kind)) applySize(kind, percent(kind))
                             else open = true
                         },
                     ) { change, delta ->
                         change.consume()
                         distance -= delta.x * dock.normal.x + delta.y * dock.normal.y
                         val next = ((start.toFloat() / step + distance / pitch).roundToInt() * step).coerceIn(Navbar.SIZES)
-                        if (next != percent) {
-                            percent = next
+                        if (next != percent(kind)) {
+                            percents[kind] = next
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
                     }
@@ -587,13 +632,9 @@ class NavbarSettings(private val context: Context) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
                     val min = scaleMultiplier(Navbar.SIZES.first)
                     val max = scaleMultiplier(Navbar.SIZES.last)
-                    Text("Navbar size · $min–${max}×", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(bottom = 8.dp))
+                    Text("${kind.title} size · $min–${max}×", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(bottom = 8.dp))
                     key(if (dragging) percent else null) {
-                        ScaleField(percent, Navbar.SIZES, Navbar.SIZE_STEP, { next ->
-                            percent = next
-                            Navbar.setSize(context, next)
-                            Session.current?.navbarChanged()
-                        })
+                        ScaleField(percent, Navbar.SIZES, Navbar.SIZE_STEP, { applySize(kind, it) })
                     }
                 }
             }
@@ -614,7 +655,7 @@ class NavbarSettings(private val context: Context) {
                 onDragEnd = {
                     val next = proposed()
                     drag = null
-                    if (next != slots) save(next)
+                    if (next != modules) save(next)
                 },
             ) { change, _ ->
                 change.consume()
@@ -624,14 +665,15 @@ class NavbarSettings(private val context: Context) {
     }
 
     @Composable
-    private fun Strip(shown: BarWindow.Shown, bar: Navbar.Bar, modifier: Modifier) {
+    private fun Strip(shown: BarWindow.Shown, bar: Navbar.Bar, kind: Kind, modifier: Modifier) {
         val vertical = bar.vertical
         val active = drag?.slot
-        val preview = proposed()
+        val slots = slots(kind)
+        val preview = proposed(kind)
         Box(
             modifier.clip(RoundedCornerShape(20.dp)).background(Color(Navbar.BACKGROUND))
                 .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
-                .onGloballyPositioned { strip = Bounds(it.positionInRoot(), it.size.toSize()) },
+                .onGloballyPositioned { strips[kind] = Bounds(it.positionInRoot(), it.size.toSize()) },
             contentAlignment = Alignment.Center,
         ) {
             if (preview.isEmpty()) Text("Drop here", Modifier.rotate(if (vertical) 90f else 0f), color = Color.White)
@@ -651,10 +693,17 @@ class NavbarSettings(private val context: Context) {
                         tile.lift(slot).semantics {
                             contentDescription = slot.part.title
                             customActions = buildList {
-                                add(CustomAccessibilityAction("Remove") { save(slots - slot); true })
-                                fun move(to: Int) = save(slots.toMutableList().apply { add(to, removeAt(i)) })
+                                fun keep(on: BarModules, next: List<Slot>) = on.with(kind, next.map { it.part })
+                                fun move(to: Int) = save(keep(modules, slots.toMutableList().apply { add(to, removeAt(i)) }))
+                                add(CustomAccessibilityAction("Remove") { save(keep(modules, slots - slot)); true })
                                 if (i > 0) add(CustomAccessibilityAction("Move earlier") { move(i - 1); true })
                                 if (i < slots.lastIndex) add(CustomAccessibilityAction("Move later") { move(i + 1); true })
+                                for (other in modules.on - kind) {
+                                    add(CustomAccessibilityAction("Move to ${other.title.lowercase()}") {
+                                        save(keep(modules, slots - slot).let { it.with(other, it.shown(other) + slot.part) })
+                                        true
+                                    })
+                                }
                             }
                         },
                     )
@@ -679,20 +728,20 @@ class NavbarSettings(private val context: Context) {
     @Composable
     private fun Tray(shown: BarWindow.Shown, bar: Navbar.Bar, columns: Int) {
         Heading("Modules") {
-            ResetButton { save(Navbar.DEFAULT_MODULES.filter { it.offered(context) }.map(::Slot)) }
+            ResetButton {
+                save(modules.copy(held = BarModules.DEFAULT.mapValues { (_, parts) -> parts.filter { it.offered(context) } }))
+            }
         }
-        val parts = Navbar.Part.entries.filter { part ->
-            part.offered(context) && (part == Navbar.Part.SPACER || slots.none { it.part == part })
-        }
+        val parts = modules.available().filter { it.offered(context) }
+        val into = if (Kind.NAVBAR in modules.on) Kind.NAVBAR else Kind.STATUS
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (row in parts.chunked(columns)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (part in row) {
-                        val slot = remember(part, slots) { Slot(part) }
                         Column(
                             Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainer)
-                                .lift(slot).clickable { save(slots + slot) }.padding(6.dp),
+                                .lift(Slot(part)).clickable { save(modules.with(into, modules.shown(into) + part)) }.padding(6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Box(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(10.dp)).background(Color(Navbar.BACKGROUND))) {
@@ -738,22 +787,26 @@ class NavbarSettings(private val context: Context) {
             }
         }
     }
+
     @Composable
-    private fun Visibility(on: Boolean, toggle: (Boolean) -> Unit) {
+    private fun Visibility() {
         var ignores by remember { mutableStateOf(Navbar.ignoresImmersive(context)) }
         SectionCard(MaterialTheme.colorScheme.surfaceContainer, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            ListItem(
-                checked = on,
-                onCheckedChange = toggle,
-                trailingContent = { RowSwitch(on) },
-                colors = ListItemDefaults.onCard(),
-            ) { Text("Show navbar") }
-            if (on) ListItem(
+            for (kind in Kind.entries) {
+                val on = kind in modules.on
+                ListItem(
+                    checked = on,
+                    onCheckedChange = { save(modules.turned(kind, it)) },
+                    trailingContent = { RowSwitch(on) },
+                    colors = ListItemDefaults.onCard(),
+                ) { Text("Show ${kind.title.lowercase()}") }
+            }
+            if (modules.on.isNotEmpty()) ListItem(
                 checked = ignores,
                 onCheckedChange = {
                     ignores = it
                     Navbar.setIgnoresImmersive(context, it)
-                    Session.current?.navbarChanged()
+                    Session.current?.barsChanged()
                 },
                 trailingContent = { RowSwitch(ignores) },
                 colors = ListItemDefaults.onCard(),

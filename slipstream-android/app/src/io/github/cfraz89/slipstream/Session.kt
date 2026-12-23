@@ -213,14 +213,14 @@ class Session(
     private fun touchFor(layout: Navbar.Layout): Touch {
         val d = layout.display
         val display = DeviceDisplay.touch(d.left, d.top, d.width(), d.height())
-        val bar = layout.bar.takeUnless { DeviceDisplay.barsInDisplay(context) } ?: return display
-        val strip = Navbar.strip(context, bar)
-        // A pointer stays with whichever it went down on.
-        val onBar = BooleanArray(16)
+        if (DeviceDisplay.barsInDisplay(context) || layout.bars.isEmpty()) return display
+        val strips = layout.bars.associate { it.kind to Navbar.strip(context, it) }
+        // A pointer stays with whichever it went down on, null for the display.
+        val on = arrayOfNulls<Navbar.Kind>(16)
         return Touch { action, pointer, x, y ->
-            val slot = Math.floorMod(pointer, onBar.size)
-            if (action == Touch.DOWN) onBar[slot] = strip.contains(x.toInt(), y.toInt())
-            if (onBar[slot]) stream?.touchBar(action, pointer, x, y) else display.touch(action, pointer, x, y)
+            val slot = Math.floorMod(pointer, on.size)
+            if (action == Touch.DOWN) on[slot] = strips.entries.firstOrNull { it.value.contains(x.toInt(), y.toInt()) }?.key
+            on[slot]?.let { stream?.touchBar(it, action, pointer, x, y) } ?: display.touch(action, pointer, x, y)
         }
     }
 
@@ -232,7 +232,7 @@ class Session(
             val l = barLayout(v)
             if (v == opened && l == layout) {
                 touch = touchFor(l)
-                stream?.redrawBar()
+                stream?.redrawBars()
                 stream?.reopen()
                 return@post
             }
@@ -247,14 +247,14 @@ class Session(
         handler.post { stream?.reshowBars() }
     }
 
-    fun navbarChanged() {
+    fun barsChanged() {
         handler.post {
             val raw = video ?: return@post
             val v = overridden(raw)
             val l = barLayout(v)
             if (v == opened && l == layout) {
                 touch = touchFor(l)
-                stream?.redrawBar()
+                stream?.redrawBars()
                 return@post
             }
             stream?.stop()
