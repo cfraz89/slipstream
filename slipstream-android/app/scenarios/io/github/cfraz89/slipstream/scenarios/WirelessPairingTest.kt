@@ -2,6 +2,7 @@ package io.github.cfraz89.slipstream.scenarios
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiScrollable
 import androidx.test.uiautomator.UiSelector
 import androidx.test.uiautomator.Until
@@ -14,6 +15,7 @@ import io.github.cfraz89.slipstream.scenarios.Device.mark
 import io.github.cfraz89.slipstream.scenarios.Device.openApp
 import io.github.cfraz89.slipstream.scenarios.Device.settings
 import io.github.cfraz89.slipstream.scenarios.Device.sh
+import io.github.cfraz89.slipstream.scenarios.Device.shows
 import io.github.cfraz89.slipstream.scenarios.Device.stopServers
 import io.github.cfraz89.slipstream.scenarios.Device.ui
 import io.github.cfraz89.slipstream.scenarios.Device.waitFor
@@ -48,19 +50,23 @@ class WirelessPairingTest : Scenario() {
 
     @Test
     fun readerFindsTheRowAboveWhereSettingsIs() = pairWithSettingsAlreadyOpen {
-        UiScrollable(UiSelector().scrollable(true)).flingToEnd(MAX_FLINGS)
-        check(!ui.hasObject(By.text("Wireless debugging"))) { "The row is still on screen" }
+        // A fling is lost while the list still draws.
+        waitFor("the list past the row") {
+            UiScrollable(UiSelector().scrollable(true)).flingToEnd(MAX_FLINGS)
+            shows(SETTINGS) && !shows(By.text("Wireless debugging"))
+        }
     }
 
     private fun pairWithSettingsAlreadyOpen(prepare: () -> Unit = {}) {
         tapPair()
         sh("settings delete secure enabled_accessibility_services")
-        waitFor("Settings") { ui.hasObject(By.pkg("com.android.settings")) }
+        waitFor("Settings") { shows(SETTINGS) }
         ui.waitForIdle()
         Thread.sleep(SETTLE_MS)
         check("Server connected" !in Device.logs()) { "Paired before the reader was turned off" }
         // The reader may have got as far as the pairing dialog.
         sh("am force-stop com.android.settings; am start -W -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS")
+        waitFor("Settings again") { shows(SETTINGS) }
         ui.waitForIdle()
         prepare()
         mark()
@@ -87,6 +93,7 @@ class WirelessPairingTest : Scenario() {
 
     private companion object {
         const val READER = "$PKG/$PKG.PairingReader"
+        val SETTINGS: BySelector = By.pkg("com.android.settings")
         const val SETTLE_MS = 5_000L
         const val MAX_FLINGS = 20
     }
