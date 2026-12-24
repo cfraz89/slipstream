@@ -16,6 +16,7 @@ import io.github.cfraz89.slipstream.launcher.SplitLayout
 import org.junit.Assert.assertNotNull
 import org.junit.Assume.assumeTrue
 import org.junit.rules.ExternalResource
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Home on a display opened as a session opens it, from the shell server's display service in this
@@ -124,7 +125,10 @@ class HomeDisplay : ExternalResource() {
 
     /** PRIVATE takes whatever format the producer draws in. */
     private fun reader(width: Int = WIDTH, height: Int = HEIGHT) = ImageReader.newInstance(width, height, ImageFormat.PRIVATE, 2).apply {
-        setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, Handler(Looper.getMainLooper()))
+        setOnImageAvailableListener({
+            frames.incrementAndGet()
+            it.acquireLatestImage()?.close()
+        }, Handler(Looper.getMainLooper()))
     }
 
     /** [block] in a session on a [width] by [height] device, which resizes the kept display, then in the usual one. */
@@ -147,7 +151,7 @@ class HomeDisplay : ExternalResource() {
 
     private fun show(width: Int = WIDTH, height: Int = HEIGHT) {
         val reader = reader(width, height)
-        display = Shell.open(reader.surface, width, height, DENSITY, LAUNCHER)
+        display = Shell.open(reader.surface, width, height, DENSITY, FPS, LAUNCHER)
         assertNotNull("no display", display)
         surface = reader
         bars = BarWindow.show(context, Navbar.layout(context, Rect(0, 0, width, height)))
@@ -157,6 +161,9 @@ class HomeDisplay : ExternalResource() {
         const val WIDTH = 1280
         const val HEIGHT = 720
         const val DENSITY = 240
+        const val FPS = 30
+        /** The display has drawn. */
+        val frames = AtomicInteger()
         const val DOCKED = "com.android.settings"
         const val LAUNCHER = "io.github.cfraz89.slipstream/io.github.cfraz89.slipstream.launcher.HomeActivity"
         val BOUNDS = Regex("""bounds=\[(-?\d+),(-?\d+)]\[(-?\d+),(-?\d+)]""")

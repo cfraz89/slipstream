@@ -35,6 +35,8 @@ class Relay(
     /** The bars, updated through [overlay] by index. */
     private val overlays: List<Overlay>,
     fps: Int,
+    /** For each frame the display draws. On the relay's thread. */
+    private val onFrame: () -> Unit = {},
 ) {
     /** [image] is drawn at [rect], the same size. */
     class Overlay(val rect: Rect, val image: Bitmap)
@@ -304,6 +306,7 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
         t.updateTexImage()
         t.getTransformMatrix(matrix)
         haveFrame = true
+        onFrame()
         render(t.timestamp)
     }
 

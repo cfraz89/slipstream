@@ -51,6 +51,13 @@ object Shell {
         emptySet()
     }
 
+    /** The server's part of a stream's log line; null without a display. */
+    fun workload(): String? = try {
+        active?.workload()
+    } catch (e: RemoteException) {
+        null
+    }
+
     /** Waits a few seconds for the server where it's unknown, except on the main thread. */
     fun available(): Boolean =
         (if (Looper.myLooper() == Looper.getMainLooper()) Server.current() else Server.get()) != null
@@ -72,14 +79,14 @@ object Shell {
      * Resumes the kept display, else creates one showing [home]. Returns what detaches it; null
      * without the server.
      */
-    fun open(target: Surface, width: Int, height: Int, density: Int, home: String): Runnable? {
+    fun open(target: Surface, width: Int, height: Int, density: Int, fps: Int, home: String): Runnable? {
         val s = bind() ?: return null
         return try {
-            var id = s.resume(target, width, height, density)
+            var id = s.resume(target, width, height, density, fps)
             if (id >= 0) {
                 Log.i(TAG, "Display back as the last session left it")
             } else {
-                id = s.create(target, width, height, density)
+                id = s.create(target, width, height, density, fps)
                 if (id < 0) return null
                 s.launch(home)
                 Log.i(TAG, "Display up")
@@ -101,10 +108,10 @@ object Shell {
     }
 
     /** A throwaway display; [app] is asked to exit on back. Null without the server. */
-    fun openPreview(target: Surface, width: Int, height: Int, density: Int, app: String): Runnable? {
+    fun openPreview(target: Surface, width: Int, height: Int, density: Int, fps: Int, app: String): Runnable? {
         val s = bind() ?: return null
         return try {
-            val id = s.create(target, width, height, density)
+            val id = s.create(target, width, height, density, fps)
             if (id < 0) return null
             s.launchExitingOnBack(app)
             displayId = id

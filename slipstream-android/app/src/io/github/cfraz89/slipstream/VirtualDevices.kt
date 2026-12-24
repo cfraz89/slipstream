@@ -60,13 +60,13 @@ class VirtualDevices(private val context: Context) {
     }
 
     /** Null if unsupported; the caller falls back to a plain virtual display. */
-    fun create(name: String, width: Int, height: Int, density: Int, surface: Surface, flags: Int): Created? = try {
+    fun create(name: String, width: Int, height: Int, density: Int, fps: Int, surface: Surface, flags: Int): Created? = try {
         val association = if (supported) association() ?: associate() else null
         if (association == null) {
             Log.w(TAG, "No companion association for a VirtualDevice")
             null
         } else {
-            createOn(association, name, width, height, density, surface, flags)
+            createOn(association, name, width, height, density, fps, surface, flags)
         }
     } catch (e: java.io.IOException) {
         Log.w(TAG, "No VirtualDevice display", e)
@@ -77,7 +77,7 @@ class VirtualDevices(private val context: Context) {
     }
 
     private fun createOn(
-        association: Int, name: String, width: Int, height: Int, density: Int, surface: Surface, flags: Int,
+        association: Int, name: String, width: Int, height: Int, density: Int, fps: Int, surface: Surface, flags: Int,
     ): Created? {
         val service = Hidden.binder("virtualdevice", "android.companion.virtual.IVirtualDeviceManager")
         val manager = Hidden.new<VirtualDeviceManager>(
@@ -94,6 +94,8 @@ class VirtualDevices(private val context: Context) {
         val config = VirtualDisplayConfig.Builder(name, width, height, density)
             .setSurface(surface)
             .setFlags(flags)
+            // Holds apps to the encoder's rate; unsafe in Android 14's SurfaceFlinger.
+            .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) setRequestedRefreshRate(fps.toFloat()) }
             .build()
         val display = try {
             device.createVirtualDisplay(config, null, null)

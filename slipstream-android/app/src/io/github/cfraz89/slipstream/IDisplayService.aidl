@@ -5,8 +5,11 @@ import android.view.Surface;
 
 /** {@link DisplayService}, run by Shizuku with the shell user's privileges. */
 interface IDisplayService {
-    /** A trusted display of this size drawing into {@code surface}; returns its id, or -1. */
-    int create(in Surface surface, int width, int height, int density) = 1;
+    /**
+     * A trusted display of this size drawing into {@code surface}, at up to {@code fps} where
+     * Android can hold it to that; returns its id, or -1.
+     */
+    int create(in Surface surface, int width, int height, int density, int fps) = 1;
 
     /** {@link Touch} actions, a pointer id per finger, in the display's pixels. */
     void touch(int action, int pointer, float x, float y) = 2;
@@ -66,9 +69,9 @@ interface IDisplayService {
 
     /**
      * The display a session left ({@link #detach}), drawing into {@code surface} again at this
-     * size; returns its id, or -1 where there's none.
+     * size; returns its id, or -1 where there's none at {@code fps}.
      */
-    int resume(in Surface surface, int width, int height, int density) = 25;
+    int resume(in Surface surface, int width, int height, int density, int fps) = 25;
 
     /** Off its surface but kept, apps and all, for the next session; released with the service. */
     void detach() = 26;
@@ -133,6 +136,9 @@ interface IDisplayService {
 
     /** Keys go to docked {@code app}, or home if it's Slipstream; null for the top app. */
     void keysTo(String app) = 51;
+
+    /** What keeping the display took since the last call, for the log. */
+    String workload() = 52;
 
     /** Shizuku's teardown call. */
     void destroy() = 16777114;

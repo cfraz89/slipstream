@@ -86,6 +86,8 @@ import java.util.concurrent.Executors
 
 /** The display preview's virtual display; one at a time. */
 object PreviewDisplay {
+    private const val FPS = 60
+
     /** Opens and closes in order, so one preview's close can't take the next one's display. */
     val worker = Executors.newSingleThreadExecutor()
 
@@ -102,10 +104,10 @@ object PreviewDisplay {
         val address = previewScreens(context, Profiles.currentId(context)).firstOrNull { it.size == width to height }?.address
         val layout = Navbar.layout(context, Rect(0, 0, width, height), address, scale)
         val d = layout.display
-        val relay = Relay(out, width, height, d, emptyList(), 60)
+        val relay = Relay(out, width, height, d, emptyList(), FPS)
         LauncherPreview.profile = Profiles.currentId(context)
         val density = ScreenStream.density(context, address, scale)
-        val close = DeviceDisplay.openPreview(context, d.width(), d.height(), density, relay.start())
+        val close = DeviceDisplay.openPreview(context, d.width(), d.height(), density, FPS, relay.start())
         if (close == null) {
             relay.stop()
             LauncherPreview.profile = null

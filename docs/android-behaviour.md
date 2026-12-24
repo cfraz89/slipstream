@@ -157,11 +157,20 @@ The process restart check does not exercise a phone reboot.
   signature still connects if it sends its Wi-Fi details. After 10 s without them, or if it drops
   the link, the failed authentication error shows and it isn't reconnected until Retry.
 - [x] Available emulator encoders produce frames and exercise format fallback. [EncoderTest]
+- [x] From Android 15, apps on the device's display draw no faster than the device shows.
+  [FrameRateTest]
+- [x] An app that won't take its bounds is asked 8 times in a row, then every 5 s. [AttemptsTest]
+- [x] Every 5 s a session logs frame rates, touches lost or slow, task resizes, heat and free
+  memory, to Sentry too where reports are on. [StreamStatsTest], [ServerStatsTest]
 - [ ] **Two devices** Check each nearby device has its own button and each disabled device
   has a separate notification. Act on one and check the other stays available.
 - [ ] **Phone and device** Connect, verify live video and input, disconnect and reconnect.
   Check the session display turns off between connections. Repeat after a phone reboot.
 
+[AttemptsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/AttemptsTest.kt
+[FrameRateTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/FrameRateTest.kt
+[ServerStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ServerStatsTest.kt
+[StreamStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/StreamStatsTest.kt
 [DockTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DockTest.kt
 [DockingTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DockingTest.kt
 [EncoderTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/EncoderTest.kt
