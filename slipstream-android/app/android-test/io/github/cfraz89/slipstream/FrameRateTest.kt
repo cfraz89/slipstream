@@ -20,7 +20,7 @@ class FrameRateTest {
 
     @Test
     fun theDisplayDrawsNoFasterThanTheDevice() {
-        assumeTrue("Android 13 can't hold a display to a rate", Build.VERSION.SDK_INT >= 34)
+        assumeTrue("No rate is requested before Android 15", Build.VERSION.SDK_INT >= 35)
         home.sh("am start --display ${Shell.displayId} -n $ANIMATED")
         home.waitFor(ANIMATED) { home.taskVisible(ANIMATED) }
         Thread.sleep(SETTLE_MS)

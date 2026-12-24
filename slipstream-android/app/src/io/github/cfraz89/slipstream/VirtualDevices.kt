@@ -94,8 +94,8 @@ class VirtualDevices(private val context: Context) {
         val config = VirtualDisplayConfig.Builder(name, width, height, density)
             .setSurface(surface)
             .setFlags(flags)
-            // Holds apps to the encoder's rate.
-            .setRequestedRefreshRate(fps.toFloat())
+            // Holds apps to the encoder's rate; unsafe in Android 14's SurfaceFlinger.
+            .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) setRequestedRefreshRate(fps.toFloat()) }
             .build()
         val display = try {
             device.createVirtualDisplay(config, null, null)
