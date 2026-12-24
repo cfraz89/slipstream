@@ -5,6 +5,7 @@ import android.graphics.Rect
 import android.content.Context
 import android.os.Handler
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.util.Log
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -228,7 +229,7 @@ class Session(
         return Touch { action, pointer, x, y ->
             val slot = Math.floorMod(pointer, onBar.size)
             if (action == Touch.DOWN) onBar[slot] = strip.contains(x.toInt(), y.toInt())
-            if (onBar[slot]) stream?.touchBar(action, pointer, x, y) else display.touch(action, pointer, x, y)
+            if (onBar[slot]) stream?.touchBar(action, pointer, x, y) == true else display.touch(action, pointer, x, y)
         }
     }
 
@@ -287,7 +288,9 @@ class Session(
     }
 
     override fun touch(action: Int, pointer: Int, x: Float, y: Float) {
-        touch?.touch(action, pointer, x, y)
+        val from = SystemClock.uptimeMillis()
+        val delivered = touch?.touch(action, pointer, x, y) == true
+        stream?.stats?.touch(action, delivered, from, SystemClock.uptimeMillis())
     }
 
     override fun key(code: Int, down: Boolean) {

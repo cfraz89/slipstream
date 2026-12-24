@@ -335,12 +335,13 @@ object AndroidAuto {
         )
     }
 
-    /** Android Auto takes touches relative to the content, excluding margins. */
-    fun touch(action: Int, pointer: Int, panelX: Float, panelY: Float, viewX: Int, viewY: Int, viewWidth: Int, viewHeight: Int) {
-        val s = session ?: return
+    /** Android Auto takes touches relative to the content, excluding margins. False without a session. */
+    fun touch(action: Int, pointer: Int, panelX: Float, panelY: Float, viewX: Int, viewY: Int, viewWidth: Int, viewHeight: Int): Boolean {
+        val s = session ?: return false
         val x = ((panelX - viewX) * contentWidth / viewWidth).roundToInt()
         val y = ((panelY - viewY) * contentHeight / viewHeight).roundToInt()
         s.touch(action, pointer, x.coerceIn(0, contentWidth - 1), y.coerceIn(0, contentHeight - 1))
+        return true
     }
 
     /** Serialises keys for [presses]. */

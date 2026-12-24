@@ -73,6 +73,12 @@ object Reports {
         if (Sentry.isEnabled()) Sentry.captureException(error)
     }
 
+    /** To the phone's log too. */
+    fun log(message: String) {
+        Log.i(TAG, message)
+        if (Sentry.isEnabled()) Sentry.logger().log(SentryLogLevel.INFO, "[$TAG] $message")
+    }
+
     /** Errors and panics also become events. */
     val CORE = Native.Reporter { priority, target, message ->
         if (!Sentry.isEnabled()) return@Reporter
