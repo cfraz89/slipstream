@@ -153,6 +153,9 @@ The process restart check does not exercise a phone reboot.
 - [x] A paused device stays eligible until its hold expires. Projection renews the hold and
   the stored hold survives an app restart. [HoldTest], [HoldStoreTest]
 - [x] Session notices offer Disconnect. Failures offer retry and stop. [NoticeTest]
+- [ ] **Device that can't sign** A device that answers the authentication challenge with an empty
+  signature still connects if it sends its Wi-Fi details. After 10 s without them, or if it drops
+  the link, the failed authentication error shows and it isn't reconnected until Retry.
 - [x] Available emulator encoders produce frames and exercise format fallback. [EncoderTest]
 - [ ] **Two devices** Check each nearby device has its own button and each disabled device
   has a separate notification. Act on one and check the other stays available.
