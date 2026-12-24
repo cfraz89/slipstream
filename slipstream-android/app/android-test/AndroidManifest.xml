@@ -8,6 +8,7 @@
         <activity
             android:name="io.github.cfraz89.slipstream.AnimatedActivity"
             android:exported="true"
-            android:noHistory="true" />
+            android:noHistory="true"
+            android:taskAffinity="" />
     </application>
 </manifest>
