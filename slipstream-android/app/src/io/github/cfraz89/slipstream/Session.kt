@@ -5,6 +5,7 @@ import android.graphics.Rect
 import android.content.Context
 import android.os.Handler
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.util.Log
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -97,7 +98,10 @@ class Session(
         Native.stopSession(handle)
     }
 
-    override fun identified(name: String?, model: String?, manufacturer: String?, vehicle: String?) {
+    override fun identified(
+        name: String, model: String?, manufacturer: String?, vehicle: String?, firmware: String?,
+        hardware: String?,
+    ) {
         val bluetoothName = try {
             socket.remoteDevice.name
         } catch (e: SecurityException) {
@@ -110,8 +114,13 @@ class Session(
         Devices.identified(
             context, address, bluetoothName ?: address, listOfNotNull(name, model, manufacturer, vehicle).joinToString(" "),
         )
+        // Sentry's "device" is the phone.
         Reports.context(
-            "head_unit", mapOf("name" to name, "model" to model, "manufacturer" to manufacturer, "vehicle" to vehicle),
+            "connected_device",
+            mapOf(
+                "name" to name, "model" to model, "manufacturer" to manufacturer, "vehicle" to vehicle,
+                "firmware" to firmware, "hardware" to hardware,
+            ),
         )
     }
 
@@ -220,7 +229,8 @@ class Session(
         return Touch { action, pointer, x, y ->
             val slot = Math.floorMod(pointer, on.size)
             if (action == Touch.DOWN) on[slot] = strips.entries.firstOrNull { it.value.contains(x.toInt(), y.toInt()) }?.key
-            on[slot]?.let { stream?.touchBar(it, action, pointer, x, y) } ?: display.touch(action, pointer, x, y)
+            val bar = on[slot]
+            if (bar != null) stream?.touchBar(bar, action, pointer, x, y) == true else display.touch(action, pointer, x, y)
         }
     }
 
@@ -279,7 +289,9 @@ class Session(
     }
 
     override fun touch(action: Int, pointer: Int, x: Float, y: Float) {
-        touch?.touch(action, pointer, x, y)
+        val from = SystemClock.uptimeMillis()
+        val delivered = touch?.touch(action, pointer, x, y) == true
+        stream?.stats?.touch(action, delivered, from, SystemClock.uptimeMillis())
     }
 
     override fun key(code: Int, down: Boolean) {

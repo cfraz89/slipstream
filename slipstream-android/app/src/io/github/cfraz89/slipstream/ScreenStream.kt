@@ -1,5 +1,6 @@
 package io.github.cfraz89.slipstream
 
+import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaCodec
@@ -11,6 +12,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import java.io.File
@@ -24,6 +26,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 /** Encodes [DeviceDisplay] for the core. */
@@ -48,6 +52,7 @@ class ScreenStream(
         const val HEVC_BITRATE = 3_000_000
         const val STALL_MS = 10_000L
         const val WATCHDOG_INTERVAL_MS = 2_000L
+        const val STATS_INTERVAL_MS = 5_000L
         /** Fractions of the view's height. */
         const val CUE_FRACTION = 0.14f
         const val LABEL_FRACTION = 0.09f
@@ -272,6 +277,8 @@ class ScreenStream(
     /** Off the encoder thread, which it watches. */
     private val watchdogHandler = Handler(Looper.getMainLooper())
     @Volatile private var lastOutput = 0L
+    val stats = StreamStats(SystemClock.uptimeMillis())
+    private val statsLog = Executors.newSingleThreadScheduledExecutor()
     private var backCue: Bitmap? = null
     private var selectCue: Bitmap? = null
     private var sampled = 0
@@ -305,7 +312,7 @@ class ScreenStream(
         val overlays = bars.map { (_, strip) ->
             Relay.Overlay(strip, Bitmap.createBitmap(strip.width(), strip.height(), Bitmap.Config.ARGB_8888))
         }
-        val r = Relay(input, width, height, layout.display, overlays, fps)
+        val r = Relay(input, width, height, layout.display, overlays, fps) { stats.drawn(SystemClock.uptimeMillis()) }
         relay = r
         r.start()
         showBars = {
@@ -325,7 +332,7 @@ class ScreenStream(
             // A fresh surface: Android Auto's decoder may still hold the last one.
             // Fresh, for a scale changed since.
             val now = density(context)
-            closeDisplay = DeviceDisplay.open(context, viewWidth, viewHeight, now, r.newInputSurface())
+            closeDisplay = DeviceDisplay.open(context, viewWidth, viewHeight, now, fps, r.newInputSurface())
             if (closeDisplay != null) closeBars = DeviceDisplay.showBars(context, layout)
         }
         reshowBars = {
@@ -339,6 +346,18 @@ class ScreenStream(
         reopen?.invoke()
         lastOutput = SystemClock.uptimeMillis()
         watchdogHandler.postDelayed(watchdog, WATCHDOG_INTERVAL_MS)
+        statsLog.scheduleWithFixedDelay(::logStats, STATS_INTERVAL_MS, STATS_INTERVAL_MS, TimeUnit.MILLISECONDS)
+    }
+
+    /** Asks the shell server, which may be slow. */
+    private fun logStats() {
+        val memory = ActivityManager.MemoryInfo().also(context.getSystemService(ActivityManager::class.java)::getMemoryInfo)
+        val thermal = context.getSystemService(PowerManager::class.java).currentThermalStatus
+        Reports.log(
+            "Stream: ${stats.take(SystemClock.uptimeMillis())}; ${Shell.workload() ?: "no shell display"}; " +
+                "thermal status $thermal, ${memory.availMem shr 20} of ${memory.totalMem shr 20} MB free" +
+                if (memory.lowMemory) ", low" else "",
+        )
     }
 
     private var reopen: (() -> Unit)? = null
@@ -380,9 +399,11 @@ class ScreenStream(
         }
     }
 
-    /** Panel pixels in [bar]'s [Navbar.strip]. */
-    fun touchBar(bar: Navbar.Kind, action: Int, pointer: Int, panelX: Float, panelY: Float) {
-        relayBars[bar]?.touch(action, pointer, panelX, panelY)
+    /** Panel pixels in [bar]'s [Navbar.strip]. False without that bar. */
+    fun touchBar(bar: Navbar.Kind, action: Int, pointer: Int, panelX: Float, panelY: Float): Boolean {
+        val shown = relayBars[bar] ?: return false
+        shown.touch(action, pointer, panelX, panelY)
+        return true
     }
 
     fun flash(text: String) {
@@ -422,6 +443,7 @@ class ScreenStream(
     fun stop() {
         if (current === this) current = null
         watchdogHandler.removeCallbacks(watchdog)
+        statsLog.shutdownNow()
         showBars = { emptyMap() }
         relayBars.values.forEach { it.close() }
         relayBars = emptyMap()
@@ -482,6 +504,7 @@ class ScreenStream(
         override fun onOutputBufferAvailable(c: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
             if (c !== codec) return
             lastOutput = SystemClock.uptimeMillis()
+            if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) stats.encoded(lastOutput)
             try {
                 val keyframe = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
                 if (keyframe) Log.i(TAG, "Keyframe of ${info.size} bytes")

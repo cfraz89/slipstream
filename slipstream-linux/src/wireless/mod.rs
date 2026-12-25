@@ -168,7 +168,9 @@ pub async fn wireless_carplay(
     .1?;
 
     tracing::debug!("iAP2 link established");
-    let result = CarplayInit::new(iap2, creds_tx, ready_tx, identity, handover)
+    // Its details are only logged here.
+    let (accessory_tx, _) = mpsc::channel(1);
+    let result = CarplayInit::new(iap2, accessory_tx, creds_tx, ready_tx, identity, handover)
         .run()
         .await;
     tracing::debug!("iAP lifecycle ended");

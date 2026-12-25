@@ -10,8 +10,11 @@ object Native {
 
     /** Called from the core's threads; none may block for long. */
     interface Callbacks {
-        /** Called just before [joinWifi]. */
-        fun identified(name: String?, model: String?, manufacturer: String?, vehicle: String?)
+        /** Called before the device authenticates. */
+        fun identified(
+            name: String, model: String?, manufacturer: String?, vehicle: String?, firmware: String?,
+            hardware: String?,
+        )
 
         fun joinWifi(ssid: String, passphrase: String?, bssid: String?)
 

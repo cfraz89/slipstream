@@ -34,7 +34,7 @@ class PresentedBar(
     private val strip: Rect,
     bar: Navbar.Bar,
     private val draw: (Bitmap) -> Unit,
-) : Touch {
+) {
     private val main = Handler(Looper.getMainLooper())
     private val frames = HandlerThread("slipstream-bar").apply { start() }
     private val reader = ImageReader.newInstance(strip.width(), strip.height(), PixelFormat.RGBA_8888, 2)
@@ -70,8 +70,8 @@ class PresentedBar(
         }
     }
 
-    /** One pointer at a time, as the bar has no multi-touch. */
-    override fun touch(action: Int, pointer: Int, panelX: Float, panelY: Float) {
+    /** [Touch] actions, one pointer at a time, as the bar has no multi-touch. */
+    fun touch(action: Int, pointer: Int, panelX: Float, panelY: Float) {
         val motion = when (action) {
             Touch.DOWN -> {
                 if (held != -1) return

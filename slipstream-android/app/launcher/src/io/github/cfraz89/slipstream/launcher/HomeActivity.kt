@@ -414,7 +414,7 @@ class HomeActivity : ComponentActivity() {
         // A touch lifted outside a dialog cancels it.
         setCancelable(false)
         val background = GradientDrawable()
-        setUpPanel(overlay, blur, background)
+        setUpPanel(overlay, background)
         if (!panel.touchable) window?.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
         animation?.let { window?.setWindowAnimations(it) }
         val flat = panel.flat
@@ -427,6 +427,8 @@ class HomeActivity : ComponentActivity() {
             background.cornerRadius = panel.corner * (1 - shape) * (1 - collapse)
             val alpha = lerp(tintAlpha, 255, maxOf(shape, collapse))
             background.setColor((panel.tint and 0xffffff) or (alpha shl 24))
+            // The system blurs under opaque windows too.
+            window?.setBackgroundBlurRadius(if (alpha == 255) 0 else blur)
             val inset = 1f - collapse
             frame.setPadding(
                 ((panel.rect.left - expanded.left) * inset).roundToInt(), ((panel.rect.top - expanded.top) * inset).roundToInt(),
@@ -493,7 +495,7 @@ class HomeActivity : ComponentActivity() {
     }
 
     /** Untouched keys, placed from the top start. */
-    private fun ComponentDialog.setUpPanel(overlay: Boolean, blur: Int, background: GradientDrawable) {
+    private fun ComponentDialog.setUpPanel(overlay: Boolean, background: GradientDrawable) {
         window?.run {
             if (overlay && android.provider.Settings.canDrawOverlays(context)) {
                 setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
@@ -510,7 +512,6 @@ class HomeActivity : ComponentActivity() {
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             )
-            setBackgroundBlurRadius(blur)
             setGravity(Gravity.TOP or Gravity.START)
         }
     }

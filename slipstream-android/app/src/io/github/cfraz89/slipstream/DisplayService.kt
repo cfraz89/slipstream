@@ -156,6 +156,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     private var closeDevice: (() -> Unit)? = null
     /** Width, height, density. */
     private var size = Triple(0, 0, 0)
+    private var fps = 0
     private var awake: StayAwake? = null
     private var fingers = Fingers()
     private var systemLog: Process? = null
@@ -239,17 +240,18 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     }
 
     @Synchronized
-    override fun create(surface: Surface, width: Int, height: Int, density: Int): Int {
+    override fun create(surface: Surface, width: Int, height: Int, density: Int, fps: Int): Int {
         release()
         return try {
             // A VirtualDevice display stays awake and unlocked with the phone's screen off.
-            val device = VirtualDevices(shellContext()).create("slipstream", width, height, density, surface, FLAGS)
+            val device = VirtualDevices(shellContext()).create("slipstream", width, height, density, fps, surface, FLAGS)
             closeDevice = device?.close
             val created = device?.display ?: Hidden.new(DisplayManager::class.java, shellContext())
                 .createVirtualDisplay("slipstream", width, height, density, surface, FLAGS)
             Log.i(TAG, if (device != null) "Display from a VirtualDevice" else "Display in the phone's display group")
             display = created
             size = Triple(width, height, density)
+            this.fps = fps
             fingers = Fingers()
             val id = created.display.displayId
             Log.i(TAG, "Display $id at ${width}x$height, ${density}dpi")
@@ -263,8 +265,9 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     }
 
     @Synchronized
-    override fun resume(surface: Surface, width: Int, height: Int, density: Int): Int {
-        val d = display ?: return -1
+    override fun resume(surface: Surface, width: Int, height: Int, density: Int, fps: Int): Int {
+        // A display's rate is fixed when it's made.
+        val d = display?.takeIf { this.fps == fps } ?: return -1
         return try {
             if (size != Triple(width, height, density)) {
                 d.resize(width, height, density)
@@ -299,11 +302,17 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         try {
             inject(event, id)
         } catch (e: RuntimeException) {
+            stats.refused()
             Log.w(TAG, "Could not inject a touch", e)
         } finally {
             event.recycle()
         }
     }
+
+    private val stats = ServerStats()
+
+    override fun workload(): String =
+        "${stats.take()}, display in ${if (closeDevice != null) "its own" else "the phone's"} group"
 
     override fun allowNotificationListener(component: String) {
         run("cmd", "notification", "allow_listener", component)
@@ -378,6 +387,8 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     private val launched = ConcurrentHashMap<String, Long>()
     /** Tasks last made focusable or not. On [repeater]. */
     private val focusable = HashMap<Int, Boolean>()
+    /** By task, while it isn't in its bounds. On [repeater]. */
+    private val placing = HashMap<Int, Attempts<Rect>>()
     /** As [keysTo] gives it. */
     @Volatile private var keyApp: String? = null
 
@@ -428,14 +439,17 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         val bounds = appBounds ?: return
         val mode = display?.display?.mode ?: return
         val whole = Rect(0, 0, mode.physicalWidth, mode.physicalHeight)
+        val from = SystemClock.uptimeMillis()
         try {
-            refreshImmersive()
             val atm = ActivityTaskManager.getService()
             val tasks = atm.getAllRootTaskInfosOnDisplay(id)
             val top = tasks.firstOrNull { it.isVisible }
             val running = tasks.mapNotNull { it.baseActivity?.packageName }.toSet()
+            refreshImmersive(top, running)
             undocked = Docking.undocked(undocked, running, SystemClock.uptimeMillis(), REOPEN_MS)
-            focusable.keys.retainAll(tasks.map { it.taskId }.toSet())
+            val ids = tasks.map { it.taskId }.toSet()
+            focusable.keys.retainAll(ids)
+            placing.keys.retainAll(ids)
             val keys = keyApp
             for (task in tasks) {
                 if (task.topActivityType != ACTIVITY_TYPE_STANDARD) continue
@@ -450,10 +464,16 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
                     pkg in immersive -> immersiveBounds ?: bounds
                     else -> bounds
                 }
-                if (!isHome && task.getWindowingMode() == WINDOWING_MODE_FULLSCREEN) {
-                    float(atm, task, target)
-                } else if (task.bounds != target) {
-                    atm.resizeTask(task.taskId, target, 0 /* RESIZE_MODE_SYSTEM */)
+                val fullscreen = !isHome && task.getWindowingMode() == WINDOWING_MODE_FULLSCREEN
+                if (!fullscreen && task.bounds == target) {
+                    placing.remove(task.taskId)
+                } else {
+                    Attempts.next(placing[task.taskId], target, from)?.let {
+                        placing[task.taskId] = it
+                        val was = if (fullscreen) "fullscreen" else task.bounds.toShortString()
+                        stats.resized("$pkg from $was to ${target.toShortString()}")
+                        if (fullscreen) float(atm, task, target) else atm.resizeTask(task.taskId, target, 0 /* RESIZE_MODE_SYSTEM */)
+                    }
                 }
                 // Under an app, a tap on home's bars mustn't raise it or take the app's keys.
                 Docking.focusable(isHome, task.taskId == top?.taskId, pkg, dock != null, task.taskId in focusable, keys, APP_ID)
@@ -463,6 +483,8 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             reopenClosed(visible, top)
         } catch (e: RuntimeException) {
             Log.w(TAG, "Couldn't fit tasks on display $id", e)
+        } finally {
+            stats.fitted(SystemClock.uptimeMillis() - from)
         }
     }
 
@@ -485,22 +507,31 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         }
     }
 
-    /** From each window's requested bar visibility; at most every [IMMERSIVE_MS]. */
-    private fun refreshImmersive() {
+    /** For [top]'s apps, at most every [IMMERSIVE_MS]; the others [running] stay as last seen. */
+    private fun refreshImmersive(top: RootTaskInfo?, running: Set<String>) {
+        if (immersiveBounds == null) {
+            immersive = emptySet()
+            return
+        }
         val now = SystemClock.uptimeMillis()
         if (now - immersiveAt < IMMERSIVE_MS) return
         immersiveAt = now
-        val found = HashSet<String>()
-        var pkg: String? = null
-        for (line in run("dumpsys", "window", "windows").lineSequence()) {
+        val apps = setOfNotNull(top?.baseActivity?.packageName, top?.topActivity?.packageName) - APP_ID
+        immersive = (immersive intersect running) - apps + apps.filter(::hidesBars)
+    }
+
+    /** From its windows' requested bar visibility. A dump holds the window manager's lock, so only [app]'s. */
+    private fun hidesBars(app: String): Boolean {
+        var its = false
+        for (line in run("dumpsys", "window", app).lineSequence()) {
             val t = line.trim()
             if (t.startsWith("Window #")) {
-                pkg = WINDOW_PACKAGE.find(t)?.groupValues?.get(1)
-            } else if (pkg != null && t.startsWith("Requested non-default-visibility types:") && "navigationBars" in t) {
-                found += pkg
+                its = WINDOW_PACKAGE.find(t)?.groupValues?.get(1) == app
+            } else if (its && t.startsWith("Requested non-default-visibility types:") && "navigationBars" in t) {
+                return true
             }
         }
-        immersive = found - APP_ID
+        return false
     }
 
     override fun immersiveApps(): Array<String> = immersive.toTypedArray()

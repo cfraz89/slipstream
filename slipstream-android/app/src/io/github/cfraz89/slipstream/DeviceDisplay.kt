@@ -38,7 +38,7 @@ object DeviceDisplay {
     }
 
     /** Null without the shell server in Slipstream mode. */
-    fun open(context: Context, width: Int, height: Int, density: Int, target: Surface): Runnable? {
+    fun open(context: Context, width: Int, height: Int, density: Int, fps: Int, target: Surface): Runnable? {
         if (!SlipstreamMode.isOn(context)) {
             val close = AndroidAuto.open(context, width, height, target)
             showRemote(context)
@@ -50,7 +50,7 @@ object DeviceDisplay {
         // Waits on a start under way from [ServerStarter.startOverAccessoryWifi].
         if (!Shell.available()) ServerStarter.start(context.applicationContext)
         migrateHomeApp(context)
-        val close = Shell.open(target, width, height, density, LAUNCHER)
+        val close = Shell.open(target, width, height, density, fps, LAUNCHER)
         if (close == null) {
             Log.e(TAG, "No display: the shell server isn't running")
             return null
@@ -98,25 +98,26 @@ object DeviceDisplay {
     }
 
     /** Null without the shell server in Slipstream mode. */
-    fun openPreview(context: Context, width: Int, height: Int, density: Int, target: Surface): Runnable? {
+    fun openPreview(context: Context, width: Int, height: Int, density: Int, fps: Int, target: Surface): Runnable? {
         if (!SlipstreamMode.isOn(context)) return AndroidAuto.open(context, width, height, target)
         migrateHomeApp(context)
-        return Shell.openPreview(target, width, height, density, LAUNCHER)
+        return Shell.openPreview(target, width, height, density, fps, LAUNCHER)
     }
 
     fun touch(viewX: Int, viewY: Int, viewWidth: Int, viewHeight: Int) =
         Touch { action, pointer, panelX, panelY ->
             if (AndroidAuto.active) {
-                AndroidAuto.touch(action, pointer, panelX, panelY, viewX, viewY, viewWidth, viewHeight)
-                return@Touch
+                return@Touch AndroidAuto.touch(action, pointer, panelX, panelY, viewX, viewY, viewWidth, viewHeight)
             }
-            val display = Shell.active ?: return@Touch
+            val display = Shell.active ?: return@Touch false
             if (action == Touch.DOWN && pointer == 0) HomeFocus.touched(panelX - viewX, panelY - viewY)
             BarWindow.touched(action, pointer, panelX - viewX, panelY - viewY)
             try {
                 display.touch(action, pointer, panelX - viewX, panelY - viewY)
+                true
             } catch (e: RemoteException) {
                 Log.w(TAG, "Touch lost", e)
+                false
             }
         }
 
