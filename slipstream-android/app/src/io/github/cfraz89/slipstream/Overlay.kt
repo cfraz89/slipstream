@@ -125,24 +125,24 @@ object Overlay {
     }
 
     private fun update(context: Context, before: Seen, now: Seen) {
-        seen = now
         val front = now.front
+        val entered = front != null && front != before.front
+        if (entered && LauncherPreview.profile == null) visited(context, front)
+        val pinned = ShortcutStore.all(context)
+        val pm = context.packageManager
+        // Before [seen], as loading the apps takes a while.
+        HomeOverlay.previous = AppHistory.previous(history(context), front, pinned.map { it.packageName }) { pm.getLaunchIntentForPackage(it) != null }
+            ?.let { app(context, it, false) }
+        seen = now
         HomeOverlay.covered = now.covered
         synchronized(HomeOverlay) {
             val same = before.covered && before.front == front
             HomeOverlay.state = OverlayNavigation.settle(HomeOverlay.state, same, now.covered, SystemClock.uptimeMillis())
         }
-        if (front != null && front != before.front) {
-            if (LauncherPreview.profile == null) visited(context, front)
-            Modes.entered(context, front)
-        }
-        val pinned = ShortcutStore.all(context)
+        if (entered) Modes.entered(context, front)
         favourites = pinned
         entries = Taskbar.arrange(entries, pinned, now.recent, pinned.size + OPEN_APPS)
         HomeOverlay.apps = entries.map { app(context, it, Taskbar.appOf(it) == front) }
-        val pm = context.packageManager
-        HomeOverlay.previous = AppHistory.previous(history(context), front, pinned.map { it.packageName }) { pm.getLaunchIntentForPackage(it) != null }
-            ?.let { app(context, it, false) }
     }
 
     private fun app(context: Context, entry: String, current: Boolean) =
