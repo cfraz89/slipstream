@@ -8,7 +8,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,7 +59,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect as Bounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -79,10 +76,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
-import androidx.core.graphics.drawable.toBitmap
 import io.github.cfraz89.slipstream.Navbar.Kind
-import io.github.cfraz89.slipstream.launcher.HomeBars
-import io.github.cfraz89.slipstream.launcher.Prefs
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import io.github.cfraz89.slipstream.launcher.Wallpapers
 import io.github.cfraz89.slipstream.ui.R
@@ -211,16 +205,7 @@ class BarsSettings(private val context: Context) {
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         ) {
             val scale = constraints.maxWidth / w.toFloat()
-            val inset = if (navbarModules.isEmpty()) 0 else thickness + 2 * margin
-            val area = Rect(0, statusHeight, w, h).apply {
-                when (placed) {
-                    Navbar.Edge.LEFT -> left += inset
-                    Navbar.Edge.RIGHT -> right -= inset
-                    Navbar.Edge.TOP -> top += inset
-                    else -> bottom -= inset
-                }
-            }
-            HomeSketch(area, scale)
+            HomeSketch()
             CompositionLocalProvider(LocalBarScale provides scale) {
                 with(LocalDensity.current) {
                     if (statusModules.isNotEmpty()) {
@@ -250,50 +235,17 @@ class BarsSettings(private val context: Context) {
 
     /** Stand-in while the display server renders a still or the bar is being dragged. */
     @Composable
-    private fun HomeSketch(area: Rect, scale: Float) {
+    private fun HomeSketch() {
         var revision by remember { mutableIntStateOf(0) }
         DisposableEffect(context) {
             val prefs = Profiles.prefs(context)
             val changed: () -> Unit = { revision++ }
             val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> changed() }
             prefs.registerOnSharedPreferenceChangeListener(listener)
-            ShortcutStore.listeners += changed
-            onDispose {
-                prefs.unregisterOnSharedPreferenceChangeListener(listener)
-                ShortcutStore.listeners -= changed
-            }
+            onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
         }
         val wallpaper = remember(revision) { Wallpapers.choice(context) }
         WallpaperThumb(context, wallpaper, Modifier.fillMaxSize())
-        val sides = remember(revision) { List(Prefs.SIDES) { Prefs.side(context, it) } }
-        val layout = remember(revision) { Prefs.splitLayout(context) }
-        val favourites = remember(revision) { ShortcutStore.all(context).take(4) }
-        val pm = context.packageManager
-        with(LocalDensity.current) {
-            for (side in HomeBars.split(area, sides, 0, layout)) {
-                val r = side.rect
-                if (r.isEmpty) continue
-                val icon = Prefs.panel(side.value)?.icon ?: R.drawable.ic_sl_apps
-                val apps = if (side.value == Prefs.SHORTCUTS) favourites.map { it.packageName } else listOfNotNull(side.app)
-                val icons = remember(apps) {
-                    apps.mapNotNull { runCatching { pm.getApplicationIcon(it).toBitmap(48, 48).asImageBitmap() }.getOrNull() }
-                }
-                Box(
-                    Modifier.offset((r.left * scale).toDp(), (r.top * scale).toDp())
-                        .size((r.width() * scale).toDp(), (r.height() * scale).toDp())
-                        .padding(2.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.44f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (icons.isEmpty()) {
-                        Icon(painterResource(icon), null, Modifier.size(18.dp), tint = Color.White)
-                    } else {
-                        FlowRow(horizontalArrangement = Arrangement.Center) {
-                            icons.forEach { Image(it, null, Modifier.padding(2.dp).size(16.dp)) }
-                        }
-                    }
-                }
-            }
-        }
     }
 
     @Composable

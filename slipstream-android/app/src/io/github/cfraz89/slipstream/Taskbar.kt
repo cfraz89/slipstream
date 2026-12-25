@@ -17,10 +17,10 @@ object Taskbar {
     /**
      * The launcher's shortcuts as components, then the open apps of [recent] (top first) not among
      * them as packages. Open apps keep their places in [shown], newly opened ones join the end, and
-     * the least recent go when there's no room.
+     * the least recent go when there's no room. Shortcuts leave room for one.
      */
     fun arrange(shown: List<String>, pinned: List<ComponentName>, recent: List<String>, capacity: Int): List<String> {
-        val shortcuts = pinned.take(capacity).map { it.flattenToString() }
+        val shortcuts = pinned.take(if (capacity > 1) capacity - 1 else capacity).map { it.flattenToString() }
         val pinnedApps = pinned.map { it.packageName }.toSet()
         val kept = recent.filter { it !in pinnedApps }.take(capacity - shortcuts.size).toSet()
         val open = shown.filter { it in kept } + recent.reversed().filter { it in kept && it !in shown }
@@ -28,6 +28,19 @@ object Taskbar {
     }
 
     fun appOf(entry: String) = entry.substringBefore('/')
+
+    private val labels = HashMap<String, String>()
+
+    @Synchronized
+    fun label(context: Context, entry: String): String = labels.getOrPut(entry) {
+        val pm = context.packageManager
+        try {
+            ComponentName.unflattenFromString(entry)?.let { pm.getActivityInfo(it, 0).loadLabel(pm) }?.toString()
+                ?: pm.getApplicationInfo(entry, 0).loadLabel(pm).toString()
+        } catch (e: PackageManager.NameNotFoundException) {
+            appOf(entry)
+        }
+    }
 
     private val icons = HashMap<String, Drawable?>()
 

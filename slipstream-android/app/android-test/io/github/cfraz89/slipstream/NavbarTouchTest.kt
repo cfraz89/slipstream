@@ -2,7 +2,6 @@ package io.github.cfraz89.slipstream
 
 import android.graphics.Rect
 import android.os.Build
-import android.view.inspector.WindowInspector
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.HEIGHT
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.WIDTH
@@ -31,7 +30,7 @@ class NavbarTouchTest {
     }
 
     @After
-    fun close() = DeviceDisplay.goHome(home.context)
+    fun close() = DeviceDisplay.launchHome()
 
     @Test
     fun aFlickFromTheGripRevealsItWheneverItLifts() = LIFTS_MS.forEach { lift ->
@@ -70,11 +69,7 @@ class NavbarTouchTest {
         touch.touch(Touch.UP, 0, x, y - inward * 320f)
     }
 
-    private fun showsAt(rect: Rect) = WindowInspector.getGlobalWindowViews().any {
-        val at = IntArray(2).also(it::getLocationOnScreen)
-        it.display?.displayId == HomeBars.current?.displayId && it.isShown &&
-            Rect(at[0], at[1], at[0] + it.width, at[1] + it.height) == rect
-    }
+    private fun showsAt(rect: Rect) = home.showsAt(rect)
 
     private companion object {
         const val IMMERSIVE = "$APP_ID.test/$APP_ID.ImmersiveActivity"

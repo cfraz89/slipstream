@@ -124,6 +124,8 @@ class Session(
         )
     }
 
+    override fun controls(codes: IntArray) = Mappings.declared(context, socket.remoteDevice.address, codes)
+
     /** After a mid-session profile switch. */
     fun profileChanged() {
         identity?.let { Mappings.identified(context, it) }
@@ -250,11 +252,6 @@ class Session(
             stream = null
             open(raw)
         }
-    }
-
-    /** The dashboard's sides changed, which leaves the display as it is. */
-    fun splitChanged() {
-        handler.post { stream?.reshowBars() }
     }
 
     fun barsChanged() {

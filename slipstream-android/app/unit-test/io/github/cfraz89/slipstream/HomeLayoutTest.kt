@@ -6,16 +6,11 @@ import android.content.pm.ActivityInfo
 import android.graphics.Rect
 import android.os.Looper
 import io.github.cfraz89.slipstream.Navbar.Edge
-import io.github.cfraz89.slipstream.launcher.HomeBars
-import io.github.cfraz89.slipstream.launcher.HomeBars.PaneLook
-import io.github.cfraz89.slipstream.launcher.Prefs
-import io.github.cfraz89.slipstream.launcher.SplitLayout
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,58 +25,6 @@ import java.time.Duration
 class HomeLayoutTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val wide = Rect(10, 20, 1210, 620)
-    private val tall = Rect(10, 20, 610, 1220)
-
-    @Test
-    fun onlyAnEnteredPaneDimsItsNeighbour() {
-        val pane = HomeBars.Focus.Pane(0)
-        val entered = pane.copy(entered = true)
-        assertEquals(PaneLook.HIGHLIGHTED, HomeBars.paneLook(pane, 0, false))
-        assertEquals(PaneLook.NONE, HomeBars.paneLook(pane, 1, false))
-        assertEquals(PaneLook.ENTERED, HomeBars.paneLook(entered, 0, false))
-        assertEquals(PaneLook.DIMMED, HomeBars.paneLook(entered, 1, false))
-        assertEquals(PaneLook.NONE, HomeBars.paneLook(entered, 0, true))
-        assertEquals(PaneLook.NONE, HomeBars.paneLook(HomeBars.Focus.Apps, 0, false))
-    }
-
-    @Test
-    fun splitAtEveryStepOnEitherAxis() {
-        val steps = listOf(0f, 0.25f, 1f / 3, 0.5f, 2f / 3, 0.75f, 1f)
-        assertEquals(steps, SplitLayout.SHARES)
-        for (area in listOf(wide, tall)) for (stacked in listOf(null, true, false)) {
-            for (share in steps.drop(1).dropLast(1)) {
-                val layout = SplitLayout(stacked, share)
-                val (a, b) = HomeBars.split(area, listOf("maps", Prefs.NOTIFICATIONS), 24, layout)
-                assertEquals("maps", a.app)
-                assertNull(b.app)
-                assertEquals(24, a.header)
-                if (stacked ?: (area == tall)) {
-                    assertEquals(area.top + area.height() * share, (a.rect.bottom + b.rect.top) / 2f, 0.01f)
-                    assertEquals(a.rect.left, b.rect.left)
-                    assertTrue(a.rect.bottom < b.rect.top)
-                } else {
-                    assertEquals(area.left + area.width() * share, (a.rect.right + b.rect.left) / 2f, 0.01f)
-                    assertEquals(a.rect.top, b.rect.top)
-                    assertTrue(a.rect.right < b.rect.left)
-                }
-            }
-        }
-    }
-
-    @Test
-    fun onlyAnAppAloneFillsTheDisplay() {
-        for ((share, index) in listOf(0f to 1, 1f to 0)) {
-            val layout = SplitLayout(null, share)
-            val app = HomeBars.split(wide, listOf("maps", "music"), 24, layout).single()
-            assertEquals(index, app.index)
-            assertTrue(app.full)
-            assertEquals(0, app.header)
-            assertEquals(wide, app.rect)
-            val panel = HomeBars.split(wide, List(2) { Prefs.NOTIFICATIONS }, 24, layout).single()
-            assertFalse(panel.full)
-            assertEquals(24, panel.header)
-        }
-    }
 
     @Test
     fun autoFollowsOrientationAndExplicitEdgesStayPut() {

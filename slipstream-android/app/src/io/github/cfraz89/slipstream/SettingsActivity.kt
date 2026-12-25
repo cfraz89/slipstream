@@ -112,7 +112,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     }
 
     private enum class Editor(val title: String, val icon: Int) {
-        LAYOUT("Layout", R.drawable.ic_sl_split_side),
         WALLPAPER("Wallpaper", R.drawable.ic_sl_wallpaper),
         FAVOURITES("Favourites", R.drawable.ic_sl_shortcuts),
         BARS("Bars",R.drawable.ic_sl_bar_edge),
@@ -486,7 +485,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     private fun SharedTransitionScope.Workspace(id: String, section: Section, page: AnimatedVisibilityScope) {
         val context = this@SettingsActivity
         val tools = when (section) {
-            Section.UI -> listOf(Editor.LAYOUT, Editor.WALLPAPER, Editor.FAVOURITES, Editor.BARS)
+            Section.UI -> listOf(Editor.FAVOURITES, Editor.BARS, Editor.WALLPAPER)
             Section.REMOTE -> listOf(Editor.CONTROLS, Editor.DISPLAY)
         }
         var tool by rememberSaveable(id, section) { mutableStateOf(tools.first()) }
@@ -515,7 +514,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                         Editor.BARS -> bars.Editor(panel)
                         Editor.WALLPAPER -> WallpaperEditor(context)
                         Editor.FAVOURITES -> FavouritesEditor(context)
-                        Editor.LAYOUT -> MenuPage(id) { _, _ -> LayoutEditor(context, panel) }
                         Editor.CONTROLS -> MenuPage(id) { _, _ ->
                             HeadingNote("Hold and drag controls to arrange them")
                             RemoteEditor({ draft = it }) { revision++ }
@@ -597,8 +595,8 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
 
     private val MODES = listOf(
         Mode(
-            true, "Slipstream", "Custom tablet UI, run full apps",
-            "Slipstream's own tablet-style UI on the device. Runs your full phone apps, side by side.",
+            true, "Slipstream", "Run full apps, made for buttons",
+            "Slipstream's UI on the device. Runs your full phone apps, with an overlay to switch between them.",
         ),
         Mode(
             false, "Android Auto", "Google's simplified UI, limited apps",

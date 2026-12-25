@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.os.RemoteException
@@ -13,29 +14,14 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.Surface
 import io.github.cfraz89.slipstream.aa.AndroidAuto
-import io.github.cfraz89.slipstream.launcher.AllAppsActivity
 import io.github.cfraz89.slipstream.launcher.HomeBars
-import io.github.cfraz89.slipstream.launcher.Prefs as LauncherPrefs
+import io.github.cfraz89.slipstream.launcher.HomeOverlay
 
 /** What the device shows, and its input: the shell server's display in Slipstream mode, else Android Auto. */
 object DeviceDisplay {
     private const val TAG = "slipstream"
     private const val PHONE_REMOTE = "$APP_ID/$APP_ID.PhoneRemoteActivity"
     private const val LAUNCHER = "$APP_ID/$APP_ID.launcher.HomeActivity"
-
-    private const val KEY_HOME_APP = "app"
-    private const val PHONE_HOME = "@home"
-
-    /** An app once chosen for home becomes the launcher's single pane. */
-    private fun migrateHomeApp(context: Context) {
-        val prefs = Profiles.prefs(context)
-        val app = prefs.getString(KEY_HOME_APP, null) ?: return
-        if (app.isNotEmpty() && app != PHONE_HOME) {
-            LauncherPrefs.setSide(context, 0, app.substringBefore('/'))
-            LauncherPrefs.setSplitLayout(context, LauncherPrefs.splitLayout(context).copy(share = 1f))
-        }
-        prefs.edit().remove(KEY_HOME_APP).apply()
-    }
 
     /** Null without the shell server in Slipstream mode. */
     fun open(context: Context, width: Int, height: Int, density: Int, target: Surface): Runnable? {
@@ -49,7 +35,6 @@ object DeviceDisplay {
         }
         // Waits on a start under way from [ServerStarter.startOverAccessoryWifi].
         if (!Shell.available()) ServerStarter.start(context.applicationContext)
-        migrateHomeApp(context)
         val close = Shell.open(target, width, height, density, LAUNCHER)
         if (close == null) {
             Log.e(TAG, "No display: the shell server isn't running")
@@ -100,7 +85,6 @@ object DeviceDisplay {
     /** Null without the shell server in Slipstream mode. */
     fun openPreview(context: Context, width: Int, height: Int, density: Int, target: Surface): Runnable? {
         if (!SlipstreamMode.isOn(context)) return AndroidAuto.open(context, width, height, target)
-        migrateHomeApp(context)
         return Shell.openPreview(target, width, height, density, LAUNCHER)
     }
 
@@ -110,7 +94,6 @@ object DeviceDisplay {
                 return@Touch AndroidAuto.touch(action, pointer, panelX, panelY, viewX, viewY, viewWidth, viewHeight)
             }
             val display = Shell.active ?: return@Touch false
-            if (action == Touch.DOWN && pointer == 0) HomeFocus.touched(panelX - viewX, panelY - viewY)
             BarWindow.touched(action, pointer, panelX - viewX, panelY - viewY)
             try {
                 display.touch(action, pointer, panelX - viewX, panelY - viewY)
@@ -129,10 +112,10 @@ object DeviceDisplay {
         if (AndroidAuto.active) AndroidAuto.remote(code, down) else Switchgear.remote(context, code, down)
     }
 
-    /** Home as a key would go to the phone's home on an undecorated display, so it relaunches instead. */
+    /** Home as a key would go to the phone's home on an undecorated display. */
     fun key(context: Context, code: Int, down: Boolean) {
         when (code) {
-            KeyEvent.KEYCODE_HOME -> if (down) goHome(context)
+            KeyEvent.KEYCODE_HOME -> if (down) Overlay.open(context)
             KeyEvent.KEYCODE_VOICE_ASSIST, KeyEvent.KEYCODE_ASSIST -> if (down) voice()
             else -> inject(code, down, 0)
         }
@@ -147,7 +130,7 @@ object DeviceDisplay {
         }
     }
 
-    private fun voice() {
+    fun voice() {
         val display = Shell.active ?: return
         try {
             display.voice()
@@ -166,18 +149,23 @@ object DeviceDisplay {
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT) ||
             Settings.Global.getInt(context.contentResolver, "enable_freeform_support", 0) != 0
 
-    /** Off the main thread. */
-    fun showBars(context: Context, layout: Navbar.Layout, openApps: Boolean = true): Runnable? {
-        if (barsInDisplay(context)) return BarWindow.show(context, layout, openApps)
-        Shell.setBounds(null)
-        return null
+    /** The overlay and bars over the display just opened, until the result is run. Off the main thread. */
+    fun showHome(context: Context, layout: Navbar.Layout): Runnable {
+        val watch = Overlay.watch(context)
+        val bars = if (barsInDisplay(context)) BarWindow.show(context, layout) else withoutBars(layout)
+        return Runnable {
+            bars?.run()
+            watch.run()
+        }
     }
 
-    /** Toggles home's app drawer; without home there, one over whatever's on the display. */
-    fun allApps() {
-        if (AllAppsActivity.close()) return
-        HomeBars.toggleDrawer?.let { return it() }
-        Shell.launch("$APP_ID/${AllAppsActivity::class.java.name}")
+    /** Apps fill the display, whose bars are drawn beside it. */
+    private fun withoutBars(layout: Navbar.Layout): Runnable? {
+        Shell.setBounds(null)
+        val bars = HomeBars.Bars(Shell.displayId ?: return null, Rect(), emptyList(), layout.display)
+        val main = Handler(Looper.getMainLooper())
+        main.post { HomeBars.current = bars }
+        return Runnable { main.post { if (HomeBars.current === bars) HomeBars.current = null } }
     }
 
     /** [app] is a package or a component; as a launcher icon does, an open task comes to the front. */
@@ -185,17 +173,10 @@ object DeviceDisplay {
         val component = ComponentName.unflattenFromString(app)
             ?: context.packageManager.getLaunchIntentForPackage(app)?.component
         component?.let { Shell.bringOver(it) }
+        HomeOverlay.close()
+        Overlay.refreshSoon(context)
     }
 
-    /** Closes home's drawer: a raised home gets no new intent. */
-    fun goHome(context: Context) {
-        val display = Shell.active ?: return
-        if (HomeBars.drawerOpen) HomeBars.toggleDrawer?.invoke()
-        migrateHomeApp(context)
-        try {
-            display.launch(LAUNCHER)
-        } catch (e: RemoteException) {
-            Log.w(TAG, "Home lost", e)
-        }
-    }
+    /** The wallpaper to the front, its activity started if it's gone. */
+    fun launchHome() = Shell.launch(LAUNCHER)
 }

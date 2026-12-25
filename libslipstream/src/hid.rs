@@ -97,6 +97,17 @@ impl Device {
         })
     }
 
+    /// Every key code [`Device::decode`] can give.
+    pub fn codes(&self) -> impl Iterator<Item = u32> + '_ {
+        self.fields.iter().flat_map(|f| {
+            if is_dial(f) {
+                vec![key::DPAD_UP, key::DPAD_DOWN]
+            } else {
+                key_for(f.page, f.usage).into_iter().collect()
+            }
+        })
+    }
+
     /// A dial movement is one step whatever its size: some d-pads send each press as ±127.
     pub fn decode(&mut self, report: &[u8]) -> Vec<KeyEvent> {
         let mut events = Vec::new();
@@ -250,6 +261,15 @@ mod tests {
     #[test]
     fn touchscreen_has_no_keys() {
         assert!(Device::new("Touch Screen", TOUCH).is_none());
+    }
+
+    #[test]
+    fn a_device_lists_the_keys_it_can_send() {
+        let knob = Device::new("Knob & Buttons", KNOB).unwrap();
+        assert_eq!(
+            knob.codes().collect::<Vec<_>>(),
+            vec![key::DPAD_CENTER, key::BACK, key::DPAD_UP, key::DPAD_DOWN]
+        );
     }
 
     #[test]

@@ -3,15 +3,24 @@
     <string name="app_name">Slipstream Launcher</string>
     <string name="all_apps">All apps</string>
     <string name="apps">Apps</string>
-    <string name="pick_an_app">Pick an app</string>
-    <string name="choose_app">Choose on phone</string>
-    <string name="overview">Overview</string>
-    <string name="shortcuts">Favourites</string>
+    <string name="media">Media</string>
     <string name="notifications">Notifications</string>
+    <string name="assistant">Assistant</string>
+    <string name="clear_all">Clear all</string>
+    <string name="start_assistant">Starts the voice assistant</string>
+    <string name="no_apps">No favourites or open apps</string>
+    <string name="no_media">No media apps</string>
     <string name="no_notifications">No notifications</string>
-    <string name="dismiss">Dismiss</string>
-    <string name="close">Close</string>    <string name="status_temperature">%1$d°</string>
-    <string name="playing_previous">Previous</string>
-    <string name="playing_toggle">Play or pause</string>
-    <string name="playing_next">Next</string>
+    <string name="open">Open</string>
+    <string name="playing_previous">Previous track</string>
+    <string name="playing_next">Next track</string>
+
+    <string name="guide_move">Up and down to move</string>
+    <string name="guide_go_in">Right to go in, and to open</string>
+    <string name="guide_go_out">Left to go back</string>
+    <string name="guide_change_mode">Hold the middle to change what the buttons do in apps</string>
+    <!-- E.g. "Middle in any app opens this. Again for the last app". -->
+    <string name="guide_reopen">%1$s in any app opens this. Again for the last app</string>
+    <string name="guide_touch">Tap a section, then an app. The navbar brings this back</string>
+    <string name="guide_skip">Skip tips</string>
 </resources>

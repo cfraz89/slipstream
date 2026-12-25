@@ -18,6 +18,9 @@ object Native {
 
         fun joinWifi(ssid: String, passphrase: String?, bssid: String?)
 
+        /** The Android key [codes] its controls can send; none for a touchscreen alone. */
+        fun controls(codes: IntArray)
+
         /** [dpi] is 0 when the device doesn't report its size. */
         fun startVideo(
             width: Int, height: Int, fps: Int, viewX: Int, viewY: Int, viewWidth: Int,

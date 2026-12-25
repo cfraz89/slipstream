@@ -333,13 +333,7 @@ class ScreenStream(
             // Fresh, for a scale changed since.
             val now = density(context)
             closeDisplay = DeviceDisplay.open(context, viewWidth, viewHeight, now, r.newInputSurface())
-            if (closeDisplay != null) closeBars = DeviceDisplay.showBars(context, layout)
-        }
-        reshowBars = {
-            if (closeDisplay != null) {
-                closeBars?.run()
-                closeBars = DeviceDisplay.showBars(context, layout)
-            }
+            if (closeDisplay != null) closeBars = DeviceDisplay.showHome(context, layout)
         }
         // Set before opening: Android Auto crops through it on connect.
         current = this
@@ -365,13 +359,6 @@ class ScreenStream(
     /** Reopens the display, e.g. after a mode change. Async. */
     fun reopen() {
         Handler(thread.looper).post { reopen?.invoke() }
-    }
-
-    private var reshowBars: (() -> Unit)? = null
-
-    /** Bars and docks again, on the same display. */
-    fun reshowBars() {
-        Handler(thread.looper).post { reshowBars?.invoke() }
     }
 
     fun newInputSurface(): Surface? = relay?.newInputSurface()
@@ -448,7 +435,6 @@ class ScreenStream(
         relayBars.values.forEach { it.close() }
         relayBars = emptyMap()
         reopen = null
-        reshowBars = null
         closeBars?.run()
         closeBars = null
         closeDisplay?.run()

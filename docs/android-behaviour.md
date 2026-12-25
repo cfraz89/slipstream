@@ -45,69 +45,64 @@ can enable its reader. Android supplies the pairing dialog and performs the pair
 opens the classic ADB port before instrumentation because restarting adbd interrupts the test.
 The process restart check does not exercise a phone reboot.
 
-## D-pad and focus on home
+## Overlay
 
-- [x] Arrows move to the nearest target in the direction pressed, preferring targets in line.
-  Next and Previous step through panes, then along the navbar. [HomeNavigationTest]
-- [x] The first arrow highlights the first target. Moving from a pane to the navbar lands on
-  the first taskbar entry, or Apps if empty. [HomeNavigationTest], [HomeKeysTest]
-- [x] Select or a touch enters a pane. Touching the navbar or the gap leaves the entered
-  pane unchanged. [HomeKeysTest]
-- [x] An entered app receives keys. Other docked apps cannot take them. Entering a widget
-  routes keys to home. [DockingTest], [HomeNavigationTest], [HomeKeysTest]
-- [x] Home leaves an entered pane. Back leaves a widget, goes to an entered app, or clears
-  the highlight when nothing is entered. [HomeKeysTest], [HomeNavigationTest]
-- [x] A fullscreen app or open drawer gets the d-pad and clears the highlight.
-  [HomeNavigationTest]
-- [x] Highlighting leaves the neighbour unchanged. Entering keeps focus and dims the other pane.
-  Covering home suppresses both effects. [HomeLayoutTest]
-- [ ] **Device** Enter a widget and move to each boundary. Focus must stay inside it.
-  Check the highlighted outline and light wash, the outline without wash after entry, dimmed
-  neighbours, faded navbar and circular taskbar focus rings.
+- [x] It shows with no app on the display, and can't be closed then. An app left on the display
+  carries on in the next session. [OverlayTest], [OverlayNavigationTest]
+- [x] Up and down go through Apps, Media, Notifications, Assistant and All apps, and wrap, as they
+  do inside a section. Held, they repeat. [OverlayNavigationTest], [OverlayTest]
+- [x] Right enters a section, or opens its item: right twice opens the first favourite. Left goes
+  back out, then closes. Assistant starts straight away. [OverlayNavigationTest], [OverlayTest]
+- [x] The middle opens it over an app, and again goes to the previous app, or the first other
+  favourite. A closed app starts again. [OverlayNavigationTest], [OverlayTest]
+- [x] 13 or more apps go by initial first. The highlight follows its item as lists change. Media
+  controls and Clear all leave it open. [OverlayNavigationTest]
+- [x] It works by place on the pad, whatever the mode. [MappingsTest]
+- [x] Tips wait for what they ask, and skip what the device's buttons can't do. [GuideTest]
+- [ ] **Device** Check the app shows through, blurred, and that the highlight, sections and
+  items spring as they move. Touch a section, an item and outside it.
 
-## Long-press middle
+## Switchgear modes
 
-- [x] Holding the middle for about 0.6 s focuses Home, or Apps when already home. A tap sends
-  Select on release. Arrows pass through as held for repeat. [PressesTest], [HomeKeysTest]
-- [x] Left goes to Back, right along the taskbar and up into the panes on home.
-  [HomeNavigationTest], [HomeKeysTest]
-- [x] Select acts on the focused button. Back, another hold or 8 s idle restore the prior
-  focus, including an entered pane. [HomeNavigationTest], [HomeKeysTest]
-- [x] Apps can close the open drawer. Releases follow the destination of their presses.
-  [HomeNavigationTest], [HomeKeysTest]
-- [x] Focusing the navbar holds it open over an immersive app. [NavbarLookTest]
-- [ ] **Switchgear** Repeat the tap, hold, arrow repeat and release checks on the bike while
-  switching between an app, a widget and the drawer. Check that no key stays down.
+- [x] The CFMoto starts in its factory mapping: up and down step, left is Back, right is Select and
+  the middle opens the overlay. In D-pad, arrows are arrows and the middle selects. [MappingsTest]
+- [x] Holding the middle for 0.6 s goes to the next mode and does nothing else. With one mode, the
+  hold is the mode's. [PressesTest], [MappingsTest]
+- [x] Apps start in the first mode and keep the last one used. [MappingsTest]
+- [x] A changed built-in mode keeps its place, and resets. Only buttons the device declares are
+  offered. A mapping chosen before modes comes first. [MappingsTest]
+- [x] A release follows the mapping its press had. [PressesTest]
+- [ ] **Switchgear** On the bike, press and hold each button in both modes, in an app and in the
+  overlay. Check that no key stays down, the mode shows when it changes, and the settings
+  drawing lights as buttons are pressed.
 
 ## Taskbar, navbar and status bar
 
 - [x] Favourites come first in slot order. Open favourites appear once. New apps join the end,
-  existing entries keep their places and the least recent drop off at capacity. [TaskbarTest]
-- [x] An entry identifies the app to open. Selecting a docked app makes it fullscreen.
-  An existing task is raised. A launch less than 5 s old is left to start. [TaskbarTest],
-  [DockingTest], [DockTest]
-- [x] The drawer opens and closes over the current app. The launcher stays out of the list of
-  recent apps used by the taskbar. [DockTest]
-- [x] Home becomes Apps on home. Apps again or Home closes the drawer. [HomeKeysTest]
+  existing entries keep their places and the least recent drop off at capacity. Favourites leave a
+  slot for the latest open app. [TaskbarTest]
+- [x] An entry identifies the app to open. An existing task is raised. A launch less than 5 s old
+  is left to start. [TaskbarTest], [DockingTest]
+- [x] The launcher stays out of the list of recent apps used by the taskbar. [OverlayTest]
 - [x] Auto places the bar at the bottom in portrait and left in landscape. Bottom, Left,
   Right and Top stay fixed. Turning the bar off removes its strip. [HomeLayoutTest]
-- [x] Home uses the dock appearance. A fullscreen app uses the flat bar. A vertical or
-  immersive flat bar is solid. [NavbarLookTest]
+- [x] The bar floats over home and the overlay, and is flat and solid beside an app.
+  [NavbarLookTest]
 - [x] The status bar spans the top, above the navbar on any edge and above apps. Each bar has
-  its size. [HomeLayoutTest], [DockTest]
+  its size. [HomeLayoutTest], [OverlayTest]
 - [x] Only one bar shows a module, spacers aside. Turning a bar off frees its modules. Turning
   the status bar back on drops the ones the navbar has. [BarModulesTest]
 - [ ] **Device** Check the status bar's black corners meet the screen's edges, and its text
   reads at a glance.
 - [ ] **Device** Open a favourite by touch, switch tasks and check the blue ring follows the
-  top app. Return home without restarting home. With the navbar off, verify the taskbar is absent.
-- [ ] **Device** Check that a horizontal bar floats over a non-immersive app and a side bar
-  sits beside it. Check solid bars span the full edge.
+  top app. The Apps button fills while the overlay is open, and carries a d-pad badge outside the
+  first mode. With the navbar off, verify the taskbar is absent.
+- [ ] **Device** Check solid bars span the full edge.
 
 ## Immersive
 
-- [x] An immersive fullscreen app with grips enabled collapses the unfocused, unrevealed bar.
-  Disabling grips prevents collapse. [NavbarLookTest]
+- [x] An immersive app with grips enabled collapses the unrevealed bar, and the open overlay brings
+  it back. Disabling grips prevents collapse. [NavbarLookTest]
 - [x] The status bar hides with the navbar and leaves no grip. A swipe from the navbar's grip or
   down from the top shows both. [NavbarTouchTest]
 - [x] On each edge, a swipe may start up to 32 dp inward of the grip and must travel 40 dp
@@ -117,13 +112,10 @@ The process restart check does not exercise a phone reboot.
   The bar must overlay the app without resizing it. With Ignore immersive on, check the app
   stays clear of the bar and the bar never hides.
 
-## Home layout and docks
+## Home
 
-- [x] The split steps through 0, ¼, ⅓, ½, ⅔, ¾ and 1. Auto follows the long axis.
-  Horizontal and Vertical override it. A single app tile fills the display. [HomeLayoutTest]
-- [x] A docked app opens in its pane and returns there after Back even if Android keeps
-  its task hidden. [DockingTest], [DockTest]
-- [x] A task the docked app opens fullscreen goes in its pane too. [DockTest]
+- [x] A session on a differently shaped device lays home, the overlay and the bars out afresh.
+  [DeviceChangeTest]
 - [x] The launcher is excluded from the phone's recents. [HomeLayoutTest]
 - [ ] **Phone and device** Check Auto uses the last connected device's orientation. Start a
   session with an app in front on the phone. It must stay there. Check recents after disconnect.
@@ -148,7 +140,7 @@ The process restart check does not exercise a phone reboot.
 - [x] Updates report download progress, ignore duplicate requests and return to idle after
   failure or installation. [UpdatesInstallTest]
 - [ ] **Phone and device** Check system navigation stops growing at its maximum size and
-  Home becomes Apps when home is shown. Check a round d-pad and a cross in button mode.
+  its second button opens the overlay. Check a round d-pad and a cross in button mode.
   Verify each mapped key produces one down and up on the virtual keyboard, including cancellation.
   Check Apps is first with several favourites and confirm Disconnect ends the session.
 - [ ] **Phone** Delay updates, weather and drawer loading. Each shows progress until the result
@@ -181,7 +173,11 @@ The process restart check does not exercise a phone reboot.
 [NavbarTouchTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/NavbarTouchTest.kt
 [ServerStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ServerStatsTest.kt
 [StreamStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/StreamStatsTest.kt
-[DockTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DockTest.kt
+[DeviceChangeTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DeviceChangeTest.kt
+[GuideTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/GuideTest.kt
+[MappingsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/MappingsTest.kt
+[OverlayNavigationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/OverlayNavigationTest.kt
+[OverlayTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/OverlayTest.kt
 [DockingTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DockingTest.kt
 [EncoderTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/EncoderTest.kt
 [ErrorCardTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ErrorCardTest.kt
@@ -189,9 +185,7 @@ The process restart check does not exercise a phone reboot.
 [ListeningTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ListeningTest.kt
 [HoldStoreTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldStoreTest.kt
 [HoldTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldTest.kt
-[HomeKeysTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/HomeKeysTest.kt
 [HomeLayoutTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeLayoutTest.kt
-[HomeNavigationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeNavigationTest.kt
 [HomeStateTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeStateTest.kt
 [LoadableTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/LoadableTest.kt
 [NavbarLookTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NavbarLookTest.kt

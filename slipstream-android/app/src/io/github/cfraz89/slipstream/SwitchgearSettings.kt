@@ -1,345 +1,462 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.cfraz89.slipstream
 
 import android.content.Context
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.width
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.cfraz89.slipstream.ui.R as UiR
+import kotlinx.coroutines.delay
 
-/** [new] until first saved. */
-private class Editing(val mapping: Mapping, val new: Boolean)
+private val motion = MotionScheme.expressive()
+private val RING = 176.dp
+/** How long a press on the device lights its button. */
+private const val LIT_MS = 500L
+
+/** How a button is pressed. */
+private enum class Gesture(val title: String) {
+    PRESS("Press"), DOUBLE("Press twice"), HOLD("Hold");
+
+    fun of(mode: Mapping, input: Input) = when (this) {
+        PRESS -> mode.action(input)
+        DOUBLE -> mode.doublePress[input] ?: Action.NONE
+        HOLD -> mode.longPress[input] ?: Action.NONE
+    }
+
+    fun set(mode: Mapping, input: Input, action: Action): Mapping {
+        fun Map<Input, Action>.with() = if (action == Action.NONE) this - input else this + (input to action)
+        return when (this) {
+            PRESS -> mode.copy(actions = mode.actions + (input to action))
+            DOUBLE -> mode.copy(doublePress = mode.doublePress.with())
+            HOLD -> mode.copy(longPress = mode.longPress.with())
+        }
+    }
+}
+
+/** As the sheet lists them, with what isn't plain from the name. */
+private val CHOICES = listOf(
+    "On screen" to listOf(
+        Action.PREVIOUS to "Steps back through everything on screen",
+        Action.NEXT to "Steps through everything on screen",
+        Action.SELECT to null,
+        Action.BACK to null,
+    ),
+    "Arrows" to listOf(Action.UP to null, Action.DOWN to null, Action.LEFT to null, Action.RIGHT to null),
+    "Slipstream" to listOf(
+        Action.OVERLAY to "Apps, media and notifications. Again for the previous app",
+        Action.VOICE to null,
+        Action.NONE to null,
+    ),
+)
 
 @Composable
 fun SwitchgearRow(context: Context, device: KnownDevice) {
-    var revision by remember { mutableIntStateOf(0) }
     var open by remember { mutableStateOf(false) }
-    // Read so changes recompose the row.
-    @Suppress("UNUSED_EXPRESSION") revision
-    val automatic = Mappings.chosen(context, device.address) == null
-    val mapping = Mappings.of(context, device.address).name
+    val modes = remember(open) {
+        Mappings.pad(context, device.address)?.let { Mappings.controls(context, device.address).modes.map { it.name } }
+    }
     ListItem(
         onClick = { open = true },
         leadingContent = { GlyphBadge(R.drawable.ic_sl_dpad) },
-        supportingContent = { Text(if (automatic) "Automatic · $mapping" else mapping) },
+        supportingContent = { Text(modes?.joinToString(" · ") ?: "Touchscreen only") },
         trailingContent = { Chevron() },
         colors = ListItemDefaults.onCard(),
     ) { Text("Switchgear") }
-    if (open) {
-        SwitchgearScreen(context, device) {
-            open = false
-            revision++
-        }
-    }
+    if (open) SwitchgearScreen(context, device) { open = false }
 }
 
 @Composable
 private fun SwitchgearScreen(context: Context, device: KnownDevice, onClose: () -> Unit) {
-    var revision by remember { mutableIntStateOf(0) }
-    var query by remember { mutableStateOf("") }
-    var editing by remember { mutableStateOf<Editing?>(null) }
-    @Suppress("UNUSED_EXPRESSION") revision
-    val address = device.address
-    val chosen = Mappings.chosen(context, address)
-    fun choose(id: String?) {
-        Mappings.choose(context, address, id)
-        revision++
-    }
-
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Page({ TopBar("Switchgear", onClose, subtitle = device.title) }) {
-            val ownMappings = Mappings.forDevice(context, address)
-            if (ownMappings.isNotEmpty()) {
-                Heading("For ${device.title}")
+            if (Mappings.pad(context, device.address) == null) {
                 SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
-                    for (mapping in ownMappings) {
-                        MappingRow(mapping, chosen == mapping.id) { choose(mapping.id) }
-                    }
-                }
-            }
-
-            Heading("All mappings")
-            TextField(
-                query, { query = it },
-                placeholder = { Text("Search mappings") },
-                leadingIcon = { Icon(painterResource(UiR.drawable.ic_sl_search), null) },
-                singleLine = true,
-                shape = RoundedCornerShape(28.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            )
-            val automatic = Mappings.automatic(context, address)
-            val auto = automatic.copy(id = "", name = "Automatic", description = "Picks the mapping for the device. Now: ${automatic.name}")
-            val matches = (listOf(auto) + Mappings.all(context)).filter {
-                query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) ||
-                    it.description.contains(query.trim(), ignoreCase = true)
-            }
-            SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
-                if (matches.isEmpty()) {
                     ListItem(leadingContent = { GlyphBadge(UiR.drawable.ic_sl_info) }, colors = ListItemDefaults.onCard()) {
-                        Text("No mappings match")
+                        Text("No buttons, just a touchscreen")
                     }
                 }
-                for (mapping in matches) {
-                    if (mapping === auto) {
-                        MappingRow(auto, chosen == null, glyph = UiR.drawable.ic_sl_device) { choose(null) }
-                        continue
-                    }
-                    MappingRow(
-                        mapping, chosen == mapping.id,
-                        onEdit = if (mapping.builtIn) null else ({ editing = Editing(mapping, new = false) }),
-                    ) { choose(mapping.id) }
-                }
+            } else {
+                ModesEditor(context, device.address)
             }
-            Row(Modifier.padding(start = 16.dp, top = 12.dp)) {
-                FilledButton("New custom mapping") {
-                    editing = Editing(Mappings.copyOf(Mappings.of(context, address)), new = true)
-                }
+            var replayed by remember { mutableStateOf(false) }
+            SectionCard(MaterialTheme.colorScheme.surfaceContainer, Modifier.padding(top = 16.dp)) {
+                ListItem(
+                    onClick = {
+                        Overlay.replayGuide(context)
+                        replayed = true
+                    },
+                    leadingContent = { GlyphBadge(UiR.drawable.ic_sl_info) },
+                    trailingContent = {
+                        AnimatedVisibility(replayed) { Icon(painterResource(UiR.drawable.ic_sl_check), "Done", tint = MaterialTheme.colorScheme.primary) }
+                    },
+                    colors = ListItemDefaults.onCard(),
+                ) { Text(if (replayed) "Tips will show in the overlay" else "Show the tips again") }
             }
         }
+    }
+}
 
-        editing?.let { e ->
-            MappingEditor(
-                e,
-                onSave = {
-                    Mappings.save(context, it)
-                    if (e.new) Mappings.choose(context, address, it.id)
-                    editing = null
-                    revision++
-                },
-                onDelete = {
-                    Mappings.delete(context, e.mapping.id)
-                    editing = null
-                    revision++
-                },
-                onClose = { editing = null },
-            )
+/** What the screen has open over it. */
+private sealed interface Editing {
+    data class Button(val input: Input) : Editing
+    data object Name : Editing
+    data object Add : Editing
+}
+
+@Composable
+private fun ModesEditor(context: Context, address: String) {
+    var controls by remember { mutableStateOf(Mappings.controls(context, address)) }
+    var at by remember { mutableIntStateOf(0) }
+    var editing by remember { mutableStateOf<Editing?>(null) }
+    val pad = controls.pad
+    val mode = controls.modes[at.coerceIn(controls.modes.indices)]
+
+    /** Runs [change], then shows the mode it returns. */
+    fun edit(change: () -> Mapping?) {
+        val shown = change()
+        controls = Mappings.controls(context, address)
+        at = controls.modes.indexOfFirst { it.id == shown?.id }.coerceAtLeast(0)
+        Overlay.readControls(context)
+    }
+    fun move(to: Int) = edit {
+        Mappings.setModes(context, address, controls.modes.toMutableList().apply { add(to, removeAt(at)) })
+        mode
+    }
+
+    Heading("Modes")
+    ModeChips(controls.modes, at, { at = it }) { editing = Editing.Add }
+    HeadingNote(
+        when {
+            controls.switches -> "Hold ${pad.title(pad.centre!!).lowercase()} for the next mode. Apps start in ${controls.modes.first().name}, then keep the last one used"
+            controls.modes.size > 1 -> "No middle button to change modes with"
+            else -> "Add another to change between them by holding the middle button"
+        },
+    )
+    if (controls.opener == null) {
+        SectionCard(MaterialTheme.colorScheme.errorContainer, Modifier.padding(bottom = 12.dp)) {
+            ListItem(
+                leadingContent = { GlyphBadge(UiR.drawable.ic_sl_warning) },
+                colors = ListItemDefaults.onCard(),
+            ) { Text("No button opens the overlay", color = MaterialTheme.colorScheme.onErrorContainer) }
+        }
+    }
+
+    AnimatedContent(
+        at,
+        transitionSpec = {
+            val way = if (targetState > initialState) 1 else -1
+            (slideInHorizontally(motion.defaultSpatialSpec()) { way * it / 3 } + fadeIn(motion.defaultEffectsSpec())) togetherWith
+                (slideOutHorizontally(motion.defaultSpatialSpec()) { -way * it / 3 } + fadeOut(motion.fastEffectsSpec()))
+        },
+        label = "mode",
+    ) { shown ->
+        val on = controls.modes.getOrNull(shown) ?: mode
+        SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
+            PadEditor(pad, controls.pressed(on), (editing as? Editing.Button)?.input) { editing = Editing.Button(it) }
+        }
+    }
+
+    SectionCard(MaterialTheme.colorScheme.surfaceContainer, Modifier.padding(top = 12.dp).animateContentSize(motion.defaultSpatialSpec())) {
+        ActionRow("Rename", UiR.drawable.ic_sl_edit) { editing = Editing.Name }
+        if (at > 0) ActionRow("Move earlier", UiR.drawable.ic_sl_arrow_back) { move(at - 1) }
+        if (Mappings.original(context, address, mode) != null) {
+            ActionRow("Reset", UiR.drawable.ic_sl_reset) { edit { Mappings.reset(context, address, mode) } }
+        }
+        if (controls.modes.size > 1) ActionRow("Remove", UiR.drawable.ic_sl_delete) {
+            edit {
+                Mappings.setModes(context, address, controls.modes - mode)
+                null
+            }
+        }
+    }
+
+    when (val open = editing) {
+        null -> {}
+        is Editing.Button -> ButtonSheet(controls, mode, open.input, { editing = null }) { changed ->
+            edit { Mappings.change(context, address, mode, changed) }
+        }
+        Editing.Name -> NameDialog(mode.name, { editing = null }) { name ->
+            edit { Mappings.change(context, address, mode, mode.copy(name = name)) }
+        }
+        Editing.Add -> AddDialog(Mappings.addable(context, address), { editing = null }) { added ->
+            edit {
+                if (added == null) {
+                    Mappings.add(context, address, mode, "Mode ${controls.modes.size + 1}")
+                } else {
+                    Mappings.setModes(context, address, controls.modes + added)
+                    added
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun MappingRow(
-    mapping: Mapping,
-    selected: Boolean,
-    glyph: Int? = null,
-    onEdit: (() -> Unit)? = null,
-    onClick: () -> Unit,
-) {
-    var showing by remember { mutableStateOf(false) }
-    ListItem(
-        selected = selected,
-        onClick = onClick,
-        leadingContent = {
-            GlyphBadge(glyph ?: if (Action.NEXT in mapping.actions.values) R.drawable.ic_sl_dial else R.drawable.ic_sl_dpad)
-        },
-        supportingContent = mapping.description.ifEmpty { null }?.let { { Text(it) } },
-        trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (onEdit != null) PlainButton("Edit", onEdit)
-                IconButton(onClick = { showing = true }) {
-                    Icon(painterResource(UiR.drawable.ic_sl_info), "What each button does")
-                }
-                if (selected) Icon(painterResource(UiR.drawable.ic_sl_check), "Chosen", tint = MaterialTheme.colorScheme.primary)
-            }
-        },
-        colors = ListItemDefaults.onCard(),
-    ) { Text(mapping.name) }
-    if (showing) MappingDiagram(mapping) { showing = false }
+private fun ActionRow(title: String, icon: Int, onClick: () -> Unit) {
+    ListItem(onClick = onClick, leadingContent = { GlyphBadge(icon) }, colors = ListItemDefaults.onCard()) { Text(title) }
 }
 
+/** In the order the middle button goes through them. */
 @Composable
-private fun MappingDiagram(mapping: Mapping, onClose: () -> Unit) {
-    val pad = mapping.pad
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(mapping.name) },
-        text = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                PadDrawing(mapping, pad)
-                if (pad.buttons.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                        for (input in pad.buttons) SideButton(mapping, input)
+private fun ModeChips(modes: List<Mapping>, at: Int, onPick: (Int) -> Unit, onAdd: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        modes.forEachIndexed { i, mode ->
+            Chip(i == at, { onPick(i) }) { Text(mode.name, style = MaterialTheme.typography.titleMedium) }
+        }
+        Chip(false, onAdd) { Icon(painterResource(UiR.drawable.ic_sl_add), "Add a mode", Modifier.size(24.dp)) }
+    }
+}
+
+/** Rounds as it's [on]. */
+@Composable
+private fun Chip(on: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val fill by animateColorAsState(if (on) colors.primary else colors.surfaceContainerHigh, motion.fastEffectsSpec(), label = "fill")
+    val text by animateColorAsState(if (on) colors.onPrimary else colors.onSurface, motion.fastEffectsSpec(), label = "text")
+    val corner by animateDpAsState(if (on) 28.dp else 12.dp, motion.fastSpatialSpec(), label = "corner")
+    val side by animateDpAsState(if (on) 28.dp else 20.dp, motion.fastSpatialSpec(), label = "side")
+    Box(
+        Modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(corner.coerceAtLeast(0.dp))).background(fill)
+            .semantics { selected = on }.clickable(role = Role.Tab, onClick = onClick)
+            .padding(horizontal = side.coerceAtLeast(0.dp), vertical = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides text, content = content)
+    }
+}
+
+/** The device's buttons, laid out as on it, with what each does in [mode]. */
+@Composable
+private fun PadEditor(pad: Pad, mode: Mapping, open: Input?, onPick: (Input) -> Unit) {
+    var lit by remember { mutableStateOf<Input?>(null) }
+    val pressed = Switchgear.pressed
+    // One already there when the screen opens is old.
+    val first = remember { pressed }
+    LaunchedEffect(pressed) {
+        if (pressed == null || pressed === first) return@LaunchedEffect
+        lit = pressed.input
+        delay(LIT_MS)
+        lit = null
+    }
+    val places = pad.places
+    val pick by rememberUpdatedState(onPick)
+    val on = setOfNotNull(open, lit)
+    if (places.isNotEmpty()) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Label(mode, pad.up, on, onPick)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { Label(mode, pad.left, on, onPick) }
+                val colors = MaterialTheme.colorScheme
+                PadRing(
+                    places.keys, places.filterValues { it in on }.keys, colors.onSurface, colors.primary, colors.onPrimary,
+                    Modifier.size(RING).pointerInput(places) {
+                        detectTapGestures { tap -> PadPlace.at(tap, size.width.toFloat(), places.keys)?.let { pick(places.getValue(it)) } }
+                    },
+                )
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { Label(mode, pad.right, on, onPick) }
+            }
+            Label(mode, pad.down, on, onPick)
+        }
+    }
+    for (input in listOfNotNull(pad.centre) + pad.buttons) {
+        ListItem(
+            onClick = { onPick(input) },
+            supportingContent = { Text(does(mode, input)) },
+            trailingContent = { Chevron() },
+            colors = ListItemDefaults.onCard(),
+        ) {
+            val color by animateColorAsState(
+                if (input in on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, label = "lit",
+            )
+            Text(pad.title(input), color = color, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** e.g. "Overlay · Hold: Next mode". */
+private fun does(mode: Mapping, input: Input) = listOfNotNull(
+    mode.action(input).title,
+    mode.doublePress[input]?.let { "Twice: ${it.title}" },
+    mode.longPress[input]?.let { "Hold: ${it.title}" },
+).joinToString(" · ")
+
+/** [input]'s action beside it on the pad. */
+@Composable
+private fun Label(mode: Mapping, input: Input?, lit: Set<Input>, onPick: (Input) -> Unit) {
+    if (input == null) return
+    val colors = MaterialTheme.colorScheme
+    val fill by animateColorAsState(if (input in lit) colors.primaryContainer else colors.surfaceContainerHighest, motion.fastEffectsSpec(), label = "label")
+    Column(
+        Modifier.padding(6.dp).clip(RoundedCornerShape(16.dp)).background(fill).clickable { onPick(input) }
+            .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp).animateContentSize(motion.fastSpatialSpec()),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(mode.action(input).title, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+        for ((title, action) in listOf("Twice" to mode.doublePress[input], "Hold" to mode.longPress[input])) {
+            if (action != null) {
+                Text("$title: ${action.title}", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** What [input] does in [mode], each choice saved as it's made. */
+@Composable
+private fun ButtonSheet(controls: Controls, mode: Mapping, input: Input, onClose: () -> Unit, onChange: (Mapping) -> Unit) {
+    var gesture by remember { mutableStateOf(Gesture.PRESS) }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Text(
+            "${controls.pad.title(input)} in ${mode.name}",
+            Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.headlineSmall,
+        )
+        PrimaryTabRow(gesture.ordinal, Modifier.padding(top = 8.dp), containerColor = androidx.compose.ui.graphics.Color.Transparent) {
+            for (g in Gesture.entries) Tab(g == gesture, { gesture = g }, text = { Text(g.title) })
+        }
+        AnimatedContent(gesture, label = "gesture") { shown ->
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                if (shown == Gesture.HOLD && controls.switches && input == controls.pad.centre) {
+                    SectionCard(MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        ListItem(
+                            leadingContent = { GlyphBadge(R.drawable.ic_sl_dpad) },
+                            supportingContent = { Text("While there's more than one mode") },
+                            colors = ListItemDefaults.onCard(),
+                        ) { Text(Action.MODE.title) }
+                    }
+                    return@Column
+                }
+                val chosen = shown.of(mode, input)
+                for ((group, actions) in CHOICES) {
+                    Heading(group)
+                    SectionCard(MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        for ((action, detail) in actions) {
+                            ListItem(
+                                selected = action == chosen,
+                                onClick = { onChange(shown.set(mode, input, action)) },
+                                supportingContent = detail?.let { { Text(it) } },
+                                trailingContent = {
+                                    AnimatedVisibility(action == chosen, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
+                                        Icon(painterResource(UiR.drawable.ic_sl_check), "Chosen", tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                },
+                                colors = ListItemDefaults.onCard(),
+                            ) { Text(action.title) }
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun NameDialog(name: String, onClose: () -> Unit, onSave: (String) -> Unit) {
+    var text by remember { mutableStateOf(name) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Mode name") },
+        text = { OutlinedTextField(text, { text = it }, singleLine = true) },
+        confirmButton = {
+            TextButton(
+                {
+                    onSave(text.trim())
+                    onClose()
+                },
+                enabled = text.isNotBlank(),
+            ) { Text("Save") }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+        dismissButton = { TextButton(onClose) { Text("Cancel") } },
     )
 }
 
-private val PAD_RING = 72.dp
-private val PAD_CENTRE = 34.dp
-private val PAD_LABEL = 68.dp
-private val LINE = 2.5.dp
-
+/** [onAdd] is given null for a copy of the mode showing. */
 @Composable
-private fun PadDrawing(mapping: Mapping, pad: Pad) {
-    val line = MaterialTheme.colorScheme.onSurface
-    Box(Modifier.size(PAD_RING * 2 + PAD_LABEL * 2 + 8.dp, PAD_RING * 2 + 112.dp)) {
-        Canvas(Modifier.align(Alignment.Center).size(PAD_RING * 2)) {
-            val stroke = Stroke(LINE.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-            val ring = PAD_RING.toPx() - stroke.width / 2
-            val middle = PAD_CENTRE.toPx()
-            drawCircle(line, ring, center, style = stroke)
-            drawCircle(line, middle, center, style = stroke)
-            // Up chevron, rotated for each arrow.
-            val at = center.y - (ring + middle) / 2
-            val half = 7.dp.toPx()
-            val chevron = Path().apply {
-                moveTo(center.x - half, at + half / 2)
-                lineTo(center.x, at - half / 2)
-                lineTo(center.x + half, at + half / 2)
-            }
-            for (turn in listOf(0f, 90f, 180f, 270f)) {
-                rotate(turn, center) { drawPath(chevron, line, style = stroke) }
-            }
-        }
-        PadLabel(mapping, pad.up, Modifier.align(Alignment.TopCenter).width(PAD_RING * 2))
-        PadLabel(mapping, pad.down, Modifier.align(Alignment.BottomCenter).width(PAD_RING * 2))
-        PadLabel(mapping, pad.left, Modifier.align(Alignment.CenterStart).width(PAD_LABEL))
-        PadLabel(mapping, pad.right, Modifier.align(Alignment.CenterEnd).width(PAD_LABEL))
-        PadLabel(mapping, pad.centre, Modifier.align(Alignment.Center).width(PAD_CENTRE * 2 - 8.dp))
-    }
-}
-
-@Composable
-private fun SideButton(mapping: Mapping, input: Input) {
-    val colors = MaterialTheme.colorScheme
-    Column(Modifier.width(PAD_LABEL), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(52.dp).border(LINE, colors.onSurface, CircleShape), contentAlignment = Alignment.Center) {
-            when (input) {
-                Input.BACK -> Icon(painterResource(UiR.drawable.ic_sl_nav_back), null)
-                Input.HOME -> Icon(painterResource(UiR.drawable.ic_sl_nav_home), null)
-                Input.VOICE -> Icon(painterResource(UiR.drawable.ic_sl_mic), null)
-                else -> Text(input.title, style = MaterialTheme.typography.labelSmall)
-            }
-        }
-        Text(input.title, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-        PadLabel(mapping, input, Modifier.fillMaxWidth())
-    }
-}
-
-@Composable
-private fun PadLabel(mapping: Mapping, input: Input, modifier: Modifier) {
-    val colors = MaterialTheme.colorScheme
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            mapping.action(input).title,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-        )
-        mapping.doublePress[input]?.let {
-            Text("2× ${it.title}", style = MaterialTheme.typography.labelSmall, color = colors.primary, textAlign = TextAlign.Center, maxLines = 1)
-        }
-        mapping.longPress[input]?.let {
-            Text("Hold: ${it.title}", style = MaterialTheme.typography.labelSmall, color = colors.primary, textAlign = TextAlign.Center, maxLines = 1)
-        }
-    }
-}
-
-private enum class Press(val title: String) { SINGLE("Inputs"), DOUBLE("Double press"), LONG("Long press") }
-
-@Composable
-private fun MappingEditor(editing: Editing, onSave: (Mapping) -> Unit, onDelete: () -> Unit, onClose: () -> Unit) {
-    val mapping = editing.mapping
-    var name by remember { mutableStateOf(mapping.name) }
-    var actions by remember {
-        mutableStateOf(mapOf(Press.SINGLE to mapping.actions, Press.DOUBLE to mapping.doublePress, Press.LONG to mapping.longPress))
-    }
-    var picking by remember { mutableStateOf<Pair<Press, Input>?>(null) }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Page({ TopBar(if (editing.new) "New mapping" else "Edit mapping", onClose) }) {
-            OutlinedTextField(
-                name, { name = it },
-                label = { Text("Name") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            )
-            for (press in Press.entries) {
-                Heading(press.title)
-                SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
-                    for (input in Input.entries) {
-                        ListItem(
-                            onClick = { picking = press to input },
-                            leadingContent = { GlyphBadge(UiR.drawable.ic_sl_remote) },
-                            supportingContent = { Text((actions.getValue(press)[input] ?: Action.NONE).title) },
-                            trailingContent = { Chevron() },
-                            colors = ListItemDefaults.onCard(),
-                        ) { Text(input.title) }
+private fun AddDialog(modes: List<Mapping>, onClose: () -> Unit, onAdd: (Mapping?) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Add a mode") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                for (mode in modes + null) {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable {
+                            onAdd(mode)
+                            onClose()
+                        }.heightIn(min = 56.dp).padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GlyphBadge(if (mode == null) UiR.drawable.ic_sl_add else R.drawable.ic_sl_dpad)
+                        Spacer(Modifier.width(16.dp))
+                        Text(mode?.name ?: "Copy this one", style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }
-            Row(Modifier.padding(start = 16.dp, top = 12.dp)) {
-                FilledButton("Save") {
-                    // Without double or long actions the input fires on press, undelayed.
-                    fun gestures(press: Press) = actions.getValue(press).filterValues { it != Action.NONE }
-                    onSave(
-                        mapping.copy(
-                            name = name.trim().ifEmpty { mapping.name },
-                            actions = actions.getValue(Press.SINGLE),
-                            doublePress = gestures(Press.DOUBLE),
-                            longPress = gestures(Press.LONG),
-                        ),
-                    )
-                }
-                if (!editing.new) PlainButton("Delete", onDelete)
-            }
-        }
-        picking?.let { (press, input) ->
-            val options = Action.entries
-            val current = actions.getValue(press)
-            val title = if (press == Press.SINGLE) input.title else "${input.title}, ${press.title.lowercase()}"
-            ChoiceDialog(title, options.map { it.title }, options.indexOf(current[input] ?: Action.NONE), { picking = null }) {
-                actions = actions + (press to current + (input to options[it]))
-                picking = null
-            }
-        }
-    }
+        },
+        confirmButton = { TextButton(onClose) { Text("Cancel") } },
+    )
 }

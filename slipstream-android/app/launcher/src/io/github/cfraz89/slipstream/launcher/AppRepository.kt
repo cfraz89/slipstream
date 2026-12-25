@@ -44,6 +44,11 @@ object AppRepository {
             .toList()
     }
 
+    /** Packages that offer media to browse, as cars list them. */
+    fun mediaApps(context: Context): Set<String> =
+        context.packageManager.queryIntentServices(Intent("android.media.browse.MediaBrowserService"), 0)
+            .map { it.serviceInfo.packageName }.toSet()
+
     /** Null if uninstalled or disabled. */
     fun entryFor(context: Context, component: ComponentName): AppEntry? {
         val pm = context.packageManager

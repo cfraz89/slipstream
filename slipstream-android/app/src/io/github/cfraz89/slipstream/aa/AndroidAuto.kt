@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import io.github.cfraz89.slipstream.Action
 import io.github.cfraz89.slipstream.Input
 import io.github.cfraz89.slipstream.Mappings
+import io.github.cfraz89.slipstream.Modes
 import io.github.cfraz89.slipstream.Presses
 import io.github.cfraz89.slipstream.Profiles
 import io.github.cfraz89.slipstream.R
@@ -346,6 +347,8 @@ object AndroidAuto {
 
     /** Serialises keys for [presses]. */
     private val keys = Handler(HandlerThread("slipstream-aa-keys").apply { start() }.looper)
+    /** For [presses]; set before each press. */
+    private var context: Context? = null
     private val presses = Presses(keys) { action, down -> perform(action, down) }
 
     fun key(context: Context, code: Int, down: Boolean) {
@@ -354,7 +357,9 @@ object AndroidAuto {
             if (input == null) {
                 session?.key(code, down)
             } else {
-                presses.press(Mappings.active(context), input, down)
+                this.context = context.applicationContext
+                val controls = Mappings.active(context)
+                presses.press(controls.pressed(Modes.current(context, controls, PACKAGE)), input, down)
             }
         }
     }
@@ -379,9 +384,13 @@ object AndroidAuto {
             Action.RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
             Action.SELECT -> KeyEvent.KEYCODE_DPAD_CENTER
             Action.BACK -> KeyEvent.KEYCODE_BACK
-            Action.HOME -> KeyEvent.KEYCODE_HOME
+            Action.OVERLAY -> KeyEvent.KEYCODE_HOME
             Action.VOICE -> KeyEvent.KEYCODE_SEARCH
-            Action.NAVBAR, Action.NONE -> return
+            Action.MODE -> {
+                if (down) context?.let { Modes.next(it, PACKAGE) }
+                return
+            }
+            Action.NONE -> return
         }
         s.key(mapped, down)
     }
