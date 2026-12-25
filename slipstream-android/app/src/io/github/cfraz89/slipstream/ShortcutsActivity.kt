@@ -82,10 +82,7 @@ private class Favourites(private val context: android.content.Context) {
                 { Text("Add favourite") },
                 { Icon(painterResource(R.drawable.ic_sl_add), null) },
                 {
-                    add.launch(
-                        Profiles.editing(context, Intent(context, AppPickerActivity::class.java))
-                            .putExtra(AppPickerActivity.EXTRA_CURRENT, null as String?),
-                    )
+                    add.launch(Profiles.editing(context, Intent(context, AppPickerActivity::class.java)))
                 },
                 Modifier.align(Alignment.BottomEnd).padding(16.dp),
                 containerColor = MaterialTheme.colorScheme.tertiaryContainer,
