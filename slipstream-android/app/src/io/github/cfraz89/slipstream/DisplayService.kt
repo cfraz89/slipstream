@@ -156,7 +156,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     private var closeDevice: (() -> Unit)? = null
     /** Width, height, density. */
     private var size = Triple(0, 0, 0)
-    private var fps = 0
     private var awake: StayAwake? = null
     private var fingers = Fingers()
     private var systemLog: Process? = null
@@ -240,18 +239,17 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     }
 
     @Synchronized
-    override fun create(surface: Surface, width: Int, height: Int, density: Int, fps: Int): Int {
+    override fun create(surface: Surface, width: Int, height: Int, density: Int): Int {
         release()
         return try {
             // A VirtualDevice display stays awake and unlocked with the phone's screen off.
-            val device = VirtualDevices(shellContext()).create("slipstream", width, height, density, fps, surface, FLAGS)
+            val device = VirtualDevices(shellContext()).create("slipstream", width, height, density, surface, FLAGS)
             closeDevice = device?.close
             val created = device?.display ?: Hidden.new(DisplayManager::class.java, shellContext())
                 .createVirtualDisplay("slipstream", width, height, density, surface, FLAGS)
             Log.i(TAG, if (device != null) "Display from a VirtualDevice" else "Display in the phone's display group")
             display = created
             size = Triple(width, height, density)
-            this.fps = fps
             fingers = Fingers()
             val id = created.display.displayId
             Log.i(TAG, "Display $id at ${width}x$height, ${density}dpi")
@@ -265,9 +263,8 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     }
 
     @Synchronized
-    override fun resume(surface: Surface, width: Int, height: Int, density: Int, fps: Int): Int {
-        // A display's rate is fixed when it's made.
-        val d = display?.takeIf { this.fps == fps } ?: return -1
+    override fun resume(surface: Surface, width: Int, height: Int, density: Int): Int {
+        val d = display ?: return -1
         return try {
             if (size != Triple(width, height, density)) {
                 d.resize(width, height, density)
