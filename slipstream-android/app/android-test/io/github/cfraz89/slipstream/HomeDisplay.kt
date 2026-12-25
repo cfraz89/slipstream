@@ -151,7 +151,7 @@ class HomeDisplay : ExternalResource() {
 
     private fun show(width: Int = WIDTH, height: Int = HEIGHT) {
         val reader = reader(width, height)
-        display = Shell.open(reader.surface, width, height, DENSITY, FPS, LAUNCHER)
+        display = Shell.open(reader.surface, width, height, DENSITY, LAUNCHER)
         assertNotNull("no display", display)
         surface = reader
         bars = BarWindow.show(context, Navbar.layout(context, Rect(0, 0, width, height)))
@@ -161,7 +161,6 @@ class HomeDisplay : ExternalResource() {
         const val WIDTH = 1280
         const val HEIGHT = 720
         const val DENSITY = 240
-        const val FPS = 30
         /** The display has drawn. */
         val frames = AtomicInteger()
         const val DOCKED = "com.android.settings"

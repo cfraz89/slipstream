@@ -38,7 +38,7 @@ object DeviceDisplay {
     }
 
     /** Null without the shell server in Slipstream mode. */
-    fun open(context: Context, width: Int, height: Int, density: Int, fps: Int, target: Surface): Runnable? {
+    fun open(context: Context, width: Int, height: Int, density: Int, target: Surface): Runnable? {
         if (!SlipstreamMode.isOn(context)) {
             val close = AndroidAuto.open(context, width, height, target)
             showRemote(context)
@@ -50,7 +50,7 @@ object DeviceDisplay {
         // Waits on a start under way from [ServerStarter.startOverAccessoryWifi].
         if (!Shell.available()) ServerStarter.start(context.applicationContext)
         migrateHomeApp(context)
-        val close = Shell.open(target, width, height, density, fps, LAUNCHER)
+        val close = Shell.open(target, width, height, density, LAUNCHER)
         if (close == null) {
             Log.e(TAG, "No display: the shell server isn't running")
             return null
@@ -98,10 +98,10 @@ object DeviceDisplay {
     }
 
     /** Null without the shell server in Slipstream mode. */
-    fun openPreview(context: Context, width: Int, height: Int, density: Int, fps: Int, target: Surface): Runnable? {
+    fun openPreview(context: Context, width: Int, height: Int, density: Int, target: Surface): Runnable? {
         if (!SlipstreamMode.isOn(context)) return AndroidAuto.open(context, width, height, target)
         migrateHomeApp(context)
-        return Shell.openPreview(target, width, height, density, fps, LAUNCHER)
+        return Shell.openPreview(target, width, height, density, LAUNCHER)
     }
 
     fun touch(viewX: Int, viewY: Int, viewWidth: Int, viewHeight: Int) =

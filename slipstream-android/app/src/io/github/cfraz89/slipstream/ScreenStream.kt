@@ -333,7 +333,7 @@ class ScreenStream(
             // A fresh surface: Android Auto's decoder may still hold the last one.
             // Fresh, for a scale changed since.
             val now = density(context)
-            closeDisplay = DeviceDisplay.open(context, viewWidth, viewHeight, now, fps, r.newInputSurface())
+            closeDisplay = DeviceDisplay.open(context, viewWidth, viewHeight, now, r.newInputSurface())
             if (closeDisplay != null) closeBars = DeviceDisplay.showBars(context, layout)
         }
         reshowBars = {
