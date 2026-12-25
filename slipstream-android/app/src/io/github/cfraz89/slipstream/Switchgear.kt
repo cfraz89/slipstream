@@ -16,7 +16,7 @@ object Switchgear {
     class Pressed(val input: Input)
 
     /** The last input to go down, for settings to light; a new object each press. */
-    var pressed by mutableStateOf<Pressed?>(null)
+    var pressed by shared { mutableStateOf<Pressed?>(null) }
         private set
 
     /** Serialises keys from the core's threads. */

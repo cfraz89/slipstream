@@ -51,10 +51,10 @@ object Overlay {
         val front get() = recent.firstOrNull().takeIf { covered }
     }
 
-    var seen by mutableStateOf(Seen())
+    var seen by shared { mutableStateOf(Seen()) }
         private set
 
-    var favourites by mutableStateOf(emptyList<ComponentName>())
+    var favourites by shared { mutableStateOf(emptyList<ComponentName>()) }
         private set
 
     val front get() = seen.front

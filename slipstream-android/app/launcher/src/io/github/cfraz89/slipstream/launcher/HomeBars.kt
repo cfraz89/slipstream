@@ -6,6 +6,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.cfraz89.slipstream.shared
 
 /** Supplied by the app: bars home floats over its edges on one display; main thread. */
 object HomeBars {
@@ -34,5 +35,5 @@ object HomeBars {
         val view: Rect = Rect(),
     )
 
-    var current by mutableStateOf<Bars?>(null)
+    var current by shared { mutableStateOf<Bars?>(null) }
 }

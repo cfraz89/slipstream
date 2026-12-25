@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.cfraz89.slipstream.Loadable
 import io.github.cfraz89.slipstream.PadPlace
+import io.github.cfraz89.slipstream.shared
 import io.github.cfraz89.slipstream.ui.R as UiR
 
 /** An app as the taskbar names it: a component or a package. */
@@ -39,7 +40,7 @@ object HomeOverlay {
 
     private val main = Handler(Looper.getMainLooper())
 
-    var state by mutableStateOf<OverlayState>(OverlayState.Open())
+    var state by shared { mutableStateOf<OverlayState>(OverlayState.Open()) }
     val isOpen get() = state is OverlayState.Open
     val place get() = (state as? OverlayState.Open)?.place
 
@@ -48,27 +49,27 @@ object HomeOverlay {
     val hosted get() = host != null
 
     /** Supplied by the app: [covered] with an app behind; the apps to list; where the middle goes. */
-    var covered by mutableStateOf(false)
-    var apps by mutableStateOf(emptyList<OverlayApp>())
-    var previous by mutableStateOf<OverlayApp?>(null)
+    var covered by shared { mutableStateOf(false) }
+    var apps by shared { mutableStateOf(emptyList<OverlayApp>()) }
+    var previous by shared { mutableStateOf<OverlayApp?>(null) }
 
     /** Supplied by the app, to open an [OverlayApp.entry] and the assistant. */
     @Volatile var launch: (String) -> Unit = {}
     @Volatile var assistant: () -> Unit = {}
 
     /** Shown for a moment. */
-    var mode by mutableStateOf<ModeNote?>(null)
+    var mode by shared { mutableStateOf<ModeNote?>(null) }
 
-    var guidePad by mutableStateOf(GuidePad(emptySet(), switches = false, opener = null))
-    var guideStep by mutableStateOf<GuideStep?>(null)
+    var guidePad by shared { mutableStateOf(GuidePad(emptySet(), switches = false, opener = null)) }
+    var guideStep by shared { mutableStateOf<GuideStep?>(null) }
 
     /** Supplied by the app: keeps the step, null once done. */
     @Volatile var saveGuide: (GuideStep?) -> Unit = {}
 
     /** Supplied by home. */
-    internal var nowPlaying by mutableStateOf<NowPlaying?>(null)
-    internal var mediaApps by mutableStateOf(emptyList<AppEntry>())
-    internal var allApps by mutableStateOf<Loadable<List<AppEntry>>>(Loadable.Loading)
+    internal var nowPlaying by shared { mutableStateOf<NowPlaying?>(null) }
+    internal var mediaApps by shared { mutableStateOf(emptyList<AppEntry>()) }
+    internal var allApps by shared { mutableStateOf<Loadable<List<AppEntry>>>(Loadable.Loading) }
     internal var openNotification: (Notifications.Item) -> Unit = {}
     internal var strings: (Int) -> String = { "" }
 

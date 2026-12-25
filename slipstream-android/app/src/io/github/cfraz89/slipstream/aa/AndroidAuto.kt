@@ -33,6 +33,7 @@ import io.github.cfraz89.slipstream.R
 import io.github.cfraz89.slipstream.ScreenStream
 import io.github.cfraz89.slipstream.Shell
 import io.github.cfraz89.slipstream.aa.proto.Control.Service.MediaSinkService.VideoConfiguration
+import io.github.cfraz89.slipstream.shared
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -86,7 +87,7 @@ object AndroidAuto {
     }
 
     /** No head unit server on the last attempt of a live session; for the phone remote. */
-    var missing by mutableStateOf(false)
+    var missing by shared { mutableStateOf(false) }
         private set
 
     private const val SERVER_FOUND = "aa_server_found"
@@ -134,7 +135,7 @@ object AndroidAuto {
     /** Drawing claims [target], so a decoder then needs a fresh surface. */
     private var noticeShown = false
     /** The head unit server takes connections but never answers; for the phone remote. */
-    var stuck by mutableStateOf(false)
+    var stuck by shared { mutableStateOf(false) }
         private set
     /** Unanswered this long, the server is stuck. */
     private const val STUCK_MS = 10_000L

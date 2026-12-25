@@ -445,7 +445,7 @@ object DisplayStills {
     val dispatcher = executor.asCoroutineDispatcher()
     private val taken = ConcurrentHashMap<String, Bitmap>()
     /** Bumped per still, so readers recompose. */
-    private val versions = mutableStateMapOf<String, Int>()
+    private val versions = shared { mutableStateMapOf<String, Int>() }
 
     /** Per mode, which draw different screens. */
     private fun key(context: Context, id: String, panel: Pair<Int, Int>): String {

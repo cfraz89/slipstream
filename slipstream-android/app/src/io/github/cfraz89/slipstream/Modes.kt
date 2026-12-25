@@ -16,7 +16,7 @@ object Modes {
     private const val NO_APP = "none"
 
     /** Whether the front app's mode isn't the first. */
-    var changed by mutableStateOf(false)
+    var changed by shared { mutableStateOf(false) }
         private set
 
     @Volatile private var cached: Map<String, String>? = null
