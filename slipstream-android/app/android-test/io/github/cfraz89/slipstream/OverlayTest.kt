@@ -11,7 +11,6 @@ import io.github.cfraz89.slipstream.HomeDisplay.Companion.APP
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.HEIGHT
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.WIDTH
 import io.github.cfraz89.slipstream.launcher.AppRepository
-import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.HomeOverlay
 import io.github.cfraz89.slipstream.launcher.Place
 import io.github.cfraz89.slipstream.launcher.Section
@@ -59,10 +58,9 @@ class OverlayTest {
     }
 
     @Test
-    fun rightTwiceOpensTheFirstFavouriteBetweenTheBars() {
+    fun rightTwiceOpensTheFirstFavouriteFullScreen() {
         openFirstFavourite()
-        val (navbar, status) = HomeBars.current!!.panels.map { it.flat!! }
-        home.waitFor("$APP filling the display between the bars") { home.bounds(APP) == Rect(0, status.bottom, WIDTH, navbar.top) }
+        home.waitFor("$APP filling the display") { home.bounds(APP) == whole }
         home.waitFor("the overlay's window to go") { !home.showsAt(whole) }
         val recent = Shell.recentApps()
         assertTrue(APP in recent)

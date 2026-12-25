@@ -82,12 +82,14 @@ The process restart check does not exercise a phone reboot.
   existing entries keep their places and the least recent drop off at capacity. Favourites leave a
   slot for the latest open app. [TaskbarTest]
 - [x] An entry identifies the app to open. An existing task is raised. A launch less than 5 s old
-  is left to start. [TaskbarTest], [DockingTest]
+  is left to start. [TaskbarTest], [OpeningTest]
 - [x] The launcher stays out of the list of recent apps used by the taskbar. [OverlayTest]
 - [x] Auto places the bar at the bottom in portrait and left in landscape. Bottom, Left,
   Right and Top stay fixed. Turning the bar off removes its strip. [HomeLayoutTest]
 - [x] The bar floats over home and the overlay, and is flat and solid beside an app.
   [NavbarLookTest]
+- [x] Apps run full screen, with system bar insets where the bars are. Before Android 14 the bars
+  are drawn beside the display, and never hide. [AppInsetsTest], [NavbarTouchTest]
 - [x] The status bar spans the top, above the navbar on any edge and above apps. Each bar has
   its size. [HomeLayoutTest], [OverlayTest]
 - [x] Only one bar shows a module, spacers aside. Turning a bar off frees its modules. Turning
@@ -109,7 +111,7 @@ The process restart check does not exercise a phone reboot.
   inward. Short, outward and sideways motion fail. The reveal lasts 5 s from the last use.
   [HomeLayoutTest]
 - [ ] **Device** With Ignore immersive off, tap the centred grip and swipe from each edge.
-  The bar must overlay the app without resizing it. With Ignore immersive on, check the app
+  The app shows around the grip, and the bar must overlay it without resizing it. With Ignore immersive on, check the app
   stays clear of the bar and the bar never hides.
 
 ## Home
@@ -159,15 +161,13 @@ The process restart check does not exercise a phone reboot.
 - [x] Available emulator encoders produce frames and exercise format fallback. [EncoderTest]
 - [x] From Android 14, apps on the device's display keep drawing with the phone asleep, its
   always-on display included. [FrameRateTest]
-- [x] An app that won't take its bounds is asked 8 times in a row, then every 5 s. [AttemptsTest]
-- [x] Every 5 s a session logs frame rates, touches lost or slow, task resizes, heat and free
+- [x] Every 5 s a session logs frame rates, touches lost or slow, task checks, heat and free
   memory, to Sentry too where reports are on. [StreamStatsTest], [ServerStatsTest]
 - [ ] **Two devices** Check each nearby device has its own button and each disabled device
   has a separate notification. Act on one and check the other stays available.
 - [ ] **Phone and device** Connect, verify live video and input, disconnect and reconnect.
   Check the session display turns off between connections. Repeat after a phone reboot.
 
-[AttemptsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/AttemptsTest.kt
 [BarModulesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/BarModulesTest.kt
 [FrameRateTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/FrameRateTest.kt
 [NavbarTouchTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/NavbarTouchTest.kt
@@ -178,7 +178,8 @@ The process restart check does not exercise a phone reboot.
 [MappingsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/MappingsTest.kt
 [OverlayNavigationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/OverlayNavigationTest.kt
 [OverlayTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/OverlayTest.kt
-[DockingTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DockingTest.kt
+[OpeningTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/OpeningTest.kt
+[AppInsetsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/AppInsetsTest.kt
 [EncoderTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/EncoderTest.kt
 [ErrorCardTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ErrorCardTest.kt
 [ListeningServiceTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ListeningServiceTest.kt

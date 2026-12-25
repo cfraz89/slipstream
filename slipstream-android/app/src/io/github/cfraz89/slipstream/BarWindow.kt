@@ -18,6 +18,7 @@ import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.Icon
@@ -82,7 +83,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.thread
 
-/** The navbar and status bar, drawn by the launcher in the strips freeform keeps apps out of. */
+/** The navbar and status bar, drawn by the launcher over the apps, which take insets for them. */
 object BarWindow {
     // Of the navbar's content height.
     /** Along the bar, per button. */
@@ -111,7 +112,8 @@ object BarWindow {
     /** The grip's pill, of the bar's thickness. */
     private const val GRIP_LENGTH = 1.5f
     private const val GRIP_THICKNESS = 0.12f
-    private const val GRIP_ALPHA = 0.6f
+    private const val GRIP_OUTLINE = 0.03f
+    private const val GRIP_ALPHA = 0.7f
     /** How far inward of the grip a swipe may start, and how far it must travel. */
     private const val SWIPE_START_DP = 32
     private const val SWIPE_DP = 40
@@ -122,26 +124,12 @@ object BarWindow {
     /** Blocks. */
     fun show(context: Context, layout: Navbar.Layout): Runnable? {
         val view = layout.display
-        val id = Shell.displayId
-        if (id == null) {
-            Shell.setBounds(null)
-            return null
-        }
+        val id = Shell.displayId ?: return null
         val apps = Rect(layout.apps).apply { offset(-view.left, -view.top) }
         val whole = Rect(0, 0, view.width(), view.height())
         val collapses = layout.bars.isNotEmpty() && !Navbar.ignoresImmersive(context)
         val grip = layout.bar?.takeIf { collapses }
             ?.let { Navbar.grip(context, it, view).apply { offset(-view.left, -view.top) } }
-        val immersive = if (!collapses) null else Rect(whole).apply {
-            grip?.let { g ->
-                when {
-                    g.height() == whole.height() && g.left == 0 -> left = g.right
-                    g.height() == whole.height() -> right = g.left
-                    g.top == 0 -> top = g.bottom
-                    else -> bottom = g.top
-                }
-            }
-        }
         val shown = Shown(context, view, grips = collapses)
         val insets = Rect(apps.left, apps.top, view.width() - apps.right, view.height() - apps.bottom)
         val panels = layout.bars.map {
@@ -158,7 +146,7 @@ object BarWindow {
         }
         val bars = HomeBars.Bars(id, insets, panels, view)
         main.post { HomeBars.current = bars }
-        Shell.setBounds(apps, ComponentName(context, HomeActivity::class.java).flattenToString(), immersive = immersive)
+        Shell.setApps(apps, ComponentName(context, HomeActivity::class.java), yields = collapses)
         val swipe = if (!collapses) null else {
             val px = ScreenStream.density(context, DevicePrefs.current(context), null) / 160f
             val top = layout.status?.let { Rect(0, 0, whole.right, it.thickness) }
@@ -323,6 +311,8 @@ object BarWindow {
                 val thin = (bar.thickness * GRIP_THICKNESS).dp()
                 Box(
                     (if (bar.vertical) Modifier.size(thin, long) else Modifier.size(long, thin))
+                        // Seen on light apps too.
+                        .border((bar.thickness * GRIP_OUTLINE).dp(), Color(Navbar.BACKGROUND).copy(alpha = GRIP_ALPHA), CircleShape)
                         .background(Color(Navbar.FOREGROUND).copy(alpha = GRIP_ALPHA), CircleShape),
                 )
             }

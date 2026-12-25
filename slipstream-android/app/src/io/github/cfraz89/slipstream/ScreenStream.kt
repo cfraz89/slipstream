@@ -308,7 +308,7 @@ class ScreenStream(
         c.start()
 
         // The relay also keeps a still screen sending.
-        val bars = if (DeviceDisplay.barsInDisplay(context)) emptyList() else layout.bars.map { it to Navbar.strip(context, it) }
+        val bars = if (DeviceDisplay.barsInDisplay) emptyList() else layout.bars.map { it to Navbar.strip(context, it) }
         val overlays = bars.map { (_, strip) ->
             Relay.Overlay(strip, Bitmap.createBitmap(strip.width(), strip.height(), Bitmap.Config.ARGB_8888))
         }

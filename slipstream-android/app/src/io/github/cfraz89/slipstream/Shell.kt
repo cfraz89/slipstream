@@ -24,23 +24,13 @@ object Shell {
         private set
 
     /**
-     * Blocks. Relative to the display: [apps], null for all of it; [home] ("pkg/class") fills it;
-     * each of [docked] (packages) sits in its [docks] rect while home is up.
-     * Apps hiding the system bars fill [immersive], or [apps] without it.
+     * Blocks. Apps lay out within [apps], relative to the display, null for all of it. With
+     * [yields], those hiding the system bars fill it.
      */
-    fun setBounds(
-        apps: Rect?,
-        home: String = "",
-        docks: List<Rect> = emptyList(),
-        docked: List<String> = emptyList(),
-        immersive: Rect? = null,
-    ) {
-        fun Rect.ints() = intArrayOf(left, top, right, bottom)
+    fun setApps(apps: Rect?, home: ComponentName, yields: Boolean = false) {
+        val within = apps?.run { intArrayOf(left, top, right, bottom) } ?: IntArray(0)
         try {
-            active?.setBounds(
-                apps?.ints() ?: IntArray(0), home, docks.flatMap { it.ints().asList() }.toIntArray(), docked.toTypedArray(),
-                immersive?.ints() ?: IntArray(0),
-            )
+            active?.setApps(within, home.flattenToString(), yields)
         } catch (ignored: RemoteException) {
         }
     }
@@ -141,14 +131,6 @@ object Shell {
     } catch (e: RemoteException) {
         false
     }
-
-    fun keysTo(app: String?) {
-        try {
-            active?.keysTo(app)
-        } catch (ignored: RemoteException) {
-        }
-    }
-
 
     fun launch(component: String) {
         try {

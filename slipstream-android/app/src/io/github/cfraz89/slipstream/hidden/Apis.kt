@@ -24,7 +24,6 @@ interface ActivityTaskManager {
 interface IActivityTaskManager {
     fun getAllRootTaskInfosOnDisplay(displayId: Int): List<RootTaskInfo>
     fun moveRootTaskToDisplay(taskId: Int, displayId: Int)
-    fun resizeTask(taskId: Int, bounds: Rect, resizeMode: Int)
     fun getWindowOrganizerController(): IWindowOrganizerController
 }
 
@@ -33,13 +32,33 @@ interface IWindowOrganizerController {
 }
 
 interface WindowContainerTransaction {
-    fun setFocusable(container: Any, focusable: Boolean): Any
     fun reorder(container: Any, onTop: Boolean): Any
-    fun setWindowingMode(container: Any, mode: Int): Any
-    fun setBounds(container: Any, bounds: Rect): Any
+    // addInsetsSource by release; use addInsets.
+    /** Android 16. */
+    fun addInsetsSource(receiver: Any, owner: IBinder, index: Int, type: Int, frame: Rect, boundingRects: Array<Any>?, flags: Int): Any
+    /** Android 15. */
+    fun addInsetsSource(receiver: Any, owner: IBinder, index: Int, type: Int, frame: Rect, boundingRects: Array<Any>?): Any
+    /** Android 14. */
+    fun addInsetsSource(receiver: Any, owner: IBinder, index: Int, type: Int, frame: Rect): Any
+    fun removeInsetsSource(receiver: Any, owner: IBinder, index: Int, type: Int): Any
 
     companion object {
-        fun new(): WindowContainerTransaction = Hidden.new("android.window.WindowContainerTransaction")
+        private const val NAME = "android.window.WindowContainerTransaction"
+
+        fun new(): WindowContainerTransaction = Hidden.new(NAME)
+
+        private val addsWith by lazy {
+            Hidden.type(NAME).methods.filter { it.name == "addInsetsSource" }.maxOf { it.parameterTypes.size }
+        }
+
+        /** [type] is a WindowInsets.Type; [frame] is in display coordinates, and counts only from an edge. */
+        fun WindowContainerTransaction.addInsets(receiver: Any, owner: IBinder, type: Int, frame: Rect) {
+            when (addsWith) {
+                7 -> addInsetsSource(receiver, owner, 0, type, frame, null, 0)
+                6 -> addInsetsSource(receiver, owner, 0, type, frame, null)
+                else -> addInsetsSource(receiver, owner, 0, type, frame)
+            }
+        }
     }
 }
 

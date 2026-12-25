@@ -3,17 +3,17 @@ package io.github.cfraz89.slipstream
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Rect
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.RemoteException
 import android.os.SystemClock
-import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
 import android.view.Surface
 import io.github.cfraz89.slipstream.aa.AndroidAuto
+import io.github.cfraz89.slipstream.launcher.HomeActivity
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.HomeOverlay
 
@@ -144,15 +144,13 @@ object DeviceDisplay {
         key(context, code, false)
     }
 
-    /** Freeform windows keep apps clear of strips of the display that the launcher draws the bars in. */
-    fun barsInDisplay(context: Context) =
-        context.packageManager.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT) ||
-            Settings.Global.getInt(context.contentResolver, "enable_freeform_support", 0) != 0
+    /** From Android 14, apps take insets for bars the launcher draws over them. */
+    val barsInDisplay = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
 
     /** The overlay and bars over the display just opened, until the result is run. Off the main thread. */
     fun showHome(context: Context, layout: Navbar.Layout): Runnable {
         val watch = Overlay.watch(context)
-        val bars = if (barsInDisplay(context)) BarWindow.show(context, layout) else withoutBars(layout)
+        val bars = if (barsInDisplay) BarWindow.show(context, layout) else withoutBars(context, layout)
         return Runnable {
             bars?.run()
             watch.run()
@@ -160,8 +158,8 @@ object DeviceDisplay {
     }
 
     /** Apps fill the display, whose bars are drawn beside it. */
-    private fun withoutBars(layout: Navbar.Layout): Runnable? {
-        Shell.setBounds(null)
+    private fun withoutBars(context: Context, layout: Navbar.Layout): Runnable? {
+        Shell.setApps(null, ComponentName(context, HomeActivity::class.java))
         val bars = HomeBars.Bars(Shell.displayId ?: return null, Rect(), emptyList(), layout.display)
         val main = Handler(Looper.getMainLooper())
         main.post { HomeBars.current = bars }

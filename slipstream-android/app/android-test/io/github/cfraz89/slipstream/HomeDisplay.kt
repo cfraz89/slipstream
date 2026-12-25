@@ -23,8 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Home on a display opened as a session opens it, from the shell server's display service in this
- * process, [APP] the first favourite. Each test starts on the overlay with no app under it. Needs
- * freeform support.
+ * process, [APP] the first favourite. Each test starts on the overlay with no app under it.
  */
 class HomeDisplay : ExternalResource() {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
@@ -72,7 +71,7 @@ class HomeDisplay : ExternalResource() {
     }
 
     override fun before() {
-        assumeTrue("no freeform support", DeviceDisplay.barsInDisplay(context))
+        assumeTrue("The bars are beside the display", DeviceDisplay.barsInDisplay)
         if (display == null) open()
         // The runner finishes each test's activities.
         waitFor("the last test's home to close") { !closing() }

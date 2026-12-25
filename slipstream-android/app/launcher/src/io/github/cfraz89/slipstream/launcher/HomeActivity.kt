@@ -65,7 +65,7 @@ class HomeActivity : ComponentActivity() {
         const val MODE_MS = 1_800L
         const val MODE_OUT_MS = 400L
         /** The overlay's shade over an app, over one the system can't blur, and over the wallpaper. */
-        const val SHADE = 0.6f
+        const val SHADE = 0.75f
         const val SHADE_UNBLURRED = 0.88f
         const val SHADE_HOME = 0.4f
         val PILL_WIDTH = 560.dp
@@ -350,10 +350,11 @@ class HomeActivity : ComponentActivity() {
         fun place() {
             val expanded = if (flat == null) panel.rect else interpolate(panel.rect, flat, shape)
             background.cornerRadius = panel.corner * (1 - shape) * (1 - collapse)
-            val alpha = lerp(tintAlpha, 255, maxOf(shape, collapse))
+            // The app shows around the grip.
+            val alpha = lerp(lerp(tintAlpha, 255, shape), 0, collapse)
             background.setColor((panel.tint and 0xffffff) or (alpha shl 24))
             // The system blurs under opaque windows too.
-            dialog.window?.setBackgroundBlurRadius(if (alpha == 255) 0 else blur)
+            dialog.window?.setBackgroundBlurRadius(if (alpha == 255 || collapse > 0) 0 else blur)
             val inset = 1f - collapse
             frame.setPadding(
                 ((panel.rect.left - expanded.left) * inset).roundToInt(), ((panel.rect.top - expanded.top) * inset).roundToInt(),

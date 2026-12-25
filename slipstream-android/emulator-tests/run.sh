@@ -69,20 +69,6 @@ app() {
     instrument ${1:+-e class "$pkg.$1"} "$pkg.test/$runner"
 }
 
-# Home's docks need freeform windows, which Android only takes up at boot.
-freeform() {
-    on() { [ "$("$adb" shell settings get global enable_freeform_support | tr -d '\r')" = 1 ]; }
-    on && return
-    "$adb" shell settings put global enable_freeform_support 1
-    # Settings reach disk lazily.
-    sleep 5
-    "$adb" reboot
-    "$adb" wait-for-disconnect
-    "$adb" wait-for-device
-    until [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
-    on || { echo "Freeform support didn't survive the reboot" >&2; return 1; }
-}
-
 "$adb" wait-for-device || exit 1
 api=$("$adb" shell getprop ro.build.version.sdk | tr -d '\r') || exit 1
 echo "Running on Android API $api" >&2
@@ -98,7 +84,6 @@ if [ "$("$adb" shell id -u | tr -d '\r')" = 0 ]; then
     "$adb" wait-for-device
     [ "$("$adb" shell id -u | tr -d '\r')" != 0 ] || { echo "adb is still root" >&2; exit 1; }
 fi
-freeform || exit 1
 # Another app's crash dialog would cover the screen for the rest of the run.
 "$adb" shell settings put global hide_error_dialogs 1
 "$adb" shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null

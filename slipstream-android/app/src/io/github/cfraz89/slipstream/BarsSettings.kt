@@ -681,10 +681,10 @@ class BarsSettings(private val context: Context) {
     private fun Tray(shown: BarWindow.Shown, bar: Navbar.Bar, columns: Int) {
         Heading("Modules") {
             ResetButton {
-                save(modules.copy(held = BarModules.DEFAULT.mapValues { (_, parts) -> parts.filter { it.offered(context) } }))
+                save(modules.copy(held = BarModules.DEFAULT))
             }
         }
-        val parts = modules.available().filter { it.offered(context) }
+        val parts = modules.available()
         val into = if (Kind.NAVBAR in modules.on) Kind.NAVBAR else Kind.STATUS
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (row in parts.chunked(columns)) {
