@@ -181,7 +181,7 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
         if (opened == null || SlipstreamMode.isOn(this) || !AndroidAuto.streaming) return
         val (width, height) = panel ?: return
         val frame = texture?.takeIf { it.isAvailable }?.getBitmap(width, height) ?: return
-        DisplayStills.fromPreview(applicationContext, id, width to height, frame)
+        DisplayStills.fromPreview(applicationContext, DisplayStills.key(this, id, width to height), frame)
     }
 
     /** Not waited on: the relay may be blocked on a frame only this thread delivers. */

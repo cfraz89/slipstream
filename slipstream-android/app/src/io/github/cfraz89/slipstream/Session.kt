@@ -276,9 +276,8 @@ class Session(
     private val still = object : Runnable {
         override fun run() {
             val v = opened ?: return
-            val id = Profiles.currentId(context)
-            val panel = v.viewWidth to v.viewHeight
-            stream?.captureScreen(STILL_SCALE) { DisplayStills.live(context, id, panel, it) }
+            val key = DisplayStills.key(context, Profiles.currentId(context), v.viewWidth to v.viewHeight)
+            stream?.captureScreen(STILL_SCALE) { DisplayStills.live(context, key, it) }
             handler.postDelayed(this, STILL_INTERVAL_MS)
         }
     }

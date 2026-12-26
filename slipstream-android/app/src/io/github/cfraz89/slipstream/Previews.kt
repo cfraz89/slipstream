@@ -105,7 +105,7 @@ object PreviewDisplay {
         val relay = Relay(out, width, height, d, emptyList(), 60)
         LauncherPreview.profile = Profiles.currentId(context)
         val density = ScreenStream.density(context, address, scale)
-        val close = DeviceDisplay.openPreview(context, d.width(), d.height(), density, relay.start())
+        val close = DeviceDisplay.openPreview(context, d.width(), d.height(), density, relay)
         if (close == null) {
             relay.stop()
             LauncherPreview.profile = null
@@ -447,8 +447,8 @@ object DisplayStills {
     /** Bumped per still, so readers recompose. */
     private val versions = mutableStateMapOf<String, Int>()
 
-    /** Per mode, which draw different screens. */
-    private fun key(context: Context, id: String, panel: Pair<Int, Int>): String {
+    /** Per mode, which draw different screens. Taken ahead of a capture, as the mode may change during one. */
+    fun key(context: Context, id: String, panel: Pair<Int, Int>): String {
         val mode = if (SlipstreamMode.isOn(ProfileContext(context, id))) "" else AA_SUFFIX
         return "$id$mode@${panel.first}x${panel.second}"
     }
@@ -474,8 +474,7 @@ object DisplayStills {
         dir(context).listFiles()?.filter { ours(it.name) }?.forEach { it.delete() }
     }
 
-    private fun keep(context: Context, id: String, panel: Pair<Int, Int>, still: Bitmap) {
-        val key = key(context, id, panel)
+    private fun keep(context: Context, key: String, still: Bitmap) {
         taken[key] = still
         versions[key] = (versions[key] ?: 0) + 1
         val f = file(context, key)
@@ -483,7 +482,7 @@ object DisplayStills {
             f.parentFile?.mkdirs()
             f.outputStream().use { still.compress(Bitmap.CompressFormat.WEBP_LOSSY, 85, it) }
         } catch (e: IOException) {
-            Log.w(TAG, "Couldn't save the still of $id", e)
+            Log.w(TAG, "Couldn't save the still $key", e)
         }
     }
 
@@ -499,14 +498,14 @@ object DisplayStills {
     }
 
     /** From the device's stream. Doesn't block. */
-    fun live(context: Context, id: String, panel: Pair<Int, Int>, still: Bitmap) {
-        executor.execute { keep(context, id, panel, still) }
+    fun live(context: Context, key: String, still: Bitmap) {
+        executor.execute { keep(context, key, still) }
     }
 
     /** From a full-size frame of a live preview. Doesn't block. */
-    fun fromPreview(context: Context, id: String, panel: Pair<Int, Int>, frame: Bitmap) {
+    fun fromPreview(context: Context, key: String, frame: Bitmap) {
         executor.execute {
-            keep(context, id, panel, Bitmap.createScaledBitmap(frame, panel.first / SCALE, panel.second / SCALE, true))
+            keep(context, key, Bitmap.createScaledBitmap(frame, frame.width / SCALE, frame.height / SCALE, true))
             frame.recycle()
         }
     }
@@ -515,9 +514,10 @@ object DisplayStills {
     fun take(context: Context, id: String, panel: Pair<Int, Int>): Bitmap? {
         cancelled = false
         Log.i(TAG, "Taking $id")
+        val key = key(context, id, panel)
         // Open to close on the display's worker, so a full preview opens only after.
         val still = PreviewDisplay.worker.submit<Bitmap?> { capture(context, id, panel) }.get()
-        still?.let { keep(context, id, panel, it) }
+        still?.let { keep(context, key, it) }
         return still
     }
 
