@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
@@ -33,7 +34,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import io.github.cfraz89.slipstream.aa.AaPicture
 import io.github.cfraz89.slipstream.ui.R as UiR
 import androidx.compose.ui.text.style.TextAlign
 import kotlin.coroutines.resume
@@ -82,6 +85,18 @@ fun DeviceDisplaySettings(context: Context, device: KnownDevice) {
         supportingContent = { ScaleField(scale, MIN..MAX, STEP) { scale = it } },
         colors = ListItemDefaults.onCard(),
     ) { Text("Scale") }
+
+    val density = ScreenStream.density(context, address, scale)
+    val noKeyboard = !SlipstreamMode.isOn(profile) &&
+        device.screen?.let { (width, height) -> !AaPicture.of(width, height).hasKeyboard(density) } == true
+    if (noKeyboard) {
+        ListItem(
+            leadingContent = {
+                Icon(painterResource(UiR.drawable.ic_sl_warning), "Warning", tint = MaterialTheme.colorScheme.tertiary)
+            },
+            colors = ListItemDefaults.onCard(),
+        ) { Text("Android Auto will not display keyboard at this scale") }
+    }
 
     VideoInsetsRow(address) {}
 }

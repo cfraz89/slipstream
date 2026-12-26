@@ -162,6 +162,12 @@ The process restart check does not exercise a phone reboot.
 - [x] An app that won't take its bounds is asked 8 times in a row, then every 5 s. [AttemptsTest]
 - [x] Every 5 s a session logs frame rates, touches lost or slow, task resizes, heat and free
   memory, to Sentry too where reports are on. [StreamStatsTest], [ServerStatsTest]
+- [x] At scale 1 Android Auto has a keyboard on any device. [AaPictureTest]
+- [ ] **Android Auto keyboard** Tap Search in Maps at scale 1. The keyboard opens on the device.
+  Repeat in the preview, where touches land where they're drawn. Raise the scale until it's too
+  large for the keyboard. The device's settings warn, in Android Auto mode only.
+- [ ] **Preview after a mode change** Switch a profile to Android Auto as its settings open. Its
+  preview doesn't show Slipstream's home.
 - [ ] **Two devices** Check each nearby device has its own button and each disabled device
   has a separate notification. Act on one and check the other stays available.
 - [ ] **Phone and device** Connect, verify live video and input, disconnect and reconnect.
@@ -183,6 +189,7 @@ The process restart check does not exercise a phone reboot.
 [HomeLayoutTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeLayoutTest.kt
 [HomeNavigationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeNavigationTest.kt
 [HomeStateTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeStateTest.kt
+[AaPictureTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/aa/AaPictureTest.kt
 [LoadableTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/LoadableTest.kt
 [NavbarLookTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NavbarLookTest.kt
 [NearbyDevicesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NearbyDevicesTest.kt
