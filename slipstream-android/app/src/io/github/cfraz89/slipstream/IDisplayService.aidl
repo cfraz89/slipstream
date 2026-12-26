@@ -17,8 +17,11 @@ interface IDisplayService {
     void release() = 4;
 
 
-    /** The phone's Bluetooth address, which apps aren't given. */
+    /** The phone's Bluetooth address as the settings have it, which apps aren't given. */
     String bluetoothAddress() = 6;
+
+    /** As the Bluetooth service has it, or null. */
+    String adapterAddress() = 53;
 
     /** Grant {@code pkg} these runtime permissions. */
     void grant(String pkg, in String[] permissions) = 7;

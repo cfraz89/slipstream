@@ -835,6 +835,13 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     override fun bluetoothAddress(): String =
         run("settings", "get", "secure", "bluetooth_address").trim()
 
+    override fun adapterAddress(): String? = try {
+        shellAdapter()?.address
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "Couldn't read the adapter's address", e)
+        null
+    }
+
     override fun grant(pkg: String, permissions: Array<String>) {
         for (permission in permissions) run("pm", "grant", pkg, permission)
     }

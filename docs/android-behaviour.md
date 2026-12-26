@@ -156,6 +156,10 @@ The process restart check does not exercise a phone reboot.
 - [ ] **Device that can't sign** A device that answers the authentication challenge with an empty
   signature still connects if it sends its Wi-Fi details. After 10 s without them, or if it drops
   the link, the failed authentication error shows and it isn't reconnected until Retry.
+- [x] The device is told the phone's real Bluetooth address, from the Bluetooth service, the
+  settings or the last one read, whichever has it. A placeholder counts as not having it.
+  [PhoneAddressTest]
+- [ ] Without a real address, a failed authentication says the address couldn't be read.
 - [x] Available emulator encoders produce frames and exercise format fallback. [EncoderTest]
 - [x] From Android 14, apps on the device's display keep drawing with the phone asleep, its
   always-on display included. [FrameRateTest]
@@ -192,6 +196,7 @@ The process restart check does not exercise a phone reboot.
 [PressesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PressesTest.kt
 [RefreshedTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/RefreshedTest.kt
 [RemoteDimTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/RemoteDimTest.kt
+[PhoneAddressTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PhoneAddressTest.kt
 [RemoteScreenTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/RemoteScreenTest.kt
 [ServerTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ServerTest.kt
 [SetupTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupTest.kt

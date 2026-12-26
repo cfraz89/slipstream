@@ -332,8 +332,9 @@ object Shell {
         }
     }
 
-    fun bluetoothAddress(): String? =
-        withService(null) { s -> s.bluetoothAddress()?.takeIf { MAC.matches(it) } }
+    fun bluetoothAddress(): String? = withService(null) { it.bluetoothAddress() }
+
+    fun adapterAddress(): String? = withService(null) { it.adapterAddress() }
 
     /** Grants permissions without prompting. Blocks. */
     fun setUp(pkg: String, permissions: Array<String>, notificationListener: String?) {

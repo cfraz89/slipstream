@@ -318,10 +318,8 @@ class Bluetooth(
 
     fun name(): String? = adapter.name
 
-    fun address(): String? = BluetoothAddress.read(context) ?: run {
-        Log.w(TAG, "No Bluetooth address from the shell server; the device gets a placeholder")
-        adapter.address
-    }
+    /** What apps get for the phone's address. */
+    fun placeholderAddress(): String? = adapter.address
 
     /** Re-registers whenever the adapter comes back. */
     private fun listen(uuid: UUID, name: String, onAccept: (BluetoothSocket) -> Unit) {

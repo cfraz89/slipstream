@@ -540,9 +540,15 @@ class SlipstreamService : Service() {
         holdScanning()
         status("Connecting to ${shown(device)}")
         Profiles.connecting(this, device.address, name(device))
+        val address = BluetoothAddress.read(this)
+        Reports.log("Phone's Bluetooth address: ${address.summary()}")
         val started = Session(this, handler, socket, wifi, { status(it) }, ::promote) { ended ->
             if (session !== ended) return@Session
-            val unauthenticated = "${shown(device)} failed CarPlay authentication".takeIf { ended.unauthenticated }
+            val unauthenticated = when {
+                !ended.unauthenticated -> null
+                address.real == null -> "${shown(device)} refused CarPlay: couldn't read this phone's Bluetooth address"
+                else -> "${shown(device)} failed CarPlay authentication"
+            }
             if (!ended.streamed && ended.error != null && ended.error != STOPPED) {
                 PhoneRemoteActivity.failed(unauthenticated ?: ended.failure ?: "Couldn't connect to ${shown(device)}")
             }
@@ -571,7 +577,7 @@ class SlipstreamService : Service() {
         sessionDevice = device
         show()
         try {
-            started.start(bluetooth.name(), bluetooth.address(), codec())
+            started.start(bluetooth.name(), address.real ?: bluetooth.placeholderAddress(), codec())
         } catch (e: IOException) {
             Log.e(TAG, "Could not start a session", e)
             PhoneRemoteActivity.failed("Couldn't connect to ${shown(device)}")
