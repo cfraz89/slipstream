@@ -75,6 +75,7 @@ import androidx.navigation.navArgument
 import androidx.compose.animation.core.EaseInCubic
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
@@ -251,14 +252,16 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         modifier: Modifier = Modifier,
         builder: NavGraphBuilder.() -> Unit,
     ) {
+        val slide = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+        val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
         NavHost(
             controller,
             startDestination = start,
             modifier = modifier,
-            enterTransition = { slideInHorizontally { it } + fadeIn() },
-            exitTransition = { slideOutHorizontally { -it / 4 } + fadeOut() },
-            popEnterTransition = { slideInHorizontally { -it / 4 } + fadeIn() },
-            popExitTransition = { slideOutHorizontally { it } + fadeOut() },
+            enterTransition = { slideInHorizontally(slide) { it } + fadeIn(fade) },
+            exitTransition = { slideOutHorizontally(slide) { -it / 4 } + fadeOut(fade) },
+            popEnterTransition = { slideInHorizontally(slide) { -it / 4 } + fadeIn(fade) },
+            popExitTransition = { slideOutHorizontally(slide) { it } + fadeOut(fade) },
             // Seeked by gesture progress: shrinks early, moves mostly after release.
             predictivePopEnterTransition = { edge ->
                 scaleIn(tween(easing = EaseInCubic), 0.9f) +
@@ -351,16 +354,16 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                             Modifier
                                 .fillMaxSize()
                                 .verticalScroll(scrolls.getValue(shown))
-                                .padding(top = 8.dp, bottom = 96.dp),
+                                .padding(start = pageMargin, end = pageMargin, top = pageMargin, bottom = 96.dp),
                         ) {
                             TabContent(shown, devices)
                         } }
                     }
                     androidx.compose.animation.AnimatedVisibility(
                         pager.currentPage == SettingsTab.PROFILES.ordinal,
-                        Modifier.align(Alignment.BottomEnd).padding(16.dp),
-                        enter = scaleIn() + fadeIn(),
-                        exit = scaleOut() + fadeOut(),
+                        Modifier.align(Alignment.BottomEnd).padding(pageMargin),
+                        enter = scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                        exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                     ) {
                         ExtendedFloatingActionButton(
                             { Text("Add profile") },
@@ -380,13 +383,13 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         when (shown) {
             SettingsTab.DEVICES -> if (devices.isEmpty()) NoDevices() else {
                 TabNote("Devices that we have paired with. Pair a new device from the home screen.")
-                DevicesList(devices) { openDevice(it) }
+                SegmentedList { DevicesList(devices) { openDevice(it) } }
             }
             SettingsTab.PROFILES -> {
                 TabNote("The settings used for assigned devices.")
-                ProfilesList(this@SettingsActivity) { openProfile(it) }
+                SegmentedList { ProfilesList(this@SettingsActivity) { openProfile(it) } }
             }
-            SettingsTab.HELP -> HelpCard()
+            SettingsTab.HELP -> SegmentedList { HelpRows() }
         }
     }
 
@@ -396,7 +399,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             text,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+            modifier = Modifier.padding(bottom = HEADING_GAP),
         )
     }
 
@@ -444,7 +447,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                 SharedTransitionLayout(Modifier.weight(1f)) {
                     SlidingNavHost(inner, MENU) {
                         composable(MENU) {
-                            MenuPage(id, PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)) { profile, isDefault ->
+                            MenuPage(id, PaddingValues(start = pageMargin, end = pageMargin, top = 8.dp, bottom = 24.dp)) { profile, isDefault ->
                                 ModeCard()
                                 Previews(profile.id, null, Modifier.padding(vertical = 8.dp), page = this@composable)
                                 if (!isDefault) ProfileIdentity(this@SettingsActivity, profile, onRenamed = { title = it })
@@ -463,7 +466,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     @Composable
     private fun MenuPage(
         id: String,
-        padding: PaddingValues = PaddingValues(PAGE_MARGIN),
+        padding: PaddingValues = PaddingValues(pageMargin),
         content: @Composable ColumnScope.(Profile, Boolean) -> Unit,
     ) {
         val scroll = rememberScrollState()
@@ -498,7 +501,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                         id, section, Modifier.padding(horizontal = 24.dp), page,
                         bars = bars, editingBars = tool == Editor.BARS, draft = draft, thumbnail = thumbnail,
                     )
-                    Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp)) {
+                    Box(Modifier.align(Alignment.BottomEnd).padding(end = pageMargin)) {
                         Tooltipped("Preview") {
                             SmallFloatingActionButton({
                                 when (section) {
@@ -528,7 +531,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                             RemoteEditor({ draft = it }) { revision++ }
                         }
                         Editor.DISPLAY -> MenuPage(id) { _, _ ->
-                            SectionCard(MaterialTheme.colorScheme.surfaceContainer) { RemoteDim.SettingsRows { revision++ } }
+                            SegmentedList { RemoteDim.SettingsRows { revision++ } }
                         }
                     }
                 }
@@ -677,7 +680,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     }
 
     @Composable
-    private fun HelpCard() {
+    private fun HelpRows() {
         val context = this
         ListItem(
             onClick = {
@@ -686,18 +689,24 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             },
             leadingContent = { GlyphBadge(R.drawable.ic_sl_bug) },
             supportingContent = { Text("Send details and logs of an issue") },
+            shapes = ListItemDefaults.segmentShapes(),
+            colors = ListItemDefaults.segmentColors(),
         ) { Text("Report an issue") }
         ListItem(
             onClick = { nav?.navigate(LOGGING) },
             leadingContent = { GlyphBadge(R.drawable.ic_sl_logs) },
             supportingContent = { Text(if (Logging.on(context)) "On, up to ${Logging.maxMb(context)} MB" else "Off") },
             trailingContent = { Chevron() },
+            shapes = ListItemDefaults.segmentShapes(),
+            colors = ListItemDefaults.segmentColors(),
         ) { Text("Logging") }
         ListItem(
             onClick = { nav?.navigate(UPDATES) },
             leadingContent = { GlyphBadge(R.drawable.ic_sl_update) },
             supportingContent = { Text("${Updates.channel(context).label} · ${Updates.label(context)}") },
             trailingContent = { Chevron() },
+            shapes = ListItemDefaults.segmentShapes(),
+            colors = ListItemDefaults.segmentColors(),
         ) { Text("Updates") }
         if (Reports.configured(context)) {
             val reports = Profiles.global(context).getBoolean(Reports.PREF, true)
@@ -711,6 +720,8 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                 leadingContent = { GlyphBadge(R.drawable.ic_sl_shield) },
                 supportingContent = { Text("Forward crash reports to Sentry") },
                 trailingContent = { RowSwitch(reports) },
+                shapes = ListItemDefaults.segmentShapes(),
+                colors = ListItemDefaults.segmentColors(),
             ) { Text("Send crash reports") }
         }
     }
@@ -751,7 +762,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                 )
             }
             Spacer(Modifier.height(16.dp))
-            SectionCard(card) {
+            SegmentedList {
                 val checked = release
                 val (headline, supporting) = when (checked) {
                     Loadable.Loading -> "Checking" to "On ${channel.label}"
@@ -771,7 +782,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                             }
                         }
                     },
-                    colors = ListItemDefaults.onCard(),
+                    shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(),
                 ) { Text(headline) }
             }
         }
@@ -801,15 +812,15 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             val on = Logging.on(context)
             Page({ TopBar("Logging", ::back) }, rememberScrollState()) {
                 TabNote("Logs stay on this phone, and go with issue reports you send.")
-                SectionCard(card) {
+                SegmentedList {
                     ListItem(
                         checked = on,
                         onCheckedChange = { change { Logging.setOn(context, it) } },
                         leadingContent = { GlyphBadge(R.drawable.ic_sl_logs) },
                         trailingContent = { RowSwitch(on) },
-                        colors = ListItemDefaults.onCard(),
+                        shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(),
                     ) { Text("Keep logs") }
-                    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
+                    Column(Modifier.segment().padding(16.dp)) {
                         Text(
                             "Max size",
                             Modifier.padding(bottom = 8.dp),
@@ -825,7 +836,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                     }
                 }
                 Spacer(Modifier.height(16.dp))
-                SectionCard(card) {
+                SegmentedList {
                     ListItem(
                         onClick = { confirming = true },
                         leadingContent = { GlyphBadge(R.drawable.ic_sl_delete) },
@@ -834,7 +845,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                                 Text("${Formatter.formatShortFileSize(context, it)} used")
                             }
                         },
-                        colors = ListItemDefaults.onCard(),
+                        shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(),
                     ) { Text("Clear logs") }
                 }
             }
@@ -871,9 +882,9 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                 Text(
                     "Provide as much detail as possible, I'll do my best to address your issue.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    modifier = Modifier.padding(bottom = 16.dp),
                 )
-                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     OutlinedTextField(
                         title, { title = it },
                         label = { Text("Title") },
@@ -886,15 +897,17 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                         minLines = 10,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    ListItem(
-                        checked = video,
-                        onCheckedChange = { video = it },
-                        supportingContent = {
-                            Text("The first seconds of the last few sessions, as sent to the device. Shows what was on screen.")
-                        },
-                        trailingContent = { RowSwitch(video) },
-                        colors = ListItemDefaults.onCard(),
-                    ) { Text("Include video") }
+                    SegmentedList {
+                        ListItem(
+                            checked = video,
+                            onCheckedChange = { video = it },
+                            supportingContent = {
+                                Text("The first seconds of the last few sessions, as sent to the device. Shows what was on screen.")
+                            },
+                            trailingContent = { RowSwitch(video) },
+                            shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(),
+                        ) { Text("Include video") }
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         if (upload) TextButton(onClick = { send(true) }) { Text("Email") }
                         Spacer(Modifier.width(8.dp))

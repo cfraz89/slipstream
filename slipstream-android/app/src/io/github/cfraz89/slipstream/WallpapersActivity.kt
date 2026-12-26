@@ -76,7 +76,7 @@ fun WallpaperEditor(context: Context) {
             LazyVerticalGrid(
                 GridCells.Adaptive(160.dp),
                 Modifier.weight(1f),
-                contentPadding = PaddingValues(start = PAGE_MARGIN, end = PAGE_MARGIN, top = PAGE_MARGIN, bottom = 96.dp),
+                contentPadding = PaddingValues(start = pageMargin, end = pageMargin, top = pageMargin, bottom = 96.dp),
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
             ) {
@@ -108,7 +108,7 @@ fun WallpaperEditor(context: Context) {
                 val pick = Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
                 add.launch(Intent.createChooser(pick, "Add wallpaper"))
             },
-            Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            Modifier.align(Alignment.BottomEnd).padding(pageMargin),
             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
         )

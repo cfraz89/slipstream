@@ -7,9 +7,8 @@ import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,7 +69,6 @@ class PreviewZoom(private val activity: ComponentActivity, private val origin: O
     private enum class Stage { OPEN, CLOSING, CLOSED }
 
     companion object {
-        private const val ZOOM_MS = 350
         private val CORNER = 12.dp
 
         /** For the activity being started. In memory, as its image is too big for an intent. */
@@ -91,7 +89,7 @@ class PreviewZoom(private val activity: ComponentActivity, private val origin: O
     val image get() = origin?.image
 
     /** 0 at the thumbnail, 1 at full size. */
-    val fraction get() = progress.value
+    val fraction get() = progress.value.coerceIn(0f, 1f)
 
     init {
         // No frames to animate with once stopped.
@@ -110,7 +108,8 @@ class PreviewZoom(private val activity: ComponentActivity, private val origin: O
                 return@graphicsLayer
             }
             val from = origin.bounds
-            val at = lerp(from, to, fraction)
+            // Only its place may overshoot.
+            val at = lerp(from, to, progress.value)
             transformOrigin = TransformOrigin(0f, 0f)
             scaleX = at.width / to.width
             scaleY = at.height / to.height
@@ -124,11 +123,12 @@ class PreviewZoom(private val activity: ComponentActivity, private val origin: O
     @Composable
     fun Animate() {
         BackHandler(origin != null) { activity.finish() }
+        val motion = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
         LaunchedEffect(stage) {
             when (stage) {
-                Stage.OPEN -> progress.animateTo(1f, tween(ZOOM_MS, easing = FastOutSlowInEasing))
+                Stage.OPEN -> progress.animateTo(1f, motion)
                 Stage.CLOSING -> {
-                    progress.animateTo(0f, tween(ZOOM_MS, easing = FastOutSlowInEasing))
+                    progress.animateTo(0f, motion)
                     closed()
                 }
                 Stage.CLOSED -> {}

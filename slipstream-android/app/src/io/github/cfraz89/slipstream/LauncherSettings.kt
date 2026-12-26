@@ -24,9 +24,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -167,7 +165,7 @@ private fun LayoutCard(context: Context, aspect: Float, sides: List<String?>, on
 }
 
 private val RULE = 36.dp
-private val RULE_GAP = 6.dp
+private val RULE_GAP = 8.dp
 private val HANDLE_TOUCH = 32.dp
 
 @Composable
@@ -202,7 +200,7 @@ private fun LayoutPreview(
     // The handle's unstepped share while held.
     var dragging by remember { mutableStateOf<Float?>(null) }
     val step = dragging?.let(SplitLayout::nearest) ?: layout.share
-    val share by animateFloatAsState(step, spring(stiffness = Spring.StiffnessMediumLow), label = "share")
+    val share by animateFloatAsState(step, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "share")
     val current by rememberUpdatedState(layout.share)
     val resize by rememberUpdatedState(onResize)
     BoxWithConstraints(modifier.clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHighest)) {
@@ -303,7 +301,7 @@ private fun ColumnScope.SideContent(value: String?) {
         app != null -> PictureBadge(remember(app) { app.loadIcon(pm) })
         else -> Icon(painterResource(UiR.drawable.ic_sl_add), null, Modifier.size(32.dp), tint = colors.primary)
     }
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(8.dp))
     val style = MaterialTheme.typography.labelLarge
     BasicText(
         when {
@@ -342,7 +340,7 @@ internal fun Modifier.dashedOutline(color: Color, corner: Dp) = drawBehind {
 private fun WidgetSettingsList(context: Context, panel: Prefs.Panel) {
     // Bumped on a change, as settings are read straight from prefs.
     var changes by remember { mutableIntStateOf(0) }
-    Column {
+    SegmentedList {
         key(changes) {
             for (setting in panel.settings) {
                 when (setting) {
@@ -352,7 +350,8 @@ private fun WidgetSettingsList(context: Context, panel: Prefs.Panel) {
                             checked = on,
                             onCheckedChange = { setting.set(context, it); changes++ },
                             trailingContent = { RowSwitch(on) },
-                            colors = ListItemDefaults.onCard(),
+                            shapes = ListItemDefaults.segmentShapes(),
+                            colors = ListItemDefaults.segmentColors(),
                         ) { Text(setting.title) }
                     }
                 }

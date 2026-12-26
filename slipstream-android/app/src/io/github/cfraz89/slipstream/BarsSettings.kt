@@ -4,13 +4,11 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Rect
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -87,6 +85,7 @@ import io.github.cfraz89.slipstream.launcher.Prefs
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import io.github.cfraz89.slipstream.launcher.Wallpapers
 import io.github.cfraz89.slipstream.ui.R
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -304,7 +303,7 @@ class BarsSettings(private val context: Context) {
 
     @Composable
     fun Editor(panel: Pair<Int, Int>) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(PAGE_MARGIN)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pageMargin)) {
             Workspace(panel)
         }
     }
@@ -352,7 +351,7 @@ class BarsSettings(private val context: Context) {
                     Modifier.offset { IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) }
                         .offset((-52).dp, (-72).dp).width(104.dp)
                         .background(if (remove) MaterialTheme.colorScheme.error else Color(Navbar.BACKGROUND), RoundedCornerShape(16.dp))
-                        .padding(6.dp),
+                        .padding(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Sample(shown, bar, held.slot.part, Modifier.fillMaxWidth().height(32.dp))
@@ -424,13 +423,15 @@ class BarsSettings(private val context: Context) {
                 selection++
             }
             val pulse = remember { Animatable(0f) }
+            val motion = MaterialTheme.motionScheme
             LaunchedEffect(selection, moving != null) {
                 if (selection == 0 || moving != null) {
                     pulse.snapTo(0f)
                 } else {
                     pulse.snapTo(0.6f)
-                    pulse.animateTo(1f, tween(150))
-                    pulse.animateTo(0f, tween(350, delayMillis = 350))
+                    pulse.animateTo(1f, motion.fastEffectsSpec())
+                    delay(350)
+                    pulse.animateTo(0f, motion.slowEffectsSpec())
                 }
             }
             val autoWidth = 144.dp
@@ -447,7 +448,7 @@ class BarsSettings(private val context: Context) {
             }
             val point by animateOffsetAsState(
                 destination,
-                if (moving == null) spring(dampingRatio = 1f) else snap(),
+                if (moving == null) motion.defaultSpatialSpec() else snap(),
                 label = "navbar position",
             )
             val handle = centre + Offset(point.x * reach.x, point.y * reach.y)
@@ -571,7 +572,7 @@ class BarsSettings(private val context: Context) {
                     contentAlignment = Alignment.Center,
                 ) {
                     val tint = if (selected) colors.onPrimary else colors.primary
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(R.drawable.ic_sl_bar_auto), null, Modifier.size(20.dp), tint = tint)
                         Text(
                             if (selected) "Auto · ${placed.title}" else Navbar.Edge.AUTO.title,
@@ -796,10 +797,10 @@ class BarsSettings(private val context: Context) {
                         Column(
                             Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainer)
-                                .lift(Slot(part)).clickable { save(modules.with(into, modules.shown(into) + part)) }.padding(6.dp),
+                                .lift(Slot(part)).clickable { save(modules.with(into, modules.shown(into) + part)) }.padding(8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Box(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(10.dp)).background(Color(Navbar.BACKGROUND))) {
+                            Box(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(8.dp)).background(Color(Navbar.BACKGROUND))) {
                                 Sample(shown, bar, part, Modifier.fillMaxSize().padding(end = 16.dp))
                                 Icon(
                                     painterResource(R.drawable.ic_sl_add), "Add",
@@ -832,7 +833,7 @@ class BarsSettings(private val context: Context) {
             }
             val scale = minOf(constraints.maxWidth / width, constraints.maxHeight / height)
             if (part == Navbar.Part.SPACER) {
-                Box(Modifier.fillMaxSize().padding(6.dp).border(1.dp, Color.Gray, RoundedCornerShape(8.dp)))
+                Box(Modifier.fillMaxSize().padding(8.dp).border(1.dp, Color.Gray, RoundedCornerShape(8.dp)))
             } else if (part == Navbar.Part.TASKBAR && remember { ShortcutStore.all(context).isEmpty() }) {
                 Icon(painterResource(R.drawable.ic_sl_shortcuts), null, tint = Color.White)
             } else if (part == Navbar.Part.TEMPERATURE && shown.temperature == null) {
