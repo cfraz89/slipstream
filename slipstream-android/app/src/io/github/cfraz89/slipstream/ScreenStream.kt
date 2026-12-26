@@ -64,7 +64,7 @@ class ScreenStream(
         const val SAMPLE_PREFIX = "stream-"
 
         /** The session's stream is on a software encoder because the hardware ones refused it. */
-        var softwareFallback by mutableStateOf(false)
+        var softwareFallback by shared { mutableStateOf(false) }
             private set
 
         /** Percent of the automatic density. */

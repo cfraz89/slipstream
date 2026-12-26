@@ -145,9 +145,9 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     override val editingProfile: String? get() = if (preview) intent.getStringExtra(Profiles.EXTRA_PROFILE) else null
 
     companion object {
-        var connected by mutableStateOf(false)
+        var connected by shared { mutableStateOf(false) }
         /** The last thing that went wrong, a connection say, shown a while. */
-        var failure by mutableStateOf<Failure?>(null)
+        var failure by shared { mutableStateOf<Failure?>(null) }
             private set
 
         class Failure(val message: String, val atUptimeMs: Long)
