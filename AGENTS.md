@@ -38,7 +38,15 @@ The CarPlay screen we connect to is a device, not a head unit; the phone is the 
 iAP2 code, where it's the accessory and the device is us, and Android Auto's head unit server.
 
 ## Layout and design
-The phone app follows Material 3. Match the neighbouring screens before inventing anything:
+The phone app follows Material 3 Expressive, not baseline Material 3. Match the neighbouring screens
+before inventing anything:
+- Where Material has an expressive component, use it over the baseline one or a hand-made one:
+  connected button groups (`ConnectedChoice`) over segmented buttons, the expressive loading
+  indicator (`LoadableViews.kt`) over a spinner. Check the current guidelines and the `material3`
+  version in `libs.versions.toml` rather than going from memory.
+- Motion is springs from `MotionScheme.expressive()`, not fixed-length tweens, unless it has to keep
+  time with something else. Emphasis comes from shape, size and colour, kept for what matters most
+  on the screen.
 - `PAGE_MARGIN` (16dp) around every page's and tab's content, and between a heading or note and what
   it's for. 24dp between sections. Other gaps are multiples of 4dp, and 8dp between sibling items.
 - Things that belong together sit closer than things that don't: a note is nearer its title than
