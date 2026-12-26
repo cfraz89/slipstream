@@ -162,12 +162,23 @@ The process restart check does not exercise a phone reboot.
 - [ ] **Device that can't sign** A device that answers the authentication challenge with an empty
   signature still connects if it sends its Wi-Fi details. After 10 s without them, or if it drops
   the link, the failed authentication error shows and it isn't reconnected until Retry.
+- [x] The phone's Wi-Fi switches over to the device's. Where Android won't let the shell do that, as
+  on 13 and 14, Slipstream joins alongside the phone's network and Android asks to approve it.
+  [PrimaryJoinTest], [AccessoryWifiTest]
+- [ ] **Android 13 or 14 phone and device** The approval shows on the first connection only, and
+  video holds up with both networks connected.
 - [x] Available emulator encoders produce frames and exercise format fallback. [EncoderTest]
 - [x] From Android 14, apps on the device's display keep drawing with the phone asleep, its
   always-on display included. [FrameRateTest]
 - [x] An app that won't take its bounds is asked 8 times in a row, then every 5 s. [AttemptsTest]
 - [x] Every 5 s a session logs frame rates, touches lost or slow, task resizes, heat and free
   memory, to Sentry too where reports are on. [StreamStatsTest], [ServerStatsTest]
+- [x] At scale 1 Android Auto has a keyboard on any device. [AaPictureTest]
+- [ ] **Android Auto keyboard** Tap Search in Maps at scale 1. The keyboard opens on the device.
+  Repeat in the preview, where touches land where they're drawn. Raise the scale until it's too
+  large for the keyboard. The device's settings warn, in Android Auto mode only.
+- [ ] **Preview after a mode change** Switch a profile to Android Auto as its settings open. Its
+  preview doesn't show Slipstream's home.
 - [ ] **Two devices** Check each nearby device has its own button and each disabled device
   has a separate notification. Act on one and check the other stays available.
 - [ ] **Phone and device** Connect, verify live video and input, disconnect and reconnect.
@@ -191,12 +202,15 @@ The process restart check does not exercise a phone reboot.
 [HomeLayoutTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeLayoutTest.kt
 [HomeNavigationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeNavigationTest.kt
 [HomeStateTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeStateTest.kt
+[AaPictureTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/aa/AaPictureTest.kt
 [LoadableTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/LoadableTest.kt
 [NavbarLookTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NavbarLookTest.kt
 [NearbyDevicesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NearbyDevicesTest.kt
 [NoticeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NoticeTest.kt
 [PairingTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PairingTest.kt
 [PhoneRemoteTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PhoneRemoteTest.kt
+[AccessoryWifiTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/AccessoryWifiTest.kt
+[PrimaryJoinTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PrimaryJoinTest.kt
 [PressesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PressesTest.kt
 [RefreshedTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/RefreshedTest.kt
 [RemoteDimTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/RemoteDimTest.kt
