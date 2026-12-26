@@ -72,7 +72,7 @@ private class Favourites(private val context: android.content.Context) {
             }
         }
         Box(Modifier.fillMaxSize()) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(PAGE_MARGIN)) {
                 HeadingNote("Shown on home in this order. Drag to reorder, swipe away to remove.")
                 if (shortcuts.isNotEmpty()) SectionCard(MaterialTheme.colorScheme.surfaceContainer) { List() }
                 // Clear of the button.

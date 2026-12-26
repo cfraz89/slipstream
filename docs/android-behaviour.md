@@ -106,16 +106,14 @@ The process restart check does not exercise a phone reboot.
 
 ## Immersive
 
-- [x] An immersive fullscreen app with grips enabled collapses the unfocused, unrevealed bar.
-  Disabling grips prevents collapse. [NavbarLookTest]
+- [x] An immersive fullscreen app collapses the unfocused, unrevealed bar. [NavbarLookTest]
 - [x] The status bar hides with the navbar and leaves no grip. A swipe from the navbar's grip or
   down from the top shows both. [NavbarTouchTest]
 - [x] On each edge, a swipe may start up to 32 dp inward of the grip and must travel 40 dp
   inward. Short, outward and sideways motion fail. The reveal lasts 5 s from the last use.
   [HomeLayoutTest]
-- [ ] **Device** With Ignore immersive off, tap the centred grip and swipe from each edge.
-  The bar must overlay the app without resizing it. With Ignore immersive on, check the app
-  stays clear of the bar and the bar never hides.
+- [ ] **Device** Tap the centred grip and swipe from each edge. The bar must overlay the app
+  without resizing it.
 
 ## Home layout and docks
 

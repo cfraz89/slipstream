@@ -156,7 +156,7 @@ object BarWindow {
             .map { if (it.full) HomeBars.Side(it.index, Rect(apps), 0, it.value, full = true) else it }
         val full = split.any { it.full }
         val whole = Rect(0, 0, view.width(), view.height())
-        val collapses = layout.bars.isNotEmpty() && !Navbar.ignoresImmersive(context)
+        val collapses = layout.bars.isNotEmpty()
         val grip = layout.bar?.takeIf { collapses }
             ?.let { Navbar.grip(context, it, view).apply { offset(-view.left, -view.top) } }
         val immersive = if (!collapses) null else Rect(whole).apply {

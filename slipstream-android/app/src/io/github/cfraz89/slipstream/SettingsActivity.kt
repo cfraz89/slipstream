@@ -51,6 +51,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import android.text.format.Formatter
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +59,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.Image
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -432,18 +434,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                 key(revision, id) { Profiles.all(this@SettingsActivity).firstOrNull { it.id == id }?.let { profile ->
                     val isDefault = Profiles.default(this@SettingsActivity).id == profile.id
                     if (section != null) {
-                        TopBar(section.title, ::up, subtitle = profile.name) {
-                            val preview: (() -> Unit)? = when (section) {
-                                Section.UI -> { -> previewDisplay(profile.id) }
-                                Section.REMOTE -> { -> previewPhone(profile.id) }
-                                else -> null
-                            }
-                            preview?.let {
-                                Tooltipped("Preview") {
-                                    IconButton(it) { Icon(painterResource(R.drawable.ic_sl_preview), "Preview") }
-                                }
-                            }
-                        }
+                        TopBar(section.title, ::up, subtitle = profile.name)
                     } else {
                         TopBar(if (isDefault) profile.name else title.ifBlank { profile.name }, ::up) {
                             if (!isDefault) DeleteProfileButton(this@SettingsActivity, profile, ::back)
@@ -453,7 +444,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                 SharedTransitionLayout(Modifier.weight(1f)) {
                     SlidingNavHost(inner, MENU) {
                         composable(MENU) {
-                            MenuPage(id) { profile, isDefault ->
+                            MenuPage(id, PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)) { profile, isDefault ->
                                 ModeCard()
                                 Previews(profile.id, null, Modifier.padding(vertical = 8.dp), page = this@composable)
                                 if (!isDefault) ProfileIdentity(this@SettingsActivity, profile, onRenamed = { title = it })
@@ -470,10 +461,14 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
 
     /** One page of [ProfileScreen], re-read on each change. */
     @Composable
-    private fun MenuPage(id: String, content: @Composable ColumnScope.(Profile, Boolean) -> Unit) {
+    private fun MenuPage(
+        id: String,
+        padding: PaddingValues = PaddingValues(PAGE_MARGIN),
+        content: @Composable ColumnScope.(Profile, Boolean) -> Unit,
+    ) {
         val scroll = rememberScrollState()
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)) {
+            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(padding)) {
                 key(revision, id) { Profiles.all(this@SettingsActivity).firstOrNull { it.id == id }?.let { profile ->
                     content(profile, Profiles.default(this@SettingsActivity).id == profile.id)
                 } }
@@ -493,14 +488,26 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         val panel = previewScreen ?: remember(id) { previewPanel(context, id) }
         var draft by remember(tool) { mutableStateOf<List<List<RemoteControl>>?>(null) }
         val bars = remember(id) { BarsSettings(ProfileContext(context, id)) }
+        val layer = rememberGraphicsLayer()
+        val thumbnail = remember(layer) { Thumbnail(layer) }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val previewHeight = minOf(224.dp, maxHeight * 0.32f)
             Column {
                 Box(Modifier.fillMaxWidth().height(previewHeight).padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
                     Previews(
                         id, section, Modifier.padding(horizontal = 24.dp), page,
-                        bars = bars, editingBars = tool == Editor.BARS, draft = draft,
+                        bars = bars, editingBars = tool == Editor.BARS, draft = draft, thumbnail = thumbnail,
                     )
+                    Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp)) {
+                        Tooltipped("Preview") {
+                            SmallFloatingActionButton({
+                                when (section) {
+                                    Section.UI -> previewDisplay(id, thumbnail)
+                                    Section.REMOTE -> previewPhone(id, thumbnail)
+                                }
+                            }) { Icon(painterResource(R.drawable.ic_sl_zoom_in), "Preview") }
+                        }
+                    }
                 }
                 PrimaryTabRow(selectedTabIndex = tools.indexOf(tool), containerColor = MaterialTheme.colorScheme.surface) {
                     tools.forEach { item ->
@@ -617,6 +624,8 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         bars: BarsSettings? = null,
         editingBars: Boolean = false,
         draft: List<List<RemoteControl>>? = null,
+        /** Of the [section]'s preview. */
+        thumbnail: Thumbnail? = null,
     ) {
         val context = remember(id) { ProfileContext(this@SettingsActivity, id) }
         @Composable
@@ -639,7 +648,8 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             onPhone = if (menu) { -> openSection(Section.REMOTE) } else null,
             onScreen = { previewScreen = it },
             displayModifier = shared("display"),
-            phoneModifier = shared("phone"),
+            phoneModifier = if (section == Section.REMOTE && thumbnail != null) shared("phone").then(thumbnail.modifier) else shared("phone"),
+            screenModifier = if (section == Section.UI && thumbnail != null) thumbnail.modifier else Modifier,
             phoneRevision = revision,
             draft = draft,
             bars = bars,
@@ -650,17 +660,21 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     /** The device screen shared by the preview and editors. */
     private var previewScreen by mutableStateOf<Pair<Int, Int>?>(null)
 
-    private fun previewDisplay(id: String) {
+    private fun previewDisplay(id: String, from: Thumbnail) {
         if (PhoneRemoteActivity.connected) {
             notify("Not while the device's connected")
             return
         }
         DisplayStills.cancel()
         val context = ProfileContext(this, id)
-        startActivity(Profiles.editing(context, PreviewActivity.intent(context, previewScreen)))
+        val intent = Profiles.editing(context, PreviewActivity.intent(context, previewScreen))
+        lifecycleScope.launch { from.open(this@SettingsActivity, intent) }
     }
 
-    private fun previewPhone(id: String) = PhoneRemoteActivity.preview(ProfileContext(this, id))
+    private fun previewPhone(id: String, from: Thumbnail) {
+        val intent = PhoneRemoteActivity.previewIntent(ProfileContext(this, id))
+        lifecycleScope.launch { from.open(this@SettingsActivity, intent) }
+    }
 
     @Composable
     private fun HelpCard() {

@@ -190,6 +190,8 @@ fun ProfilePreviews(
     /** On each preview, ahead of its size. */
     displayModifier: Modifier = Modifier,
     phoneModifier: Modifier = Modifier,
+    /** On what the display shows, without the picker over it. */
+    screenModifier: Modifier = Modifier,
 ) {
     val config = LocalConfiguration.current
     val phone = config.screenWidthDp.toFloat() / config.screenHeightDp
@@ -212,21 +214,23 @@ fun ProfilePreviews(
             if (showDisplay) PreviewCard(if (labels) "Device" else null, onDisplay) {
                 // Connected, the session keeps it current.
                 val capture = if (slipstream && !editingBars &&!PhoneRemoteActivity.connected) RetakeOnChange(context, id, panel) else null
-                Box(displayModifier.height(fit(displayFull)).aspectRatio(panelAspect).clip(SHAPE).background(Color.Black)) {
-                    val still = DisplayStills.cached(context, id, panel)
-                    if (bars != null && (editingBars ||capture is Loadable.Loading || capture is Loadable.Failed || still == null)) {
-                        bars.Preview(panel)
-                    } else if (still != null) {
-                        Image(still.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    } else if (!slipstream) {
-                        AndroidAutoTile(context, Modifier.align(Alignment.Center))
-                    } else if (capture is Loadable.Loading) {
-                        Loader(Modifier.align(Alignment.Center), size = 32.dp)
-                    } else {
-                        Text(
-                            "No preview", Modifier.align(Alignment.Center),
-                            style = MaterialTheme.typography.labelMedium, color = Color.White,
-                        )
+                Box(displayModifier.height(fit(displayFull)).aspectRatio(panelAspect).clip(SHAPE)) {
+                    Box(screenModifier.fillMaxSize().background(Color.Black)) {
+                        val still = DisplayStills.cached(context, id, panel)
+                        if (bars != null && (editingBars || capture is Loadable.Loading || capture is Loadable.Failed || still == null)) {
+                            bars.Preview(panel)
+                        } else if (still != null) {
+                            Image(still.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        } else if (!slipstream) {
+                            AndroidAutoTile(context, Modifier.align(Alignment.Center))
+                        } else if (capture is Loadable.Loading) {
+                            Loader(Modifier.align(Alignment.Center), size = 32.dp)
+                        } else {
+                            Text(
+                                "No preview", Modifier.align(Alignment.Center),
+                                style = MaterialTheme.typography.labelMedium, color = Color.White,
+                            )
+                        }
                     }
                     if (screens.isNotEmpty()) {
                         ScreenPicker(screens, screen, Modifier.align(Alignment.TopStart).padding(6.dp)) { address = it.address }

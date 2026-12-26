@@ -147,15 +147,6 @@ object Navbar {
         }.commit()
     }
 
-    private const val KEY_IGNORE_IMMERSIVE = "navbar_ignore_immersive"
-
-    /** Immersive apps leave the bars up. */
-    fun ignoresImmersive(context: Context) = Profiles.setting(context, KEY_IGNORE_IMMERSIVE, "false").toBoolean()
-
-    fun setIgnoresImmersive(context: Context, on: Boolean) {
-        Profiles.prefs(context).edit().putString(KEY_IGNORE_IMMERSIVE, on.toString()).commit()
-    }
-
     /** Across the grip an immersive app leaves of the bar. */
     private const val GRIP_DP = 20
 
