@@ -52,6 +52,7 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalDensity
 import kotlin.math.PI
 import kotlin.math.sin
 import androidx.compose.animation.fadeIn
@@ -119,7 +120,7 @@ import io.github.cfraz89.slipstream.ui.R as UiR
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.TextButton
@@ -490,10 +491,11 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                         window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
                     }
                 }
+                val fade = MaterialTheme.motionScheme.slowEffectsSpec<Float>()
                 SharedTransitionLayout {
                     AnimatedContent(
                         connected || preview || shownRemote,
-                        transitionSpec = { fadeIn(tween(SCREEN_MS)) togetherWith fadeOut(tween(SCREEN_MS)) },
+                        transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
                         label = "screen",
                     ) { remote ->
                         val shared = Shared(this@SharedTransitionLayout, this)
@@ -822,7 +824,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         AnimatedContent(hint, transitionSpec = { labelFade() }, label = "hint") { text ->
             if (text != null) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(16.dp))
                     Text(text, style = hudCaption().copy(color = onSurfaceVariant), textAlign = TextAlign.Center)
                 }
             }
@@ -899,19 +901,24 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         val colors = MaterialTheme.colorScheme
         val install = Updates.install
         if (install != Updates.Install.Idle) {
-            val ring = Modifier.padding(start = 12.dp).size(20.dp)
+            val ring = Modifier.padding(start = 12.dp).size(24.dp)
+            val stroke = Stroke(with(LocalDensity.current) { 2.5.dp.toPx() }, cap = StrokeCap.Round)
+            // The default waves are for a ring twice the size.
+            val wave = 8.dp
             (install as? Updates.Install.Downloading)?.progress?.let {
-                CircularProgressIndicator(progress = { it }, modifier = ring, color = colors.primary, strokeWidth = 2.5.dp)
-            } ?: CircularProgressIndicator(ring, color = colors.primary, strokeWidth = 2.5.dp)
+                CircularWavyProgressIndicator(
+                    progress = { it }, modifier = ring, color = colors.primary, stroke = stroke, trackStroke = stroke, wavelength = wave,
+                )
+            } ?: CircularWavyProgressIndicator(ring, color = colors.primary, stroke = stroke, trackStroke = stroke, wavelength = wave)
             return
         }
         TextButton(
             onClick = { Updates.install(this, release) },
             Modifier.padding(start = 4.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp),
         ) {
             Icon(painterResource(R.drawable.ic_sl_update), null, Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(8.dp))
             Text("Update to build ${release.build}", style = MaterialTheme.typography.labelLarge)
         }
     }
@@ -944,7 +951,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 Spacer(Modifier.width(12.dp))
                 Box(
                     Modifier.height(44.dp).tappable(CircleShape, onClick = onTap).background(onPrimaryContainer)
-                        .padding(horizontal = 18.dp),
+                        .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(action.uppercase(), style = hudText(14.sp, FontWeight.SemiBold, primaryContainer).copy(shadow = null), maxLines = 1)
@@ -1198,7 +1205,6 @@ private val WAVELENGTH = 180.dp
 private val AMPLITUDE = 16.dp
 private val WAVES = listOf(Wave((-56).dp, 2.5.dp, 0.6f), Wave(0.dp, 3.dp, 0.8f), Wave(56.dp, 2.5.dp, 1f))
 private const val PULSE_EASE_MS = 800
-private const val SCREEN_MS = 500
 private const val BURST_MS = 900
 private const val LISTENING_STRENGTH = 0.5f
 private const val LABEL_FADE_MS = 250

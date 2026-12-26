@@ -44,18 +44,23 @@ before inventing anything:
   connected button groups (`ConnectedChoice`) over segmented buttons, the expressive loading
   indicator (`LoadableViews.kt`) over a spinner. Check the current guidelines and the `material3`
   version in `libs.versions.toml` rather than going from memory.
-- Motion is springs from `MotionScheme.expressive()`, not fixed-length tweens, unless it has to keep
-  time with something else. Emphasis comes from shape, size and colour, kept for what matters most
-  on the screen.
-- `PAGE_MARGIN` (16dp) around every page's and tab's content, and between a heading or note and what
-  it's for. 24dp between sections. Other gaps are multiples of 4dp, and 8dp between sibling items.
+- Rows go in a `SegmentedList`, with `segmentShapes` and `segmentColors`; anything else in one is a
+  `segment`. `SectionCard` is for a single block of content. Gaps inside a component are the
+  library's (`ListItemDefaults.SegmentedGap`, `ButtonGroupDefaults.ConnectedSpaceBetween`).
+- Motion is springs from `MaterialTheme.motionScheme`: spatial specs for position, size and shape,
+  effects specs for alpha and colour, which mustn't overshoot. Tweens are only for motion that's
+  seeked by a gesture, sequenced, or ambient.
+- Emphasis comes from shape, size and colour, kept for what matters most on the screen.
+- `pageMargin` (16dp, 24dp from 600dp wide) around every page's and tab's content. `HEADING_GAP`
+  between a heading or note and what it's for. 24dp between sections. Other gaps are multiples of
+  4dp, and 8dp between sibling items.
 - Things that belong together sit closer than things that don't: a note is nearer its title than
   the content below. Watch for 48dp touch targets stretching a row and breaking this.
 - One left edge: headings, notes, cards and canvases all start at the margin. Only a heading over a
   list card is inset, to line up with the text in its rows. An icon button at the end of a row lines
   up by its icon, not its touch target.
-- Use the shared pieces in `SlipstreamUi.kt` (`Page`, `Heading`, `HeadingNote`, `SectionCard`). Fix
-  spacing there, not with padding at one call site.
+- Use the shared pieces in `SlipstreamUi.kt` (`Page`, `Heading`, `HeadingNote`, `SegmentedList`,
+  `SectionCard`). Fix spacing there, not with padding at one call site.
 - Colours come from `MaterialTheme.colorScheme` and new text styles from `MaterialTheme.typography`,
   except in what's drawn for the device's screen. Cards have 28dp corners; a shape nested in one is
   concentric, its radius less by the gap.

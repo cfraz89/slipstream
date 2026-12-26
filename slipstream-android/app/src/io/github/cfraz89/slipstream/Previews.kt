@@ -233,7 +233,7 @@ fun ProfilePreviews(
                         }
                     }
                     if (screens.isNotEmpty()) {
-                        ScreenPicker(screens, screen, Modifier.align(Alignment.TopStart).padding(6.dp)) { address = it.address }
+                        ScreenPicker(screens, screen, Modifier.align(Alignment.TopStart).padding(8.dp)) { address = it.address }
                     }
                 }
             }
@@ -278,7 +278,7 @@ private fun AndroidAutoTile(context: Context, modifier: Modifier) {
     }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         icon?.let { Image(it, null, Modifier.size(40.dp)) }
-        Text("Android Auto", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, color = Color.White)
+        Text("Android Auto", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium, color = Color.White)
     }
 }
 
@@ -297,7 +297,7 @@ private fun ScreenPicker(
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.6f))
                 .clickable { open = true }
-                .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(

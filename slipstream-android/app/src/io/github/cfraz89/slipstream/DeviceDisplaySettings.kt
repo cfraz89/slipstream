@@ -11,7 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,7 +55,7 @@ private const val LIVE_TIMEOUT_MS = 2_000L
 private const val LIVE_STILL_SCALE = 0.5f
 private val PREVIEW_MAX_HEIGHT = 360.dp
 
-/** [device]'s scale, previewed at its screen size, and its video insets. */
+/** In a [SegmentedList]: [device]'s scale, previewed at its screen size, and its video insets. */
 @Composable
 fun DeviceDisplaySettings(context: Context, device: KnownDevice) {
     val address = device.address
@@ -83,7 +82,8 @@ fun DeviceDisplaySettings(context: Context, device: KnownDevice) {
     ListItem(
         leadingContent = { GlyphBadge(UiR.drawable.ic_sl_text_size) },
         supportingContent = { ScaleField(scale, MIN..MAX, STEP) { scale = it } },
-        colors = ListItemDefaults.onCard(),
+        shapes = ListItemDefaults.segmentShapes(),
+        colors = ListItemDefaults.segmentColors(),
     ) { Text("Scale") }
 
     val density = ScreenStream.density(context, address, scale)
@@ -94,7 +94,8 @@ fun DeviceDisplaySettings(context: Context, device: KnownDevice) {
             leadingContent = {
                 Icon(painterResource(UiR.drawable.ic_sl_warning), "Warning", tint = MaterialTheme.colorScheme.tertiary)
             },
-            colors = ListItemDefaults.onCard(),
+            shapes = ListItemDefaults.segmentShapes(),
+            colors = ListItemDefaults.segmentColors(),
         ) { Text("Android Auto will not display keyboard at this scale") }
     }
 
@@ -132,7 +133,7 @@ private fun ScalePreview(context: Context, profile: Context, profileId: String, 
     }
     val shape = still?.takeIf { live }?.let { it.width to it.height } ?: panel
     if (shape != null && (live || note == null)) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.segment().padding(16.dp), contentAlignment = Alignment.Center) {
             Box(
                 Modifier
                     .heightIn(max = PREVIEW_MAX_HEIGHT)
@@ -149,7 +150,7 @@ private fun ScalePreview(context: Context, profile: Context, profileId: String, 
     note?.let {
         Text(
             it,
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            Modifier.segment().padding(16.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
