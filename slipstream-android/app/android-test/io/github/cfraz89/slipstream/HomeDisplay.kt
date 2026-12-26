@@ -97,14 +97,21 @@ class HomeDisplay : ExternalResource() {
 
     /** Once per run, as a session does. */
     private fun open() {
-        sh("pkill -f 'slipstream-serve[r]'; am force-stop $APP")
-        sh(ShellServer.command(context.applicationInfo.sourceDir, Server.token(context)))
-        waitFor("the server") { Server.get() != null }
+        sh("am force-stop $APP")
+        startServer()
         ShortcutStore.setAll(context, listOf(launcher(APP)))
         show()
     }
 
     fun launcher(app: String): ComponentName = context.packageManager.getLaunchIntentForPackage(app)!!.component!!
+
+    /** Unless this install's is running; an earlier install's is replaced. */
+    fun startServer() {
+        if (Server.get() != null) return
+        sh("pkill -f 'slipstream-serve[r]'")
+        sh(ShellServer.command(context.applicationInfo.sourceDir, Server.token(context)))
+        waitFor("the server") { Server.get() != null }
+    }
 
     /** The session ends and another starts on the same device. */
     fun reconnect() {

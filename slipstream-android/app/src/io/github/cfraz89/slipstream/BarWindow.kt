@@ -127,7 +127,7 @@ object BarWindow {
         val id = Shell.displayId ?: return null
         val apps = Rect(layout.apps).apply { offset(-view.left, -view.top) }
         val whole = Rect(0, 0, view.width(), view.height())
-        val collapses = layout.bars.isNotEmpty() && !Navbar.ignoresImmersive(context)
+        val collapses = layout.bars.isNotEmpty()
         val grip = layout.bar?.takeIf { collapses }
             ?.let { Navbar.grip(context, it, view).apply { offset(-view.left, -view.top) } }
         val shown = Shown(context, view, grips = collapses)

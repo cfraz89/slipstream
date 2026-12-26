@@ -419,7 +419,7 @@ private fun AppTile(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         icon(Modifier.size(size))
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             label,
             style = hudCaption().copy(color = tones.onSurfaceVariant),

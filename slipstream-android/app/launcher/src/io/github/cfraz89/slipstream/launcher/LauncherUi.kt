@@ -1,12 +1,13 @@
 package io.github.cfraz89.slipstream.launcher
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import io.github.cfraz89.slipstream.focusIndicator
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.ripple
@@ -51,9 +52,10 @@ object Palette {
     val ripple @Composable get() = colorResource(R.color.ripple)
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LauncherTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
+    MaterialExpressiveTheme(
         colorScheme = darkColorScheme(
             primary = Palette.accent,
             onPrimary = Palette.onAccent,
@@ -98,7 +100,7 @@ fun Modifier.tappable(shape: Shape, onLongClick: (() -> Unit)? = null, onClick: 
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         if (pressed) 0.94f else 1f,
-        tween(if (pressed) 80 else 140),
+        MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "press",
     )
     graphicsLayer {

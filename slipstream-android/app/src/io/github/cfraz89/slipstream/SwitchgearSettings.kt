@@ -7,7 +7,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -34,14 +33,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -56,11 +54,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -69,7 +65,8 @@ import androidx.compose.ui.window.DialogProperties
 import io.github.cfraz89.slipstream.ui.R as UiR
 import kotlinx.coroutines.delay
 
-private val motion = MotionScheme.expressive()
+private val motion: MotionScheme
+    @Composable get() = MaterialTheme.motionScheme
 private val RING = 176.dp
 /** How long a press on the device lights its button. */
 private const val LIT_MS = 500L
@@ -121,7 +118,8 @@ fun SwitchgearRow(context: Context, device: KnownDevice) {
         leadingContent = { GlyphBadge(R.drawable.ic_sl_dpad) },
         supportingContent = { Text(modes?.joinToString(" · ") ?: "Touchscreen only") },
         trailingContent = { Chevron() },
-        colors = ListItemDefaults.onCard(),
+        shapes = ListItemDefaults.segmentShapes(),
+        colors = ListItemDefaults.segmentColors(),
     ) { Text("Switchgear") }
     if (open) SwitchgearScreen(context, device) { open = false }
 }
@@ -131,16 +129,18 @@ private fun SwitchgearScreen(context: Context, device: KnownDevice, onClose: () 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Page({ TopBar("Switchgear", onClose, subtitle = device.title) }) {
             if (Mappings.pad(context, device.address) == null) {
-                SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
-                    ListItem(leadingContent = { GlyphBadge(UiR.drawable.ic_sl_info) }, colors = ListItemDefaults.onCard()) {
-                        Text("No buttons, just a touchscreen")
-                    }
+                SegmentedList {
+                    ListItem(
+                        leadingContent = { GlyphBadge(UiR.drawable.ic_sl_info) },
+                        shapes = ListItemDefaults.segmentShapes(),
+                        colors = ListItemDefaults.segmentColors(),
+                    ) { Text("No buttons, just a touchscreen") }
                 }
             } else {
                 ModesEditor(context, device.address)
             }
             var replayed by remember { mutableStateOf(false) }
-            SectionCard(MaterialTheme.colorScheme.surfaceContainer, Modifier.padding(top = 16.dp)) {
+            SegmentedList(Modifier.padding(top = 24.dp)) {
                 ListItem(
                     onClick = {
                         Overlay.replayGuide(context)
@@ -150,7 +150,8 @@ private fun SwitchgearScreen(context: Context, device: KnownDevice, onClose: () 
                     trailingContent = {
                         AnimatedVisibility(replayed) { Icon(painterResource(UiR.drawable.ic_sl_check), "Done", tint = MaterialTheme.colorScheme.primary) }
                     },
-                    colors = ListItemDefaults.onCard(),
+                    shapes = ListItemDefaults.segmentShapes(),
+                    colors = ListItemDefaults.segmentColors(),
                 ) { Text(if (replayed) "Tips will show in the overlay" else "Show the tips again") }
             }
         }
@@ -184,24 +185,34 @@ private fun ModesEditor(context: Context, address: String) {
         mode
     }
 
-    Heading("Modes")
-    ModeChips(controls.modes, at, { at = it }) { editing = Editing.Add }
-    HeadingNote(
+    Heading(
+        "Modes",
         when {
             controls.switches -> "Hold ${pad.title(pad.centre!!).lowercase()} for the next mode. Apps start in ${controls.modes.first().name}, then keep the last one used"
             controls.modes.size > 1 -> "No middle button to change modes with"
             else -> "Add another to change between them by holding the middle button"
         },
-    )
+    ) {
+        Tooltipped("Add a mode") {
+            IconButton({ editing = Editing.Add }) { Icon(painterResource(UiR.drawable.ic_sl_add), "Add a mode") }
+        }
+    }
+    if (controls.modes.size > 1) {
+        ConnectedChoice(
+            controls.modes.indices.toList(), at, { at = it },
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 16.dp),
+        ) { Text(controls.modes[it].name) }
+    }
     if (controls.opener == null) {
-        SectionCard(MaterialTheme.colorScheme.errorContainer, Modifier.padding(bottom = 12.dp)) {
+        SectionCard(MaterialTheme.colorScheme.errorContainer, Modifier.padding(bottom = 16.dp)) {
             ListItem(
                 leadingContent = { GlyphBadge(UiR.drawable.ic_sl_warning) },
-                colors = ListItemDefaults.onCard(),
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             ) { Text("No button opens the overlay", color = MaterialTheme.colorScheme.onErrorContainer) }
         }
     }
 
+    val motion = motion
     AnimatedContent(
         at,
         transitionSpec = {
@@ -212,13 +223,13 @@ private fun ModesEditor(context: Context, address: String) {
         label = "mode",
     ) { shown ->
         val on = controls.modes.getOrNull(shown) ?: mode
-        SectionCard(MaterialTheme.colorScheme.surfaceContainer) {
+        SegmentedList {
             PadEditor(pad, controls.pressed(on), (editing as? Editing.Button)?.input) { editing = Editing.Button(it) }
         }
     }
 
-    SectionCard(MaterialTheme.colorScheme.surfaceContainer, Modifier.padding(top = 12.dp).animateContentSize(motion.defaultSpatialSpec())) {
-        ActionRow("Rename", UiR.drawable.ic_sl_edit) { editing = Editing.Name }
+    SegmentedList(Modifier.padding(top = 24.dp).animateContentSize(motion.defaultSpatialSpec())) {
+        ActionRow("Rename ${mode.name}", UiR.drawable.ic_sl_edit) { editing = Editing.Name }
         if (at > 0) ActionRow("Move earlier", UiR.drawable.ic_sl_arrow_back) { move(at - 1) }
         if (Mappings.original(context, address, mode) != null) {
             ActionRow("Reset", UiR.drawable.ic_sl_reset) { edit { Mappings.reset(context, address, mode) } }
@@ -254,43 +265,15 @@ private fun ModesEditor(context: Context, address: String) {
 
 @Composable
 private fun ActionRow(title: String, icon: Int, onClick: () -> Unit) {
-    ListItem(onClick = onClick, leadingContent = { GlyphBadge(icon) }, colors = ListItemDefaults.onCard()) { Text(title) }
+    ListItem(
+        onClick = onClick,
+        leadingContent = { GlyphBadge(icon) },
+        shapes = ListItemDefaults.segmentShapes(),
+        colors = ListItemDefaults.segmentColors(),
+    ) { Text(title) }
 }
 
-/** In the order the middle button goes through them. */
-@Composable
-private fun ModeChips(modes: List<Mapping>, at: Int, onPick: (Int) -> Unit, onAdd: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        modes.forEachIndexed { i, mode ->
-            Chip(i == at, { onPick(i) }) { Text(mode.name, style = MaterialTheme.typography.titleMedium) }
-        }
-        Chip(false, onAdd) { Icon(painterResource(UiR.drawable.ic_sl_add), "Add a mode", Modifier.size(24.dp)) }
-    }
-}
-
-/** Rounds as it's [on]. */
-@Composable
-private fun Chip(on: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val fill by animateColorAsState(if (on) colors.primary else colors.surfaceContainerHigh, motion.fastEffectsSpec(), label = "fill")
-    val text by animateColorAsState(if (on) colors.onPrimary else colors.onSurface, motion.fastEffectsSpec(), label = "text")
-    val corner by animateDpAsState(if (on) 28.dp else 12.dp, motion.fastSpatialSpec(), label = "corner")
-    val side by animateDpAsState(if (on) 28.dp else 20.dp, motion.fastSpatialSpec(), label = "side")
-    Box(
-        Modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(corner.coerceAtLeast(0.dp))).background(fill)
-            .semantics { selected = on }.clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = side.coerceAtLeast(0.dp), vertical = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides text, content = content)
-    }
-}
-
-/** The device's buttons, laid out as on it, with what each does in [mode]. */
+/** Segments for the device's buttons, laid out as on it, with what each does in [mode]. */
 @Composable
 private fun PadEditor(pad: Pad, mode: Mapping, open: Input?, onPick: (Input) -> Unit) {
     var lit by remember { mutableStateOf<Input?>(null) }
@@ -307,7 +290,7 @@ private fun PadEditor(pad: Pad, mode: Mapping, open: Input?, onPick: (Input) -> 
     val pick by rememberUpdatedState(onPick)
     val on = setOfNotNull(open, lit)
     if (places.isNotEmpty()) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.segment().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Label(mode, pad.up, on, onPick)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { Label(mode, pad.left, on, onPick) }
@@ -328,10 +311,12 @@ private fun PadEditor(pad: Pad, mode: Mapping, open: Input?, onPick: (Input) -> 
             onClick = { onPick(input) },
             supportingContent = { Text(does(mode, input)) },
             trailingContent = { Chevron() },
-            colors = ListItemDefaults.onCard(),
+            shapes = ListItemDefaults.segmentShapes(),
+            colors = ListItemDefaults.segmentColors(),
         ) {
             val color by animateColorAsState(
-                if (input in on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, label = "lit",
+                if (input in on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                motion.fastEffectsSpec(), label = "lit",
             )
             Text(pad.title(input), color = color, fontWeight = FontWeight.SemiBold)
         }
@@ -352,7 +337,7 @@ private fun Label(mode: Mapping, input: Input?, lit: Set<Input>, onPick: (Input)
     val colors = MaterialTheme.colorScheme
     val fill by animateColorAsState(if (input in lit) colors.primaryContainer else colors.surfaceContainerHighest, motion.fastEffectsSpec(), label = "label")
     Column(
-        Modifier.padding(6.dp).clip(RoundedCornerShape(16.dp)).background(fill).clickable { onPick(input) }
+        Modifier.padding(4.dp).clip(RoundedCornerShape(16.dp)).background(fill).clickable { onPick(input) }
             .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp).animateContentSize(motion.fastSpatialSpec()),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -370,22 +355,28 @@ private fun Label(mode: Mapping, input: Input?, lit: Set<Input>, onPick: (Input)
 @Composable
 private fun ButtonSheet(controls: Controls, mode: Mapping, input: Input, onClose: () -> Unit, onChange: (Mapping) -> Unit) {
     var gesture by remember { mutableStateOf(Gesture.PRESS) }
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
         Text(
             "${controls.pad.title(input)} in ${mode.name}",
-            Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.headlineSmall,
+            Modifier.padding(horizontal = pageMargin), style = MaterialTheme.typography.headlineSmall,
         )
-        PrimaryTabRow(gesture.ordinal, Modifier.padding(top = 8.dp), containerColor = androidx.compose.ui.graphics.Color.Transparent) {
-            for (g in Gesture.entries) Tab(g == gesture, { gesture = g }, text = { Text(g.title) })
-        }
+        ConnectedChoice(
+            Gesture.entries, gesture, { gesture = it },
+            Modifier.fillMaxWidth().padding(horizontal = pageMargin, vertical = 16.dp), fill = true,
+        ) { Text(it.title) }
         AnimatedContent(gesture, label = "gesture") { shown ->
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(start = pageMargin, end = pageMargin, bottom = 24.dp)) {
                 if (shown == Gesture.HOLD && controls.switches && input == controls.pad.centre) {
-                    SectionCard(MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    SegmentedList {
                         ListItem(
                             leadingContent = { GlyphBadge(R.drawable.ic_sl_dpad) },
                             supportingContent = { Text("While there's more than one mode") },
-                            colors = ListItemDefaults.onCard(),
+                            shapes = ListItemDefaults.segmentShapes(),
+                            colors = ListItemDefaults.segmentColors(),
                         ) { Text(Action.MODE.title) }
                     }
                     return@Column
@@ -393,7 +384,7 @@ private fun ButtonSheet(controls: Controls, mode: Mapping, input: Input, onClose
                 val chosen = shown.of(mode, input)
                 for ((group, actions) in CHOICES) {
                     Heading(group)
-                    SectionCard(MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    SegmentedList {
                         for ((action, detail) in actions) {
                             ListItem(
                                 selected = action == chosen,
@@ -404,7 +395,8 @@ private fun ButtonSheet(controls: Controls, mode: Mapping, input: Input, onClose
                                         Icon(painterResource(UiR.drawable.ic_sl_check), "Chosen", tint = MaterialTheme.colorScheme.primary)
                                     }
                                 },
-                                colors = ListItemDefaults.onCard(),
+                                shapes = ListItemDefaults.segmentShapes(choice = true),
+                                colors = ListItemDefaults.segmentColors(choice = true),
                             ) { Text(action.title) }
                         }
                     }

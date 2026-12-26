@@ -43,7 +43,7 @@ class ScreenStream(
         private const val TAG = "slipstream"
         /** Every device's at scale 1; reported physical sizes are too often wrong to go by. */
         const val DENSITY = 240
-        /** Android Auto's at scale 1, which suits its larger UI. */
+        /** Android Auto's at scale 1, which suits its larger UI, where that leaves it a keyboard. */
         const val AA_DENSITY = 200
         const val REPEAT_FRAME_US = 100_000L
         const val DEFAULT_BITRATE = 8_000_000
