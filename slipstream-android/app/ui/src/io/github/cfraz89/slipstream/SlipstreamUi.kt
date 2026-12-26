@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -240,23 +241,30 @@ fun TopBar(title: String, onBack: () -> Unit, subtitle: String? = null, actions:
 }
 
 @Composable
-fun Heading(text: String, action: (@Composable () -> Unit)? = null) {
-    val label = @Composable { modifier: Modifier ->
-        Text(
-            text,
-            modifier,
-            color = MaterialTheme.colorScheme.tertiary,
-            fontWeight = FontWeight.Medium,
-            fontSize = 14.sp,
-        )
-    }
-    if (action == null) {
-        label(Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp))
-    } else {
-        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            label(Modifier.weight(1f))
-            action()
+fun Heading(text: String, modifier: Modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp)) {
+    Text(
+        text,
+        modifier,
+        color = MaterialTheme.colorScheme.tertiary,
+        fontWeight = FontWeight.Medium,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+    )
+}
+
+/** Around a page's content, and between a heading and what it's for. */
+val PAGE_MARGIN = 16.dp
+
+/** In line with the content below. */
+@Composable
+fun Heading(text: String, note: String, modifier: Modifier = Modifier, action: @Composable () -> Unit) {
+    Row(modifier.padding(bottom = PAGE_MARGIN), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Heading(text, Modifier)
+            HeadingNote(note, Modifier)
         }
+        // The icon meets the margin, its touch target reaching past.
+        Box(Modifier.offset(x = 12.dp)) { action() }
     }
 }
 
@@ -268,15 +276,9 @@ fun ResetButton(onReset: () -> Unit) {
     }
 }
 
-/** Goes under a [Heading]. */
 @Composable
-fun HeadingNote(text: String) {
-    Text(
-        text,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 14.sp,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 8.dp),
-    )
+fun HeadingNote(text: String, modifier: Modifier = Modifier.padding(bottom = PAGE_MARGIN)) {
+    Text(text, modifier, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, lineHeight = 20.sp)
 }
 
 @Composable

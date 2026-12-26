@@ -89,7 +89,7 @@ import androidx.compose.runtime.setValue
 fun LayoutEditor(context: Context, panel: Pair<Int, Int>) {
     var sides by remember { mutableStateOf(List(Prefs.SIDES) { Prefs.side(context, it) }) }
     var resets by remember { mutableIntStateOf(0) }
-    Heading("Split") {
+    Heading("Split", "Tap a side to change it, drag between them to resize") {
         ResetButton {
             Prefs.resetLayout(context)
             sides = List(Prefs.SIDES) { Prefs.side(context, it) }
@@ -97,7 +97,6 @@ fun LayoutEditor(context: Context, panel: Pair<Int, Int>) {
             Thread({ HomeBars.current?.relayout?.invoke() }, "slipstream-split").start()
         }
     }
-    HeadingNote("Tap a side to change it, drag between them to resize")
     key(resets) { LayoutCard(context, panel.first / panel.second.toFloat(), sides) { sides = it } }
 }
 
@@ -326,7 +325,7 @@ private fun ColumnScope.SideContent(value: String?) {
 private val LABEL_MIN = 8.sp
 
 /** A dashed border inside the bounds, rounded to [corner]. */
-private fun Modifier.dashedOutline(color: Color, corner: Dp) = drawBehind {
+internal fun Modifier.dashedOutline(color: Color, corner: Dp) = drawBehind {
     val stroke = 1.5.dp.toPx()
     val dash = 6.dp.toPx()
     drawRoundRect(

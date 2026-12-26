@@ -79,7 +79,7 @@ The process restart check does not exercise a phone reboot.
 - [ ] **Switchgear** Repeat the tap, hold, arrow repeat and release checks on the bike while
   switching between an app, a widget and the drawer. Check that no key stays down.
 
-## Taskbar and navbar
+## Taskbar, navbar and status bar
 
 - [x] Favourites come first in slot order. Open favourites appear once. New apps join the end,
   existing entries keep their places and the least recent drop off at capacity. [TaskbarTest]
@@ -93,6 +93,12 @@ The process restart check does not exercise a phone reboot.
   Right and Top stay fixed. Turning the bar off removes its strip. [HomeLayoutTest]
 - [x] Home uses the dock appearance. A fullscreen app uses the flat bar. A vertical or
   immersive flat bar is solid. [NavbarLookTest]
+- [x] The status bar spans the top, above the navbar on any edge and above apps. Each bar has
+  its size. [HomeLayoutTest], [DockTest]
+- [x] Only one bar shows a module, spacers aside. Turning a bar off frees its modules. Turning
+  the status bar back on drops the ones the navbar has. [BarModulesTest]
+- [ ] **Device** Check the status bar's black corners meet the screen's edges, and its text
+  reads at a glance.
 - [ ] **Device** Open a favourite by touch, switch tasks and check the blue ring follows the
   top app. Return home without restarting home. With the navbar off, verify the taskbar is absent.
 - [ ] **Device** Check that a horizontal bar floats over a non-immersive app and a side bar
@@ -100,14 +106,14 @@ The process restart check does not exercise a phone reboot.
 
 ## Immersive
 
-- [x] An immersive fullscreen app with grips enabled collapses the unfocused, unrevealed bar.
-  Disabling grips prevents collapse. [NavbarLookTest]
+- [x] An immersive fullscreen app collapses the unfocused, unrevealed bar. [NavbarLookTest]
+- [x] The status bar hides with the navbar and leaves no grip. A swipe from the navbar's grip or
+  down from the top shows both. [NavbarTouchTest]
 - [x] On each edge, a swipe may start up to 32 dp inward of the grip and must travel 40 dp
   inward. Short, outward and sideways motion fail. The reveal lasts 5 s from the last use.
   [HomeLayoutTest]
-- [ ] **Device** With Ignore immersive off, tap the centred grip and swipe from each edge.
-  The bar must overlay the app without resizing it. With Ignore immersive on, check the app
-  stays clear of the bar and the bar never hides.
+- [ ] **Device** Tap the centred grip and swipe from each edge. The bar must overlay the app
+  without resizing it.
 
 ## Home layout and docks
 
@@ -179,7 +185,9 @@ The process restart check does not exercise a phone reboot.
   Check the session display turns off between connections. Repeat after a phone reboot.
 
 [AttemptsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/AttemptsTest.kt
+[BarModulesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/BarModulesTest.kt
 [FrameRateTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/FrameRateTest.kt
+[NavbarTouchTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/NavbarTouchTest.kt
 [ServerStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ServerStatsTest.kt
 [StreamStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/StreamStatsTest.kt
 [DockTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DockTest.kt

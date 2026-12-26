@@ -107,7 +107,6 @@ fun RemoteLayoutScreen(context: Context, onClose: () -> Unit) {
         Box(Modifier.fillMaxSize()) {
             Page({ TopBar("Remote layout", onClose) }) {
                 HeadingNote("Drag a control onto the grid. Tap one to set it up, long-press to move it.")
-                Spacer(Modifier.height(12.dp))
                 LayoutCanvas(
                     layout, ::write, { editing = it }, adding?.let(::dropped),
                     Modifier.onGloballyPositioned { gridAt = it.positionInRoot() },

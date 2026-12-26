@@ -102,6 +102,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.material3.Switch
@@ -175,11 +177,8 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         @Volatile private var appsCache: List<AppEntry>? = null
 
         /** Over the caller, so back returns to it: inert controls, or live ones during a session. */
-        fun preview(context: Context) {
-            context.startActivity(
-                Profiles.editing(context, Intent(context, PhoneRemotePreviewActivity::class.java).putExtra(EXTRA_PREVIEW, true)),
-            )
-        }
+        fun previewIntent(context: Context): Intent =
+            Profiles.editing(context, Intent(context, PhoneRemotePreviewActivity::class.java).putExtra(EXTRA_PREVIEW, true))
 
         val open get() = current.get()?.isFinishing == false
 
@@ -251,10 +250,13 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 keepAwake()
                 dim.refresh()
             }
-            PhoneRemote()
+            Framed { PhoneRemote() }
         }
         if (!preview && !connected) holdSplash()
     }
+
+    @Composable
+    protected open fun Framed(remote: @Composable () -> Unit) = remote()
 
     /** The launch screen's icon sits where the logo does, so it stands in for loading until the first poll. */
     private fun holdSplash() {
@@ -1149,7 +1151,34 @@ internal class RemoteAwake(private val window: Window, private val main: Handler
 }
 
 /** Separate so a preview opens fresh over settings. */
-class PhoneRemotePreviewActivity : PhoneRemoteActivity()
+class PhoneRemotePreviewActivity : PhoneRemoteActivity() {
+    private var zoom: PreviewZoom? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        zoom = PreviewZoom.take(this, recreated = savedInstanceState != null)
+        super.onCreate(savedInstanceState)
+    }
+
+    @Composable
+    override fun Framed(remote: @Composable () -> Unit) {
+        val zoom = zoom ?: return remote()
+        zoom.Animate()
+        Box(zoom.element.fillMaxSize()) {
+            remote()
+            // Gone early: its header sits higher, without the status bar's inset.
+            zoom.image?.let { image ->
+                Image(
+                    image, null, Modifier.fillMaxSize().graphicsLayer { alpha = (1f - 5f * zoom.fraction).coerceAtLeast(0f) },
+                    contentScale = ContentScale.FillBounds,
+                )
+            }
+        }
+    }
+
+    override fun finish() {
+        if (zoom?.closing() != true) super.finish()
+    }
+}
 
 private val APP_CELL = 80.dp
 private val APP_ICON = 48.dp

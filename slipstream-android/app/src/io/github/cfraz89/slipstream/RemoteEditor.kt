@@ -255,7 +255,7 @@ fun RemoteEditor(preview: (List<List<RemoteControl>>?) -> Unit, onChanged: () ->
                 "Unused",
                 color = colors.onSurfaceVariant,
                 style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(start = 12.dp, bottom = 8.dp),
+                modifier = Modifier.padding(bottom = 8.dp),
             )
             FlowRow(
                 Modifier
