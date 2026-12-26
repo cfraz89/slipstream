@@ -156,6 +156,11 @@ The process restart check does not exercise a phone reboot.
 - [ ] **Device that can't sign** A device that answers the authentication challenge with an empty
   signature still connects if it sends its Wi-Fi details. After 10 s without them, or if it drops
   the link, the failed authentication error shows and it isn't reconnected until Retry.
+- [x] The phone's Wi-Fi switches over to the device's. Where Android won't let the shell do that, as
+  on 13 and 14, Slipstream joins alongside the phone's network and Android asks to approve it.
+  [PrimaryJoinTest], [AccessoryWifiTest]
+- [ ] **Android 13 or 14 phone and device** The approval shows on the first connection only, and
+  video holds up with both networks connected.
 - [x] Available emulator encoders produce frames and exercise format fallback. [EncoderTest]
 - [x] From Android 14, apps on the device's display keep drawing with the phone asleep, its
   always-on display included. [FrameRateTest]
@@ -189,6 +194,8 @@ The process restart check does not exercise a phone reboot.
 [NoticeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NoticeTest.kt
 [PairingTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PairingTest.kt
 [PhoneRemoteTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PhoneRemoteTest.kt
+[AccessoryWifiTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/AccessoryWifiTest.kt
+[PrimaryJoinTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PrimaryJoinTest.kt
 [PressesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PressesTest.kt
 [RefreshedTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/RefreshedTest.kt
 [RemoteDimTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/RemoteDimTest.kt
