@@ -94,7 +94,8 @@ fun DeviceDisplaySettings(context: Context, device: KnownDevice) {
             leadingContent = {
                 Icon(painterResource(UiR.drawable.ic_sl_warning), "Warning", tint = MaterialTheme.colorScheme.tertiary)
             },
-            colors = ListItemDefaults.onCard(),
+            shapes = ListItemDefaults.segmentShapes(),
+            colors = ListItemDefaults.segmentColors(),
         ) { Text("Android Auto will not display keyboard at this scale") }
     }
 
