@@ -15,11 +15,5 @@ class SlipstreamApplication : Application() {
         Wallpapers.phoneFramed = Shell::framedWallpaper
         AppRepository.bringOver = Shell::bringOver
         // The launcher isn't a ProfileEditor, so a preview passes its profile explicitly.
-        Prefs.profile = { context -> LauncherPreview.profile?.let { Profiles.prefsOf(context, it) } ?: Profiles.prefs(context) }
-        // Else home's home button opens the drawer.
-        Prefs.appsButton = { context ->
-            val c = LauncherPreview.profile?.let { ProfileContext(context, it) } ?: context
-            !(DeviceDisplay.barsInDisplay(c) && Navbar.Part.BUTTONS in Navbar.modules(c).shown())
-        }
-    }
+        Prefs.profile = { context -> LauncherPreview.profile?.let { Profiles.prefsOf(context, it) } ?: Profiles.prefs(context) }    }
 }

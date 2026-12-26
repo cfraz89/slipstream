@@ -1,14 +1,12 @@
 package io.github.cfraz89.slipstream
 
 import android.graphics.Rect
-import android.os.Build
-import android.view.inspector.WindowInspector
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.HEIGHT
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.WIDTH
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import org.junit.After
-import org.junit.Assume.assumeTrue
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -23,15 +21,32 @@ class NavbarTouchTest {
 
     @Before
     fun open() {
-        assumeTrue("Android 13 reports hidden bars differently", Build.VERSION.SDK_INT >= 34)
         home.waitFor("the navbar") { HomeBars.current != null && showsAt(panel.rect) }
-        // NEW_TASK | MULTIPLE_TASK: the display refuses to relaunch the last test's.
-        home.sh("am start --display ${Shell.displayId} -f 0x18000000 -n $IMMERSIVE")
+        start()
         awaitGrip()
     }
 
+    /** NEW_TASK | MULTIPLE_TASK: the display refuses to relaunch the last test's. */
+    private fun start(extras: String = "") {
+        home.sh("logcat -c; am start --display ${Shell.displayId} -f 0x18000000 -n $IMMERSIVE $extras")
+    }
+
+    private fun awaitInsets(what: String, insets: String) = home.waitFor(what) {
+        home.sh("logcat -d -s -v raw $INSETS_TAG").trim().lines().last() == insets
+    }
+
+    @Test
+    fun onlyAppsShowingTheSystemBarsAreInset() {
+        awaitInsets("no insets without the system bars", "0,0,0,0")
+        assertEquals(Rect(0, 0, WIDTH, HEIGHT), home.bounds("$APP_ID.test"))
+        start("--ez $KEEP_BARS true")
+        awaitInsets("insets for the bars", "0,${status.flat!!.bottom},0,${HEIGHT - panel.flat!!.top}")
+        home.waitFor("the bars") { showsAt(panel.flat!!) && showsAt(status.flat!!) }
+        assertEquals(Rect(0, 0, WIDTH, HEIGHT), home.bounds("$APP_ID.test"))
+    }
+
     @After
-    fun close() = DeviceDisplay.goHome(home.context)
+    fun close() = DeviceDisplay.launchHome()
 
     @Test
     fun aFlickFromTheGripRevealsItWheneverItLifts() = LIFTS_MS.forEach { lift ->
@@ -70,11 +85,7 @@ class NavbarTouchTest {
         touch.touch(Touch.UP, 0, x, y - inward * 320f)
     }
 
-    private fun showsAt(rect: Rect) = WindowInspector.getGlobalWindowViews().any {
-        val at = IntArray(2).also(it::getLocationOnScreen)
-        it.display?.displayId == HomeBars.current?.displayId && it.isShown &&
-            Rect(at[0], at[1], at[0] + it.width, at[1] + it.height) == rect
-    }
+    private fun showsAt(rect: Rect) = home.showsAt(rect)
 
     private companion object {
         const val IMMERSIVE = "$APP_ID.test/$APP_ID.ImmersiveActivity"

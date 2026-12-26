@@ -1,5 +1,6 @@
 package io.github.cfraz89.slipstream
 
+import android.content.ComponentName
 import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.media.ImageReader
@@ -7,12 +8,14 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.WindowManager
+import android.view.inspector.WindowInspector
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import io.github.cfraz89.slipstream.launcher.HomeBars
-import io.github.cfraz89.slipstream.launcher.Prefs
-import io.github.cfraz89.slipstream.launcher.SplitLayout
+import io.github.cfraz89.slipstream.launcher.HomeOverlay
+import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import org.junit.Assert.assertNotNull
 import org.junit.Assume.assumeTrue
 import org.junit.rules.ExternalResource
@@ -20,8 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Home on a display opened as a session opens it, from the shell server's display service in this
- * process: [DOCKED] beside notifications. Each test starts on home with nothing focused. Needs
- * freeform support.
+ * process, [APP] the first favourite. Each test starts on the overlay with no app under it.
  */
 class HomeDisplay : ExternalResource() {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
@@ -36,7 +38,9 @@ class HomeDisplay : ExternalResource() {
     fun waitFor(what: String, timeoutMs: Long = 20_000, check: () -> Boolean) {
         val end = SystemClock.uptimeMillis() + timeoutMs
         while (!check()) {
-            if (SystemClock.uptimeMillis() > end) throw AssertionError("Timed out waiting for $what\n${sh("am stack list")}")
+            if (SystemClock.uptimeMillis() > end) {
+                throw AssertionError("Timed out waiting for $what\n${HomeOverlay.state} ${Overlay.seen}\n${sh("am stack list")}")
+            }
             Thread.sleep(100)
         }
     }
@@ -58,22 +62,28 @@ class HomeDisplay : ExternalResource() {
         it.contains("$component ") && "visible=true" in it
     }
 
-    fun awaitDocked(timeoutMs: Long = 20_000): Rect {
-        var bounds: Rect? = null
-        waitFor("$DOCKED in its dock", timeoutMs) { bounds(DOCKED)?.also { bounds = it }?.let(::inLeftPane) == true }
-        return bounds!!
+    /** Whether one of home's windows over apps fills exactly [rect] of the display. */
+    fun showsAt(rect: Rect) = WindowInspector.getGlobalWindowViews().any {
+        val at = IntArray(2).also(it::getLocationOnScreen)
+        it.display?.displayId == HomeBars.current?.displayId && it.isShown &&
+            (it.layoutParams as? WindowManager.LayoutParams)?.type == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY &&
+            Rect(at[0], at[1], at[0] + it.width, at[1] + it.height) == rect
     }
 
-    private fun inLeftPane(bounds: Rect) = !bounds.isEmpty && bounds.right <= WIDTH / 2 && bounds.width() < WIDTH / 2
-
     override fun before() {
-        assumeTrue("no freeform support", DeviceDisplay.barsInDisplay(context))
+        assumeTrue("The bars are beside the display", DeviceDisplay.barsInDisplay)
         if (display == null) open()
         // The runner finishes each test's activities.
         waitFor("the last test's home to close") { !closing() }
-        DeviceDisplay.goHome(context)
-        HomeFocus.reset()
-        waitFor("home") { !Shell.coversHome() && !HomeBars.drawerOpen && HomeBars.toggleDrawer != null }
+        clear()
+    }
+
+    /** Home to the front, over any app. */
+    fun clear() {
+        DeviceDisplay.launchHome()
+        waitFor("home") { !Overlay.seen.covered && HomeOverlay.hosted && HomeBars.current != null }
+        HomeOverlay.close()
+        HomeOverlay.open()
     }
 
     private fun closing(): Boolean {
@@ -87,14 +97,13 @@ class HomeDisplay : ExternalResource() {
 
     /** Once per run, as a session does. */
     private fun open() {
-        sh("am force-stop $DOCKED")
+        sh("am force-stop $APP")
         startServer()
-
-        Prefs.setSide(context, 0, DOCKED)
-        Prefs.setSide(context, 1, Prefs.NOTIFICATIONS)
-        Prefs.setSplitLayout(context, SplitLayout(stacked = false, share = 0.5f))
+        ShortcutStore.setAll(context, listOf(launcher(APP)))
         show()
     }
+
+    fun launcher(app: String): ComponentName = context.packageManager.getLaunchIntentForPackage(app)!!.component!!
 
     /** Unless this install's is running; an earlier install's is replaced. */
     fun startServer() {
@@ -104,30 +113,10 @@ class HomeDisplay : ExternalResource() {
         waitFor("the server") { Server.get() != null }
     }
 
-    /** Home on a new display, the last one closed. */
-    fun replace() {
-        val old = surface
-        Shell.active!!.release()
+    /** The session ends and another starts on the same device. */
+    fun reconnect() {
+        endSession()
         show()
-        old?.close()
-    }
-
-    /** [block] while settings' preview has the display, then home again. */
-    fun preview(block: () -> Unit) {
-        val old = surface
-        val reader = reader()
-        val open = PreviewDisplay.worker.submit<PreviewDisplay.Open?> {
-            PreviewDisplay.open(context, reader.surface, WIDTH, HEIGHT)
-        }.get()
-        assertNotNull("no preview", open)
-        try {
-            block()
-        } finally {
-            PreviewDisplay.worker.submit(open!!.close).get()
-            show()
-            reader.close()
-            old?.close()
-        }
     }
 
     /** PRIVATE takes whatever format the producer draws in. */
@@ -151,7 +140,7 @@ class HomeDisplay : ExternalResource() {
     }
 
     private fun endSession() {
-        bars?.run()
+        home?.run()
         display?.run()
         surface?.close()
     }
@@ -161,7 +150,7 @@ class HomeDisplay : ExternalResource() {
         display = Shell.open(reader.surface, width, height, DENSITY, LAUNCHER)
         assertNotNull("no display", display)
         surface = reader
-        bars = BarWindow.show(context, Navbar.layout(context, Rect(0, 0, width, height)))
+        home = DeviceDisplay.showHome(context, Navbar.layout(context, Rect(0, 0, width, height)))
     }
 
     companion object {
@@ -170,11 +159,11 @@ class HomeDisplay : ExternalResource() {
         const val DENSITY = 240
         /** The display has drawn. */
         val frames = AtomicInteger()
-        const val DOCKED = "com.android.settings"
+        const val APP = "com.android.settings"
         const val LAUNCHER = "io.github.cfraz89.slipstream/io.github.cfraz89.slipstream.launcher.HomeActivity"
         val BOUNDS = Regex("""bounds=\[(-?\d+),(-?\d+)]\[(-?\d+),(-?\d+)]""")
         private var display: Runnable? = null
-        private var bars: Runnable? = null
+        private var home: Runnable? = null
         private var surface: ImageReader? = null
     }
 }

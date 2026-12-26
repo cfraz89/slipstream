@@ -97,8 +97,6 @@ class RemoteScene(
     val showsApps: Boolean,
     val press: RemotePress? = null,
     val openApp: (AppEntry) -> Unit = {},
-    /** The device shows home, where its home key opens the app drawer instead. */
-    val atHome: Boolean = false,
     /** Opens the phone's app drawer. */
     val allApps: () -> Unit = {},
 ) {
@@ -262,7 +260,7 @@ private fun Tile(scene: RemoteScene, control: RemoteControl, width: Dp) {
                 KeyButton(scene, KeyEvent.KEYCODE_BACK, R.drawable.ic_sl_nav_back, "Back", size, tones.tertiaryContainer, tones.onTertiaryContainer)
                 KeyButton(
                     scene, KeyEvent.KEYCODE_HOME,
-                    if (scene.atHome) R.drawable.ic_sl_apps else R.drawable.ic_sl_nav_home, if (scene.atHome) "All apps" else "Home",
+                    R.drawable.ic_sl_apps, "Overlay",
                     size, tones.tertiaryContainer, tones.onTertiaryContainer,
                 )
             }

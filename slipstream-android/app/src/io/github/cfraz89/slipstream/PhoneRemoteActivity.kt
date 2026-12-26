@@ -168,8 +168,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         private const val LOADING_MS = 300L
         /** Longest the launch screen is held; the loading arc takes over after. */
         private const val SPLASH_MS = 1_000L
-        private const val KEYCODE_HOME = 3
-        private const val HOME_POLL_MS = 1_000L
 
         private const val EXTRA_PREVIEW = "io.github.cfraz89.slipstream.remote.PREVIEW"
 
@@ -213,8 +211,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private var shortcuts by mutableStateOf(emptyList<AppEntry>())
     private var allApps by mutableStateOf(appsCache.orEmpty())
     private var drawerOpen by mutableStateOf(false)
-    /** The device shows home; polled. */
-    private var atHome by mutableStateOf(false)
     private val shortcutsChanged: () -> Unit = {
         if (!background.isShutdown) background.execute { refreshLauncher() }
     }
@@ -296,19 +292,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             appsCache = apps
             main.post { allApps = apps }
         }
-        main.post(pollHome)
-    }
-
-    private val pollHome = object : Runnable {
-        override fun run() {
-            if (!preview && !background.isShutdown) {
-                background.execute {
-                    val home = Shell.topPackage() == APP_ID
-                    main.post { atHome = home }
-                }
-            }
-            main.postDelayed(this, HOME_POLL_MS)
-        }
     }
 
     private fun refreshProfile() {
@@ -335,7 +318,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     }
 
     override fun onPause() {
-        main.removeCallbacks(pollHome)
         dim.stop()
         super.onPause()
     }
@@ -372,11 +354,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
     private fun send(code: Int, down: Boolean) {
         if (preview) return
-        // At home, the home key opens the app drawer.
-        if (code == KEYCODE_HOME && atHome) {
-            if (!down) background.execute { DeviceDisplay.allApps() }
-            return
-        }
         background.execute { DeviceDisplay.remote(this, code, down) }
     }
 
@@ -608,7 +585,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             tones, rows, layout, shortcuts, showsApps,
             press = if (preview) null else ::send,
             openApp = ::open,
-            atHome = atHome,
             allApps = { drawerOpen = true },
         )
         RemoteControls(scene, Modifier.fillMaxSize().background(surface).safeDrawingPadding()) {

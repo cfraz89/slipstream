@@ -18,49 +18,60 @@ class PressesTest {
     private val performed = mutableListOf<Pair<Action, Boolean>>()
     private val presses = Presses(Handler(Looper.getMainLooper())) { action, down -> performed += action to down }
     private val cfmoto by lazy {
-        Mappings.all(RuntimeEnvironment.getApplication()).first { it.id == "cfmoto-1000mtx-dpad" }
+        val context = RuntimeEnvironment.getApplication()
+        val address = "00:00:00:00:00:01"
+        Mappings.identified(context, DeviceIdentity(null, null, "FA85", null, address = address))
+        Mappings.controls(context, address)
     }
+    private val navigate get() = cfmoto.pressed(cfmoto.modes[0])
+    private val dpad get() = cfmoto.pressed(cfmoto.modes[1])
 
     private fun after(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     private fun tap(action: Action) = listOf(action to true, action to false)
 
     @Test
-    fun theCfmotoMiddleSelectsOnRelease() {
-        presses.press(cfmoto, Input.VOICE, true)
+    fun theCfmotoMiddleActsOnRelease() {
+        presses.press(navigate, Input.VOICE, true)
         after(100)
         assertEquals(emptyList<Pair<Action, Boolean>>(), performed)
-        presses.press(cfmoto, Input.VOICE, false)
+        presses.press(navigate, Input.VOICE, false)
+        assertEquals(tap(Action.OVERLAY), performed)
+        performed.clear()
+        presses.press(dpad, Input.VOICE, true)
+        presses.press(dpad, Input.VOICE, false)
         assertEquals(tap(Action.SELECT), performed)
     }
 
     @Test
-    fun theCfmotoMiddleHeldGoesToTheNavbarAndNotSelect() {
-        presses.press(cfmoto, Input.VOICE, true)
+    fun theCfmotoMiddleHeldOnlyChangesMode() = listOf(navigate, dpad).forEach { mode ->
+        performed.clear()
+        presses.press(mode, Input.VOICE, true)
         after(LONG_MS)
-        presses.press(cfmoto, Input.VOICE, false)
+        presses.press(mode, Input.VOICE, false)
         after(1_000)
-        assertEquals(tap(Action.NAVBAR), performed)
+        assertEquals(tap(Action.MODE), performed)
     }
 
     @Test
     fun cfmotoArrowsPassThroughAsHeld() {
-        presses.press(cfmoto, Input.UP, true)
+        presses.press(dpad, Input.UP, true)
         after(LONG_MS * 2)
         assertEquals(listOf(Action.UP to true), performed)
-        presses.press(cfmoto, Input.UP, false)
+        presses.press(dpad, Input.UP, false)
         assertEquals(listOf(Action.UP to true, Action.UP to false), performed)
     }
 
     @Test
-    fun cfmotoSidesAreLeftAndRight() {
-        assertEquals(Action.LEFT, cfmoto.action(Input.BACK))
-        assertEquals(Action.RIGHT, cfmoto.action(Input.SELECT))
+    fun aReleaseFollowsItsPressIntoAnotherMapping() {
+        presses.press(dpad, Input.SELECT, true)
+        presses.press(navigate, Input.SELECT, false)
+        assertEquals(tap(Action.RIGHT), performed)
     }
 
     @Test
-    fun directPassesEveryInputAsHeld() {
-        for (input in Input.entries) {
+    fun directPassesInputsItDoesNotHoldAsHeld() {
+        for (input in Input.entries - Input.SELECT) {
             performed.clear()
             presses.press(Mappings.direct, input, true)
             presses.press(Mappings.direct, input, false)
@@ -95,7 +106,7 @@ class PressesTest {
     fun anotherInputFlushesAPendingSingle() {
         val mapping = Mapping(
             "m", "m", mapOf(Input.SELECT to Action.SELECT, Input.UP to Action.UP), false,
-            doublePress = mapOf(Input.SELECT to Action.BACK, Input.UP to Action.HOME),
+            doublePress = mapOf(Input.SELECT to Action.BACK, Input.UP to Action.OVERLAY),
         )
         presses.press(mapping, Input.SELECT, true)
         presses.press(mapping, Input.SELECT, false)

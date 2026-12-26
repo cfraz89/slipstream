@@ -124,6 +124,8 @@ class Session(
         )
     }
 
+    override fun controls(codes: IntArray) = Mappings.declared(context, socket.remoteDevice.address, codes)
+
     /** After a mid-session profile switch. */
     fun profileChanged() {
         identity?.let { Mappings.identified(context, it) }
@@ -222,7 +224,7 @@ class Session(
     private fun touchFor(layout: Navbar.Layout): Touch {
         val d = layout.display
         val display = DeviceDisplay.touch(d.left, d.top, d.width(), d.height())
-        if (DeviceDisplay.barsInDisplay(context) || layout.bars.isEmpty()) return display
+        if (DeviceDisplay.barsInDisplay || layout.bars.isEmpty()) return display
         val strips = layout.bars.associate { it.kind to Navbar.strip(context, it) }
         // A pointer stays with whichever it went down on, null for the display.
         val on = arrayOfNulls<Navbar.Kind>(16)
@@ -250,11 +252,6 @@ class Session(
             stream = null
             open(raw)
         }
-    }
-
-    /** The dashboard's sides changed, which leaves the display as it is. */
-    fun splitChanged() {
-        handler.post { stream?.reshowBars() }
     }
 
     fun barsChanged() {

@@ -20,7 +20,7 @@ class FrameRateTest {
     @After
     fun wake() {
         home.sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
-        DeviceDisplay.goHome(home.context)
+        DeviceDisplay.launchHome()
     }
 
     @Test

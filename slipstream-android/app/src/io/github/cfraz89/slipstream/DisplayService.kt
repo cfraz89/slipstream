@@ -27,6 +27,8 @@ import io.github.cfraz89.slipstream.hidden.IWindowManager
 import io.github.cfraz89.slipstream.hidden.InputManagerGlobal
 import io.github.cfraz89.slipstream.hidden.RootTaskInfo
 import io.github.cfraz89.slipstream.hidden.WindowContainerTransaction
+import io.github.cfraz89.slipstream.hidden.WindowContainerTransaction.Companion.addInsets
+import android.os.Binder
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.system.Os
@@ -90,15 +92,13 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         const val PRIMARY_POLL_MS = 500L
         const val WIFI_ON_MS = 5_000L
         const val ASSISTANT_WAIT_MS = 3_000L
-        const val FIT_MS = 250L
+        const val INSET_MS = 250L
         /** So an app that won't stay open isn't started over and over. */
         const val REOPEN_MS = 5_000L
         const val IMMERSIVE_MS = 1_000L
         /** "Window{hash u0 pkg/activity}". */
         val WINDOW_PACKAGE = Regex("""Window\{\w+ u\d+ ([\w.]+)/""")
         const val ACTIVITY_TYPE_STANDARD = 1
-        const val WINDOWING_MODE_FULLSCREEN = 1
-        const val WINDOWING_MODE_FREEFORM = 5
         const val DEVICE_DROP_MS = 10_000L
         /** Lets the device reconnect first, as it would on its own. */
         const val DEVICE_SETTLE_MS = 2_000L
@@ -368,145 +368,68 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     override fun launchExitingOnBack(component: String) =
         start(component, "--ez", "io.github.cfraz89.slipstream.EXIT_ON_BACK", "true")
 
-    @Volatile private var appBounds: Rect? = null
-    @Volatile private var home: String? = null
-    /** Packages over home, in order, and where. */
-    @Volatile private var docks: Map<String, Rect> = emptyMap()
-    /** Of [docks], those switched to; see [Docking.undocked]. */
-    @Volatile private var undocked: Map<String, Long> = emptyMap()
-    private var fitting: ScheduledFuture<*>? = null
-    /** Where apps hiding the system bars go, short of the navbar's grip; null keeps them in [appBounds]. */
-    @Volatile private var immersiveBounds: Rect? = null
-    /** Packages whose windows hide the system bars, so are kept clear of ours. */
+    /** Our bars' [frames], as [AppInsets] gives them; with [yields], apps hiding the system bars get none. */
+    private class Bars(val home: String, val frames: Map<Int, Rect>, val yields: Boolean)
+
+    @Volatile private var bars: Bars? = null
+    private var insetting: ScheduledFuture<*>? = null
+    /** Packages whose windows hide the system bars. */
     @Volatile private var immersive: Set<String> = emptySet()
     private var immersiveAt = 0L
     /** When each app was last launched here. */
     private val launched = ConcurrentHashMap<String, Long>()
-    /** Tasks last made focusable or not. On [repeater]. */
-    private val focusable = HashMap<Int, Boolean>()
-    /** By task, while it isn't in its bounds. On [repeater]. */
-    private val placing = HashMap<Int, Attempts<Rect>>()
-    /** As [keysTo] gives it. */
-    @Volatile private var keyApp: String? = null
+    /** Each task's frames, as last set. On [repeater]. */
+    private val insets = HashMap<Int, Map<Int, Rect>>()
+    private val insetsOwner = Binder()
 
-    /** Freeform lets tasks take bounds short of the display. */
     @Synchronized
-    override fun setBounds(apps: IntArray, home: String, docks: IntArray, docked: Array<String>, immersive: IntArray) {
+    override fun setApps(apps: IntArray, home: String, yields: Boolean) {
         val id = displayId ?: return
-        fun IntArray.rect(at: Int = 0) = if (size >= at + 4) Rect(this[at], this[at + 1], this[at + 2], this[at + 3]) else null
-        immersiveBounds = immersive.rect()
-        val bounds = apps.rect()
-        appBounds = bounds
-        this.home = home
-        val dropped = this.docks.keys - docked.toSet()
-        this.docks = docked.withIndex().mapNotNull { (i, app) -> docks.rect(i * 4)?.let { app to it } }.toMap()
-        if (dropped.isNotEmpty()) repeater.execute { sendBack(id, dropped) }
-        run("cmd", "window", "set-display-windowing-mode", "-d", id.toString(), if (bounds == null) "1" else "5")
-        fitting?.cancel(false)
-        fitting = bounds?.let { repeater.scheduleWithFixedDelay(::fitTasks, 0, FIT_MS, TimeUnit.MILLISECONDS) }
-        openDocked()
-    }
-
-    /** Behind home, as if minimised: [apps] left the dashboard. */
-    private fun sendBack(id: Int, apps: Set<String>) {
-        try {
-            val atm = ActivityTaskManager.getService()
-            val wct = WindowContainerTransaction.new()
-            var any = false
-            for (task in atm.getAllRootTaskInfosOnDisplay(id)) {
-                if (task.baseActivity?.packageName !in apps || task.baseActivity?.flattenToString() == home) continue
-                wct.reorder(task.token, false)
-                any = true
-            }
-            if (any) atm.getWindowOrganizerController().applyTransaction(wct)
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "Couldn't send $apps back on display $id", e)
-        }
-    }
-
-    /** Over home, each in its dock; the first ends up on top. */
-    private fun openDocked() {
-        undocked = emptyMap()
-        docks.keys.reversed().forEach(::open)
-    }
-
-    /** Tasks open at the default freeform size, including ones apps open. */
-    private fun fitTasks() {
-        val id = displayId ?: return
-        val bounds = appBounds ?: return
         val mode = display?.display?.mode ?: return
         val whole = Rect(0, 0, mode.physicalWidth, mode.physicalHeight)
+        val (left, top, right, bottom) = apps.takeIf { it.size == 4 } ?: intArrayOf(0, 0, whole.right, whole.bottom)
+        bars = Bars(home, AppInsets.frames(whole, Rect(left, top, right, bottom)), yields)
+        // Desktop windowing may make it freeform.
+        run("cmd", "window", "set-display-windowing-mode", "-d", id.toString(), "1")
+        insetting?.cancel(false)
+        insetting = repeater.scheduleWithFixedDelay(::insetTasks, 0, INSET_MS, TimeUnit.MILLISECONDS)
+    }
+
+    /** Keeps apps clear of our bars, including tasks they open. */
+    private fun insetTasks() {
+        val id = displayId ?: return
+        val bars = bars ?: return
         val from = SystemClock.uptimeMillis()
         try {
             val atm = ActivityTaskManager.getService()
             val tasks = atm.getAllRootTaskInfosOnDisplay(id)
-            val top = tasks.firstOrNull { it.isVisible }
-            val running = tasks.mapNotNull { it.baseActivity?.packageName }.toSet()
-            refreshImmersive(top, running)
-            undocked = Docking.undocked(undocked, running, SystemClock.uptimeMillis(), REOPEN_MS)
-            val ids = tasks.map { it.taskId }.toSet()
-            focusable.keys.retainAll(ids)
-            placing.keys.retainAll(ids)
-            val keys = keyApp
+            refreshImmersive(bars, tasks.firstOrNull { it.isVisible }, tasks.mapNotNull { it.baseActivity?.packageName }.toSet())
+            insets.keys.retainAll(tasks.map { it.taskId }.toSet())
             for (task in tasks) {
-                if (task.topActivityType != ACTIVITY_TYPE_STANDARD) continue
-                val isHome = task.baseActivity?.flattenToString() == home
-                val pkg = task.baseActivity?.packageName
-                // One filling the apps' bounds is placed as if fullscreen.
-                val dock = docks[pkg]?.takeIf { Docking.docked(pkg, docks.keys, undocked) && it != bounds }
-                // Freeform windows get no navigation bar insets, so apps end at the navbar.
-                val target = when {
-                    isHome -> whole
-                    dock != null -> dock
-                    pkg in immersive -> immersiveBounds ?: bounds
-                    else -> bounds
-                }
-                val fullscreen = !isHome && task.getWindowingMode() == WINDOWING_MODE_FULLSCREEN
-                if (!fullscreen && task.bounds == target) {
-                    placing.remove(task.taskId)
-                } else {
-                    Attempts.next(placing[task.taskId], target, from)?.let {
-                        placing[task.taskId] = it
-                        val was = if (fullscreen) "fullscreen" else task.bounds.toShortString()
-                        stats.resized("$pkg from $was to ${target.toShortString()}")
-                        if (fullscreen) float(atm, task, target) else atm.resizeTask(task.taskId, target, 0 /* RESIZE_MODE_SYSTEM */)
-                    }
-                }
-                // Under an app, a tap on home's bars mustn't raise it or take the app's keys.
-                Docking.focusable(isHome, task.taskId == top?.taskId, pkg, dock != null, task.taskId in focusable, keys, APP_ID)
-                    ?.let { focus(atm, task, it) }
+                val app = task.baseActivity ?: continue
+                if (task.topActivityType != ACTIVITY_TYPE_STANDARD || app.flattenToString() == bars.home) continue
+                inset(atm, task, if (app.packageName in immersive) emptyMap() else bars.frames)
             }
-            val visible = tasks.mapNotNull { if (it.isVisible) it.baseActivity?.packageName else null }.toSet()
-            reopenClosed(visible, top)
         } catch (e: RuntimeException) {
-            Log.w(TAG, "Couldn't fit tasks on display $id", e)
+            Log.w(TAG, "Couldn't inset tasks on display $id", e)
         } finally {
-            stats.fitted(SystemClock.uptimeMillis() - from)
+            stats.checked(SystemClock.uptimeMillis() - from)
         }
     }
 
-    /** An app's new task can open fullscreen, which ignores resizing. */
-    private fun float(atm: IActivityTaskManager, task: RootTaskInfo, bounds: Rect) {
+    private fun inset(atm: IActivityTaskManager, task: RootTaskInfo, frames: Map<Int, Rect>) {
+        val last = insets[task.taskId].orEmpty()
+        if (last == frames) return
         val wct = WindowContainerTransaction.new()
-        wct.setWindowingMode(task.token, WINDOWING_MODE_FREEFORM)
-        wct.setBounds(task.token, bounds)
+        (last.keys - frames.keys).forEach { wct.removeInsetsSource(task.token, insetsOwner, 0, it) }
+        frames.forEach { (type, frame) -> wct.addInsets(task.token, insetsOwner, type, frame) }
         atm.getWindowOrganizerController().applyTransaction(wct)
-    }
-
-    /** A docked app closed (by back, say) opens again in its dock, while home shows. */
-    private fun reopenClosed(visible: Set<String>, top: RootTaskInfo?) {
-        val homeShows = top?.baseActivity?.flattenToString() == home ||
-            Docking.docked(top?.baseActivity?.packageName, docks.keys, undocked)
-        val now = SystemClock.uptimeMillis()
-        Docking.toReopen(docks.keys.toList(), undocked, visible, homeShows, launched, now, REOPEN_MS).forEach { app ->
-            open(app)
-            launched[app] = now
-        }
+        insets[task.taskId] = frames
     }
 
     /** For [top]'s apps, at most every [IMMERSIVE_MS]; the others [running] stay as last seen. */
-    private fun refreshImmersive(top: RootTaskInfo?, running: Set<String>) {
-        if (immersiveBounds == null) {
+    private fun refreshImmersive(bars: Bars, top: RootTaskInfo?, running: Set<String>) {
+        if (!bars.yields || bars.frames.isEmpty()) {
             immersive = emptySet()
             return
         }
@@ -533,19 +456,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
 
     override fun immersiveApps(): Array<String> = immersive.toTypedArray()
 
-    private fun focus(atm: IActivityTaskManager, task: RootTaskInfo, focusable: Boolean) {
-        if (this.focusable[task.taskId] == focusable) return
-        val wct = WindowContainerTransaction.new()
-        wct.setFocusable(task.token, focusable)
-        atm.getWindowOrganizerController().applyTransaction(wct)
-        this.focusable[task.taskId] = focusable
-    }
-
-    override fun keysTo(app: String?) {
-        keyApp = app
-        repeater.execute(::fitTasks)
-    }
-
     override fun recentApps(): Array<String> {
         val id = displayId ?: return emptyArray()
         return try {
@@ -564,17 +474,13 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         val target = resolve(component) ?: return
         // An existing task on the phone would take the launch there.
         ComponentName.unflattenFromString(target)?.let { moveOver(it.packageName, id) }
-        if (target == home && extras.isEmpty() && raiseHome(id)) {
-            // Docked apps not yet running.
-            undocked = emptyMap()
-            docks.keys.reversed().filter { dockTask(id, it) == null }.forEach(::open)
-        } else {
-            val out = run("am", "start", "--display", id.toString(), "-n", target, *extras)
-            if ("Error" in out || "Warning" in out) Log.w(TAG, "Launching $target: ${out.trim()}")
-            if (target == home && extras.isEmpty()) openDocked()
+        if (target == bars?.home && extras.isEmpty()) {
+            val home = task(id) { it.baseActivity?.flattenToString() == target }
+            if (home != null && raise(home)) return
         }
-        // Home on top takes focus without waiting for the next fit.
-        if (appBounds != null) repeater.execute(::fitTasks)
+        val out = run("am", "start", "--display", id.toString(), "-n", target, *extras)
+        if ("Error" in out || "Warning" in out) Log.w(TAG, "Launching $target: ${out.trim()}")
+        repeater.execute(::insetTasks)
     }
 
     /** "pkg/class", resolving a bare package to its first launcher activity; null if it has none. */
@@ -653,7 +559,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         return try {
             val top = ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(id)
                 .firstOrNull { it.isVisible && it.topActivityType == ACTIVITY_TYPE_STANDARD } ?: return false
-            Docking.coversHome(top.baseActivity?.packageName, docks.keys, undocked, APP_ID)
+            top.baseActivity?.packageName.let { it != null && it != APP_ID }
         } catch (e: RuntimeException) {
             Log.w(TAG, "No top app for display $id", e)
             false
@@ -675,11 +581,8 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     /** Moves the app's tasks over first, or the launch would resume it on the phone. */
     @Synchronized
     override fun bringOver(component: String) {
-        val app = ComponentName.unflattenFromString(component)?.packageName ?: return
-        // Switched to, a docked app joins the others.
-        if (app in docks) undocked = undocked + (app to SystemClock.uptimeMillis())
         open(component)
-        repeater.execute(::fitTasks)
+        repeater.execute(::insetTasks)
     }
 
     private fun task(id: Int, match: (RootTaskInfo) -> Boolean): RootTaskInfo? = try {
@@ -689,46 +592,33 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         null
     }
 
-    /** Whether [tasks] came to the top, the last uppermost, in one transaction. */
-    private fun raise(vararg tasks: RootTaskInfo): Boolean = try {
+    /** Whether [task] came to the top. */
+    private fun raise(task: RootTaskInfo): Boolean = try {
         ActivityTaskManager.getService().getWindowOrganizerController()
-            .applyTransaction(WindowContainerTransaction.new().apply { tasks.forEach { reorder(it.token, true) } })
+            .applyTransaction(WindowContainerTransaction.new().apply { reorder(task.token, true) })
         true
     } catch (e: RuntimeException) {
-        Log.w(TAG, "Couldn't raise ${tasks.map { it.baseActivity }}", e)
+        Log.w(TAG, "Couldn't raise ${task.baseActivity}", e)
         false
     }
 
-    /** Home with the running docked apps over it, raised in one transaction. */
-    private fun raiseHome(id: Int): Boolean {
-        val homeTask = task(id) { it.baseActivity?.flattenToString() == home } ?: return false
-        val docked = docks.keys.reversed().mapNotNull { dockTask(id, it) }
-        return raise(homeTask, *docked.toTypedArray())
-    }
-
-    private fun dockTask(id: Int, dock: String): RootTaskInfo? {
-        val app = resolve(dock)?.let(ComponentName::unflattenFromString)?.packageName ?: return null
-        return task(id) { it.baseActivity?.packageName == app && it.baseActivity?.flattenToString() != home }
-    }
-
-    /** Raises the app's task here if it has one: a VirtualDevice display refuses relaunching it in freeform. */
+    /** Raises the app's task here if it has one. */
     private fun open(component: String) {
         val id = displayId ?: return
         val target = resolve(component) ?: return
         val app = ComponentName.unflattenFromString(target)?.packageName ?: return
         moveOver(app, id)
-        val task = task(id) { it.baseActivity?.packageName == app && it.baseActivity?.flattenToString() != home }
+        val task = task(id) { it.baseActivity?.packageName == app && it.baseActivity?.flattenToString() != bars?.home }
         val now = SystemClock.uptimeMillis()
-        when (Docking.open(task != null, launched[app], now, REOPEN_MS)) {
-            Docking.Open.STARTING -> return
-            Docking.Open.RAISE -> if (task != null && raise(task)) return
-            Docking.Open.LAUNCH -> {}
+        when (Opening.of(task != null, launched[app], now, REOPEN_MS)) {
+            Opening.STARTING -> return
+            Opening.RAISE -> if (task != null && raise(task)) return
+            Opening.LAUNCH -> {}
         }
         launched[app] = now
-        // NEW_TASK | RESET_TASK_IF_NEEDED, as a launcher does; the display's mode also exits PiP.
-        val mode = if (appBounds == null) "1" else "5"
+        // NEW_TASK | RESET_TASK_IF_NEEDED, as a launcher does; full screen also exits PiP.
         run(
-            "am", "start", "--display", id.toString(), "--windowingMode", mode, "-f", "0x10200000",
+            "am", "start", "--display", id.toString(), "--windowingMode", "1", "-f", "0x10200000",
             "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", target,
         )
     }
@@ -949,11 +839,9 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
 
     @Synchronized
     override fun release() {
-        fitting?.cancel(false)
-        fitting = null
-        appBounds = null
-        home = null
-        docks = emptyMap()
+        insetting?.cancel(false)
+        insetting = null
+        bars = null
         launched.clear()
         awake?.stop()
         awake = null

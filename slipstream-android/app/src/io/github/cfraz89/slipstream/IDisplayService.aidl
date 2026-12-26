@@ -116,23 +116,17 @@ interface IDisplayService {
     String[] recentApps() = 41;
 
     /**
-     * Keeps tasks on the display within {@code apps} (left, top, right, bottom), except
-     * {@code home} ("pkg/class"), which fills the display and takes focus only on top. Empty
-     * {@code apps} gives apps the whole display. Going home opens each of {@code docked}
-     * (packages) over it in its rect, four ints each in {@code docks}, until it is switched to.
-     * A dock filling {@code apps} is placed as if fullscreen. Apps hiding the system bars fill
-     * {@code immersive}, when given, else {@code apps}.
+     * Apps fill the display, with system bar insets outside {@code apps} (left, top, right, bottom);
+     * empty for none. {@code home} ("pkg/class") gets none, nor, with {@code yields}, do apps
+     * hiding the system bars.
      */
-    void setBounds(in int[] apps, String home, in int[] docks, in String[] docked, in int[] immersive) = 42;
+    void setApps(in int[] apps, String home, boolean yields) = 53;
 
-    /** Packages hiding the system bars, kept clear of home's. */
+    /** Packages hiding the system bars. */
     String[] immersiveApps() = 44;
 
-    /** Whether the top app fills the apps' bounds over home, rather than sitting docked beside it. */
+    /** Whether an app is over home. */
     boolean coversHome() = 43;
-
-    /** Keys go to docked {@code app}, or home if it's Slipstream; null for the top app. */
-    void keysTo(String app) = 51;
 
     /** What keeping the display took since the last call, for the log. */
     String workload() = 52;

@@ -98,7 +98,7 @@ object Navbar {
             dock.inset(margin, margin)
             Bar(dock, edge == Edge.LEFT || edge == Edge.RIGHT, padding)
         }
-        return Layout(if (DeviceDisplay.barsInDisplay(context)) Rect(view) else Rect(apps), bar, status, apps)
+        return Layout(if (DeviceDisplay.barsInDisplay) Rect(view) else Rect(apps), bar, status, apps)
     }
 
     /** A module on a bar; [TASKBAR] and [SPACER] take the room the others leave. */
@@ -119,9 +119,6 @@ object Navbar {
 
         /** Seeds the default order while none is saved. */
         fun shown(context: Context) = Profiles.setting(context, pref, "true").toBoolean()
-
-        /** The taskbar is drawn by the launcher, so only with the bars in the display. */
-        fun offered(context: Context) = this != TASKBAR || DeviceDisplay.barsInDisplay(context)
     }
 
     private const val KEY_MODULES = "bar_modules"
@@ -134,8 +131,7 @@ object Navbar {
             BarModules.parse(saved)
         }
         return BarModules(
-            // Without a taskbar, its room stays.
-            held.mapValues { (_, modules) -> modules.map { if (it.offered(context)) it else Part.SPACER } },
+            held,
             Kind.entries.filter { Profiles.setting(context, it.keyOn, "true").toBoolean() }.toSet(),
         )
     }

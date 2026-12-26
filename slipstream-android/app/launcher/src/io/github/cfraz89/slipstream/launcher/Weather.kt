@@ -32,7 +32,7 @@ object Weather {
     private const val TIMEOUT_MS = 10_000
     private const val FIX_WAIT_MS = 10_000L
 
-    data class Now(val temperature: Int, val unit: String, val sky: String, val icon: Int)
+    data class Now(val temperature: Int, val unit: String)
 
     private var cached: Now? = null
     private var fetchedAt = 0L
@@ -124,7 +124,7 @@ object Weather {
         val url = URL(
             "https://api.open-meteo.com/v1/forecast" +
                 "?latitude=%.2f&longitude=%.2f".format(Locale.ROOT, location.latitude, location.longitude) +
-                "&current=temperature_2m,weather_code" +
+                "&current=temperature_2m" +
                 if (fahrenheit) "&temperature_unit=fahrenheit" else "",
         )
         val connection = network.openConnection(url) as HttpURLConnection
@@ -133,41 +133,9 @@ object Weather {
             connection.readTimeout = TIMEOUT_MS
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             val current = JSONObject(body).getJSONObject("current")
-            val code = current.getInt("weather_code")
-            return Now(
-                temperature = current.getDouble("temperature_2m").roundToInt(),
-                unit = if (fahrenheit) "°F" else "°C",
-                sky = sky(code),
-                icon = icon(code),
-            )
+            return Now(current.getDouble("temperature_2m").roundToInt(), if (fahrenheit) "°F" else "°C")
         } finally {
             connection.disconnect()
         }
-    }
-
-    private fun icon(code: Int): Int = when (code) {
-        0, 1 -> R.drawable.ic_weather_sun
-        2 -> R.drawable.ic_weather_partly
-        45, 48 -> R.drawable.ic_weather_fog
-        in 51..67, in 80..82 -> R.drawable.ic_weather_rain
-        in 71..77, 85, 86 -> R.drawable.ic_weather_snow
-        in 95..99 -> R.drawable.ic_weather_storm
-        else -> R.drawable.ic_weather_cloud
-    }
-
-    /** WMO weather interpretation codes, as Open-Meteo gives them. */
-    private fun sky(code: Int): String = when (code) {
-        0 -> "Clear"
-        1 -> "Mostly clear"
-        2 -> "Partly cloudy"
-        3 -> "Overcast"
-        45, 48 -> "Fog"
-        in 51..57 -> "Drizzle"
-        in 61..67 -> "Rain"
-        in 71..77 -> "Snow"
-        in 80..82 -> "Showers"
-        85, 86 -> "Snow showers"
-        in 95..99 -> "Thunderstorm"
-        else -> ""
     }
 }

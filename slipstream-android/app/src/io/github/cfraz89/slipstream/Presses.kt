@@ -18,8 +18,13 @@ class Presses(private val handler: Handler, private val perform: (Action, Boolea
     private var long: Runnable? = null
     /** Already fired as a double or long press, so its release is ignored. */
     private var consumed = false
+    /** By input held, for its release: a press can change the mapping. */
+    private val pressed = HashMap<Input, Mapping>()
 
-    fun press(mapping: Mapping, input: Input, down: Boolean) {
+    /** A release takes the mapping its press had over [current]. */
+    fun press(current: Mapping, input: Input, down: Boolean) {
+        val mapping = if (down) current else pressed.remove(input) ?: current
+        if (down) pressed[input] = current
         val double = mapping.doublePress[input]
         val held = mapping.longPress[input]
         if (double == null && held == null) {

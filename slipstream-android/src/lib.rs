@@ -106,6 +106,19 @@ impl Platform for JavaPlatform {
         );
     }
 
+    fn controls(&self, codes: &[u32]) {
+        let codes: Vec<jint> = codes.iter().map(|&c| c as jint).collect();
+        let array = self.vm.attach_current_thread_as_daemon().and_then(|env| {
+            let array = env.new_int_array(codes.len() as jint)?;
+            env.set_int_array_region(&array, 0, &codes)?;
+            Ok(JObject::from(array))
+        });
+        match array {
+            Ok(array) => self.call("controls", "([I)V", &[JValue::Object(&array)]),
+            Err(e) => tracing::warn!("Callback controls failed: {e}"),
+        }
+    }
+
     fn start_video(&self, video: &VideoConfig) {
         let (vx, vy, vw, vh) = video.view;
         self.call(
