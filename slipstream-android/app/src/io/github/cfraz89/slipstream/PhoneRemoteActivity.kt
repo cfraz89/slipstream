@@ -368,8 +368,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private fun listenedFor(): List<String> = Home.enabledDevices(this)
 
     private fun pair(device: NearbyDevice) {
-        // Android Auto takes a device the moment it pairs.
-        AndroidAutoSwitch.update(this, device.address)
         val remote = getSystemService(android.bluetooth.BluetoothManager::class.java).adapter.getRemoteDevice(device.address)
         try {
             if (remote.createBond()) {
@@ -717,7 +715,10 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp).heightIn(min = 40.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(version, style = hudText(14.sp, FontWeight.Normal, onSurfaceVariant))
+                Text(
+                    version, Modifier.weight(1f, fill = false), textAlign = TextAlign.Center,
+                    style = hudText(14.sp, FontWeight.Normal, onSurfaceVariant),
+                )
                 update.getOrNull()?.takeIf { setup !is Loadable.Loading }?.let { release -> UpdateButton(release) }
             }
         }
