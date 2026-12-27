@@ -23,34 +23,34 @@ class PressesTest {
         Mappings.identified(context, DeviceIdentity(null, null, "FA85", null, address = address))
         Mappings.controls(context, address)
     }
-    private val navigate get() = cfmoto.pressed(cfmoto.modes[0])
-    private val dpad get() = cfmoto.pressed(cfmoto.modes[1])
+    private val standard get() = cfmoto.modes[0]
+    private val dpad get() = cfmoto.modes[1]
 
     private fun after(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     private fun tap(action: Action) = listOf(action to true, action to false)
 
     @Test
-    fun theCfmotoMiddleActsOnRelease() {
-        presses.press(navigate, Input.VOICE, true)
-        after(100)
-        assertEquals(emptyList<Pair<Action, Boolean>>(), performed)
-        presses.press(navigate, Input.VOICE, false)
+    fun theCfmotoMiddleOpensTheOverlayAtOnceInStandard() {
+        presses.press(standard, Input.VOICE, true)
+        assertEquals(listOf(Action.OVERLAY to true), performed)
+        presses.press(standard, Input.VOICE, false)
         assertEquals(tap(Action.OVERLAY), performed)
-        performed.clear()
-        presses.press(dpad, Input.VOICE, true)
-        presses.press(dpad, Input.VOICE, false)
-        assertEquals(tap(Action.SELECT), performed)
     }
 
     @Test
-    fun theCfmotoMiddleHeldOnlyChangesMode() = listOf(navigate, dpad).forEach { mode ->
+    fun theCfmotoMiddleSelectsOrIsHeldForTheOverlayAsADpad() {
+        presses.press(dpad, Input.VOICE, true)
+        after(100)
+        assertEquals(emptyList<Pair<Action, Boolean>>(), performed)
+        presses.press(dpad, Input.VOICE, false)
+        assertEquals(tap(Action.SELECT), performed)
         performed.clear()
-        presses.press(mode, Input.VOICE, true)
+        presses.press(dpad, Input.VOICE, true)
         after(LONG_MS)
-        presses.press(mode, Input.VOICE, false)
+        presses.press(dpad, Input.VOICE, false)
         after(1_000)
-        assertEquals(tap(Action.MODE), performed)
+        assertEquals(tap(Action.OVERLAY), performed)
     }
 
     @Test
@@ -65,7 +65,7 @@ class PressesTest {
     @Test
     fun aReleaseFollowsItsPressIntoAnotherMapping() {
         presses.press(dpad, Input.SELECT, true)
-        presses.press(navigate, Input.SELECT, false)
+        presses.press(standard, Input.SELECT, false)
         assertEquals(tap(Action.RIGHT), performed)
     }
 

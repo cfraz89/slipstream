@@ -36,17 +36,19 @@ object Switchgear {
             }
             if (down) pressed = Pressed(input)
             val controls = Mappings.active(context)
-            val mapping = if (Overlay.isOpen) controls.overlay else controls.pressed(Modes.current(context, controls, Overlay.front))
-            presses.press(mapping, input, down)
+            val mode = Modes.current(context, controls, Overlay.front)
+            presses.press(if (Overlay.isOpen) controls.overlay(mode) else mode, input, down)
         }
     }
+
+    private val remoteOverlay by lazy { Controls(Layouts.any, listOf(Mappings.direct)).overlay(Mappings.direct) }
 
     /** The phone remote's, always [Mappings.direct]. */
     fun remote(context: Context, code: Int, down: Boolean) {
         handler.post {
             this.context = context.applicationContext
             val input = Input.of(code)
-            if (input == null) DeviceDisplay.key(context, code, down) else remotePresses.press(Mappings.direct, input, down)
+            if (input == null) DeviceDisplay.key(context, code, down) else remotePresses.press(if (Overlay.isOpen) remoteOverlay else Mappings.direct, input, down)
         }
     }
 
@@ -67,7 +69,6 @@ object Switchgear {
                 if (down) ScreenStream.current?.cue(true)
                 DeviceDisplay.key(context, KeyEvent.KEYCODE_BACK, down)
             }
-            Action.MODE -> if (down) Modes.next(context, Overlay.front)
             Action.VOICE -> DeviceDisplay.key(context, KeyEvent.KEYCODE_VOICE_ASSIST, down)
             Action.OVERLAY, Action.NONE -> {}
         }

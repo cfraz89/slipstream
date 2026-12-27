@@ -53,10 +53,8 @@ class ScreenStream(
         const val STALL_MS = 10_000L
         const val WATCHDOG_INTERVAL_MS = 2_000L
         const val STATS_INTERVAL_MS = 5_000L
-        /** Fractions of the view's height. */
+        /** Of the view's height. */
         const val CUE_FRACTION = 0.14f
-        const val LABEL_FRACTION = 0.09f
-        const val FLASH_MS = 1200L
         /** So a quick tap still shows. */
         /** Encoder buffers saved from each session's start: the config and ~6 s. */
         const val SAMPLE_BUFFERS = 60
@@ -322,7 +320,6 @@ class ScreenStream(
         val cueSize = (viewHeight * CUE_FRACTION).roundToInt()
         backCue = Cues.back(cueSize)
         selectCue = Cues.select(cueSize)
-        labelHeight = (viewHeight * LABEL_FRACTION).roundToInt()
         reopen = {
             closeBars?.run()
             closeBars = null
@@ -373,7 +370,6 @@ class ScreenStream(
         relay?.cue(badge)
     }
 
-    private var labelHeight = 0
     private var showBars: () -> Map<Navbar.Kind, PresentedBar> = { emptyMap() }
     /** Empty with the bars in the display. */
     @Volatile private var relayBars = emptyMap<Navbar.Kind, PresentedBar>()
@@ -391,11 +387,6 @@ class ScreenStream(
         val shown = relayBars[bar] ?: return false
         shown.touch(action, pointer, panelX, panelY)
         return true
-    }
-
-    fun flash(text: String) {
-        if (labelHeight == 0) return
-        relay?.cue(Cues.label(text, labelHeight), FLASH_MS)
     }
 
     private fun intSetting(key: String, fallback: Int): Int =

@@ -51,10 +51,6 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
         </intent>
-        <!-- Media apps, for the overlay. -->
-        <intent>
-            <action android:name="android.media.browse.MediaBrowserService" />
-        </intent>
         <!-- Android Auto, for the start screen's hint where it's missing. -->
         <package android:name="com.google.android.projection.gearhead" />
     </queries>

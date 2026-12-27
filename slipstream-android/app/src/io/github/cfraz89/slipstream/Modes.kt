@@ -1,12 +1,7 @@
 package io.github.cfraz89.slipstream
 
 import android.content.Context
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import io.github.cfraz89.slipstream.launcher.GuideEvent
 import io.github.cfraz89.slipstream.launcher.HomeOverlay
-import io.github.cfraz89.slipstream.launcher.ModeNote
 import org.json.JSONObject
 
 /** The switchgear mode each app was last used in; one not seen before gets the first. */
@@ -14,10 +9,6 @@ object Modes {
     private const val PREF = "switchgear_app_modes"
     /** With no app in front. */
     private const val NO_APP = "none"
-
-    /** Whether the front app's mode isn't the first. */
-    var changed by shared { mutableStateOf(false) }
-        private set
 
     @Volatile private var cached: Map<String, String>? = null
 
@@ -31,27 +22,32 @@ object Modes {
 
     fun current(context: Context, controls: Controls, app: String?) = controls.mode(saved(context)[app ?: NO_APP])
 
-    @Synchronized
     fun next(context: Context, app: String?) {
         val controls = Mappings.active(context)
-        if (!controls.switches) return
-        val mode = controls.after(current(context, controls, app))
+        choose(context, app, controls.after(current(context, controls, app)).id)
+    }
+
+    /** [app] uses mode [id] from here on. */
+    @Synchronized
+    fun choose(context: Context, app: String?, id: String) {
+        val controls = Mappings.active(context)
+        val mode = controls.mode(id)
         val key = app ?: NO_APP
         val modes = if (mode.id == controls.modes.first().id) saved(context) - key else saved(context) + (key to mode.id)
         cached = modes
         Profiles.global(context).edit().putString(PREF, JSONObject(modes).toString()).apply()
-        HomeOverlay.guide(GuideEvent.ModeChanged)
-        announce(controls, mode)
+        show(context, controls, mode)
+        announce(mode)
     }
 
     /** [app] came to the front: says so if its mode isn't the one in use. */
     @Synchronized
-    fun entered(context: Context, app: String) {
+    fun entered(context: Context, app: String?) {
         val controls = Mappings.active(context)
         val mode = current(context, controls, app)
-        val expected = known ?: controls.modes.first().id
-        changed = mode.id != controls.modes.first().id
-        if (mode.id != expected) announce(controls, mode)
+        show(context, controls, mode)
+        // Home has the overlay up, which shows it.
+        if (app != null && mode.id != (known ?: controls.modes.first().id)) announce(mode)
         known = mode.id
     }
 
@@ -60,11 +56,12 @@ object Modes {
         known = null
     }
 
-    private fun announce(controls: Controls, mode: Mapping) {
+    private fun show(context: Context, controls: Controls, mode: Mapping) {
+        HomeOverlay.pad = Overlay.pad(context, controls, mode)
+    }
+
+    private fun announce(mode: Mapping) {
         known = mode.id
-        changed = mode.id != controls.modes.first().id
-        // Android Auto has no overlay to say it.
-        ScreenStream.current?.takeIf { !HomeOverlay.hosted }?.flash(mode.name)
-        HomeOverlay.mode = ModeNote(mode.name, controls.pad.hints(mode), controls.modes.map { it.name }, controls.modes.indexOfFirst { it.id == mode.id })
+        HomeOverlay.mode = HomeOverlay.pad?.current
     }
 }

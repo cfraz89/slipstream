@@ -1,27 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Slipstream Launcher</string>
+    <string name="shortcuts">Shortcuts</string>
     <string name="all_apps">All apps</string>
-    <string name="apps">Apps</string>
-    <string name="media">Media</string>
     <string name="notifications">Notifications</string>
-    <string name="clear_all">Clear all</string>
+    <string name="media">Media</string>
+    <string name="buttons">Buttons</string>
     <string name="close">Close</string>
-    <string name="no_apps">No favourites or open apps</string>
-    <string name="no_media">No media apps</string>
-    <string name="no_notifications">No notifications</string>
     <string name="open">Open</string>
+    <string name="no_apps">No favourites or open apps</string>
+    <string name="apps_failed">Couldn\'t list the apps</string>
+
+    <string name="no_notifications">No notifications</string>
+    <string name="clear_all">Clear all</string>
+    <!-- E.g. "Open Messages". -->
+    <string name="open_app">Open %1$s</string>
+    <string name="mark_read">Mark as read</string>
+    <string name="dismiss">Dismiss</string>
+    <!-- How long ago. -->
+    <string name="age_now">Now</string>
+    <string name="age_minutes">%1$d min</string>
+    <string name="age_hours">%1$d h</string>
+    <string name="age_days">%1$d d</string>
+
+    <string name="nothing_playing">Nothing playing</string>
+    <string name="resume_last">Play picks up the last player</string>
+    <string name="playing_failed">Can\'t see what\'s playing</string>
+    <string name="playing_no_access">No notification access</string>
     <string name="playing_previous">Previous track</string>
     <string name="playing_next">Next track</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+
+    <string name="mode_in_use">In use</string>
+    <!-- E.g. "Hold middle for the overlay". -->
+    <string name="mode_opener">%1$s for the overlay</string>
 
     <string name="guide_move">Up and down to move</string>
-    <!-- E.g. "Middle for the next menu". -->
+    <!-- These start with a press, e.g. "Middle" or "Hold middle". -->
     <string name="guide_next_menu">%1$s for the next menu</string>
-    <string name="guide_go_in">Right to open</string>
-    <string name="guide_go_out">Left to go back to the app</string>
-    <string name="guide_change_mode">Hold the middle to change what the buttons do in apps</string>
-    <!-- E.g. "Middle in any app opens this. Then right for the last app". -->
-    <string name="guide_reopen">%1$s in any app opens this. Then right for the last app</string>
+    <string name="guide_go_in">%1$s to open</string>
+    <string name="guide_go_out">%1$s to go back to the app</string>
+    <!-- The second is lower case. -->
+    <string name="guide_reopen">%1$s in any app for this. Then %2$s for the last app</string>
     <string name="guide_touch">Tap a menu, then an app. The navbar brings this back</string>
     <string name="guide_skip">Skip tips</string>
 </resources>

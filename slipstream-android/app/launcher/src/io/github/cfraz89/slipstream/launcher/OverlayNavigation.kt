@@ -2,19 +2,32 @@ package io.github.cfraz89.slipstream.launcher
 
 import io.github.cfraz89.slipstream.ui.R as UiR
 
-/** The overlay's menus, in the order the middle button goes through them, and round again. */
+/** The overlay's menus, in order, and round again. */
 enum class Section(val title: Int, val icon: Int) {
-    APPS(R.string.apps, UiR.drawable.ic_sl_shortcuts),
+    SHORTCUTS(R.string.shortcuts, UiR.drawable.ic_sl_shortcuts),
     ALL_APPS(R.string.all_apps, UiR.drawable.ic_sl_apps),
     NOTIFICATIONS(R.string.notifications, UiR.drawable.ic_sl_bell),
-    MEDIA(R.string.media, UiR.drawable.ic_sl_play),
-    ;
-
-    val next get() = entries[(ordinal + 1) % entries.size]
+    MEDIA(R.string.media, UiR.drawable.ic_sl_music),
+    /** For a device that has some. */
+    BUTTONS(R.string.buttons, UiR.drawable.ic_sl_remote),
 }
 
-/** A device's button, by where it is on the pad. */
-enum class OverlayKey { UP, DOWN, IN, OUT, MIDDLE }
+/** What a press on the device does in the overlay. */
+enum class OverlayKey { UP, DOWN, IN, OUT, NEXT_MENU, PREVIOUS_MENU }
+
+/** The player's controls, stacked as the keys that work them are. */
+object MediaKeys {
+    const val PREVIOUS = ":previous"
+    const val TOGGLE = ":toggle"
+    const val NEXT = ":next"
+
+    fun of(key: OverlayKey) = when (key) {
+        OverlayKey.UP -> PREVIOUS
+        OverlayKey.IN -> TOGGLE
+        OverlayKey.DOWN -> NEXT
+        OverlayKey.OUT, OverlayKey.NEXT_MENU, OverlayKey.PREVIOUS_MENU -> null
+    }
+}
 
 /** What's highlighted. */
 sealed interface Place {
@@ -34,15 +47,21 @@ sealed interface OverlayState {
     data class Open(val place: Place = Place.Start(Section.entries.first())) : OverlayState
 }
 
-/** [name] tells whether it closes the overlay. */
-data class ItemKey(val name: String, val closes: Boolean = true)
+/** [closes]: running it closes the overlay; else the highlight goes to the item named [then]. */
+data class ItemKey(val name: String, val closes: Boolean = true, val then: String = name)
 
 /** Runs [key] of [section]. */
 data class OverlayChoice(val section: Section, val key: String)
 
-/** Keys of what each section lists; [Section.APPS] starts on [previousApp]. */
-class OverlayKeys(private val items: Map<Section, List<ItemKey>>, private val previousApp: String? = null) {
+/** The keys each section shows; [starts] has the one it starts on, if not its first. */
+class OverlayKeys(private val items: Map<Section, List<ItemKey>>, private val starts: Map<Section, String> = emptyMap()) {
     fun of(section: Section) = items[section].orEmpty()
+
+    /** The section [by] places after [section]. */
+    fun after(section: Section, by: Int): Section {
+        val shown = Section.entries.filter { it in items }
+        return if (shown.isEmpty()) section else shown[(shown.indexOf(section) + by).mod(shown.size)]
+    }
 
     /** Where [place] is now; null if its section is empty. */
     fun indexOf(place: Place): Int? {
@@ -50,7 +69,7 @@ class OverlayKeys(private val items: Map<Section, List<ItemKey>>, private val pr
         if (all.isEmpty()) return null
         fun at(key: String?) = all.indexOfFirst { it.name == key }.takeIf { it >= 0 }
         return when (place) {
-            is Place.Start -> at(previousApp.takeIf { place.section == Section.APPS }) ?: 0
+            is Place.Start -> at(starts[place.section]) ?: 0
             is Place.OnItem -> at(place.key) ?: place.index.coerceIn(all.indices)
         }
     }
@@ -67,18 +86,29 @@ object OverlayNavigation {
     fun press(open: OverlayState.Open, key: OverlayKey, keys: OverlayKeys, covered: Boolean, now: Long): OverlayOutcome {
         val section = open.place.section
         val all = keys.of(section)
+        if (section == Section.MEDIA) MediaKeys.of(key)?.let { control ->
+            return OverlayOutcome(open, OverlayChoice(section, control).takeIf { all.any { it.name == control } })
+        }
         val index = keys.indexOf(open.place)
         fun item(at: Int) = OverlayState.Open(Place.OnItem(section, all[at].name, at))
+        fun menu(by: Int) = OverlayOutcome(OverlayState.Open(Place.Start(keys.after(section, by))))
         return when (key) {
-            OverlayKey.MIDDLE -> OverlayOutcome(OverlayState.Open(Place.Start(section.next)))
+            OverlayKey.NEXT_MENU -> menu(1)
+            OverlayKey.PREVIOUS_MENU -> menu(-1)
             OverlayKey.OUT -> OverlayOutcome(if (covered) OverlayState.Closed(now) else open)
             OverlayKey.UP -> OverlayOutcome(if (index == null) open else item((index - 1).mod(all.size)))
             OverlayKey.DOWN -> OverlayOutcome(if (index == null) open else item((index + 1).mod(all.size)))
             OverlayKey.IN -> if (index == null) OverlayOutcome(open) else OverlayOutcome(
-                if (all[index].closes) OverlayState.Closed(now) else item(index),
+                if (all[index].closes) OverlayState.Closed(now) else OverlayState.Open(after(section, all, index)),
                 OverlayChoice(section, all[index].name),
             )
         }
+    }
+
+    /** The highlight once the item at [index] has run, and stays open. */
+    fun after(section: Section, all: List<ItemKey>, index: Int): Place {
+        val then = all[index].then
+        return Place.OnItem(section, then, all.indexOfFirst { it.name == then }.takeIf { it >= 0 } ?: index)
     }
 
     /** As an app comes up ([covered], and [was] not) the overlay gives way; with none, it returns. */

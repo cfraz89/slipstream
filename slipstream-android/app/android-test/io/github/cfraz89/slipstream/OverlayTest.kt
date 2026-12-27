@@ -1,6 +1,8 @@
 package io.github.cfraz89.slipstream
 
 import android.graphics.Rect
+import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
@@ -45,28 +47,29 @@ class OverlayTest {
         // Another app may be the previous one, where the apps start.
         var from: Place? = null
         awaitPlace("the first favourite") {
-            if (it is Place.OnItem && it.section == Section.APPS && it.index == 0) return@awaitPlace true
+            if (it is Place.OnItem && it.section == Section.SHORTCUTS && it.index == 0) return@awaitPlace true
             if (it != from && HomeOverlay.apps.isNotEmpty()) {
                 from = it
                 press(KEYCODE_DPAD_DOWN)
             }
             HomeOverlay.apps.size == 1
         }
-        press(KEYCODE_DPAD_RIGHT)
+        press(KEYCODE_DPAD_CENTER)
         awaitApp(APP)
     }
 
     @Test
     fun itShowsOverTheWholeDisplayWithNoApp() {
         home.waitFor("the overlay's window") { home.showsAt(whole) }
-        assertEquals(Place.Start(Section.APPS), HomeOverlay.place)
-        press(KEYCODE_DPAD_LEFT)
+        assertEquals(Place.Start(Section.SHORTCUTS), HomeOverlay.place)
+        press(KEYCODE_HOME)
+        press(KEYCODE_BACK)
         Thread.sleep(SETTLE_MS)
-        assertTrue("left closed it with no app behind", HomeOverlay.isOpen)
+        assertTrue("it closed with no app behind", HomeOverlay.isOpen)
     }
 
     @Test
-    fun rightOpensAFavouriteFullScreen() {
+    fun selectOpensAFavouriteFullScreen() {
         openFirstFavourite()
         home.waitFor("$APP filling the display") { home.bounds(APP) == whole }
         home.waitFor("the overlay's window to go") { !home.showsAt(whole) }
@@ -76,14 +79,16 @@ class OverlayTest {
     }
 
     @Test
-    fun itOpensOverTheAppAndLeftClosesIt() {
+    fun homeOpensItOverTheAppAndHomeOrBackClosesIt() {
         openFirstFavourite()
-        press(KEYCODE_HOME)
-        awaitPlace("the overlay") { it == Place.Start(Section.APPS) }
-        home.waitFor("the overlay's window") { home.showsAt(whole) }
-        assertTrue("$APP left", Shell.coversHome())
-        press(KEYCODE_DPAD_LEFT)
-        awaitApp(APP)
+        for (close in listOf(KEYCODE_HOME, KEYCODE_BACK)) {
+            press(KEYCODE_HOME)
+            awaitPlace("the overlay") { it == Place.Start(Section.SHORTCUTS) }
+            home.waitFor("the overlay's window") { home.showsAt(whole) }
+            assertTrue("$APP left", Shell.coversHome())
+            press(close)
+            awaitApp(APP)
+        }
     }
 
     @Test
@@ -98,12 +103,12 @@ class OverlayTest {
         awaitBars(navbarShows = true)
         press(KEYCODE_HOME)
         awaitBars(navbarShows = false)
-        press(KEYCODE_DPAD_LEFT)
+        press(KEYCODE_HOME)
         awaitBars(navbarShows = true)
     }
 
     @Test
-    fun homeThenRightSwapsWithThePreviousApp() {
+    fun homeThenSelectSwapsWithThePreviousApp() {
         val installed = AppRepository.launchableApps(home.context).map { it.component.packageName }
         val other = SWAPS.first { it in installed }
         openFirstFavourite()
@@ -112,7 +117,7 @@ class OverlayTest {
             awaitApp(from)
             home.waitFor("$to as the previous app") { HomeOverlay.previous?.let(Taskbar::appOf) == to }
             press(KEYCODE_HOME)
-            press(KEYCODE_DPAD_RIGHT)
+            press(KEYCODE_DPAD_CENTER)
         }
         swap(other, APP)
         swap(APP, other)
@@ -127,16 +132,33 @@ class OverlayTest {
     }
 
     @Test
-    fun homeGoesRoundTheMenus() {
-        for (section in Section.entries.drop(1) + Section.APPS) {
-            press(KEYCODE_HOME)
-            awaitPlace("$section") { it == Place.Start(section) }
+    fun leftAndRightGoRoundTheMenus() {
+        val menus = Section.entries
+        for ((key, order) in listOf(KEYCODE_DPAD_RIGHT to menus.drop(1) + menus.first(), KEYCODE_DPAD_LEFT to menus.reversed())) {
+            for (section in order) {
+                press(key)
+                awaitPlace("$section") { it == Place.Start(section) }
+            }
         }
     }
 
     @Test
-    fun aHeldArrowRepeats() {
+    fun choosingAModeReturnsToTheApp() {
+        openFirstFavourite()
+        assertEquals("D-pad", HomeOverlay.pad?.current?.name)
         press(KEYCODE_HOME)
+        press(KEYCODE_DPAD_LEFT)
+        awaitPlace("the modes") { it == Place.Start(Section.BUTTONS) }
+        press(KEYCODE_DPAD_CENTER)
+        awaitApp(APP)
+        home.waitFor("Standard mode") { HomeOverlay.pad?.current?.name == "Standard" }
+        Modes.next(home.context, APP)
+        assertEquals("D-pad", HomeOverlay.pad?.current?.name)
+    }
+
+    @Test
+    fun aHeldArrowRepeats() {
+        press(KEYCODE_DPAD_RIGHT)
         key(KEYCODE_DPAD_DOWN, true)
         val seen = mutableSetOf<Place>()
         home.waitFor("a few apps", 5_000) {

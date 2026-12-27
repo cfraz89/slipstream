@@ -1,46 +1,34 @@
 package io.github.cfraz89.slipstream.launcher
 
-import io.github.cfraz89.slipstream.PadPlace
-
-/** A tip in the overlay, up until the rider does what it says; [lit] on the drawing of their pad. */
-enum class GuideStep(val lit: Set<PadPlace>) {
-    MOVE(setOf(PadPlace.UP, PadPlace.DOWN)),
-    NEXT_MENU(setOf(PadPlace.MIDDLE)),
-    CHANGE_MODE(setOf(PadPlace.MIDDLE)),
+/** A tip in the overlay, up until the rider does what it says: press [key], where it has one. */
+enum class GuideStep(val key: OverlayKey?) {
+    MOVE(OverlayKey.DOWN),
+    NEXT_MENU(OverlayKey.NEXT_MENU),
     /** Leaves for an app, so what needs none comes before, and what needs one after. */
-    GO_IN(setOf(PadPlace.RIGHT)),
-    REOPEN(setOf(PadPlace.MIDDLE)),
-    GO_OUT(setOf(PadPlace.LEFT)),
+    GO_IN(OverlayKey.IN),
+    REOPEN(null),
+    GO_OUT(OverlayKey.OUT),
     /** For a device with only a touchscreen. */
-    TOUCH(emptySet()),
+    TOUCH(null),
 }
 
 sealed interface GuideEvent {
     data class Pressed(val key: OverlayKey) : GuideEvent
-    data object ModeChanged : GuideEvent
 
     /** Opened over an app. */
     data object Reopened : GuideEvent
     data object Touched : GuideEvent
 }
 
-/** What the guide needs to know of the device's buttons. */
-data class GuidePad(
-    val places: Set<PadPlace>,
-    /** Holding the middle changes mode. */
-    val switches: Boolean,
-    /** Opens the overlay, and goes to its next menu, e.g. "Middle"; null if no button does. */
-    val opener: String?,
-) {
-    val steps get() = if (places.isEmpty()) listOf(GuideStep.TOUCH) else GuideStep.entries.filter {
+/** Those a device's buttons can do; null for one with none. */
+val OverlayPad?.steps
+    get() = if (this == null) listOf(GuideStep.TOUCH) else GuideStep.entries.filter {
         when (it) {
             GuideStep.TOUCH -> false
-            GuideStep.CHANGE_MODE -> switches
-            GuideStep.NEXT_MENU, GuideStep.REOPEN -> opener != null
-            else -> places.containsAll(it.lit)
+            GuideStep.REOPEN -> current.opener != null
+            else -> it.key in keys
         }
     }
-}
 
 object Guide {
     /** The step after [step], or [step] until [event] does it; null once done. */
@@ -49,10 +37,8 @@ object Guide {
 
     private fun does(event: GuideEvent, step: GuideStep) = when (step) {
         GuideStep.MOVE -> event == GuideEvent.Pressed(OverlayKey.UP) || event == GuideEvent.Pressed(OverlayKey.DOWN)
-        GuideStep.NEXT_MENU -> event == GuideEvent.Pressed(OverlayKey.MIDDLE)
-        GuideStep.GO_IN -> event == GuideEvent.Pressed(OverlayKey.IN)
-        GuideStep.GO_OUT -> event == GuideEvent.Pressed(OverlayKey.OUT)
-        GuideStep.CHANGE_MODE -> event == GuideEvent.ModeChanged
+        GuideStep.NEXT_MENU -> event == GuideEvent.Pressed(OverlayKey.NEXT_MENU) || event == GuideEvent.Pressed(OverlayKey.PREVIOUS_MENU)
+        GuideStep.GO_IN, GuideStep.GO_OUT -> event == GuideEvent.Pressed(step.key!!)
         GuideStep.REOPEN -> event == GuideEvent.Reopened
         GuideStep.TOUCH -> event == GuideEvent.Touched
     }

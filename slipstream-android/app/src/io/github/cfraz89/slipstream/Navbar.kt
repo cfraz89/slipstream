@@ -106,6 +106,8 @@ object Navbar {
     enum class Part(val pref: String, val title: String) {
         BUTTONS("system_bar_buttons", "Navigation buttons"),
         TASKBAR("taskbar", "Taskbar"),
+        /** The switchgear's mode, for a device with a choice of them. */
+        MODE("navbar_mode", "Button mode"),
         SIGNAL("system_bar_signal", "Mobile signal"),
         BATTERY("system_bar_battery", "Phone battery"),
         TEMPERATURE("system_bar_temperature", "Ambient temperature"),
@@ -116,7 +118,7 @@ object Navbar {
         val flexible get() = this == TASKBAR || this == SPACER
 
         /** Spaced from its status neighbours and the bar's ends. */
-        val status get() = !flexible && this != BUTTONS
+        val status get() = !flexible && this != BUTTONS && this != MODE
 
         /** Seeds the default order while none is saved. */
         fun shown(context: Context) = Profiles.setting(context, pref, "true").toBoolean()

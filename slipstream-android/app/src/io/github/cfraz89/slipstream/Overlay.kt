@@ -10,13 +10,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.cfraz89.slipstream.launcher.AppHistory
-import io.github.cfraz89.slipstream.launcher.GuidePad
 import io.github.cfraz89.slipstream.launcher.HomeOverlay
 import io.github.cfraz89.slipstream.launcher.LauncherPreview
 import io.github.cfraz89.slipstream.launcher.OverlayApp
 import io.github.cfraz89.slipstream.launcher.OverlayKey
+import io.github.cfraz89.slipstream.launcher.OverlayMode
 import io.github.cfraz89.slipstream.launcher.OverlayNavigation
+import io.github.cfraz89.slipstream.launcher.OverlayPad
 import io.github.cfraz89.slipstream.launcher.OverlayState
+import io.github.cfraz89.slipstream.launcher.steps
+import io.github.cfraz89.slipstream.launcher.Section
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -34,6 +37,9 @@ object Overlay {
     /** As Android repeats a held key, but slower, for a list. */
     private const val REPEAT_AFTER_MS = 400L
     private const val REPEAT_MS = 110L
+    /** After [SLOW_REPEATS], for a long list. */
+    private const val FAST_REPEAT_MS = 45L
+    private const val SLOW_REPEATS = 8
     /** Open apps listed after the favourites. */
     private const val OPEN_APPS = 8
     private const val PREF_HISTORY = "app_history"
@@ -75,10 +81,11 @@ object Overlay {
         Shell.setAppOp(APP_ID, "SYSTEM_ALERT_WINDOW", true)
         Shell.setAppOp(APP_ID, "SYSTEM_APPLICATION_OVERLAY", true)
         HomeOverlay.launch = { thread(name = "slipstream-switch") { DeviceDisplay.switchTo(context, it) } }
-        readControls(context)
         val app = context.applicationContext
+        HomeOverlay.changeMode = { Modes.choose(app, front, it) }
+        readControls(context)
         val step = Profiles.global(app).getString(PREF_GUIDE, null)
-        HomeOverlay.guideStep = HomeOverlay.guidePad.steps.let { steps ->
+        HomeOverlay.guideStep = HomeOverlay.pad.steps.let { steps ->
             if (step == GUIDE_DONE) null else steps.firstOrNull { it.name == step } ?: steps.firstOrNull()
         }
         HomeOverlay.saveGuide = { Profiles.global(app).edit().putString(PREF_GUIDE, it?.name ?: GUIDE_DONE).apply() }
@@ -96,20 +103,33 @@ object Overlay {
         }
     }
 
-    /** The device's buttons, for the guide and the mode pill; again when settings change them. */
+    /** The device's buttons; again when settings change them. */
     fun readControls(context: Context) {
-        val address = Mappings.activeAddress(context)
-        val controls = Mappings.active(context)
-        val pad = if (address == null) controls.pad else Mappings.pad(context, address)
-        HomeOverlay.guidePad = GuidePad(pad?.places?.keys.orEmpty(), controls.switches, controls.opener)
         Modes.reset()
-        seen.front?.let { Modes.entered(context, it) }
+        Modes.entered(context, front)
+    }
+
+    /** The device's buttons in [mode], as the overlay shows them; null with none. */
+    fun pad(context: Context, controls: Controls, mode: Mapping): OverlayPad? {
+        val address = Mappings.activeAddress(context)
+        if (address != null && Mappings.buttons(context, address) is DeviceButtons.None) return null
+        val overlay = controls.overlay(mode)
+        val modes = controls.modes.map { m ->
+            val beside = controls.layout.buttons.map { "${it.title}: ${controls.label(m, it).text}" }
+            OverlayMode(m.id, m.name, controls.labels(m), beside, controls.moves(m), controls.opener(m))
+        }
+        return OverlayPad(
+            controls.layout.shape, modes, controls.modes.indexOfFirst { it.id == mode.id },
+            Action.entries.reversed().mapNotNull { action ->
+                key(action)?.let { key -> controls.press(overlay, action)?.let { key to it } }
+            }.toMap(),
+        )
     }
 
     /** The guide from its start, the next time the overlay's up. */
     fun replayGuide(context: Context) {
         Profiles.global(context).edit().remove(PREF_GUIDE).apply()
-        HomeOverlay.guideStep = HomeOverlay.guidePad.steps.firstOrNull()
+        HomeOverlay.guideStep = HomeOverlay.pad.steps.firstOrNull()
     }
 
     private fun look() = Seen(Shell.topPackage(), Shell.coversHome(), false, Shell.recentApps())
@@ -140,7 +160,7 @@ object Overlay {
             val same = before.covered && before.front == front
             HomeOverlay.state = OverlayNavigation.settle(HomeOverlay.state, same, now.covered, SystemClock.uptimeMillis())
         }
-        if (entered) Modes.entered(context, front)
+        if (front != before.front) Modes.entered(context, front)
         favourites = pinned
     }
 
@@ -190,25 +210,29 @@ object Overlay {
             return true
         }
         HomeOverlay.press(key)
-        if (key == OverlayKey.UP || key == OverlayKey.DOWN) startRepeating(key)
+        // Media skips a track a press.
+        if ((key == OverlayKey.UP || key == OverlayKey.DOWN) && HomeOverlay.place?.section != Section.MEDIA) startRepeating(key)
         return true
     }
 
     private fun key(action: Action) = when (action) {
         Action.UP, Action.PREVIOUS -> OverlayKey.UP
         Action.DOWN, Action.NEXT -> OverlayKey.DOWN
-        Action.LEFT, Action.BACK -> OverlayKey.OUT
-        Action.RIGHT, Action.SELECT -> OverlayKey.IN
-        Action.OVERLAY -> OverlayKey.MIDDLE
-        Action.MODE, Action.VOICE, Action.NONE -> null
+        Action.LEFT -> OverlayKey.PREVIOUS_MENU
+        Action.RIGHT, Action.OVERLAY -> OverlayKey.NEXT_MENU
+        Action.SELECT -> OverlayKey.IN
+        Action.BACK -> OverlayKey.OUT
+        Action.VOICE, Action.NONE -> null
     }
 
     private fun startRepeating(key: OverlayKey) {
         stopRepeating()
         repeat = object : Runnable {
+            private var repeats = 0
+
             override fun run() {
                 HomeOverlay.press(key)
-                main.postDelayed(this, REPEAT_MS)
+                main.postDelayed(this, if (++repeats < SLOW_REPEATS) REPEAT_MS else FAST_REPEAT_MS)
             }
         }.also { main.postDelayed(it, REPEAT_AFTER_MS) }
     }

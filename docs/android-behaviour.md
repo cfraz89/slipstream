@@ -53,37 +53,50 @@ The process restart check does not exercise a phone reboot.
   closes. [NavbarLookTest], [OverlayTest]
 - [x] Its menu bar goes along the navbar's edge, or where Auto puts it with the navbar off.
   [HomeLayoutTest]
-- [x] The middle opens it over an app, then goes round Apps, All apps, Notifications and Media. It
-  always opens on Apps. [OverlayNavigationTest], [OverlayTest]
-- [x] Up and down go through the menu's list, and wrap. Held, they repeat. [OverlayNavigationTest],
+- [x] Its menus are Shortcuts, All apps, Notifications, Media and, for a device with buttons,
+  Buttons. They go round, both ways. It always opens on Shortcuts. [OverlayNavigationTest],
   [OverlayTest]
-- [x] Right opens the highlighted item. Left closes the overlay from any menu.
+- [x] Its buttons follow the mode. In Standard the middle goes to the next menu, right selects and
+  left closes it. As a D-pad left and right change menu, the middle selects, and what opened it
+  closes it. A dial has no left and right, so what opens it goes to the next menu. [MappingsTest]
+- [x] Up and down go through the menu's list, and wrap. Held, they repeat, faster after a second.
   [OverlayNavigationTest], [OverlayTest]
-- [x] Apps starts on the last app used of those listed but the one in front, else the first other:
-  the middle then right swaps apps. [OverlayNavigationTest], [OverlayTest]
-- [x] The highlight follows its item as lists change. Media controls and Clear all leave it open.
+- [x] Shortcuts starts on the last app used of those listed but the one in front, else the first
+  other, so opening the overlay then selecting swaps apps. [OverlayNavigationTest], [OverlayTest]
+- [x] The highlight follows its item as lists change. [OverlayNavigationTest]
+- [x] Media is a player: up is the previous track, select plays or pauses and down is the next
+  track, with no highlight. With nothing playing, play asks Android for the last player.
   [OverlayNavigationTest]
-- [x] It works by place on the pad, whatever the mode. Where the middle selects, the hold or double
-  press that opens it goes to the next menu. [MappingsTest]
+- [x] Notifications are grouped as on the phone, each conversation on its own. One saying a single
+  thing opens; others expand to their messages, Open, and Mark as read or Dismiss.
+  [NotificationGroupTest]
+- [x] Buttons shows each mode with what every button does in it, starting on one not in use.
+  Choosing one goes back to the app and names the mode. [OverlayNavigationTest], [OverlayTest]
 - [x] Tips wait for what they ask, and skip what the device's buttons can't do. [GuideTest]
+- [ ] **Device** Open, mark as read and dismiss a real conversation, and Clear all. Play, pause and
+  skip in a real player, and resume it once Android has dropped it.
 - [ ] **Device** With the navbar on each edge and off, check the taskbar's icons fly to their rows
   and back, the navbar grows into the menu bar, and the app shows through, blurred. The highlight,
   menus and rows spring as they move. Touch a menu, an item, outside them and the close button,
   which shows only over an app.
 
-## Switchgear modes
+## Switchgear
 
-- [x] The CFMoto starts in its factory mapping: up and down step, left is Back, right is Select and
-  the middle opens the overlay. In D-pad, arrows are arrows and the middle selects. [MappingsTest]
-- [x] Holding the middle for 0.6 s goes to the next mode and does nothing else. With one mode, the
-  hold is the mode's. [PressesTest], [MappingsTest]
-- [x] Apps start in the first mode and keep the last one used. [MappingsTest]
-- [x] A changed built-in mode keeps its place, and resets. Only buttons the device declares are
-  offered. A mapping chosen before modes comes first. [MappingsTest]
+- [x] A device's layout, the buttons it has and how they're drawn, comes from its model, else from
+  the buttons it declares. Where those fit several, the likeliest is used and the settings ask
+  which it is. The user's choice wins while it fits. [LayoutsTest], [MappingsTest]
+- [x] The CFMoto starts in Standard, its factory mapping: up and down step, left is Back, right is
+  Select and the middle opens the overlay at once. In D-pad, arrows are arrows, the middle selects,
+  and held for 0.6 s opens the overlay. [MappingsTest], [PressesTest]
+- [x] The mode changes in the overlay's Buttons menu or with the bar's Button mode module. Apps
+  start in the first mode and keep the last one used, and coming to one with another mode names it.
+  Android Auto always uses the first. [MappingsTest]
+- [x] A changed built-in mode keeps its place, and resets. A custom one is offered only for the
+  layout it was made for. A mapping chosen before modes comes first. [MappingsTest]
 - [x] A release follows the mapping its press had. [PressesTest]
 - [ ] **Switchgear** On the bike, press and hold each button in both modes, in an app and in the
   overlay. Check that no key stays down, the mode shows when it changes, and the settings
-  drawing lights as buttons are pressed.
+  drawing lights as buttons are pressed. Tap a button or its label there to change it.
 
 ## Taskbar, navbar and status bar
 
@@ -106,7 +119,9 @@ The process restart check does not exercise a phone reboot.
 - [ ] **Device** Check the status bar's black corners meet the screen's edges, and its text
   reads at a glance.
 - [ ] **Device** Open a favourite by touch, switch tasks and check the blue ring follows the
-  top app. The Slipstream button carries a d-pad badge outside the first mode. With the navbar off, verify the taskbar is absent.
+  top app. With the navbar off, verify the taskbar is absent.
+- [ ] **Device** Check the Button mode module lights the buttons that move the selection, tapping it
+  changes mode, and it's gone for a device with no buttons or one mode.
 - [ ] **Device** Check solid bars span the full edge.
 
 ## Immersive
@@ -207,6 +222,8 @@ The process restart check does not exercise a phone reboot.
 [StreamStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/StreamStatsTest.kt
 [DeviceChangeTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DeviceChangeTest.kt
 [GuideTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/GuideTest.kt
+[LayoutsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/LayoutsTest.kt
+[NotificationGroupTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NotificationGroupTest.kt
 [MappingsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/MappingsTest.kt
 [OverlayNavigationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/OverlayNavigationTest.kt
 [OverlayTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/OverlayTest.kt

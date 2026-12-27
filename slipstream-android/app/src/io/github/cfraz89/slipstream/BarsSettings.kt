@@ -809,6 +809,8 @@ class BarsSettings(private val context: Context) {
                 Icon(painterResource(R.drawable.ic_sl_shortcuts), null, tint = Color.White)
             } else if (part == Navbar.Part.TEMPERATURE && shown.temperature == null) {
                 Icon(painterResource(R.drawable.ic_sl_thermometer), null, tint = Color.White)
+            } else if (part == Navbar.Part.MODE && shown.pad == null) {
+                Icon(painterResource(io.github.cfraz89.slipstream.R.drawable.ic_sl_dpad), null, tint = Color.White)
             } else {
                 CompositionLocalProvider(LocalBarScale provides scale) { shown.Module(bar, part) }
             }

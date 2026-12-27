@@ -2,6 +2,7 @@ package io.github.cfraz89.slipstream
 
 import android.content.Context
 import android.util.Log
+import io.github.cfraz89.slipstream.launcher.PadPress
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -33,8 +34,6 @@ enum class Action(val title: String) {
     RIGHT("Right arrow"),
     /** Pressed again there, it goes to the next menu. */
     OVERLAY("Overlay"),
-    /** The next of the device's [Controls.modes]. */
-    MODE("Next mode"),
     VOICE("Voice assistant"),
     NONE("Nothing");
 
@@ -44,51 +43,7 @@ enum class Action(val title: String) {
     }
 }
 
-/** Where a device's inputs are; null for those it lacks. */
-data class Pad(
-    val up: Input?,
-    val down: Input?,
-    val left: Input?,
-    val right: Input?,
-    val centre: Input?,
-    val buttons: List<Input> = emptyList(),
-) {
-    val inputs get() = listOfNotNull(up, down, left, right, centre) + buttons
-
-    val places: Map<PadPlace, Input>
-        get() = listOfNotNull(
-            up?.let { PadPlace.UP to it }, right?.let { PadPlace.RIGHT to it }, down?.let { PadPlace.DOWN to it },
-            left?.let { PadPlace.LEFT to it }, centre?.let { PadPlace.MIDDLE to it },
-        ).toMap()
-
-    /** What [mode] does by place. */
-    fun hints(mode: Mapping) = places.mapValues { (_, input) -> mode.action(input).title }
-
-    /** What a rider would call [input]. */
-    fun title(input: Input) = when (input) {
-        up -> "Up"
-        down -> "Down"
-        left -> "Left"
-        right -> "Right"
-        centre -> "Middle"
-        else -> input.title
-    }
-
-    companion object {
-        val ALL = of(Input.entries.toSet())
-
-        /** Arrows round a select button, with the rest beside them. */
-        fun of(inputs: Set<Input>): Pad {
-            fun has(input: Input) = input.takeIf { it in inputs }
-            return Pad(
-                has(Input.UP), has(Input.DOWN), has(Input.LEFT), has(Input.RIGHT), has(Input.SELECT),
-                listOfNotNull(has(Input.BACK), has(Input.HOME), has(Input.VOICE)),
-            )
-        }
-    }
-}
-
-/** See [Presses]. Media keys always pass through unmapped. [base] is the built-in a custom one was changed from. */
+/** See [Presses]. Media keys pass through unmapped. A custom one has its built-in [base], and the [SwitchgearLayout.id] it suits; null suits any. */
 data class Mapping(
     val id: String,
     val name: String,
@@ -97,44 +52,64 @@ data class Mapping(
     val doublePress: Map<Input, Action> = emptyMap(),
     val longPress: Map<Input, Action> = emptyMap(),
     val base: String? = null,
+    val layout: String? = null,
 ) {
     fun action(input: Input) = actions[input] ?: Action.NONE
+
+    fun suits(layout: SwitchgearLayout) = this.layout == null || this.layout == layout.id
 }
 
-/** A device's [pad] and its [modes], in the order holding the middle goes through them; never empty. */
-data class Controls(val pad: Pad, val modes: List<Mapping>) {
-    /** Holding the middle changes mode. */
-    val switches get() = modes.size > 1 && pad.centre != null
-
+/** A device's [layout] and its [modes] for it, never empty. */
+data class Controls(val layout: SwitchgearLayout, val modes: List<Mapping>) {
     fun mode(id: String?) = modes.firstOrNull { it.id == id } ?: modes.first()
 
     fun after(mode: Mapping) = modes[(modes.indexOfFirst { it.id == mode.id } + 1) % modes.size]
 
-    /** [mode] as pressed: whatever it maps, the middle held still leaves it. */
-    fun pressed(mode: Mapping) =
-        if (switches) mode.copy(longPress = mode.longPress + (pad.centre!! to Action.MODE)) else mode
-
-    /** For the overlay, by place on the pad whatever the mode, keeping any hold or double press that opens it. */
-    val overlay: Mapping
-        get() {
-            fun opening(presses: (Mapping) -> Map<Input, Action>) =
-                modes.flatMap { presses(it).entries }.filter { it.value == Action.OVERLAY }.associate { it.key to it.value }
-            val centre = pad.centre?.let { c -> c to if (modes.any { it.action(c) == Action.OVERLAY }) Action.OVERLAY else Action.SELECT }
-            val places = listOfNotNull(
-                pad.up?.to(Action.UP), pad.down?.to(Action.DOWN), pad.left?.to(Action.LEFT), pad.right?.to(Action.RIGHT), centre,
-            )
-            return pressed(
-                Mapping("overlay", "Overlay", Mappings.direct.actions + places, true, opening { it.doublePress }, opening { it.longPress }),
-            )
+    /** The overlay's while in [mode], by place on the pad. */
+    fun overlay(mode: Mapping): Mapping {
+        val opensFromMiddle = layout.places[PadPlace.MIDDLE]?.let(mode::action) == Action.OVERLAY
+        // What opens it goes round the menus; else left and right do, and it closes.
+        val cycles = opensFromMiddle || PadPlace.LEFT !in layout.places || PadPlace.RIGHT !in layout.places
+        val opener = if (cycles) Action.OVERLAY else Action.BACK
+        val places = layout.places.entries.associate { (place, input) ->
+            input to when (place) {
+                PadPlace.UP -> Action.UP
+                PadPlace.DOWN -> Action.DOWN
+                PadPlace.LEFT -> if (cycles) Action.BACK else Action.LEFT
+                PadPlace.RIGHT -> if (cycles) Action.SELECT else Action.RIGHT
+                PadPlace.MIDDLE -> if (opensFromMiddle) Action.OVERLAY else Action.SELECT
+            }
         }
+        val beside = layout.buttons.associateWith { if (mode.action(it) == Action.OVERLAY) opener else Mappings.direct.action(it) }
+        fun Map<Input, Action>.opening() = filterValues { it == Action.OVERLAY }.mapValues { opener }
+        return Mapping("overlay", "Overlay", places + beside, true, mode.doublePress.opening(), mode.longPress.opening())
+    }
 
-    /** What opens the overlay, by the first mode that can, e.g. "Middle"; null if nothing does. */
-    val opener: String?
-        get() = modes.map(::pressed).firstNotNullOfOrNull { m ->
-            pad.inputs.firstOrNull { m.action(it) == Action.OVERLAY }?.let(pad::title)
-                ?: pad.inputs.firstOrNull { m.longPress[it] == Action.OVERLAY }?.let { "${pad.title(it)} held" }
-                ?: pad.inputs.firstOrNull { m.doublePress[it] == Action.OVERLAY }?.let { "${pad.title(it)} twice" }
+    /** What does [action] in [mapping], by a press, else a hold, else a double press; null if nothing does. */
+    fun press(mapping: Mapping, action: Action): PadPress? {
+        fun of(inputs: Map<Input, Action>, title: (String) -> String) = layout.inputs.firstOrNull { inputs[it] == action }?.let { input ->
+            PadPress(title(layout.title(input)), layout.places.entries.firstOrNull { it.value == input }?.key)
         }
+        return of(mapping.actions) { it } ?: of(mapping.longPress) { "Hold ${it.lowercase()}" } ?: of(mapping.doublePress) { "$it twice" }
+    }
+
+    /** Those that move the selection in [mode]. */
+    fun moves(mode: Mapping) = layout.places.filterValues { mode.action(it) in MOVES }.keys
+
+    /** What opens the overlay in [mode]. */
+    fun opener(mode: Mapping) = press(mode, Action.OVERLAY)
+
+    /** What [mode] does by place, as the drawing has it. */
+    fun labels(mode: Mapping): Map<PadPlace, PadLabel> = layout.places.mapValues { (_, input) -> label(mode, input) }
+
+    fun label(mode: Mapping, input: Input) = PadLabel(
+        mode.action(input).title,
+        listOfNotNull(mode.doublePress[input]?.let { "Twice: ${it.title}" }, mode.longPress[input]?.let { "Hold: ${it.title}" }),
+    )
+
+    private companion object {
+        val MOVES = setOf(Action.PREVIOUS, Action.NEXT, Action.UP, Action.DOWN, Action.LEFT, Action.RIGHT)
+    }
 }
 
 /** As the device identified itself. */
@@ -151,7 +126,7 @@ data class DeviceIdentity(
         address?.let { Devices.title(context, it, bluetoothName ?: it) } ?: bluetoothName
 }
 
-/** Each device's modes: built-in ones for its model, unless changed, and custom ones. */
+/** Each device's layout and modes. */
 object Mappings {
     private const val TAG = "slipstream"
     private const val PREF_CUSTOM = "profiles_custom"
@@ -163,6 +138,8 @@ object Mappings {
     private const val PREF_LAST = "switchgear_last_unit"
     private const val PREF_CARRIED = "switchgear_modes_carried"
     private const val KEY_INPUTS = "inputs"
+    /** Of a device: the layout the user chose. */
+    private const val KEY_LAYOUT = "layout"
 
     /** Each input as its nearest Android key. */
     val direct = Mapping(
@@ -176,39 +153,10 @@ object Mappings {
         true, longPress = mapOf(Input.SELECT to Action.OVERLAY),
     )
 
-    private val step = Mapping(
-        "step", "Navigate", direct.actions + mapOf(Input.UP to Action.PREVIOUS, Input.DOWN to Action.NEXT),
+    /** Up and down step through what's on screen. */
+    val step = Mapping(
+        "step", "Standard", direct.actions + mapOf(Input.UP to Action.PREVIOUS, Input.DOWN to Action.NEXT),
         true, longPress = direct.longPress,
-    )
-
-    /** A known device's [pad] and its [modes], the default first. */
-    private class Model(val pad: Pad, val modes: List<Mapping>, val matches: (DeviceIdentity) -> Boolean)
-
-    private val models = listOf(
-        // The CFMoto 1000MT-X, whose pad sends back for left, select for right and voice for the middle.
-        Model(
-            Pad(Input.UP, Input.DOWN, Input.BACK, Input.SELECT, Input.VOICE),
-            listOf(
-                Mapping(
-                    "cfmoto-1000mtx-standard", "Navigate",
-                    mapOf(
-                        Input.UP to Action.PREVIOUS, Input.DOWN to Action.NEXT,
-                        Input.BACK to Action.BACK, Input.SELECT to Action.SELECT,
-                        Input.VOICE to Action.OVERLAY,
-                    ),
-                    true, longPress = mapOf(Input.VOICE to Action.VOICE),
-                ),
-                Mapping(
-                    "cfmoto-1000mtx-dpad", "D-pad",
-                    mapOf(
-                        Input.UP to Action.UP, Input.DOWN to Action.DOWN,
-                        Input.BACK to Action.LEFT, Input.SELECT to Action.RIGHT,
-                        Input.VOICE to Action.SELECT,
-                    ),
-                    true, longPress = mapOf(Input.VOICE to Action.OVERLAY),
-                ),
-            ),
-        ) { it.model.equals("FA85", ignoreCase = true) },
     )
 
     /** Keyed by device address. */
@@ -243,30 +191,31 @@ object Mappings {
         cached = null
     }
 
-    private fun model(context: Context, address: String): Model? {
+    /** [address]'s record, as [identified], [declared] and [chooseLayout] left it. */
+    private fun device(context: Context, address: String): JSONObject {
         carryOver(context)
-        val o = readMap(context, PREF_DEVICES).optJSONObject(address.uppercase()) ?: return null
-        val device = DeviceIdentity(
-            o.optStringOrNull("bluetooth"), o.optStringOrNull("name"), o.optStringOrNull("model"),
-            o.optStringOrNull("manufacturer"), o.optStringOrNull("vehicle"), o.optStringOrNull("address"),
-        )
-        return models.firstOrNull { it.matches(device) }
+        return readMap(context, PREF_DEVICES).optJSONObject(address.uppercase()) ?: JSONObject()
     }
+
+    private fun identity(device: JSONObject) = DeviceIdentity(
+        device.optStringOrNull("bluetooth"), device.optStringOrNull("name"), device.optStringOrNull("model"),
+        device.optStringOrNull("manufacturer"), device.optStringOrNull("vehicle"), device.optStringOrNull("address"),
+    )
 
     /** Null until the device has said. */
-    private fun declared(context: Context, address: String): Set<Input>? {
-        val names = readMap(context, PREF_DEVICES).optJSONObject(address.uppercase())?.optJSONArray(KEY_INPUTS) ?: return null
-        val inputs = (0 until names.length()).mapNotNull { i -> Input.entries.firstOrNull { it.name == names.optString(i) } }
-        // Voice arrives as a command, so it's never declared.
-        return if (inputs.isEmpty()) emptySet() else inputs.toSet() + Input.VOICE
+    private fun inputs(device: JSONObject): Set<Input>? = device.optJSONArray(KEY_INPUTS)?.let { names ->
+        (0 until names.length()).mapNotNull { i -> Input.entries.firstOrNull { it.name == names.optString(i) } }.toSet()
     }
 
-    /** Null when it only has a touchscreen. */
-    fun pad(context: Context, address: String): Pad? {
-        model(context, address)?.let { return it.pad }
-        val declared = declared(context, address) ?: return Pad.ALL
-        return if (declared.isEmpty()) null else Pad.of(declared)
-    }
+    fun buttons(context: Context, address: String): DeviceButtons =
+        device(context, address).let { Layouts.of(identity(it), inputs(it), it.optStringOrNull(KEY_LAYOUT)) }
+
+    /** The layouts the user can say [address] has. */
+    fun layouts(context: Context, address: String): List<SwitchgearLayout> =
+        device(context, address).let { Layouts.fitting(identity(it), inputs(it)) }
+
+    fun chooseLayout(context: Context, address: String, layout: SwitchgearLayout) =
+        updateDevice(context, address.uppercase()) { put(KEY_LAYOUT, layout.id) }
 
     /** The device connected, or last connected. */
     fun activeAddress(context: Context): String? =
@@ -274,38 +223,36 @@ object Mappings {
 
     /** Of [activeAddress]. Cheap: read for every key. */
     fun active(context: Context): Controls {
-        val address = activeAddress(context) ?: return Controls(Pad.ALL, listOf(direct))
+        val address = activeAddress(context) ?: return Layouts.any.let { Controls(it, it.modes) }
         cached?.let { (at, controls) -> if (at == address) return controls }
         return controls(context, address).also { cached = address to it }
     }
 
     fun controls(context: Context, address: String): Controls {
-        val known = known(context, address)
+        val layout = layout(context, address)
+        val known = known(context, layout)
         val saved = readMap(context, PREF_MODES).optJSONArray(address.uppercase())
         val modes = saved?.let { ids -> (0 until ids.length()).mapNotNull { i -> known.firstOrNull { it.id == ids.optString(i) } } }
-        return Controls(
-            pad(context, address) ?: Pad.ALL,
-            modes.orEmpty().distinctBy { it.id }.ifEmpty { defaults(context, address) },
-        )
+        return Controls(layout, modes.orEmpty().distinctBy { it.id }.ifEmpty { layout.modes })
     }
 
-    fun defaults(context: Context, address: String): List<Mapping> = model(context, address)?.modes ?: listOf(direct)
+    private fun layout(context: Context, address: String) = buttons(context, address).layout ?: Layouts.any
 
-    /** Every mode [address] could have. */
-    private fun known(context: Context, address: String) =
-        (defaults(context, address) + listOf(direct, step)).distinctBy { it.id } + custom(context)
+    /** Every mode a device with [layout] could have. */
+    private fun known(context: Context, layout: SwitchgearLayout) =
+        (layout.modes + listOf(direct, step)).distinctBy { it.id } + custom(context).filter { it.suits(layout) }
 
-    /** Modes [address] could add, its model's first. */
+    /** Modes [address] could add, its layout's first. */
     fun addable(context: Context, address: String): List<Mapping> {
-        val has = controls(context, address).modes.flatMap { listOf(it.id, it.base) }
-        val builtIn = model(context, address)?.modes ?: listOf(direct, step)
-        return (builtIn + custom(context)).filter { it.id !in has }
+        val (layout, modes) = controls(context, address)
+        val has = modes.flatMap { listOf(it.id, it.base) }
+        return (layout.modes + custom(context).filter { it.suits(layout) }).filter { it.id !in has }
     }
 
     fun setModes(context: Context, address: String, modes: List<Mapping>) {
         val all = readMap(context, PREF_MODES)
         val ids = modes.map { it.id }
-        val default = ids == defaults(context, address).map { it.id }
+        val default = ids == layout(context, address).modes.map { it.id }
         if (default) all.remove(address.uppercase()) else all.put(address.uppercase(), JSONArray(ids))
         Profiles.global(context).edit().putString(PREF_MODES, all.toString()).apply()
         cached = null
@@ -313,8 +260,8 @@ object Mappings {
 
     /** Saves [changed] in [mode]'s place; a built-in becomes a custom copy. */
     fun change(context: Context, address: String, mode: Mapping, changed: Mapping): Mapping {
-        val saved = if (mode.builtIn) changed.copy(id = newId(), builtIn = false, base = mode.id) else changed
-        val modes = controls(context, address).modes
+        val (layout, modes) = controls(context, address)
+        val saved = if (mode.builtIn) changed.copy(id = newId(), builtIn = false, base = mode.id, layout = layout.id) else changed
         write(context, custom(context).filter { it.id != saved.id } + saved)
         setModes(context, address, modes.map { if (it.id == mode.id) saved else it })
         return saved
@@ -322,7 +269,7 @@ object Mappings {
 
     /** The built-in [mode] was changed from. */
     fun original(context: Context, address: String, mode: Mapping): Mapping? =
-        mode.base?.let { base -> known(context, address).firstOrNull { it.id == base } }
+        mode.base?.let { base -> known(context, layout(context, address)).firstOrNull { it.id == base } }
 
     /** Puts [mode] back to its [original], which it returns. */
     fun reset(context: Context, address: String, mode: Mapping): Mapping {
@@ -334,9 +281,10 @@ object Mappings {
 
     /** A new custom mode, starting as [from]. */
     fun add(context: Context, address: String, from: Mapping, name: String): Mapping {
-        val mode = from.copy(id = newId(), name = name, builtIn = false, base = null)
+        val (layout, modes) = controls(context, address)
+        val mode = from.copy(id = newId(), name = name, builtIn = false, base = null, layout = layout.id)
         write(context, custom(context) + mode)
-        setModes(context, address, controls(context, address).modes + mode)
+        setModes(context, address, modes + mode)
         return mode
     }
 
@@ -367,8 +315,9 @@ object Mappings {
         }
         global.edit().putString(PREF_DEVICES, devices.toString()).putBoolean(PREF_CARRIED, true).apply()
         for ((address, id) in choices) {
-            val chosen = known(context, address).firstOrNull { it.id == id } ?: continue
-            setModes(context, address, listOf(chosen) + defaults(context, address).filter { it.id != id })
+            val layout = layout(context, address)
+            val chosen = known(context, layout).firstOrNull { it.id == id } ?: continue
+            setModes(context, address, listOf(chosen) + layout.modes.filter { it.id != id })
         }
     }
 
@@ -384,6 +333,7 @@ object Mappings {
                     doublePress = o.optJSONObject("double")?.let(::readActions).orEmpty(),
                     longPress = o.optJSONObject("long")?.let(::readActions).orEmpty(),
                     base = o.optStringOrNull("base"),
+                    layout = o.optStringOrNull("layout"),
                 )
             }
         } catch (e: Exception) {
@@ -406,6 +356,7 @@ object Mappings {
                     put("double", writeActions(m.doublePress))
                     put("long", writeActions(m.longPress))
                     put("base", m.base)
+                    put("layout", m.layout)
                 },
             )
         }

@@ -52,7 +52,7 @@ data class BarModules(val held: Map<Kind, List<Part>>, val on: Set<Kind>) {
         private const val PARTS = ","
 
         val DEFAULT = mapOf(
-            Kind.NAVBAR to listOf(Part.BUTTONS, Part.TASKBAR),
+            Kind.NAVBAR to listOf(Part.BUTTONS, Part.TASKBAR, Part.MODE),
             // The spacer puts the rest at its end.
             Kind.STATUS to listOf(Part.SPACER, Part.SIGNAL, Part.BATTERY, Part.TEMPERATURE, Part.CLOCK),
         )

@@ -18,11 +18,11 @@ import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.Icon
-import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import io.github.cfraz89.slipstream.ui.R
 import androidx.compose.foundation.layout.Column
@@ -78,6 +78,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import io.github.cfraz89.slipstream.launcher.HomeActivity
 import io.github.cfraz89.slipstream.launcher.HomeBars
+import io.github.cfraz89.slipstream.launcher.HomeOverlay
+import io.github.cfraz89.slipstream.launcher.OverlayPad
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -109,9 +111,9 @@ object BarWindow {
     private const val SLIM_STATUS = 1.8f
     /** Outlines the app on top: the app icon's blue. */
     private const val ACTIVE = 0xff005faf
-    /** A button's badge, and its offset from the middle. */
-    private const val BADGE = 0.4f
-    private const val BADGE_AT = 0.32f
+    /** The mode's pad, and how faint the buttons it doesn't light are. */
+    private const val MODE_SIZE = 0.72f
+    private const val MODE_BODY = 0.35f
     private const val STATUS_REFRESH_MS = 10_000L
     /** The bar shows this long from a touch on its grip. */
     private const val REVEAL_MS = 5_000L
@@ -411,6 +413,11 @@ object BarWindow {
 
         val temperature get() = state.status?.temperature
 
+        private val previewPad: OverlayPad? by lazy { Mappings.active(settings).let { Overlay.pad(settings, it, it.modes.first()) } }
+
+        /** The device's, if it has a choice of modes. */
+        val pad: OverlayPad? get() = (if (preview) previewPad else HomeOverlay.pad)?.takeIf { it.modes.size > 1 }
+
         /** One module as the bar draws it; a flexible one fills [modifier]. */
         @Composable
         fun Module(bar: Navbar.Bar, part: Navbar.Part, modifier: Modifier = Modifier) {
@@ -422,13 +429,22 @@ object BarWindow {
             when (part) {
                 Navbar.Part.BUTTONS -> {
                     val buttons: @Composable () -> Unit = {
-                        Button(bar, h, R.drawable.ic_sl_nav_back, "Back") { Overlay.back(settings) }
-                        Button(
-                            bar, h, R.drawable.ic_sl_slipstream, "Overlay", on = !preview && Overlay.isOpen,
-                            badge = io.github.cfraz89.slipstream.R.drawable.ic_sl_dpad.takeIf { !preview && Modes.changed },
-                        ) { Overlay.toggle(settings) }
+                        Button(bar, h, { Overlay.back(settings) }) { Glyph(h, R.drawable.ic_sl_nav_back, "Back") }
+                        Button(bar, h, { Overlay.toggle(settings) }, on = !preview && Overlay.isOpen) {
+                            Glyph(h, R.drawable.ic_sl_slipstream, "Overlay")
+                        }
                     }
                     if (stacked) Column(modifier) { buttons() } else Row(modifier.fillMaxHeight()) { buttons() }
+                }
+                Navbar.Part.MODE -> pad?.let { pad ->
+                    Button(bar, h, { Modes.next(settings, Overlay.front) }, modifier) {
+                        val ink = Color(Navbar.FOREGROUND)
+                        PadPicture(
+                            pad.shape, pad.current.labels.keys, pad.current.moves,
+                            PadColors(ink.copy(alpha = MODE_BODY), Color.Transparent, ink, ink, ink),
+                            Modifier.size((h * MODE_SIZE).dp()).semantics { contentDescription = "Buttons: ${pad.current.name}" }, marked = false,
+                        )
+                    }
                 }
                 Navbar.Part.TASKBAR -> TaskbarContent(bar, modifier)
                 Navbar.Part.SPACER -> Spacer(modifier)
@@ -471,39 +487,29 @@ object BarWindow {
             }
         }
 
-        /** Touched across the whole bar; ripples on a circle round its icon, which is filled while [on], [badge] at its corner. */
+        @Composable
+        private fun Glyph(h: Float, icon: Int, label: String) =
+            Icon(painterResource(icon), label, Modifier.size((h * GLYPH).dp()), tint = Color(Navbar.FOREGROUND))
+
+        /** Touched across the whole bar; ripples on a circle round its [icon], which is filled while [on]. */
         @Composable
         private fun Button(
             bar: Navbar.Bar,
             h: Float,
-            icon: Int,
-            label: String,
-            on: Boolean = false,
-            badge: Int? = null,
             action: () -> Unit,
+            modifier: Modifier = Modifier,
+            on: Boolean = false,
+            icon: @Composable () -> Unit,
         ) {
             val source = remember { MutableInteractionSource() }
             val length = (h * BUTTON).dp()
             Box(
-                (if (bar.vertical) Modifier.fillMaxWidth().height(length) else Modifier.fillMaxHeight().width(length))
+                (if (bar.vertical) modifier.fillMaxWidth().height(length) else modifier.fillMaxHeight().width(length))
                     .clickable(source, null) { tap(action) },
                 contentAlignment = Alignment.Center,
             ) {
                 val fill by animateColorAsState(if (on) Color(ON) else Color.Transparent, label = "on")
-                Box(Modifier.size(h.dp()).clip(CircleShape).background(fill).indication(source, ripple()), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(icon), label, Modifier.size((h * GLYPH).dp()), tint = Color(Navbar.FOREGROUND))
-                }
-                val scale by animateFloatAsState(if (badge != null) 1f else 0f, label = "badge")
-                Box(
-                    Modifier.align(Alignment.Center).offset((h * BADGE_AT).dp(), -(h * BADGE_AT).dp()).size((h * BADGE).dp())
-                        .graphicsLayer { scaleX = scale; scaleY = scale }
-                        .background(colorResource(android.R.color.system_accent1_200), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    badge?.let {
-                        Icon(painterResource(it), null, Modifier.size((h * BADGE * 0.75f).dp()), tint = Color(Navbar.BACKGROUND))
-                    }
-                }
+                Box(Modifier.size(h.dp()).clip(CircleShape).background(fill).indication(source, ripple()), contentAlignment = Alignment.Center) { icon() }
             }
         }
 

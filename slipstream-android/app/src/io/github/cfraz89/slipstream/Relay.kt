@@ -140,7 +140,6 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
     private var cueTexture = 0
     private var cueWidth = 0
     private var cueHeight = 0
-    private var cueMs = CUE_MS
     /** 0 for none. */
     private var cueStartMs = 0L
 
@@ -275,8 +274,8 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
         }
     }
 
-    /** Fades out over [ms]. */
-    fun cue(badge: Bitmap, ms: Long = CUE_MS) {
+    /** Fades out over [CUE_MS]. */
+    fun cue(badge: Bitmap) {
         handler.post {
             if (texture == null) return@post
             GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
@@ -285,7 +284,6 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             cueWidth = badge.width
             cueHeight = badge.height
-            cueMs = ms
             val showing = cueStartMs != 0L
             cueStartMs = SystemClock.uptimeMillis()
             if (!showing) handler.post(cueFrame)
@@ -397,7 +395,7 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
         }
         if (cueStartMs != 0L) {
             val elapsed = SystemClock.uptimeMillis() - cueStartMs
-            if (elapsed >= cueMs) {
+            if (elapsed >= CUE_MS) {
                 cueStartMs = 0
             } else {
                 val x = viewX + (viewWidth - cueWidth) / 2
@@ -408,7 +406,7 @@ void main() { gl_FragColor = texture2D(cue, uv) * alpha; }
                 GLES20.glUseProgram(cueProgram)
                 GLES20.glUniform1f(
                     GLES20.glGetUniformLocation(cueProgram, "alpha"),
-                    1f - elapsed.toFloat() / cueMs,
+                    1f - elapsed.toFloat() / CUE_MS,
                 )
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
                 GLES20.glUseProgram(program)

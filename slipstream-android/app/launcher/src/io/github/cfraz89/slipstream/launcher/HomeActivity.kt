@@ -99,7 +99,6 @@ class HomeActivity : ComponentActivity() {
         nowPlaying = NowPlaying(this)
         HomeOverlay.host = this
         HomeOverlay.nowPlaying = nowPlaying
-        HomeOverlay.strings = ::getString
         HomeOverlay.openNotification = ::open
         // On the phone, back behaves normally.
         if (!SystemBars.onPhone(this)) {
@@ -134,7 +133,6 @@ class HomeActivity : ComponentActivity() {
             HomeOverlay.host = null
             HomeOverlay.nowPlaying = null
             HomeOverlay.openNotification = {}
-            HomeOverlay.strings = { "" }
         }
         super.onDestroy()
     }
@@ -180,23 +178,20 @@ class HomeActivity : ComponentActivity() {
     private fun loadApps() {
         Thread({
             val all = Loadable.of { AppRepository.launchableApps(this) }
-            val media = AppRepository.mediaApps(this)
-            runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                HomeOverlay.allApps = HomeOverlay.allApps.updatedBy(all)
-                HomeOverlay.mediaApps = all.getOrNull().orEmpty().filter { it.component.packageName in media }
-            }
+            runOnUiThread { if (!isDestroyed) HomeOverlay.allApps = HomeOverlay.allApps.updatedBy(all) }
         }, "slipstream-apps").start()
     }
 
     /** On the display home is on. */
-    private fun open(item: Notifications.Item) {
-        val intent = item.open ?: return
+    private fun open(note: Note) {
+        val intent = note.open ?: return
         val options = ActivityOptions.makeBasic().setLaunchDisplayId(display.displayId)
         if (Build.VERSION.SDK_INT >= 34) {
             options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
         }
         runCatching { intent.send(this, 0, null, null, null, null, options.toBundle()) }
+            .onSuccess { Notifications.opened(note) }
+            .onFailure { Log.w(TAG, "Couldn't open ${note.key}", it) }
     }
 
     @Composable
@@ -308,9 +303,9 @@ class HomeActivity : ComponentActivity() {
             ComposeView(dialog.context).apply {
                 setContent {
                     LauncherTheme {
-                        val note = HomeOverlay.mode
-                        LaunchedEffect(note) {
-                            if (note == null) {
+                        val mode = HomeOverlay.mode
+                        LaunchedEffect(mode) {
+                            if (mode == null) {
                                 // Gone once faded out, as it takes the touches under it.
                                 delay(MODE_OUT_MS)
                                 dialog.hide()
@@ -318,9 +313,9 @@ class HomeActivity : ComponentActivity() {
                             }
                             dialog.showIfDisplayed()
                             delay(MODE_MS)
-                            if (HomeOverlay.mode === note) HomeOverlay.mode = null
+                            if (HomeOverlay.mode === mode) HomeOverlay.mode = null
                         }
-                        ModePill(note)
+                        ModePill(mode)
                     }
                 }
             },

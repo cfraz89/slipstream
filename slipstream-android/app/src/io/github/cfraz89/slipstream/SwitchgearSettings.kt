@@ -14,9 +14,13 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.runtime.key
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,16 +53,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -67,7 +69,10 @@ import kotlinx.coroutines.delay
 
 private val motion: MotionScheme
     @Composable get() = MaterialTheme.motionScheme
-private val RING = 176.dp
+private val PAD_HEIGHT = 240.dp
+private val LAYOUT_ICON = 40.dp
+/** How far a pad's middle button stands out from the rest. */
+private const val MIDDLE = 0.16f
 /** How long a press on the device lights its button. */
 private const val LIT_MS = 500L
 
@@ -101,7 +106,7 @@ private val CHOICES = listOf(
     ),
     "Arrows" to listOf(Action.UP to null, Action.DOWN to null, Action.LEFT to null, Action.RIGHT to null),
     "Slipstream" to listOf(
-        Action.OVERLAY to "Apps, media and notifications. Again for the next menu",
+        Action.OVERLAY to "Apps, notifications, media and modes",
         Action.VOICE to null,
         Action.NONE to null,
     ),
@@ -110,13 +115,17 @@ private val CHOICES = listOf(
 @Composable
 fun SwitchgearRow(context: Context, device: KnownDevice) {
     var open by remember { mutableStateOf(false) }
-    val modes = remember(open) {
-        Mappings.pad(context, device.address)?.let { Mappings.controls(context, device.address).modes.map { it.name } }
+    val summary = remember(open) {
+        when (Mappings.buttons(context, device.address)) {
+            DeviceButtons.None -> "Touchscreen only"
+            is DeviceButtons.Unsure -> "Choose the buttons it has"
+            else -> Mappings.controls(context, device.address).modes.joinToString(" · ") { it.name }
+        }
     }
     ListItem(
         onClick = { open = true },
         leadingContent = { GlyphBadge(R.drawable.ic_sl_dpad) },
-        supportingContent = { Text(modes?.joinToString(" · ") ?: "Touchscreen only") },
+        supportingContent = { Text(summary) },
         trailingContent = { Chevron() },
         shapes = ListItemDefaults.segmentShapes(),
         colors = ListItemDefaults.segmentColors(),
@@ -128,16 +137,20 @@ fun SwitchgearRow(context: Context, device: KnownDevice) {
 private fun SwitchgearScreen(context: Context, device: KnownDevice, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Page({ TopBar("Switchgear", onClose, subtitle = device.title) }) {
-            if (Mappings.pad(context, device.address) == null) {
-                SegmentedList {
-                    ListItem(
-                        leadingContent = { GlyphBadge(UiR.drawable.ic_sl_info) },
-                        shapes = ListItemDefaults.segmentShapes(),
-                        colors = ListItemDefaults.segmentColors(),
-                    ) { Text("No buttons, just a touchscreen") }
+            var buttons by remember { mutableStateOf(Mappings.buttons(context, device.address)) }
+            var choosing by remember { mutableStateOf(false) }
+            val layouts = remember { Mappings.layouts(context, device.address) }
+            val at = buttons
+            if (choosing || at is DeviceButtons.Unsure) {
+                LayoutChoice(layouts, (at as? DeviceButtons.Known)?.layout) { chosen ->
+                    Mappings.chooseLayout(context, device.address, chosen)
+                    Overlay.readControls(context)
+                    buttons = Mappings.buttons(context, device.address)
+                    choosing = false
                 }
             } else {
-                ModesEditor(context, device.address)
+                LayoutRow(at, if (layouts.size > 1) ({ choosing = true }) else null)
+                if (at !is DeviceButtons.None) key(at.layout?.id) { ModesEditor(context, device.address) }
             }
             var replayed by remember { mutableStateOf(false) }
             SegmentedList(Modifier.padding(top = 24.dp)) {
@@ -158,6 +171,84 @@ private fun SwitchgearScreen(context: Context, device: KnownDevice, onClose: () 
     }
 }
 
+/** For a pad on a segment. */
+@Composable
+private fun padColors() = MaterialTheme.colorScheme.run {
+    PadColors(inverseSurface, lerp(inverseSurface, inverseOnSurface, MIDDLE), inverseOnSurface, inversePrimary, inverseSurface)
+}
+
+/** The input last pressed on the device, for a moment. */
+@Composable
+private fun litInput(): Input? {
+    var lit by remember { mutableStateOf<Input?>(null) }
+    val pressed = Switchgear.pressed
+    // One already there when the screen opens is old.
+    val first = remember { pressed }
+    LaunchedEffect(pressed) {
+        if (pressed == null || pressed === first) return@LaunchedEffect
+        lit = pressed.input
+        delay(LIT_MS)
+        lit = null
+    }
+    return lit
+}
+
+/** [onChange] is null with no other layout to choose. */
+@Composable
+private fun LayoutRow(buttons: DeviceButtons, onChange: (() -> Unit)?) {
+    val layout = (buttons as? DeviceButtons.Known)?.layout
+    val picture: @Composable () -> Unit = {
+        if (layout == null) GlyphBadge(UiR.drawable.ic_sl_info)
+        else PadPicture(layout.shape, layout.places.keys, emptySet(), padColors(), Modifier.size(LAYOUT_ICON), marked = false)
+    }
+    val how = when (buttons) {
+        is DeviceButtons.Known -> when (buttons.by) {
+            DeviceButtons.By.MODEL -> "From its model"
+            DeviceButtons.By.INPUTS -> "From the buttons it says it has"
+            DeviceButtons.By.USER -> "Chosen by you"
+        }
+        DeviceButtons.Unheard -> "Found when it next connects"
+        else -> null
+    }
+    val title = layout?.name ?: if (buttons is DeviceButtons.None) "No buttons, just a touchscreen" else "Buttons not known yet"
+    SegmentedList(Modifier.padding(bottom = 24.dp)) {
+        ListItem(
+            onClick = onChange ?: {},
+            enabled = onChange != null || buttons !is DeviceButtons.Known,
+            leadingContent = picture,
+            supportingContent = how?.let { { Text(it) } },
+            trailingContent = if (onChange == null) null else ({ Text("Change", color = MaterialTheme.colorScheme.primary) }),
+            shapes = ListItemDefaults.segmentShapes(),
+            colors = ListItemDefaults.segmentColors(),
+        ) { Text(title) }
+    }
+}
+
+/** Drawings of the [layouts] it could have, a press on the device lighting its button. */
+@Composable
+private fun LayoutChoice(layouts: List<SwitchgearLayout>, chosen: SwitchgearLayout?, onChoose: (SwitchgearLayout) -> Unit) {
+    val lit = litInput()
+    Heading("Which looks like yours?", Modifier)
+    HeadingNote("Press its buttons to see them light up here")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (row in layouts.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (layout in row) {
+                val on = layout.id == chosen?.id
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(28.dp))
+                        .background(if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+                        .selectable(on, role = Role.RadioButton) { onChoose(layout) }.padding(16.dp),
+                    Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally,
+                ) {
+                    PadPicture(layout.shape, layout.places.keys, layout.places.filterValues { it == lit }.keys, padColors(), Modifier.fillMaxWidth().aspectRatio(1f))
+                    Text(layout.name, style = MaterialTheme.typography.titleMedium)
+                }
+            }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
 /** What the screen has open over it. */
 private sealed interface Editing {
     data class Button(val input: Input) : Editing
@@ -170,7 +261,6 @@ private fun ModesEditor(context: Context, address: String) {
     var controls by remember { mutableStateOf(Mappings.controls(context, address)) }
     var at by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf<Editing?>(null) }
-    val pad = controls.pad
     val mode = controls.modes[at.coerceIn(controls.modes.indices)]
 
     /** Runs [change], then shows the mode it returns. */
@@ -187,10 +277,10 @@ private fun ModesEditor(context: Context, address: String) {
 
     Heading(
         "Modes",
-        when {
-            controls.switches -> "Hold ${pad.title(pad.centre!!).lowercase()} for the next mode. Apps start in ${controls.modes.first().name}, then keep the last one used"
-            controls.modes.size > 1 -> "No middle button to change modes with"
-            else -> "Add another to change between them by holding the middle button"
+        if (controls.modes.size > 1) {
+            "Change in the overlay, or with the Button mode module. Apps start in ${controls.modes.first().name}, then keep the last one used"
+        } else {
+            "What the buttons do. Add another to change between them"
         },
     ) {
         Tooltipped("Add a mode") {
@@ -203,7 +293,7 @@ private fun ModesEditor(context: Context, address: String) {
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 16.dp),
         ) { Text(controls.modes[it].name) }
     }
-    if (controls.opener == null) {
+    if (controls.opener(mode) == null) {
         SectionCard(MaterialTheme.colorScheme.errorContainer, Modifier.padding(bottom = 16.dp)) {
             ListItem(
                 leadingContent = { GlyphBadge(UiR.drawable.ic_sl_warning) },
@@ -222,9 +312,8 @@ private fun ModesEditor(context: Context, address: String) {
         },
         label = "mode",
     ) { shown ->
-        val on = controls.modes.getOrNull(shown) ?: mode
         SegmentedList {
-            PadEditor(pad, controls.pressed(on), (editing as? Editing.Button)?.input) { editing = Editing.Button(it) }
+            PadEditor(controls, controls.modes.getOrNull(shown) ?: mode, (editing as? Editing.Button)?.input) { editing = Editing.Button(it) }
         }
     }
 
@@ -275,41 +364,28 @@ private fun ActionRow(title: String, icon: Int, onClick: () -> Unit) {
 
 /** Segments for the device's buttons, laid out as on it, with what each does in [mode]. */
 @Composable
-private fun PadEditor(pad: Pad, mode: Mapping, open: Input?, onPick: (Input) -> Unit) {
-    var lit by remember { mutableStateOf<Input?>(null) }
-    val pressed = Switchgear.pressed
-    // One already there when the screen opens is old.
-    val first = remember { pressed }
-    LaunchedEffect(pressed) {
-        if (pressed == null || pressed === first) return@LaunchedEffect
-        lit = pressed.input
-        delay(LIT_MS)
-        lit = null
-    }
-    val places = pad.places
-    val pick by rememberUpdatedState(onPick)
-    val on = setOfNotNull(open, lit)
-    if (places.isNotEmpty()) {
-        Column(Modifier.segment().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Label(mode, pad.up, on, onPick)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { Label(mode, pad.left, on, onPick) }
-                val colors = MaterialTheme.colorScheme
-                PadRing(
-                    places.keys, places.filterValues { it in on }.keys, colors.onSurface, colors.primary, colors.onPrimary,
-                    Modifier.size(RING).pointerInput(places) {
-                        detectTapGestures { tap -> PadPlace.at(tap, size.width.toFloat(), places.keys)?.let { pick(places.getValue(it)) } }
-                    },
-                )
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { Label(mode, pad.right, on, onPick) }
-            }
-            Label(mode, pad.down, on, onPick)
+private fun PadEditor(controls: Controls, mode: Mapping, open: Input?, onPick: (Input) -> Unit) {
+    val layout = controls.layout
+    val on = setOfNotNull(open, litInput())
+    if (layout.places.isNotEmpty()) {
+        val colors = MaterialTheme.colorScheme
+        val type = MaterialTheme.typography
+        val look = CalloutLook(
+            padColors(), colors.outline, colors.inverseOnSurface, colors.primary,
+            type.labelLarge.copy(color = colors.onSurface), type.labelMedium.copy(color = colors.onSurfaceVariant),
+        )
+        Box(Modifier.segment().padding(16.dp)) {
+            PadCallouts(
+                layout.shape, controls.labels(mode), layout.places.filterValues { it in on }.keys, look,
+                Modifier.fillMaxWidth().height(PAD_HEIGHT), onPick = { onPick(layout.places.getValue(it)) },
+            ) { Text("Tap to change", style = type.labelMedium, color = colors.onSurfaceVariant) }
         }
     }
-    for (input in listOfNotNull(pad.centre) + pad.buttons) {
+    for (input in layout.buttons) {
+        val label = controls.label(mode, input)
         ListItem(
             onClick = { onPick(input) },
-            supportingContent = { Text(does(mode, input)) },
+            supportingContent = { Text((listOf(label.text) + label.more).joinToString(" · ")) },
             trailingContent = { Chevron() },
             shapes = ListItemDefaults.segmentShapes(),
             colors = ListItemDefaults.segmentColors(),
@@ -318,35 +394,7 @@ private fun PadEditor(pad: Pad, mode: Mapping, open: Input?, onPick: (Input) -> 
                 if (input in on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 motion.fastEffectsSpec(), label = "lit",
             )
-            Text(pad.title(input), color = color, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
-/** e.g. "Overlay · Hold: Next mode". */
-private fun does(mode: Mapping, input: Input) = listOfNotNull(
-    mode.action(input).title,
-    mode.doublePress[input]?.let { "Twice: ${it.title}" },
-    mode.longPress[input]?.let { "Hold: ${it.title}" },
-).joinToString(" · ")
-
-/** [input]'s action beside it on the pad. */
-@Composable
-private fun Label(mode: Mapping, input: Input?, lit: Set<Input>, onPick: (Input) -> Unit) {
-    if (input == null) return
-    val colors = MaterialTheme.colorScheme
-    val fill by animateColorAsState(if (input in lit) colors.primaryContainer else colors.surfaceContainerHighest, motion.fastEffectsSpec(), label = "label")
-    Column(
-        Modifier.padding(4.dp).clip(RoundedCornerShape(16.dp)).background(fill).clickable { onPick(input) }
-            .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp).animateContentSize(motion.fastSpatialSpec()),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(mode.action(input).title, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
-        for ((title, action) in listOf("Twice" to mode.doublePress[input], "Hold" to mode.longPress[input])) {
-            if (action != null) {
-                Text("$title: ${action.title}", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
-            }
+            Text(layout.title(input), color = color, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -361,7 +409,7 @@ private fun ButtonSheet(controls: Controls, mode: Mapping, input: Input, onClose
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Text(
-            "${controls.pad.title(input)} in ${mode.name}",
+            "${controls.layout.title(input)} in ${mode.name}",
             Modifier.padding(horizontal = pageMargin), style = MaterialTheme.typography.headlineSmall,
         )
         ConnectedChoice(
@@ -370,17 +418,6 @@ private fun ButtonSheet(controls: Controls, mode: Mapping, input: Input, onClose
         ) { Text(it.title) }
         AnimatedContent(gesture, label = "gesture") { shown ->
             Column(Modifier.verticalScroll(rememberScrollState()).padding(start = pageMargin, end = pageMargin, bottom = 24.dp)) {
-                if (shown == Gesture.HOLD && controls.switches && input == controls.pad.centre) {
-                    SegmentedList {
-                        ListItem(
-                            leadingContent = { GlyphBadge(R.drawable.ic_sl_dpad) },
-                            supportingContent = { Text("While there's more than one mode") },
-                            shapes = ListItemDefaults.segmentShapes(),
-                            colors = ListItemDefaults.segmentColors(),
-                        ) { Text(Action.MODE.title) }
-                    }
-                    return@Column
-                }
                 val chosen = shown.of(mode, input)
                 for ((group, actions) in CHOICES) {
                     Heading(group)
