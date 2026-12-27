@@ -56,7 +56,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect as Bounds
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
@@ -118,7 +124,8 @@ object BarWindow {
     private const val SWIPE_START_DP = 32
     private const val SWIPE_DP = 40
     /** Over home, blurred behind. */
-    const val TINT = 0.6f
+    private const val TINT = 0.6f
+    val tint = Color(Navbar.BACKGROUND).copy(alpha = TINT).toArgb()
     private val main = Handler(Looper.getMainLooper())
 
     /** Blocks. */
@@ -132,19 +139,21 @@ object BarWindow {
             ?.let { Navbar.grip(context, it, view).apply { offset(-view.left, -view.top) } }
         val shown = Shown(context, view, grips = collapses)
         val insets = Rect(apps.left, apps.top, view.width() - apps.right, view.height() - apps.bottom)
-        val panels = layout.bars.map {
+        val panels = layout.bars.associate {
             val rect = Rect(it.rect).apply { offset(-view.left, -view.top) }
             val status = it.kind == Navbar.Kind.STATUS
-            HomeBars.Panel(
-                rect, if (status) 0f else Navbar.corner(it.thickness),
-                Color(Navbar.BACKGROUND).copy(alpha = TINT).toArgb(),
-                Navbar.strip(context, it).apply { offset(-view.left, -view.top) }, shown.flat,
+            val look = shown.look(it.kind)
+            it.kind to HomeBars.Panel(
+                rect, if (status) 0f else Navbar.corner(it.thickness), tint,
+                Navbar.strip(context, it).apply { offset(-view.left, -view.top) }, derivedStateOf { look.value.flat },
                 // The status bar leaves no grip: it slides off the screen, and back with the navbar.
                 grip = if (status && collapses) Rect(rect).apply { offset(0, -rect.height()) } else grip,
-                collapsed = shown.collapsed,
+                collapsed = derivedStateOf { look.value.collapsed },
+                hidden = derivedStateOf { look.value.hidden },
             ) { collapsed -> shown.Panel(it, collapsed) }
         }
-        val bars = HomeBars.Bars(id, insets, panels, view)
+        val dock = HomeBars.Dock(Navbar.side(context, layout), tint, panels[Navbar.Kind.NAVBAR])
+        val bars = HomeBars.Bars(id, insets, panels.values.toList(), dock, view, overlayTop = layout.status?.thickness ?: 0)
         main.post { HomeBars.current = bars }
         Shell.setApps(apps, ComponentName(context, HomeActivity::class.java), yields = collapses)
         val swipe = if (!collapses) null else {
@@ -198,7 +207,7 @@ object BarWindow {
         val edge = edge ?: return
         if (pointer != 0) return
         when (action) {
-            Touch.DOWN -> swiping = Swipe(x, y, edge.gestures.filter { it.starts(x, y) }).takeIf { edge.shown.collapsed.value }
+            Touch.DOWN -> swiping = Swipe(x, y, edge.gestures.filter { it.starts(x, y) }).takeIf { edge.shown.swipeable }
             Touch.MOVE -> swiping?.let { from ->
                 if (from.gestures.any { it.reveals(x - from.x, y - from.y) }) {
                     swiping = null
@@ -248,12 +257,17 @@ object BarWindow {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         private val state = State(Navbar.modules(settings))
         private val grip = GripReveal(scope)
-        private val look = derivedStateOf {
-            val seen = Overlay.seen
-            NavbarLook.of(!preview && seen.covered, seen.immersive, grips, grip.visible, Overlay.isOpen)
+        private val looks = Navbar.Kind.entries.associateWith { kind ->
+            derivedStateOf {
+                val seen = Overlay.seen
+                NavbarLook.of(kind, !preview && seen.covered, seen.immersive, grips, grip.visible, Overlay.isOpen)
+            }
         }
-        val flat: androidx.compose.runtime.State<Boolean> = derivedStateOf { look.value.flat }
-        val collapsed: androidx.compose.runtime.State<Boolean> = derivedStateOf { look.value.collapsed }
+
+        fun look(kind: Navbar.Kind): androidx.compose.runtime.State<NavbarLook> = looks.getValue(kind)
+
+        /** Whether a swipe has collapsed bars to reveal. */
+        val swipeable get() = looks.values.all { it.value.collapsed }
 
         init {
             scope.launch { refreshStatus() }
@@ -410,7 +424,7 @@ object BarWindow {
                     val buttons: @Composable () -> Unit = {
                         Button(bar, h, R.drawable.ic_sl_nav_back, "Back") { Overlay.back(settings) }
                         Button(
-                            bar, h, R.drawable.ic_sl_apps, "Apps", on = !preview && Overlay.isOpen,
+                            bar, h, R.drawable.ic_sl_slipstream, "Overlay", on = !preview && Overlay.isOpen,
                             badge = io.github.cfraz89.slipstream.R.drawable.ic_sl_dpad.takeIf { !preview && Modes.changed },
                         ) { Overlay.toggle(settings) }
                     }
@@ -530,11 +544,22 @@ object BarWindow {
                 val cells: @Composable () -> Unit = {
                     for (entry in apps) {
                         Cell(bar, pitch, across, !preview && Taskbar.appOf(entry) == Overlay.front, { DeviceDisplay.switchTo(settings, entry) }) { size ->
-                            DrawableImage(Taskbar.icon(settings, entry), Modifier.size(size))
+                            DrawableImage(Taskbar.icon(settings, entry), Modifier.size(size).placed(bar, entry))
                         }
                     }
                 }
                 if (bar.vertical) Column(pill) { cells() } else Row(pill) { cells() }
+            }
+        }
+
+        /** Keeps [HomeBars.taskbar]'s place for [entry]. */
+        @Composable
+        private fun Modifier.placed(bar: Navbar.Bar, entry: String): Modifier {
+            if (preview) return this
+            DisposableEffect(entry) { onDispose { HomeBars.taskbar -= entry } }
+            return onGloballyPositioned {
+                val at = it.positionInRoot() + Offset((bar.rect.left - view.left).toFloat(), (bar.rect.top - view.top).toFloat())
+                HomeBars.taskbar[entry] = Bounds(at, it.size.toSize())
             }
         }
 

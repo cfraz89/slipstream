@@ -5,9 +5,8 @@
     <string name="apps">Apps</string>
     <string name="media">Media</string>
     <string name="notifications">Notifications</string>
-    <string name="assistant">Assistant</string>
     <string name="clear_all">Clear all</string>
-    <string name="start_assistant">Starts the voice assistant</string>
+    <string name="close">Close</string>
     <string name="no_apps">No favourites or open apps</string>
     <string name="no_media">No media apps</string>
     <string name="no_notifications">No notifications</string>
@@ -16,11 +15,13 @@
     <string name="playing_next">Next track</string>
 
     <string name="guide_move">Up and down to move</string>
-    <string name="guide_go_in">Right to go in, and to open</string>
-    <string name="guide_go_out">Left to go back</string>
+    <!-- E.g. "Middle for the next menu". -->
+    <string name="guide_next_menu">%1$s for the next menu</string>
+    <string name="guide_go_in">Right to open</string>
+    <string name="guide_go_out">Left to go back to the app</string>
     <string name="guide_change_mode">Hold the middle to change what the buttons do in apps</string>
-    <!-- E.g. "Middle in any app opens this. Again for the last app". -->
-    <string name="guide_reopen">%1$s in any app opens this. Again for the last app</string>
-    <string name="guide_touch">Tap a section, then an app. The navbar brings this back</string>
+    <!-- E.g. "Middle in any app opens this. Then right for the last app". -->
+    <string name="guide_reopen">%1$s in any app opens this. Then right for the last app</string>
+    <string name="guide_touch">Tap a menu, then an app. The navbar brings this back</string>
     <string name="guide_skip">Skip tips</string>
 </resources>

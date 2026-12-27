@@ -6,14 +6,23 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect as Bounds
 import io.github.cfraz89.slipstream.shared
+
+/** An edge of the display. */
+enum class Side {
+    LEFT, TOP, RIGHT, BOTTOM;
+
+    /** What's along it runs down the display. */
+    val vertical get() = this == LEFT || this == RIGHT
+}
 
 /** Supplied by the app: bars home floats over its edges on one display; main thread. */
 object HomeBars {
     /**
      * A bar in a window of its own over home and its apps, blurring what's under it; [rect] and
      * [corner] in px. While [flattened], it fills [flat] instead, square and opaque. While
-     * [collapsed], it shrinks to [grip], opaque.
+     * [collapsed], it shrinks to [grip], opaque. While [hidden], it's gone.
      */
     class Panel(
         val rect: Rect,
@@ -23,17 +32,27 @@ object HomeBars {
         val flattened: State<Boolean> = mutableStateOf(false),
         val grip: Rect? = null,
         val collapsed: State<Boolean> = mutableStateOf(false),
+        val hidden: State<Boolean> = mutableStateOf(false),
         val content: @Composable (showGrip: Boolean) -> Unit,
     )
 
-    /** In px: [insets] keep the overlay clear of [panels], if any. */
+    /** Where the overlay's menus go: along [side], growing out of [navbar] where there is one. */
+    class Dock(val side: Side, val tint: Int, val navbar: Panel? = null)
+
+    /** In px: [insets] keep clear of [panels], if any. */
     class Bars(
         val displayId: Int,
         val insets: Rect,
         val panels: List<Panel>,
+        val dock: Dock,
         /** Home's place on the display, which the rects are relative to. */
-        val view: Rect = Rect(),
+        val view: Rect,
+        /** The status bar's thickness, the one bar that stays over the overlay. */
+        val overlayTop: Int = 0,
     )
 
     var current by shared { mutableStateOf<Bars?>(null) }
+
+    /** The taskbar's icons by [OverlayApp.entry], as last laid out, placed as [Bars]' rects are. */
+    val taskbar = HashMap<String, Bounds>()
 }

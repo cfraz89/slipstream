@@ -20,7 +20,7 @@ sealed interface OverlayIcon {
     data class Picture(val drawable: Drawable?) : OverlayIcon
 }
 
-/** A row beside a section. [current]: the app behind the overlay. */
+/** A row of a section. [current]: the app behind the overlay. */
 data class OverlayItem(
     val key: ItemKey,
     val title: String,
@@ -35,9 +35,6 @@ class ModeNote(val name: String, val does: Map<PadPlace, String>, val modes: Lis
 
 /** The overlay over whatever's on the device: what it shows, and acting on its keys and touches from any thread. */
 object HomeOverlay {
-    /** Enough apps for [Section.ALL_APPS] to go by letter first. */
-    private const val LETTERS_FROM = 13
-
     private val main = Handler(Looper.getMainLooper())
 
     var state by shared { mutableStateOf<OverlayState>(OverlayState.Open()) }
@@ -48,14 +45,13 @@ object HomeOverlay {
     @Volatile internal var host: Any? = null
     val hosted get() = host != null
 
-    /** Supplied by the app: [covered] with an app behind; the apps to list; where the middle goes. */
+    /** Supplied by the app: [covered] with an app behind; the apps to list; the [OverlayApp.entry] they start on. */
     var covered by shared { mutableStateOf(false) }
     var apps by shared { mutableStateOf(emptyList<OverlayApp>()) }
-    var previous by shared { mutableStateOf<OverlayApp?>(null) }
+    var previous by shared { mutableStateOf<String?>(null) }
 
-    /** Supplied by the app, to open an [OverlayApp.entry] and the assistant. */
+    /** Supplied by the app, to open an [OverlayApp.entry]. */
     @Volatile var launch: (String) -> Unit = {}
-    @Volatile var assistant: () -> Unit = {}
 
     /** Shown for a moment. */
     var mode by shared { mutableStateOf<ModeNote?>(null) }
@@ -91,18 +87,12 @@ object HomeOverlay {
         val out = OverlayNavigation.press(open, key, keys(), covered, SystemClock.uptimeMillis())
         state = out.state
         guide(GuideEvent.Pressed(key))
-        when (val effect = out.effect) {
-            is OverlayEffect.Choose -> items(effect.section).firstOrNull { it.key.name == effect.key }?.let { main.post(it.run) }
-            OverlayEffect.Assistant -> main.post { assistant() }
-            OverlayEffect.PreviousApp -> previous?.let { app -> main.post { launch(app.entry) } }
-            null -> {}
-        }
+        out.choice?.let { (section, name) -> items(section).firstOrNull { it.key.name == name }?.let { main.post(it.run) } }
     }
 
     internal fun touch(section: Section) {
         guide(GuideEvent.Touched)
-        state = OverlayState.Open(Place.OnSection(section))
-        if (section == Section.ASSISTANT) press(OverlayKey.IN)
+        state = OverlayState.Open(Place.Start(section))
     }
 
     internal fun touch(section: Section, item: OverlayItem) {
@@ -124,20 +114,7 @@ object HomeOverlay {
         saveGuide(null)
     }
 
-    private fun keys() = OverlayKeys(
-        Section.entries.associateWith { section -> items(section).map { it.key } },
-        letters(),
-        previousApp = previous != null,
-    )
-
-    /** Keys of [Section.ALL_APPS]' items by initial. */
-    internal fun letters(): List<Pair<String, List<String>>> {
-        val apps = allApps.getOrNull().orEmpty()
-        if (apps.size < LETTERS_FROM) return emptyList()
-        return apps.groupBy { initial(it.label) }.map { (letter, group) -> letter to group.map { it.component.flattenToString() } }
-    }
-
-    private fun initial(label: String) = label.firstOrNull()?.uppercaseChar()?.takeIf { it.isLetter() }?.toString() ?: "#"
+    internal fun keys() = OverlayKeys(Section.entries.associateWith { section -> items(section).map { it.key } }, previous)
 
     internal fun items(section: Section): List<OverlayItem> = when (section) {
         Section.APPS -> apps.map { app ->
@@ -145,10 +122,9 @@ object HomeOverlay {
                 if (!app.current) launch(app.entry)
             }
         }
-        Section.MEDIA -> media()
-        Section.NOTIFICATIONS -> notifications()
-        Section.ASSISTANT -> emptyList()
         Section.ALL_APPS -> allApps.getOrNull().orEmpty().map(::appItem)
+        Section.NOTIFICATIONS -> notifications()
+        Section.MEDIA -> media()
     }
 
     private fun appItem(app: AppEntry): OverlayItem {

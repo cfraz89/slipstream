@@ -6,6 +6,7 @@ import android.content.pm.ActivityInfo
 import android.graphics.Rect
 import android.os.Looper
 import io.github.cfraz89.slipstream.Navbar.Edge
+import io.github.cfraz89.slipstream.launcher.Side
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -34,6 +35,18 @@ class HomeLayoutTest {
             assertEquals(edge, Navbar.placed(edge, 1200, 600))
             assertEquals(edge, Navbar.placed(edge, 600, 1200))
         }
+    }
+
+    @Test
+    fun theOverlaysMenusTakeTheNavbarsEdgeOrAutos() {
+        fun side(view: Rect) = Navbar.side(context, Navbar.layout(context, view))
+        for (edge in Edge.entries - Edge.AUTO) {
+            Navbar.setEdge(context, edge)
+            assertEquals(edge.name, side(wide).name)
+        }
+        Navbar.setModules(context, Navbar.modules(context).copy(on = emptySet()))
+        assertEquals(Side.LEFT, side(wide))
+        assertEquals(Side.BOTTOM, side(Rect(0, 0, 600, 1200)))
     }
 
     @Test

@@ -5,13 +5,15 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandIn
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkOut
+import androidx.compose.animation.slideIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOut
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -24,7 +26,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -50,20 +52,33 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toComposeRect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import io.github.cfraz89.slipstream.DrawableImage
 import io.github.cfraz89.slipstream.Loadable
 import io.github.cfraz89.slipstream.Loaded
@@ -74,224 +89,299 @@ import io.github.cfraz89.slipstream.ui.R as UiR
 internal val overlayMotion = MotionScheme.expressive()
 
 private val MARGIN = 16.dp
-private val ROW_MIN = 56.dp
-private val ROW_MAX = 88.dp
-private val RAIL_WIDE = 300.dp
-private val RAIL_INSIDE = 232.dp
-/** Narrower, the rail goes down to its icons inside a section. */
-private val NARROW = 620.dp
+private val ROW_MIN = 60.dp
+private val ROW_MAX = 80.dp
+private val ROW_GAP = 6.dp
+/** Rows to a screen, between those sizes. */
+private const val ROWS = 7
+private val LIST_MAX = 720.dp
+/** Past the list's first and last rows. */
+private val LIST_END = 12.dp
+/** Of a row's height. */
+private const val ROW_PADDING = 0.2f
+private const val ROW_ICON = 0.6f
+
+/** Around the menu bar, as around the navbar. */
+private val BAR_MARGIN = 6.dp
+private val BAR_CORNER = 28.dp
+private val BAR_HEIGHT = 76.dp
+private val BAR_WIDTH = 104.dp
+/** With labels beside the icons, where they fit. */
+private val BAR_HEIGHT_WIDE = 64.dp
+private val WIDE = 640.dp
+private val CLOSE = 56.dp
+private val TAB_ICON = 26.dp
+private val TAB_PILL_WIDTH = 64.dp
+private val TAB_PILL_HEIGHT = 34.dp
+private val TAB_LABEL_HEIGHT = 22.dp
 
 /** Unshadowed: the overlay is shaded already. */
 @Composable
 private fun flatText(size: TextUnit, weight: FontWeight = FontWeight.Medium, color: Color = Palette.text) =
     hudText(size, weight, color).copy(shadow = null)
 
-/** The highlight's fill and content. */
-private data class Highlight(val fill: Color, val content: Color)
+/** Runs [progress] from 0 to 1 as the overlay opens, and back; [moving] until it settles. */
+internal class Entry(val progress: () -> Float, val moving: () -> Boolean) {
+    val alpha get() = progress().coerceIn(0f, 1f)
+}
 
-/** The sections and the highlighted one's items; [entry] runs from 0 to 1 as it opens. */
+/** [entry]'s apps fly between the taskbar and [rows], where the list has their icons. */
+private class Flight(val entry: Entry) {
+    val rows = HashMap<String, Rect>()
+
+    fun flies(app: String) = entry.moving() && app in HomeBars.taskbar
+}
+
+/** A section and the menu bar, below the status bar's [top]. */
 @Composable
-internal fun OverlayPanel(insets: PaddingValues, entry: () -> Float) {
+internal fun OverlayPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
     // Kept as it was while it closes.
     var place by remember { mutableStateOf(HomeOverlay.place ?: OverlayState.Open().place) }
     HomeOverlay.place?.let { place = it }
-    val inside = place !is Place.OnSection
-    Box(
-        Modifier.fillMaxSize()
-            .clickable(remember { MutableInteractionSource() }, null) { if (HomeOverlay.covered) HomeOverlay.close() }
-            .padding(insets).padding(MARGIN),
+    var closable by remember { mutableStateOf(HomeOverlay.covered) }
+    if (HomeOverlay.isOpen) closable = HomeOverlay.covered
+    val flight = remember(entry) { Flight(entry) }
+    BoxWithConstraints(
+        Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { if (HomeOverlay.covered) HomeOverlay.close() },
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val narrow = maxWidth < NARROW
-            val row = ((maxHeight - MARGIN) / (Section.entries.size + 1)).coerceIn(ROW_MIN, ROW_MAX)
-            val rail by animateDpAsState(
-                when {
-                    !inside -> minOf(RAIL_WIDE, maxWidth * 0.5f)
-                    narrow -> row
-                    else -> RAIL_INSIDE
-                },
-                overlayMotion.defaultSpatialSpec(), label = "rail",
-            )
-            Column {
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(MARGIN)) {
-                    Column(
-                        Modifier.width(rail.coerceAtLeast(row)).fillMaxHeight().graphicsLayer {
-                            alpha = entry().coerceIn(0f, 1f)
-                            translationX = (entry() - 1f) * 64.dp.toPx()
-                        },
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Rail(place, row, labels = !(narrow && inside))
-                        PreviousApp(!inside, row)
-                    }
-                    Column(
-                        Modifier.weight(1f).fillMaxHeight().graphicsLayer {
-                            alpha = entry().coerceIn(0f, 1f)
-                            translationX = (1f - entry()) * 96.dp.toPx()
-                        },
-                    ) {
-                        Items(place, inside, row, Modifier.weight(1f))
-                        if (!narrow) GuideCard()
-                    }
-                }
-                if (narrow) GuideCard()
-            }
+        val wide = !dock.side.vertical && maxWidth >= WIDE
+        val thickness = when {
+            dock.side.vertical -> BAR_WIDTH
+            wide -> BAR_HEIGHT_WIDE
+            else -> BAR_HEIGHT
         }
-    }
-}
-
-/** The sections, one highlight sliding between them. */
-@Composable
-private fun Rail(place: Place, row: Dp, labels: Boolean) {
-    val on = place is Place.OnSection
-    val at by animateFloatAsState(place.section.ordinal.toFloat(), overlayMotion.defaultSpatialSpec(), label = "section")
-    val fill by animateColorAsState(if (on) Palette.accent else Palette.tonal, overlayMotion.defaultEffectsSpec(), label = "fill")
-    val content by animateColorAsState(if (on) Palette.onAccent else Palette.onTonal, overlayMotion.defaultEffectsSpec(), label = "content")
-    val corner by animateDpAsState(if (on) row / 2 else row / 4, overlayMotion.fastSpatialSpec(), label = "corner")
-    val gap = 3.dp
-    Box {
-        Box(
-            Modifier.offset(y = row * at).fillMaxWidth().height(row).padding(vertical = gap)
-                .clip(RoundedCornerShape(corner.coerceAtLeast(0.dp))).background(fill),
+        val beside = thickness + BAR_MARGIN * 2
+        val clear = Modifier.padding(
+            start = if (dock.side == Side.LEFT) beside else 0.dp,
+            top = if (dock.side == Side.TOP) top + beside else top,
+            end = if (dock.side == Side.RIGHT) beside else 0.dp,
+            bottom = if (dock.side == Side.BOTTOM) beside else 0.dp,
         )
-        Column {
-            for (section in Section.entries) {
-                val chosen = section == place.section
-                val tint by animateColorAsState(if (chosen) content else Palette.text, overlayMotion.fastEffectsSpec(), label = "tint")
-                val scale by animateFloatAsState(if (chosen) 1.15f else 1f, overlayMotion.fastSpatialSpec(), label = "icon")
-                Row(
-                    Modifier.fillMaxWidth().height(row).padding(vertical = gap)
-                        .semantics { selected = chosen }
-                        .tappable(RoundedCornerShape(row / 2)) { HomeOverlay.touch(section) },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(row), contentAlignment = Alignment.Center) {
-                        Icon(
-                            painterResource(section.icon), stringResource(section.title),
-                            Modifier.size(row * 0.42f).graphicsLayer { scaleX = scale; scaleY = scale }, tint = tint,
-                        )
-                    }
-                    AnimatedVisibility(
-                        labels,
-                        enter = fadeIn(overlayMotion.defaultEffectsSpec()) + expandHorizontally(overlayMotion.defaultSpatialSpec()),
-                        exit = fadeOut(overlayMotion.fastEffectsSpec()) + shrinkHorizontally(overlayMotion.fastSpatialSpec()),
-                    ) {
-                        Text(
-                            stringResource(section.title), style = flatText((row.value * 0.34f).sp, FontWeight.SemiBold, tint),
-                            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+        Column(clear.fillMaxSize().padding(horizontal = MARGIN), horizontalAlignment = Alignment.CenterHorizontally) {
+            BoxWithConstraints(Modifier.weight(1f).widthIn(max = LIST_MAX)) {
+                val row = (maxHeight / ROWS - ROW_GAP).coerceIn(ROW_MIN, ROW_MAX)
+                Sections(place, dock.side, row, flight)
+            }
+            GuideCard(Modifier.widthIn(max = LIST_MAX).graphicsLayer { alpha = entry.alpha })
+        }
+        val bar = with(LocalDensity.current) {
+            val margin = BAR_MARGIN.toPx()
+            val across = thickness.toPx()
+            val area = Rect(margin, top.toPx() + margin, constraints.maxWidth - margin, constraints.maxHeight - margin)
+            when (dock.side) {
+                Side.LEFT -> area.copy(right = area.left + across)
+                Side.TOP -> area.copy(bottom = area.top + across)
+                Side.RIGHT -> area.copy(left = area.right - across)
+                Side.BOTTOM -> area.copy(top = area.bottom - across)
+            }
+        }
+        MenuBar(dock, bar, wide, place.section, closable, entry)
+        if (place.section == Section.APPS) FlyingIcons(flight)
+    }
+}
+
+/** Where the menu bar at [bar] grows from: the navbar, else past its edge. */
+private fun HomeBars.Dock.origin(bar: Rect): Rect = navbar?.let { (if (it.flattened.value) it.flat else null) ?: it.rect }?.toComposeRect()
+    ?: when (side) {
+        Side.LEFT -> bar.translate(-bar.right, 0f)
+        Side.TOP -> bar.translate(0f, -bar.bottom)
+        Side.RIGHT -> bar.translate(bar.width * 1.5f, 0f)
+        Side.BOTTOM -> bar.translate(0f, bar.height * 1.5f)
+    }
+
+@Composable
+private fun MenuBar(dock: HomeBars.Dock, bar: Rect, wide: Boolean, section: Section, closable: Boolean, entry: Entry) {
+    val density = LocalDensity.current
+    Box(
+        Modifier.fillMaxSize().drawBehind {
+            val at = lerp(dock.origin(bar), bar, entry.progress())
+            val corner = lerp(dock.navbar?.corner ?: BAR_CORNER.toPx(), BAR_CORNER.toPx(), entry.alpha)
+            drawRoundRect(Color(dock.tint), at.topLeft, at.size, CornerRadius(corner), alpha = entry.alpha)
+        },
+    )
+    with(density) {
+        Box(
+            Modifier.offset { IntOffset(bar.left.toInt(), bar.top.toInt()) }.size(bar.width.toDp(), bar.height.toDp())
+                .graphicsLayer {
+                    alpha = entry.alpha
+                    val scale = lerp(0.9f, 1f, entry.progress())
+                    scaleX = scale
+                    scaleY = scale
+                }
+                // Between its buttons it takes no touches for what's behind.
+                .clickable(remember { MutableInteractionSource() }, null) {},
+        ) {
+            if (dock.side.vertical) {
+                Column(Modifier.fillMaxSize().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Close(closable)
+                    Tabs(section, vertical = true, wide = false, Modifier.weight(1f))
+                }
+            } else {
+                Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Close(closable)
+                    Tabs(section, vertical = false, wide, Modifier.weight(1f))
                 }
             }
         }
     }
 }
 
-/** What the middle button opens from the sections. */
+/** For touch; the device's buttons close it by going out. */
 @Composable
-private fun PreviousApp(on: Boolean, row: Dp) {
-    val app = HomeOverlay.previous
+private fun Close(on: Boolean) {
     AnimatedVisibility(
-        on && app != null,
-        enter = fadeIn(overlayMotion.defaultEffectsSpec()) + scaleIn(overlayMotion.defaultSpatialSpec(), 0.8f, TransformOrigin(0f, 0.5f)),
-        exit = fadeOut(overlayMotion.fastEffectsSpec()) + scaleOut(overlayMotion.fastSpatialSpec(), 0.8f, TransformOrigin(0f, 0.5f)),
+        on,
+        enter = expandIn(overlayMotion.defaultSpatialSpec()) + fadeIn(overlayMotion.defaultEffectsSpec()) +
+            scaleIn(overlayMotion.defaultSpatialSpec(), 0.6f),
+        exit = shrinkOut(overlayMotion.fastSpatialSpec()) + fadeOut(overlayMotion.fastEffectsSpec()) +
+            scaleOut(overlayMotion.fastSpatialSpec(), 0.6f),
     ) {
-        AnimatedContent(app, label = "previous") { shown ->
-            if (shown == null) return@AnimatedContent
-            Row(
-                Modifier.fillMaxWidth().height(row).tappable(RoundedCornerShape(row / 2)) { HomeOverlay.press(OverlayKey.MIDDLE) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(row), contentAlignment = Alignment.Center) {
-                    val places = HomeOverlay.guidePad.places
-                    if (PadPlace.MIDDLE in places) {
-                        PadRing(places, setOf(PadPlace.MIDDLE), Palette.textSecondary, Palette.accent, Palette.onAccent, Modifier.size(row * 0.5f))
-                    }
-                }
-                DrawableImage(shown.icon, Modifier.size(row * 0.46f))
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    shown.label, style = flatText((row.value * 0.27f).sp, color = Palette.textSecondary),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
+        Box(Modifier.size(CLOSE).tappable(CircleShape) { HomeOverlay.close() }, contentAlignment = Alignment.Center) {
+            Icon(painterResource(UiR.drawable.ic_sl_close), stringResource(R.string.close), Modifier.size(TAB_ICON), tint = Palette.text)
+        }
+    }
+}
+
+/** The menus, one pill sliding between them; [wide] has labels beside the icons. */
+@Composable
+private fun Tabs(section: Section, vertical: Boolean, wide: Boolean, modifier: Modifier) {
+    val at by animateFloatAsState(section.ordinal.toFloat(), overlayMotion.defaultSpatialSpec(), label = "menu")
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val count = Section.entries.size
+        val width = if (vertical) maxWidth else maxWidth / count
+        val height = if (vertical) maxHeight / count else maxHeight
+        val pillWidth = if (wide) width - 8.dp else minOf(TAB_PILL_WIDTH, width)
+        val pillHeight = if (wide) height - 16.dp else TAB_PILL_HEIGHT
+        val pillTop = if (wide) 8.dp else (height - TAB_PILL_HEIGHT - TAB_LABEL_HEIGHT) / 2
+        Box(
+            Modifier.offset {
+                val along = (if (vertical) height else width).toPx() * at
+                val x = ((width - pillWidth) / 2).toPx() + if (vertical) 0f else along
+                val y = pillTop.toPx() + if (vertical) along else 0f
+                IntOffset(x.toInt(), y.toInt())
+            }.size(pillWidth, pillHeight).background(Palette.tonal, CircleShape),
+        )
+        for (menu in Section.entries) {
+            val cell = Modifier.offset(if (vertical) 0.dp else width * menu.ordinal, if (vertical) height * menu.ordinal else 0.dp)
+                .size(width, height)
+            Tab(menu, menu == section, wide, pillTop, cell)
         }
     }
 }
 
 @Composable
-private fun Items(place: Place, inside: Boolean, row: Dp, modifier: Modifier) {
-    val focus by animateFloatAsState(if (inside) 1f else 0f, overlayMotion.defaultSpatialSpec(), label = "inside")
+private fun Tab(menu: Section, on: Boolean, wide: Boolean, pillTop: Dp, modifier: Modifier) {
+    val tint by animateColorAsState(if (on) Palette.onTonal else Palette.textSecondary, overlayMotion.defaultEffectsSpec(), label = "tint")
+    val scale by animateFloatAsState(if (on) 1.12f else 1f, overlayMotion.fastSpatialSpec(), label = "icon")
+    val waiting = menu == Section.NOTIFICATIONS && Notifications.items.isNotEmpty()
+    val icon = @Composable {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(painterResource(menu.icon), null, Modifier.size(TAB_ICON).graphicsLayer { scaleX = scale; scaleY = scale }, tint = tint)
+            if (waiting) Box(Modifier.align(Alignment.TopEnd).size(10.dp).background(Palette.accent, CircleShape))
+        }
+    }
+    val label = @Composable {
+        Text(
+            stringResource(menu.title), style = flatText(if (wide) 20.sp else 16.sp, FontWeight.SemiBold, tint),
+            maxLines = 1, softWrap = false,
+        )
+    }
+    Box(
+        modifier.semantics { selected = on; role = Role.Tab }.tappable(RoundedCornerShape(BAR_CORNER - 4.dp)) { HomeOverlay.touch(menu) },
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        if (wide) {
+            Row(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterVertically) {
+                icon()
+                Spacer(Modifier.width(8.dp))
+                label()
+            }
+        } else {
+            Column(Modifier.padding(top = pillTop), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.height(TAB_PILL_HEIGHT), contentAlignment = Alignment.Center) { icon() }
+                Box(Modifier.height(TAB_LABEL_HEIGHT), contentAlignment = Alignment.Center) { label() }
+            }
+        }
+    }
+}
+
+/** The taskbar's icons on their way to their rows, over everything. */
+@Composable
+private fun FlyingIcons(flight: Flight) {
+    for (app in HomeOverlay.apps) {
+        DrawableImage(
+            app.icon,
+            Modifier.size(ROW_MAX * ROW_ICON).graphicsLayer {
+                val from = HomeBars.taskbar[app.entry]
+                val to = flight.rows[app.entry]
+                if (from == null || to == null || !flight.flies(app.entry)) {
+                    alpha = 0f
+                    return@graphicsLayer
+                }
+                val at = lerp(from, to, flight.entry.progress())
+                transformOrigin = TransformOrigin(0f, 0f)
+                translationX = at.left
+                translationY = at.top
+                scaleX = at.width / size.width
+                scaleY = at.height / size.height
+            },
+        )
+    }
+}
+
+/** [place]'s section, sliding the way the menu bar's pill goes. */
+@Composable
+private fun Sections(place: Place, side: Side, row: Dp, flight: Flight) {
     AnimatedContent(
         place.section,
-        modifier.graphicsLayer {
-            val f = 0.96f + 0.04f * focus
-            scaleX = f
-            scaleY = f
-            alpha = (0.7f + 0.3f * focus).coerceIn(0f, 1f)
-            transformOrigin = TransformOrigin(0f, 0.5f)
-        },
+        Modifier.fillMaxSize(),
         transitionSpec = {
             // Wrapping round carries on the same way.
             val last = Section.entries.lastIndex
             val step = targetState.ordinal - initialState.ordinal
-            val down = if (step == last || step == -last) step < 0 else step > 0
-            val way = if (down) 1 else -1
-            (slideInVertically(overlayMotion.defaultSpatialSpec()) { way * it / 3 } + fadeIn(overlayMotion.defaultEffectsSpec())) togetherWith
-                (slideOutVertically(overlayMotion.defaultSpatialSpec()) { -way * it / 3 } + fadeOut(overlayMotion.fastEffectsSpec()))
+            val on = if (step == last || step == -last) step < 0 else step > 0
+            val way = if (on) 1 else -1
+            fun away(by: Int, width: Int, height: Int) = if (side.vertical) IntOffset(0, by * height / 3) else IntOffset(by * width / 3, 0)
+            (slideIn(overlayMotion.defaultSpatialSpec()) { away(way, it.width, it.height) } + fadeIn(overlayMotion.defaultEffectsSpec())) togetherWith
+                (slideOut(overlayMotion.defaultSpatialSpec()) { away(-way, it.width, it.height) } + fadeOut(overlayMotion.fastEffectsSpec()))
         },
-        label = "items",
+        label = "section",
     ) { section ->
-        val shown = if (place.section == section) place else Place.OnSection(section)
         val apps = HomeOverlay.allApps
         if (section == Section.ALL_APPS && apps !is Loadable.Loaded) {
             Loaded(apps, Modifier.fillMaxSize(), color = Palette.accent) {}
         } else {
-            SectionItems(section, shown, row)
+            SectionItems(if (place.section == section) place else Place.Start(section), row, flight)
         }
     }
 }
 
 @Composable
-private fun SectionItems(section: Section, place: Place, row: Dp) {
+private fun SectionItems(place: Place, row: Dp, flight: Flight) {
+    val section = place.section
     val items by remember(section) { derivedStateOf { HomeOverlay.items(section) } }
     if (items.isEmpty()) {
-        Box(Modifier.fillMaxSize().padding(start = MARGIN), contentAlignment = Alignment.CenterStart) {
-            val empty = when (section) {
-                Section.APPS -> R.string.no_apps
-                Section.MEDIA -> R.string.no_media
-                Section.NOTIFICATIONS -> R.string.no_notifications
-                Section.ASSISTANT -> R.string.start_assistant
-                Section.ALL_APPS -> R.string.no_apps
-            }
-            Text(stringResource(empty), style = flatText((row.value * 0.27f).sp, color = Palette.textSecondary))
-        }
+        Empty(section, row, Modifier.graphicsLayer { alpha = flight.entry.alpha })
         return
     }
-    val letters by remember(section) { derivedStateOf { if (section == Section.ALL_APPS) HomeOverlay.letters() else emptyList() } }
-    val letterAt = remember(letters) { letters.associate { (letter, keys) -> keys.first() to letter } }
-    val group = (place as? Place.OnLetter)?.let { on -> letters.firstOrNull { it.first == on.letter }?.second }.orEmpty()
-    val chosen = when (place) {
-        is Place.OnItem -> items.indexOfFirst { it.key.name == place.key }.takeIf { it >= 0 } ?: place.index.coerceIn(items.indices)
-        is Place.OnLetter -> items.indexOfFirst { it.key.name == group.firstOrNull() }
-        is Place.OnSection -> -1
-    }
+    val chosen = OverlayKeys(mapOf(section to items.map { it.key }), HomeOverlay.previous).indexOf(place) ?: 0
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val list = rememberLazyListState()
         val centre = with(LocalDensity.current) { ((maxHeight - row) / 2).roundToPx() }
-        LaunchedEffect(chosen) { list.animateScrollToItem(chosen.coerceAtLeast(0), -centre) }
+        val list = rememberLazyListState()
+        var scrolled by remember { mutableStateOf(false) }
+        LaunchedEffect(chosen) {
+            if (scrolled) list.animateScrollToItem(chosen, -centre) else list.scrollToItem(chosen, -centre)
+            scrolled = true
+        }
         LazyColumn(
             Modifier.fillMaxSize(), list,
-            // Few enough to fit, they sit level with the sections.
-            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+            contentPadding = PaddingValues(vertical = LIST_END),
+            verticalArrangement = Arrangement.spacedBy(ROW_GAP, Alignment.CenterVertically),
         ) {
             itemsIndexed(items, key = { _, item -> item.key.name }) { index, item ->
-                Row(Modifier.animateItem(), verticalAlignment = Alignment.CenterVertically) {
-                    if (letters.isNotEmpty()) {
-                        val letter = letterAt[item.key.name]
-                        Letter(letter, letter != null && (place as? Place.OnLetter)?.letter == letter, row * 0.7f)
-                    }
-                    ItemRow(item, index == chosen && place is Place.OnItem, item.key.name in group, row) {
+                val flies = section == Section.APPS
+                Box(Modifier.animateItem().then(if (flies) Modifier.iconPlaced(row) { flight.rows[item.key.name] = it } else Modifier)) {
+                    ItemRow(item, index == chosen, row, flight.entry, { flies && flight.flies(item.key.name) }) {
                         HomeOverlay.touch(section, item)
                     }
                 }
@@ -300,59 +390,73 @@ private fun SectionItems(section: Section, place: Place, row: Dp) {
     }
 }
 
+/** Tells [onPlaced] where a [row] here has its icon. */
 @Composable
-private fun Letter(letter: String?, on: Boolean, size: Dp) {
-    val fill by animateFloatAsState(if (on) 1f else 0f, overlayMotion.fastSpatialSpec(), label = "letter")
-    val tint by animateColorAsState(if (on) Palette.onAccent else Palette.textSecondary, overlayMotion.fastEffectsSpec(), label = "letter tint")
-    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxSize().graphicsLayer { scaleX = fill; scaleY = fill }.background(Palette.accent, CircleShape))
-        if (letter != null) Text(letter, style = flatText((size.value * 0.5f).sp, FontWeight.SemiBold, tint))
+private fun Modifier.iconPlaced(row: Dp, onPlaced: (Rect) -> Unit): Modifier {
+    val height = with(LocalDensity.current) { row.toPx() }
+    return onGloballyPositioned {
+        val inset = Offset(height * ROW_PADDING, height * (1 - ROW_ICON) / 2)
+        onPlaced(Rect(it.positionInRoot() + inset, Size(height * ROW_ICON, height * ROW_ICON)))
     }
-    Spacer(Modifier.width(8.dp))
 }
 
-/** [grouped]: under the highlighted letter. */
 @Composable
-private fun ItemRow(item: OverlayItem, on: Boolean, grouped: Boolean, row: Dp, onClick: () -> Unit) {
-    val look = when {
-        on -> Highlight(Palette.accent, Palette.onAccent)
-        grouped -> Highlight(Palette.tonal, Palette.onTonal)
-        else -> Highlight(Palette.card, Palette.text)
+private fun Empty(section: Section, row: Dp, modifier: Modifier) {
+    val text = when (section) {
+        Section.APPS, Section.ALL_APPS -> R.string.no_apps
+        Section.NOTIFICATIONS -> R.string.no_notifications
+        Section.MEDIA -> R.string.no_media
     }
-    val fill by animateColorAsState(look.fill, overlayMotion.fastEffectsSpec(), label = "fill")
-    val content by animateColorAsState(look.content, overlayMotion.fastEffectsSpec(), label = "content")
+    Column(modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+        Icon(painterResource(section.icon), null, Modifier.size(row * ROW_ICON), tint = Palette.textSecondary)
+        Spacer(Modifier.height(12.dp))
+        Text(stringResource(text), style = flatText((row.value * 0.31f).sp, color = Palette.textSecondary))
+    }
+}
+
+/** With its icon left out while it [flies]. */
+@Composable
+private fun ItemRow(item: OverlayItem, on: Boolean, row: Dp, entry: Entry, flies: () -> Boolean, onClick: () -> Unit) {
+    val fill by animateColorAsState(if (on) Palette.accent else Palette.card, overlayMotion.fastEffectsSpec(), label = "fill")
+    val content by animateColorAsState(if (on) Palette.onAccent else Palette.text, overlayMotion.fastEffectsSpec(), label = "content")
     val corner by animateDpAsState(if (on) row / 2 else row / 4, overlayMotion.fastSpatialSpec(), label = "corner")
     val inset by animateDpAsState(if (on) 0.dp else 10.dp, overlayMotion.fastSpatialSpec(), label = "inset")
     val shape = RoundedCornerShape(corner.coerceAtLeast(0.dp))
     Row(
         Modifier.fillMaxWidth().height(row).padding(end = inset.coerceAtLeast(0.dp))
+            // Grows out from its icon.
+            .graphicsLayer {
+                alpha = entry.alpha
+                scaleX = lerp(0.6f, 1f, entry.progress())
+                transformOrigin = TransformOrigin(0f, 0.5f)
+            }
             .semantics { selected = on }
             .tappable(shape, onClick = onClick).background(fill)
-            .padding(horizontal = row * 0.2f),
+            .padding(horizontal = row * ROW_PADDING),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val size = row * 0.6f
+        val size = row * ROW_ICON
         when (val icon = item.icon) {
-            is OverlayIcon.Picture -> DrawableImage(icon.drawable, Modifier.size(size))
+            is OverlayIcon.Picture -> DrawableImage(icon.drawable, Modifier.size(size).graphicsLayer { alpha = if (flies()) 0f else 1f })
             is OverlayIcon.Glyph -> Box(Modifier.size(size), contentAlignment = Alignment.Center) {
                 Icon(painterResource(icon.res), null, Modifier.size(size * 0.75f), tint = content)
             }
         }
-        Spacer(Modifier.width(row * 0.2f))
+        Spacer(Modifier.width(row * ROW_PADDING))
         Column(Modifier.weight(1f)) {
             Text(
-                item.title, style = flatText((row.value * 0.31f).sp, FontWeight.SemiBold, content),
+                item.title, style = flatText((row.value * 0.33f).sp, FontWeight.SemiBold, content),
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (item.text.isNotEmpty()) {
                 Text(
-                    item.text, style = flatText((row.value * 0.2f).sp, color = content.copy(alpha = 0.8f)),
+                    item.text, style = flatText((row.value * 0.22f).sp, color = content.copy(alpha = 0.8f)),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
         }
         if (item.current) {
-            Text(stringResource(R.string.open), style = flatText((row.value * 0.2f).sp, color = content.copy(alpha = 0.8f)))
+            Text(stringResource(R.string.open), style = flatText((row.value * 0.22f).sp, color = content.copy(alpha = 0.8f)))
             Spacer(Modifier.width(8.dp))
             Box(Modifier.size(10.dp).background(content, CircleShape))
         }
@@ -360,10 +464,11 @@ private fun ItemRow(item: OverlayItem, on: Boolean, grouped: Boolean, row: Dp, o
 }
 
 @Composable
-private fun GuideCard() {
+private fun GuideCard(modifier: Modifier) {
     val pad = HomeOverlay.guidePad
     AnimatedContent(
         HomeOverlay.guideStep?.takeIf { LauncherPreview.profile == null },
+        modifier,
         transitionSpec = {
             (slideInVertically(overlayMotion.defaultSpatialSpec()) { it } + fadeIn(overlayMotion.defaultEffectsSpec())) togetherWith
                 (slideOutVertically(overlayMotion.fastSpatialSpec()) { it } + fadeOut(overlayMotion.fastEffectsSpec()))
@@ -372,7 +477,7 @@ private fun GuideCard() {
     ) { step ->
         if (step == null) return@AnimatedContent
         Row(
-            Modifier.fillMaxWidth().padding(top = MARGIN).clip(RoundedCornerShape(28.dp)).background(Palette.tonal).padding(14.dp),
+            Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(28.dp)).background(Palette.tonal).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (pad.places.isNotEmpty()) {
@@ -391,10 +496,11 @@ private fun GuideCard() {
 @Composable
 private fun guideText(step: GuideStep, pad: GuidePad) = when (step) {
     GuideStep.MOVE -> stringResource(R.string.guide_move)
-    GuideStep.GO_IN -> stringResource(R.string.guide_go_in)
-    GuideStep.GO_OUT -> stringResource(R.string.guide_go_out)
+    GuideStep.NEXT_MENU -> stringResource(R.string.guide_next_menu, pad.opener.orEmpty())
     GuideStep.CHANGE_MODE -> stringResource(R.string.guide_change_mode)
+    GuideStep.GO_IN -> stringResource(R.string.guide_go_in)
     GuideStep.REOPEN -> stringResource(R.string.guide_reopen, pad.opener.orEmpty())
+    GuideStep.GO_OUT -> stringResource(R.string.guide_go_out)
     GuideStep.TOUCH -> stringResource(R.string.guide_touch)
 }
 

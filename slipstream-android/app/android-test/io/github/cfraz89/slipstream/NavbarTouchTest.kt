@@ -21,7 +21,7 @@ class NavbarTouchTest {
 
     @Before
     fun open() {
-        home.waitFor("the navbar") { HomeBars.current != null && showsAt(panel.rect) }
+        home.waitFor("the status bar") { HomeBars.current != null && showsAt(status.rect) }
         start()
         awaitGrip()
     }

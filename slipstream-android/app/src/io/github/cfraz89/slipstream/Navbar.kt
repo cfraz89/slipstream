@@ -15,6 +15,7 @@ import android.telephony.TelephonyCallback
 import android.telephony.TelephonyDisplayInfo
 import android.telephony.TelephonyManager
 import android.util.Log
+import io.github.cfraz89.slipstream.launcher.Side
 import io.github.cfraz89.slipstream.launcher.Weather
 import kotlin.math.roundToInt
 
@@ -189,6 +190,15 @@ object Navbar {
     /** [edge] on a [width] by [height] screen, [Edge.AUTO] resolved. */
     fun placed(edge: Edge, width: Int, height: Int): Edge =
         edge.takeUnless { it == Edge.AUTO } ?: if (height > width) Edge.BOTTOM else Edge.LEFT
+
+    /** The overlay's menus go along the navbar's edge, or where [Edge.AUTO] would put it if it's off. */
+    fun side(context: Context, layout: Layout): Side =
+        when (placed(if (layout.bar == null) Edge.AUTO else edge(context), layout.display.width(), layout.display.height())) {
+            Edge.LEFT -> Side.LEFT
+            Edge.TOP -> Side.TOP
+            Edge.RIGHT -> Side.RIGHT
+            Edge.BOTTOM, Edge.AUTO -> Side.BOTTOM
+        }
 
     /** Above and below the contents, in panel pixels. */
     fun padding(context: Context, address: String? = DevicePrefs.current(context), scale: Int? = null): Int =

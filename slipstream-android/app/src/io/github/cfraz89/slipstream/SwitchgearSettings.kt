@@ -101,7 +101,7 @@ private val CHOICES = listOf(
     ),
     "Arrows" to listOf(Action.UP to null, Action.DOWN to null, Action.LEFT to null, Action.RIGHT to null),
     "Slipstream" to listOf(
-        Action.OVERLAY to "Apps, media and notifications. Again for the previous app",
+        Action.OVERLAY to "Apps, media and notifications. Again for the next menu",
         Action.VOICE to null,
         Action.NONE to null,
     ),

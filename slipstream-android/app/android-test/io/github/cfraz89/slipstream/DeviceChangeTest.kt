@@ -3,6 +3,7 @@ package io.github.cfraz89.slipstream
 import android.graphics.Rect
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.launcher.HomeBars
+import io.github.cfraz89.slipstream.launcher.HomeOverlay
 import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
@@ -17,8 +18,22 @@ class DeviceChangeTest {
     fun onlyTheNewLayoutsWindowsShow() = home.onDevice(WIDTH, HEIGHT) {
         home.waitFor("home laid out") { HomeBars.current?.view == Rect(0, 0, WIDTH, HEIGHT) && home.bounds(APP_ID)?.width() == WIDTH }
         home.waitFor("the overlay over all of it") { home.showsAt(Rect(0, 0, WIDTH, HEIGHT)) }
-        for (panel in HomeBars.current!!.panels) home.waitFor("a bar at ${panel.rect}") { home.showsAt(panel.rect) }
+        for (panel in HomeBars.current!!.panels) home.waitFor("a bar at ${panel.rect}, unless hidden") {
+            home.showsAt(panel.rect) != panel.hidden.value
+        }
         assertFalse("the last overlay stayed", home.showsAt(Rect(0, 0, HomeDisplay.WIDTH, HomeDisplay.HEIGHT)))
+    }
+
+    @Test
+    fun theOverlayFitsTheNewDeviceOverAnAppLeftOpen() {
+        DeviceDisplay.switchTo(home.context, HomeDisplay.APP)
+        home.waitFor("${HomeDisplay.APP} in front") { Overlay.front == HomeDisplay.APP && !HomeOverlay.isOpen }
+        home.onDevice(WIDTH, HEIGHT) {
+            home.waitFor("the new layout") { HomeBars.current?.view == Rect(0, 0, WIDTH, HEIGHT) }
+            assertFalse("the app didn't carry on", HomeOverlay.isOpen)
+            Overlay.open(home.context)
+            home.waitFor("the overlay over all of it") { home.showsAt(Rect(0, 0, WIDTH, HEIGHT)) }
+        }
     }
 
     private companion object {

@@ -75,7 +75,6 @@ object Overlay {
         Shell.setAppOp(APP_ID, "SYSTEM_ALERT_WINDOW", true)
         Shell.setAppOp(APP_ID, "SYSTEM_APPLICATION_OVERLAY", true)
         HomeOverlay.launch = { thread(name = "slipstream-switch") { DeviceDisplay.switchTo(context, it) } }
-        HomeOverlay.assistant = { thread(name = "slipstream-assistant") { DeviceDisplay.voice() } }
         readControls(context)
         val app = context.applicationContext
         val step = Profiles.global(app).getString(PREF_GUIDE, null)
@@ -129,11 +128,13 @@ object Overlay {
         val entered = front != null && front != before.front
         if (entered && LauncherPreview.profile == null) visited(context, front)
         val pinned = ShortcutStore.all(context)
-        val pm = context.packageManager
+        entries = Taskbar.arrange(entries, pinned, now.recent, pinned.size + OPEN_APPS)
         // Before [seen], as loading the apps takes a while.
-        HomeOverlay.previous = AppHistory.previous(history(context), front, pinned.map { it.packageName }) { pm.getLaunchIntentForPackage(it) != null }
-            ?.let { app(context, it, false) }
+        val apps = entries.map { app(context, it, Taskbar.appOf(it) == front) }
+        val previous = AppHistory.previous(history(context), front, entries.map(Taskbar::appOf))
         seen = now
+        HomeOverlay.apps = apps
+        HomeOverlay.previous = entries.firstOrNull { Taskbar.appOf(it) == previous }
         HomeOverlay.covered = now.covered
         synchronized(HomeOverlay) {
             val same = before.covered && before.front == front
@@ -141,8 +142,6 @@ object Overlay {
         }
         if (entered) Modes.entered(context, front)
         favourites = pinned
-        entries = Taskbar.arrange(entries, pinned, now.recent, pinned.size + OPEN_APPS)
-        HomeOverlay.apps = entries.map { app(context, it, Taskbar.appOf(it) == front) }
     }
 
     private fun app(context: Context, entry: String, current: Boolean) =

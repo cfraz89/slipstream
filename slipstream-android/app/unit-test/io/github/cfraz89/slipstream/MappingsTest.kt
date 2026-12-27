@@ -50,6 +50,13 @@ class MappingsTest {
     }
 
     @Test
+    fun aMiddleThatSelectsIsHeldForTheOverlaysNextMenu() {
+        val controls = Controls(Pad.ALL, listOf(Mappings.direct))
+        assertEquals(Action.SELECT, controls.overlay.action(Input.SELECT))
+        assertEquals(Action.OVERLAY, controls.overlay.longPress[Input.SELECT])
+    }
+
+    @Test
     fun changingABuiltInModeKeepsItsPlaceUntilReset() {
         val address = cfmoto("00:00:00:00:01:03")
         val dpad = Mappings.controls(context, address).modes[1]

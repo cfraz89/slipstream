@@ -31,7 +31,7 @@ enum class Action(val title: String) {
     DOWN("Down arrow"),
     LEFT("Left arrow"),
     RIGHT("Right arrow"),
-    /** Pressed again there, it goes to the previous app. */
+    /** Pressed again there, it goes to the next menu. */
     OVERLAY("Overlay"),
     /** The next of the device's [Controls.modes]. */
     MODE("Next mode"),
@@ -114,14 +114,18 @@ data class Controls(val pad: Pad, val modes: List<Mapping>) {
     fun pressed(mode: Mapping) =
         if (switches) mode.copy(longPress = mode.longPress + (pad.centre!! to Action.MODE)) else mode
 
-    /** For the overlay, by place on the pad whatever the mode. */
+    /** For the overlay, by place on the pad whatever the mode, keeping any hold or double press that opens it. */
     val overlay: Mapping
         get() {
+            fun opening(presses: (Mapping) -> Map<Input, Action>) =
+                modes.flatMap { presses(it).entries }.filter { it.value == Action.OVERLAY }.associate { it.key to it.value }
             val centre = pad.centre?.let { c -> c to if (modes.any { it.action(c) == Action.OVERLAY }) Action.OVERLAY else Action.SELECT }
             val places = listOfNotNull(
                 pad.up?.to(Action.UP), pad.down?.to(Action.DOWN), pad.left?.to(Action.LEFT), pad.right?.to(Action.RIGHT), centre,
             )
-            return pressed(Mapping("overlay", "Overlay", Mappings.direct.actions + places, true))
+            return pressed(
+                Mapping("overlay", "Overlay", Mappings.direct.actions + places, true, opening { it.doublePress }, opening { it.longPress }),
+            )
         }
 
     /** What opens the overlay, by the first mode that can, e.g. "Middle"; null if nothing does. */

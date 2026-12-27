@@ -10,7 +10,9 @@ class NavbarLookTest {
         val covered: Boolean = false, val immersive: Boolean = false, val grips: Boolean = false,
         val revealed: Boolean = false, val overlay: Boolean = false,
     ) {
-        fun look() = NavbarLook.of(covered, immersive, grips, revealed, overlay)
+        fun look(kind: Navbar.Kind) = NavbarLook.of(kind, covered, immersive, grips, revealed, overlay)
+        val navbar get() = look(Navbar.Kind.NAVBAR)
+        val status get() = look(Navbar.Kind.STATUS)
     }
 
     private val every = (0 until 32).map { bits ->
@@ -20,23 +22,40 @@ class NavbarLookTest {
 
     @Test
     fun flatOnlyAgainstAnApp() = every.forEach {
-        assertEquals("$it", it.covered && !it.overlay, it.look().flat)
+        assertEquals("$it", it.covered, it.navbar.flat)
+        assertEquals("$it", it.covered && !it.overlay, it.status.flat)
     }
 
     @Test
     fun collapsedOnlyWhenGripsFlatImmersiveUnrevealed() = every.forEach {
-        val expected = it.grips && it.covered && !it.overlay && it.immersive && !it.revealed
-        assertEquals("$it", expected, it.look().collapsed)
+        for (look in listOf(it.navbar, it.status)) {
+            assertEquals("$it", it.grips && look.flat && it.immersive && !it.revealed, look.collapsed)
+        }
     }
 
     @Test
-    fun immersiveAppCollapsesIt() {
-        assertTrue(Facts(covered = true, immersive = true, grips = true).look().collapsed)
+    fun theOverlayHidesOnlyTheNavbar() = every.forEach {
+        assertEquals("$it", it.overlay, it.navbar.hidden)
+        assertFalse("$it", it.status.hidden)
     }
 
     @Test
-    fun aRevealOrTheOverlayHoldsItOpen() {
-        assertFalse(Facts(covered = true, immersive = true, grips = true, revealed = true).look().collapsed)
-        assertFalse(Facts(covered = true, immersive = true, grips = true, overlay = true).look().collapsed)
+    fun theNavbarFadesAsItWas() = every.forEach {
+        assertEquals("$it", it.copy(overlay = false).navbar, it.navbar.copy(hidden = false))
+    }
+
+    @Test
+    fun immersiveAppCollapsesThem() {
+        val facts = Facts(covered = true, immersive = true, grips = true)
+        assertTrue(facts.navbar.collapsed)
+        assertTrue(facts.status.collapsed)
+    }
+
+    @Test
+    fun aRevealHoldsThemOpenAndTheOverlayTheStatusBar() {
+        val facts = Facts(covered = true, immersive = true, grips = true)
+        assertFalse(facts.copy(revealed = true).navbar.collapsed)
+        assertFalse(facts.copy(revealed = true).status.collapsed)
+        assertFalse(facts.copy(overlay = true).status.collapsed)
     }
 }

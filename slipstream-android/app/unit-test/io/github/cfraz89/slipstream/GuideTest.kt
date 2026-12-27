@@ -17,16 +17,16 @@ class GuideTest {
         var step: GuideStep? = full.steps.first()
         val seen = mutableListOf(step)
         for (event in listOf(
-            Pressed(OverlayKey.IN), Pressed(OverlayKey.DOWN), Pressed(OverlayKey.UP), Pressed(OverlayKey.IN),
-            Pressed(OverlayKey.OUT), GuideEvent.ModeChanged, GuideEvent.Reopened,
+            Pressed(OverlayKey.IN), Pressed(OverlayKey.DOWN), Pressed(OverlayKey.UP), Pressed(OverlayKey.MIDDLE),
+            GuideEvent.ModeChanged, Pressed(OverlayKey.IN), GuideEvent.Reopened, Pressed(OverlayKey.OUT),
         )) {
             step = step?.let { Guide.after(it, event, full.steps) }
             seen += step
         }
         assertEquals(
             listOf(
-                GuideStep.MOVE, GuideStep.MOVE, GuideStep.GO_IN, GuideStep.GO_IN, GuideStep.GO_OUT,
-                GuideStep.CHANGE_MODE, GuideStep.REOPEN, null,
+                GuideStep.MOVE, GuideStep.MOVE, GuideStep.NEXT_MENU, GuideStep.NEXT_MENU, GuideStep.CHANGE_MODE,
+                GuideStep.GO_IN, GuideStep.REOPEN, GuideStep.GO_OUT, null,
             ),
             seen,
         )
@@ -36,6 +36,6 @@ class GuideTest {
     fun onlyStepsThePadCanDo() {
         assertEquals(listOf(GuideStep.TOUCH), GuidePad(emptySet(), switches = false, opener = null).steps)
         val knob = GuidePad(setOf(PadPlace.UP, PadPlace.DOWN, PadPlace.MIDDLE), switches = false, opener = "Home")
-        assertEquals(listOf(GuideStep.MOVE, GuideStep.REOPEN), knob.steps)
+        assertEquals(listOf(GuideStep.MOVE, GuideStep.NEXT_MENU, GuideStep.REOPEN), knob.steps)
     }
 }

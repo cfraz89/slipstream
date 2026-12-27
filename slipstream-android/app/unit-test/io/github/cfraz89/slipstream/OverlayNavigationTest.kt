@@ -2,7 +2,7 @@ package io.github.cfraz89.slipstream
 
 import io.github.cfraz89.slipstream.launcher.AppHistory
 import io.github.cfraz89.slipstream.launcher.ItemKey
-import io.github.cfraz89.slipstream.launcher.OverlayEffect
+import io.github.cfraz89.slipstream.launcher.OverlayChoice
 import io.github.cfraz89.slipstream.launcher.OverlayKey
 import io.github.cfraz89.slipstream.launcher.OverlayKey.DOWN
 import io.github.cfraz89.slipstream.launcher.OverlayKey.IN
@@ -22,15 +22,12 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OverlayNavigationTest {
-    private val keys = OverlayKeys(
-        mapOf(
-            Section.APPS to listOf("maps", "music", "radio").map { ItemKey(it) },
-            Section.MEDIA to listOf(ItemKey("pause", closes = false), ItemKey("open")),
-            Section.ALL_APPS to listOf("alarm", "atlas", "bank", "camera").map { ItemKey(it) },
-        ),
-        letters = listOf("A" to listOf("alarm", "atlas"), "B" to listOf("bank"), "C" to listOf("camera")),
-        previousApp = true,
+    private val items = mapOf(
+        Section.APPS to listOf("maps", "music", "radio").map { ItemKey(it) },
+        Section.ALL_APPS to listOf("alarm", "atlas", "bank", "camera").map { ItemKey(it) },
+        Section.MEDIA to listOf(ItemKey("pause", closes = false), ItemKey("open")),
     )
+    private val keys = OverlayKeys(items, previousApp = "music")
 
     private fun press(vararg presses: OverlayKey, covered: Boolean = true, keys: OverlayKeys = this.keys): OverlayOutcome {
         var out = OverlayOutcome(Open())
@@ -41,40 +38,32 @@ class OverlayNavigationTest {
     private fun place(vararg presses: OverlayKey) = (press(*presses).state as Open).place
 
     @Test
-    fun rightTwiceOpensTheFirstFavourite() {
-        assertEquals(Place.OnSection(Section.APPS), Open().place)
-        assertEquals(OverlayOutcome(Closed(NOW), OverlayEffect.Choose(Section.APPS, "maps")), press(IN, IN))
+    fun rightOpensThePreviousApp() {
+        assertEquals(OverlayOutcome(Closed(NOW), OverlayChoice(Section.APPS, "music")), press(IN))
+        assertEquals(OverlayChoice(Section.APPS, "maps"), press(IN, keys = OverlayKeys(items)).choice)
     }
 
     @Test
-    fun middleOpensThePreviousApp() {
-        assertEquals(OverlayOutcome(Closed(NOW), OverlayEffect.PreviousApp), press(MIDDLE))
-        val alone = OverlayKeys(keys.items, keys.letters)
-        assertEquals(OverlayOutcome(Open()), press(MIDDLE, keys = alone))
+    fun middleGoesRoundTheMenus() {
+        val order = listOf(Section.APPS, Section.ALL_APPS, Section.NOTIFICATIONS, Section.MEDIA, Section.APPS)
+        assertEquals(order.map { Place.Start(it) }, order.indices.map { presses -> place(*Array(presses) { MIDDLE }) })
+        assertEquals(Place.Start(Section.ALL_APPS), place(DOWN, MIDDLE))
     }
 
     @Test
-    fun middleInsideASectionChooses() {
-        assertEquals(press(IN, DOWN, IN), press(IN, DOWN, MIDDLE))
+    fun upAndDownGoRoundTheItems() {
+        assertEquals(Place.OnItem(Section.APPS, "radio", 2), place(DOWN))
+        assertEquals(Place.OnItem(Section.APPS, "maps", 0), place(DOWN, DOWN))
+        assertEquals(Place.OnItem(Section.APPS, "radio", 2), place(UP, UP))
+        assertEquals(Place.OnItem(Section.ALL_APPS, "atlas", 1), place(MIDDLE, DOWN))
+        assertEquals(Place.OnItem(Section.ALL_APPS, "camera", 3), place(MIDDLE, UP))
     }
 
     @Test
-    fun sectionsCycle() {
-        assertEquals(Place.OnSection(Section.ALL_APPS), place(UP))
-        assertEquals(Place.OnSection(Section.APPS), place(UP, DOWN))
-        assertEquals(Place.OnSection(Section.APPS), place(*Array(Section.entries.size) { DOWN }))
-    }
-
-    @Test
-    fun itemsCycle() {
-        assertEquals(Place.OnItem(Section.APPS, "radio", 2), place(IN, UP))
-        assertEquals(Place.OnItem(Section.APPS, "maps", 0), place(IN, UP, DOWN))
-    }
-
-    @Test
-    fun leftGoesBackOutThenCloses() {
-        assertEquals(Place.OnSection(Section.APPS), place(IN, DOWN, OUT))
-        assertEquals(OverlayOutcome(Closed(NOW)), press(IN, OUT, OUT))
+    fun leftClosesFromAnyMenu() {
+        for (menus in Section.entries.indices) {
+            assertEquals(OverlayOutcome(Closed(NOW)), press(*Array(menus) { MIDDLE }, DOWN, OUT))
+        }
     }
 
     @Test
@@ -83,39 +72,19 @@ class OverlayNavigationTest {
     }
 
     @Test
-    fun allAppsGoesByInitial() {
-        assertEquals(Place.OnLetter("A"), place(UP, IN))
-        assertEquals(Place.OnLetter("C"), place(UP, IN, UP))
-        assertEquals(Place.OnItem(Section.ALL_APPS, "bank", 2), place(UP, IN, DOWN, IN))
-        // On past the initial's last app.
-        assertEquals(Place.OnItem(Section.ALL_APPS, "camera", 3), place(UP, IN, DOWN, IN, DOWN))
-        assertEquals(Place.OnLetter("C"), place(UP, IN, DOWN, IN, DOWN, OUT))
-        assertEquals(Place.OnSection(Section.ALL_APPS), place(UP, IN, OUT))
-    }
-
-    @Test
-    fun aFewAppsNeedNoInitials() {
-        val few = OverlayKeys(keys.items)
-        assertEquals(Open(Place.OnItem(Section.ALL_APPS, "alarm", 0)), press(UP, IN, keys = few).state)
-        assertEquals(Open(Place.OnSection(Section.ALL_APPS)), press(UP, IN, OUT, keys = few).state)
-    }
-
-    @Test
     fun mediaControlsKeepItOpen() {
-        val paused = press(DOWN, IN, IN)
-        assertEquals(OverlayEffect.Choose(Section.MEDIA, "pause"), paused.effect)
+        val paused = press(MIDDLE, MIDDLE, MIDDLE, IN)
+        assertEquals(OverlayChoice(Section.MEDIA, "pause"), paused.choice)
         assertEquals(Open(Place.OnItem(Section.MEDIA, "pause", 0)), paused.state)
-        assertEquals(Closed(NOW), press(DOWN, IN, DOWN, IN).state)
+        assertEquals(Closed(NOW), press(MIDDLE, MIDDLE, MIDDLE, DOWN, IN).state)
     }
 
     @Test
-    fun anEmptySectionIsNotEntered() {
-        assertEquals(Place.OnSection(Section.NOTIFICATIONS), place(DOWN, DOWN, IN))
-    }
-
-    @Test
-    fun theAssistantStartsStraightAway() {
-        assertEquals(OverlayOutcome(Closed(NOW), OverlayEffect.Assistant), press(DOWN, DOWN, DOWN, IN))
+    fun anEmptyMenuOnlyLeaves() {
+        val empty = Open(Place.Start(Section.NOTIFICATIONS))
+        for (key in listOf(UP, DOWN, IN)) assertEquals(OverlayOutcome(empty), press(MIDDLE, MIDDLE, key))
+        assertEquals(Place.Start(Section.MEDIA), place(MIDDLE, MIDDLE, MIDDLE))
+        assertEquals(Closed(NOW), press(MIDDLE, MIDDLE, OUT).state)
     }
 
     @Test
@@ -123,9 +92,9 @@ class OverlayNavigationTest {
         val on = Open(Place.OnItem(Section.APPS, "music", 1))
         fun choose(vararg apps: String) =
             OverlayNavigation.press(on, IN, OverlayKeys(mapOf(Section.APPS to apps.map { ItemKey(it) })), true, NOW)
-        assertEquals(OverlayEffect.Choose(Section.APPS, "music"), choose("new", "maps", "music").effect)
-        assertEquals(OverlayEffect.Choose(Section.APPS, "maps"), choose("maps").effect)
-        assertEquals(Open(), choose().state)
+        assertEquals(OverlayChoice(Section.APPS, "music"), choose("new", "maps", "music").choice)
+        assertEquals(OverlayChoice(Section.APPS, "maps"), choose("maps").choice)
+        assertEquals(OverlayOutcome(on), choose())
     }
 
     @Test
@@ -144,16 +113,15 @@ class OverlayNavigationTest {
     }
 
     @Test
-    fun thePreviousAppIsTheLastOther() {
-        fun previous(history: List<String>, current: String?, gone: String? = null) =
-            AppHistory.previous(history, current, listOf("maps", "music")) { it != gone }
+    fun thePreviousAppIsTheLastOtherListed() {
+        val listed = listOf("maps", "music", "radio")
         val history = listOf("maps", "radio", "music").fold(emptyList(), AppHistory::visited)
         assertEquals(listOf("music", "radio", "maps"), history)
-        assertEquals("radio", previous(history, "music"))
-        assertEquals("music", previous(history, null))
-        assertEquals("maps", previous(history, "music", gone = "radio"))
-        assertEquals("music", previous(listOf("maps"), "maps"))
-        assertNull(previous(emptyList(), "maps", gone = "music"))
+        assertEquals("radio", AppHistory.previous(history, "music", listed))
+        assertEquals("music", AppHistory.previous(history, null, listed))
+        assertEquals("maps", AppHistory.previous(history, "music", listed - "radio"))
+        assertEquals("music", AppHistory.previous(listOf("maps"), "maps", listed))
+        assertNull(AppHistory.previous(history, "maps", listOf("maps")))
     }
 
     private companion object {

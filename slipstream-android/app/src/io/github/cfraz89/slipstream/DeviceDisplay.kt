@@ -161,7 +161,8 @@ object DeviceDisplay {
     /** Apps fill the display, whose bars are drawn beside it. */
     private fun withoutBars(context: Context, layout: Navbar.Layout): Runnable? {
         Shell.setApps(null, ComponentName(context, HomeActivity::class.java))
-        val bars = HomeBars.Bars(Shell.displayId ?: return null, Rect(), emptyList(), layout.display)
+        val dock = HomeBars.Dock(Navbar.side(context, layout), BarWindow.tint)
+        val bars = HomeBars.Bars(Shell.displayId ?: return null, Rect(), emptyList(), dock, layout.display)
         val main = Handler(Looper.getMainLooper())
         main.post { HomeBars.current = bars }
         return Runnable { main.post { if (HomeBars.current === bars) HomeBars.current = null } }

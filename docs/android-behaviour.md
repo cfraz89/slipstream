@@ -49,18 +49,27 @@ The process restart check does not exercise a phone reboot.
 
 - [x] It shows with no app on the display, and can't be closed then. An app left on the display
   carries on in the next session. [OverlayTest], [OverlayNavigationTest]
-- [x] Up and down go through Apps, Media, Notifications, Assistant and All apps, and wrap, as they
-  do inside a section. Held, they repeat. [OverlayNavigationTest], [OverlayTest]
-- [x] Right enters a section, or opens its item: right twice opens the first favourite. Left goes
-  back out, then closes. Assistant starts straight away. [OverlayNavigationTest], [OverlayTest]
-- [x] The middle opens it over an app, and again goes to the previous app, or the first other
-  favourite. A closed app starts again. [OverlayNavigationTest], [OverlayTest]
-- [x] 13 or more apps go by initial first. The highlight follows its item as lists change. Media
-  controls and Clear all leave it open. [OverlayNavigationTest]
-- [x] It works by place on the pad, whatever the mode. [MappingsTest]
+- [x] It fills the display but for the status bar. The navbar fades out under it and is back as it
+  closes. [NavbarLookTest], [OverlayTest]
+- [x] Its menu bar goes along the navbar's edge, or where Auto puts it with the navbar off.
+  [HomeLayoutTest]
+- [x] The middle opens it over an app, then goes round Apps, All apps, Notifications and Media. It
+  always opens on Apps. [OverlayNavigationTest], [OverlayTest]
+- [x] Up and down go through the menu's list, and wrap. Held, they repeat. [OverlayNavigationTest],
+  [OverlayTest]
+- [x] Right opens the highlighted item. Left closes the overlay from any menu.
+  [OverlayNavigationTest], [OverlayTest]
+- [x] Apps starts on the last app used of those listed but the one in front, else the first other:
+  the middle then right swaps apps. [OverlayNavigationTest], [OverlayTest]
+- [x] The highlight follows its item as lists change. Media controls and Clear all leave it open.
+  [OverlayNavigationTest]
+- [x] It works by place on the pad, whatever the mode. Where the middle selects, the hold or double
+  press that opens it goes to the next menu. [MappingsTest]
 - [x] Tips wait for what they ask, and skip what the device's buttons can't do. [GuideTest]
-- [ ] **Device** Check the app shows through, blurred, and that the highlight, sections and
-  items spring as they move. Touch a section, an item and outside it.
+- [ ] **Device** With the navbar on each edge and off, check the taskbar's icons fly to their rows
+  and back, the navbar grows into the menu bar, and the app shows through, blurred. The highlight,
+  menus and rows spring as they move. Touch a menu, an item, outside them and the close button,
+  which shows only over an app.
 
 ## Switchgear modes
 
@@ -86,8 +95,8 @@ The process restart check does not exercise a phone reboot.
 - [x] The launcher stays out of the list of recent apps used by the taskbar. [OverlayTest]
 - [x] Auto places the bar at the bottom in portrait and left in landscape. Bottom, Left,
   Right and Top stay fixed. Turning the bar off removes its strip. [HomeLayoutTest]
-- [x] The bar floats over home and the overlay, and is flat and solid beside an app.
-  [NavbarLookTest]
+- [x] The bars float over home, the status bar over the overlay too, and are flat and solid beside
+  an app. [NavbarLookTest]
 - [x] Apps run full screen, with system bar insets where the bars are. Before Android 14 the bars
   are drawn beside the display, and never hide. [AppInsetsTest], [NavbarTouchTest]
 - [x] The status bar spans the top, above the navbar on any edge and above apps. Each bar has
@@ -97,14 +106,13 @@ The process restart check does not exercise a phone reboot.
 - [ ] **Device** Check the status bar's black corners meet the screen's edges, and its text
   reads at a glance.
 - [ ] **Device** Open a favourite by touch, switch tasks and check the blue ring follows the
-  top app. The Apps button fills while the overlay is open, and carries a d-pad badge outside the
-  first mode. With the navbar off, verify the taskbar is absent.
+  top app. The Slipstream button carries a d-pad badge outside the first mode. With the navbar off, verify the taskbar is absent.
 - [ ] **Device** Check solid bars span the full edge.
 
 ## Immersive
 
-- [x] An immersive app collapses the unrevealed bar, and the open overlay brings it back.
-  [NavbarLookTest]
+- [x] An immersive app collapses the unrevealed bars, and the open overlay brings the status bar
+  back. [NavbarLookTest]
 - [x] The status bar hides with the navbar and leaves no grip. A swipe from the navbar's grip or
   down from the top shows both. [NavbarTouchTest]
 - [x] On each edge, a swipe may start up to 32 dp inward of the grip and must travel 40 dp
@@ -115,8 +123,8 @@ The process restart check does not exercise a phone reboot.
 
 ## Home
 
-- [x] A session on a differently shaped device lays home, the overlay and the bars out afresh.
-  [DeviceChangeTest]
+- [x] A session on a differently shaped device lays home, the overlay and the bars out afresh, over
+  an app left open too. [DeviceChangeTest]
 - [x] The launcher is excluded from the phone's recents. [HomeLayoutTest]
 - [ ] **Phone and device** Check Auto uses the last connected device's orientation. Start a
   session with an app in front on the phone. It must stay there. Check recents after disconnect.

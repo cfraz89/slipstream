@@ -23,8 +23,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
@@ -211,17 +209,16 @@ class HomeActivity : ComponentActivity() {
             withFrameNanos {}
             LauncherPreview.profile?.let { id -> LauncherPreview.drawn.forEach { it(id) } }
         }
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            Backdrop(Modifier.fillMaxSize())
-            if (bars != null) {
-                val screen = Rect(0, 0, constraints.maxWidth, constraints.maxHeight)
-                val density = LocalDensity.current
-                DisposableEffect(bars, screen, density) {
-                    val radius = resources.getDimensionPixelSize(R.dimen.blur_radius)
-                    // Windows stack in the order they're shown: the bars stay over the overlay.
-                    val windows = listOf(overlay(bars, screen, radius)) + bars.panels.map { floating(it, radius) } + modePill(bars, screen)
-                    onDispose { windows.forEach { close -> close() } }
-                }
+        Backdrop(Modifier.fillMaxSize())
+        if (bars != null) {
+            val density = LocalDensity.current
+            DisposableEffect(bars, density) {
+                // Home isn't laid out for a new device while an app covers it.
+                val screen = Rect(0, 0, bars.view.width(), bars.view.height())
+                val radius = resources.getDimensionPixelSize(R.dimen.blur_radius)
+                // Windows stack in the order they're shown: the status bar stays over the overlay.
+                val windows = listOf(overlay(bars, screen, radius)) + bars.panels.map { floating(it, radius) } + modePill(bars, screen)
+                onDispose { windows.forEach { close -> close() } }
             }
         }
     }
@@ -257,9 +254,7 @@ class HomeActivity : ComponentActivity() {
         val background = GradientDrawable()
         val shade = getColor(R.color.background)
         val dialog = panelDialog(background)
-        val clear = with(resources.displayMetrics) {
-            bars.insets.let { PaddingValues((it.left / density).dp, (it.top / density).dp, (it.right / density).dp, (it.bottom / density).dp) }
-        }
+        val top = (bars.overlayTop / resources.displayMetrics.density).dp
         dialog.setContentView(
             ComposeView(dialog.context).apply {
                 setContent {
@@ -275,7 +270,7 @@ class HomeActivity : ComponentActivity() {
                                 entry.animateTo(1f, overlayMotion.defaultSpatialSpec())
                                 overlayDrawn = true
                             } else {
-                                entry.animateTo(0f, overlayMotion.fastEffectsSpec())
+                                entry.animateTo(0f, overlayMotion.defaultEffectsSpec())
                                 dialog.hide()
                                 nowPlaying.stop()
                             }
@@ -291,7 +286,7 @@ class HomeActivity : ComponentActivity() {
                                 dialog.window?.setBackgroundBlurRadius((blur * shown).roundToInt())
                             }
                         }
-                        OverlayPanel(clear) { entry.value }
+                        OverlayPanel(bars.dock, top, remember { Entry({ entry.value }, { entry.isRunning }) })
                     }
                 }
             },
@@ -347,14 +342,16 @@ class HomeActivity : ComponentActivity() {
         val tintAlpha = android.graphics.Color.alpha(panel.tint)
         var shape = if (panel.flattened.value) 1f else 0f
         var collapse = if (panel.collapsed.value) 1f else 0f
+        var presence = if (panel.hidden.value) 0f else 1f
         fun place() {
             val expanded = if (flat == null) panel.rect else interpolate(panel.rect, flat, shape)
             background.cornerRadius = panel.corner * (1 - shape) * (1 - collapse)
             // The app shows around the grip.
-            val alpha = lerp(lerp(tintAlpha, 255, shape), 0, collapse)
+            val alpha = lerp(0, lerp(lerp(tintAlpha, 255, shape), 0, collapse), presence)
             background.setColor((panel.tint and 0xffffff) or (alpha shl 24))
+            frame.alpha = abs(2f * collapse - 1f) * presence
             // The system blurs under opaque windows too.
-            dialog.window?.setBackgroundBlurRadius(if (alpha == 255 || collapse > 0) 0 else blur)
+            dialog.window?.setBackgroundBlurRadius(if (shape == 1f || collapse > 0) 0 else lerp(0, blur, presence))
             val inset = 1f - collapse
             frame.setPadding(
                 ((panel.rect.left - expanded.left) * inset).roundToInt(), ((panel.rect.top - expanded.top) * inset).roundToInt(),
@@ -363,6 +360,18 @@ class HomeActivity : ComponentActivity() {
             dialog.place(panel.grip?.let { interpolate(expanded, it, collapse) } ?: expanded)
         }
         content.setContent {
+            val hidden = panel.hidden.value
+            val fade = remember { Animatable(presence) }
+            LaunchedEffect(hidden) {
+                if (!hidden) dialog.showIfDisplayed()
+                val spec = overlayMotion.run { if (hidden) fastEffectsSpec<Float>() else defaultEffectsSpec() }
+                fade.animateTo(if (hidden) 0f else 1f, spec) {
+                    presence = value.coerceIn(0f, 1f)
+                    place()
+                }
+                // Gone once faded out, as it takes the touches under it.
+                if (hidden) dialog.hide()
+            }
             if (panel.grip == null) {
                 panel.content(false)
             } else {
@@ -374,7 +383,6 @@ class HomeActivity : ComponentActivity() {
                 SideEffect {
                     if (fraction != collapse) {
                         collapse = fraction
-                        frame.alpha = abs(2f * fraction - 1f)
                         place()
                     }
                 }
