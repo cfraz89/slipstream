@@ -157,23 +157,32 @@ The process restart check does not exercise a phone reboot.
 
 - [x] The waiting card offers every nearby disabled or unpaired device. Disabled devices have
   distinct notification identities and connect actions. [NearbyDevicesTest], [DeviceNoticeTest]
-- [x] Block wireless Android Auto is off by default. With it on, Android Auto can't use Bluetooth while
-  Slipstream listens in Slipstream mode, linked or not, even after Android resets its permissions. It
-  can again as soon as Slipstream is disabled, or a minute after it dies or is uninstalled.
-  [BlockAndroidAutoTest]
+- [x] An enabled device is Slipstream's; others are left to Android Auto. While an enabled device
+  takes Android Auto, or lists too little to tell, Android Auto can't use Bluetooth while Slipstream
+  listens in Slipstream mode, as it takes a device the moment it links. That holds after Android
+  resets its permissions, and ends as soon as Slipstream is disabled, or a minute after it dies or is
+  uninstalled. With no such device Android Auto isn't touched. [TurnTest], [BlockAndroidAutoTest]
+- [x] It's another device's turn once one links that isn't enabled and takes Android Auto, or is
+  listed and may. An enabled device or one being paired comes first, a session isn't interrupted, and
+  an intercom changes nothing. [TurnTest]
+- [ ] **Left to Android Auto** With a device enabled, link a disabled one that takes Android Auto. The
+  block lifts, Android Auto restarts and projects to it within about 20 s, and home says so. With Android
+  Auto running over USB, it isn't restarted. The block returns a minute after the device has gone.
+- [ ] **Use Slipstream** On a device left to Android Auto, it enables the device, ends Android Auto's
+  session and connects. A car without CarPlay doesn't offer it.
+- [x] Slipstream withdraws its CarPlay records only for a device sure to take Android Auto. It stays
+  left to it until its hold expires. Projection renews the hold and the stored hold survives an app
+  restart. [TurnTest], [HoldTest], [HoldStoreTest]
 - [x] Where Android denies the shell MANAGE_APP_OPS_MODES, Android Auto is disabled as an app instead,
-  so it doesn't work over USB either until unblocked. The setting says so. Android Auto that someone
-  else disabled stays disabled. [AndroidAutoBlockTest], [ShellBlockTest]
-- [x] Where Android refuses both, home warns that wireless Android Auto can't be blocked and still
-  says Ready to connect. Turning the setting off hides it. [AndroidAutoBlockTest], [HomeStateTest]
-- [ ] **ColorOS phone** With permission monitoring on, Android Auto is disabled while Slipstream
-  listens, or the warning shows. With Disable permission monitoring on, only its Bluetooth is blocked.
-- [ ] **Android Auto unblocked** Android Auto can use Bluetooth again once the switch is off or the
-  profile is in Android Auto mode.
-- [ ] **Android Auto allowed** With the block off, or refused by the phone, a linked disabled device that takes Android Auto is
-  left to it, and Slipstream pauses.
-- [x] A paused device stays eligible until its hold expires. Projection renews the hold and
-  the stored hold survives an app restart. [HoldTest], [HoldStoreTest]
+  so it doesn't work over USB either until unblocked. Home asks first, and General in Settings has the
+  choice from then on. Android Auto that someone else disabled stays disabled. [AndroidAutoBlockTest],
+  [ShellBlockTest]
+- [x] Where Android refuses both, home warns that wireless Android Auto can't be blocked, while an
+  enabled device may take it, and still says Ready to connect. [AndroidAutoBlockTest], [HomeStateTest]
+- [ ] **ColorOS phone** With permission monitoring on, home asks to disable Android Auto, or the
+  warning shows. With Disable permission monitoring on, only its Bluetooth is blocked.
+- [ ] **Android Auto unblocked** Android Auto can use Bluetooth again once the profile is in Android
+  Auto mode.
 - [x] Session notices offer Disconnect. Failures offer retry and stop. [NoticeTest]
 - [ ] **Device that can't sign** A device that answers the authentication challenge with an empty
   signature still connects if it sends its Wi-Fi details. After 10 s without them, or if it drops
@@ -223,6 +232,7 @@ The process restart check does not exercise a phone reboot.
 [ListeningTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ListeningTest.kt
 [HoldStoreTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldStoreTest.kt
 [HoldTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldTest.kt
+[TurnTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/TurnTest.kt
 [HomeKeysTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/HomeKeysTest.kt
 [HomeLayoutTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeLayoutTest.kt
 [HomeNavigationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeNavigationTest.kt

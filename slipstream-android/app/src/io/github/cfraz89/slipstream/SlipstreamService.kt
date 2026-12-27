@@ -36,7 +36,8 @@ class SlipstreamService : Service() {
         /** Enables [EXTRA_ADDRESS] and connects to it. */
         const val ACTION_ENABLE = "io.github.cfraz89.slipstream.ENABLE"
         const val EXTRA_ADDRESS = "io.github.cfraz89.slipstream.ADDRESS"
-        const val ACTION_RESUME = "io.github.cfraz89.slipstream.RESUME"
+        /** Enables the device left to Android Auto and takes it back. */
+        const val ACTION_USE_SLIPSTREAM = "io.github.cfraz89.slipstream.USE_SLIPSTREAM"
         const val WAITING = "Ready to connect"
         const val STARTING = "Starting"
         /** A session's error when we stop it. */
@@ -118,7 +119,7 @@ class SlipstreamService : Service() {
     private lateinit var stopAction: Notification.Action
     private lateinit var retryAction: Notification.Action
     private lateinit var disconnectAction: Notification.Action
-    private lateinit var resumeAction: Notification.Action
+    private lateinit var useSlipstreamAction: Notification.Action
     /** The session's device. */
     private var sessionDevice: BluetoothDevice? = null
     /** Disabled devices already notified about while linked; they aren't again until they relink. */
@@ -144,7 +145,7 @@ class SlipstreamService : Service() {
         stopAction = action("Disable", ACTION_STOP, 0)
         retryAction = action("Retry", ACTION_RETRY, 1)
         disconnectAction = action("Disconnect", ACTION_DISCONNECT, 2)
-        resumeAction = action("Resume", ACTION_RESUME, 4)
+        useSlipstreamAction = action(HomeAction.USE_SLIPSTREAM.label, ACTION_USE_SLIPSTREAM, 4)
         notification = Notification.Builder(this, CHANNEL)
             .setContentTitle(applicationInfo.loadLabel(packageManager))
             .setContentText(STARTING)
@@ -155,7 +156,7 @@ class SlipstreamService : Service() {
             .setActions(stopAction)
         startForeground(NOTIFICATION_ID, notification.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         running = true
-        BlockAndroidAutoSwitch.refresh(this)
+        AndroidAutoBlocker.refresh(this)
         storeStatus(WAITING, false)
 
         Native.init(File(filesDir, "homekit.bin").path, Reports.CORE)
@@ -252,6 +253,8 @@ class SlipstreamService : Service() {
         val adapter = getSystemService(android.bluetooth.BluetoothManager::class.java).adapter
         val device = adapter.getRemoteDevice(address)
         Devices.setEnabled(this, address, name(device), true)
+        // Blocks Android Auto and restores the records before the device is dialled.
+        bluetooth.refreshRecord()
         offered.remove(address.uppercase())
         getSystemService(NotificationManager::class.java).cancel(address.uppercase(), OFFER_ID)
         NearbyDevices.remove(address, NearbyDevice.State.DISABLED)
@@ -312,9 +315,8 @@ class SlipstreamService : Service() {
     private fun show() = synchronized(notification) {
         val status = SessionStatus.current
         val notice = Notice.of(session != null, applicationInfo.loadLabel(packageManager), status) {
-            val pausedFor = Bluetooth.pausedFor.takeIf { ::bluetooth.isInitialized && bluetooth.paused }
             Home.state(
-                this, status.text, status.retryable, pausedFor, setupIssues, Listening.current, Home.enabledDevices(this),
+                this, status.text, status.retryable, Bluetooth.turn.paused, setupIssues, Listening.current, Home.enabledDevices(this),
                 disconnected = NearbyDevices.disconnected(NearbyDevices.all)?.name,
             )
         }
@@ -327,7 +329,7 @@ class SlipstreamService : Service() {
                 *notice.actions.map {
                     when (it) {
                         NoticeAction.DISCONNECT -> disconnectAction
-                        NoticeAction.RESUME -> resumeAction
+                        NoticeAction.USE_SLIPSTREAM -> useSlipstreamAction
                         NoticeAction.RETRY -> retryAction
                         NoticeAction.STOP -> stopAction
                     }
@@ -448,7 +450,7 @@ class SlipstreamService : Service() {
             if (bluetooth.paused) offered.forEach { getSystemService(NotificationManager::class.java).cancel(it, OFFER_ID) }
             show()
             val device = bluetooth.candidate()
-            BlockAndroidAutoSwitch.refresh(this@SlipstreamService)
+            AndroidAutoBlocker.refresh(this@SlipstreamService)
             if (session != null) return
             disconnected?.let { disconnected(it.next(now(), bluetooth.hasLink(it.address), GONE_MS)) }
             // Linked before the service started, or before it was disabled.
@@ -618,9 +620,11 @@ class SlipstreamService : Service() {
                 handler.post(::disconnect)
             }
             ACTION_ENABLE -> intent.getStringExtra(EXTRA_ADDRESS)?.let { address -> handler.post { enable(address) } }
-            ACTION_RESUME -> handler.post {
-                Bluetooth.unpause()
-                bluetooth.refreshRecord()
+            ACTION_USE_SLIPSTREAM -> handler.post {
+                Bluetooth.turn.paused?.let {
+                    enable(it.address)
+                    AndroidAutoBlocker.takeBack(this)
+                }
                 show()
             }
         }
@@ -642,7 +646,7 @@ class SlipstreamService : Service() {
             if (stopping != null) Profiles.disconnected(this)
             stopping?.stop()
             bluetooth.stop()
-            BlockAndroidAutoSwitch.refresh(this)
+            AndroidAutoBlocker.refresh(this)
             wifi.leave()
             // After the WiFi is released.
             exitUnlessShown()

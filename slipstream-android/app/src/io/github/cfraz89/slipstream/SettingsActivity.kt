@@ -89,6 +89,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -392,8 +393,13 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                 SegmentedList { ProfilesList(this@SettingsActivity) { openProfile(it) } }
             }
             SettingsTab.GENERAL -> {
+                val block by produceState<AndroidAutoBlock?>(null) {
+                    value = withContext(Dispatchers.IO) { Shell.androidAutoBlock() }
+                }
                 SegmentedList {
-                    if (AndroidAuto.installed(this@SettingsActivity)) BlockAndroidAutoRow(this@SettingsActivity)
+                    if (block == AndroidAutoBlock.DISABLE && AndroidAuto.installed(this@SettingsActivity)) {
+                        DisableAndroidAutoRow(this@SettingsActivity)
+                    }
                     UpdatesRow()
                 }
                 Spacer(Modifier.height(24.dp))

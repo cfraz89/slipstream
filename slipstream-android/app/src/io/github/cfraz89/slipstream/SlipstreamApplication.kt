@@ -13,7 +13,7 @@ class SlipstreamApplication : Application() {
         Reports.apply(this)
         Server.onConnected = {
             LogFiles.applySystem(this)
-            BlockAndroidAutoSwitch.serverConnected(this)
+            AndroidAutoBlocker.serverConnected(this)
         }
         Wallpapers.phoneFramed = Shell::framedWallpaper
         AppRepository.bringOver = Shell::bringOver

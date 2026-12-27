@@ -39,7 +39,6 @@ import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,8 +47,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.cfraz89.slipstream.ui.R as UiR
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /** Every device seen or paired. */
 fun listedDevices(context: Context): List<KnownDevice> {
@@ -252,8 +249,9 @@ fun DeviceSettings(
     }
 }
 
+/** For a phone that can't block only wireless Android Auto. */
 @Composable
-fun BlockAndroidAutoRow(context: Context) {
+fun DisableAndroidAutoRow(context: Context) {
     val icon = remember {
         try {
             context.packageManager.getApplicationIcon(AndroidAuto.PACKAGE)
@@ -261,16 +259,12 @@ fun BlockAndroidAutoRow(context: Context) {
             null
         }
     }
-    var blocking by remember { mutableStateOf(BlockAndroidAutoSwitch.isOn(context)) }
-    var explaining by remember { mutableStateOf(false) }
-    val how by produceState<AndroidAutoBlock?>(null) {
-        value = withContext(Dispatchers.IO) { Shell.androidAutoBlock() }
-    }
+    var disabling by remember { mutableStateOf(AndroidAutoBlocker.mayDisable(context) == true) }
     ListItem(
-        checked = blocking,
+        checked = disabling,
         onCheckedChange = {
-            BlockAndroidAutoSwitch.setOn(context, it)
-            blocking = it
+            AndroidAutoBlocker.setMayDisable(context, it)
+            disabling = it
         },
         leadingContent = {
             Box(Modifier.size(40.dp)) {
@@ -296,47 +290,10 @@ fun BlockAndroidAutoRow(context: Context) {
                 }
             }
         },
-        supportingContent = {
-            when (how) {
-                AndroidAutoBlock.REFUSED -> Text("Refused by this phone", color = MaterialTheme.colorScheme.error)
-                AndroidAutoBlock.DISABLE -> Text("While Slipstream is on, wired too")
-                AndroidAutoBlock.BLUETOOTH, null -> Text("While Slipstream is on")
-            }
-        },
-        trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { explaining = true }) {
-                    Icon(painterResource(UiR.drawable.ic_sl_info), "Why")
-                }
-                RowSwitch(blocking)
-            }
-        },
+        supportingContent = { Text("While waiting for a device, USB too") },
+        trailingContent = { RowSwitch(disabling) },
         shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(),
-    ) { Text("Block wireless Android Auto") }
-    if (explaining) {
-        AlertDialog(
-            onDismissRequest = { explaining = false },
-            title = { Text("Block wireless Android Auto") },
-            text = {
-                Text(
-                    "Devices that support both CarPlay and Android Auto can latch onto Android Auto " +
-                        "and stop offering CarPlay. Blocking it keeps CarPlay connecting reliably. Wireless " +
-                        "Android Auto won't connect to any device until Slipstream is disabled, or in " +
-                        "Android Auto mode." +
-                        when (how) {
-                            AndroidAutoBlock.DISABLE ->
-                                "\n\nThis phone only lets Slipstream turn Android Auto off altogether, so it won't " +
-                                    "work over USB either."
-                            AndroidAutoBlock.REFUSED ->
-                                "\n\nThis phone won't let Slipstream block it. While this is on, a warning on the " +
-                                    "home screen says what to change."
-                            AndroidAutoBlock.BLUETOOTH, null -> ""
-                        },
-                )
-            },
-            confirmButton = { TextButton(onClick = { explaining = false }) { Text("Close") } },
-        )
-    }
+    ) { Text("Disable Android Auto") }
 }
 
 @Composable

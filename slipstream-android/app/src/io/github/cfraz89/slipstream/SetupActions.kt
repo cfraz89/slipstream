@@ -81,6 +81,7 @@ object SetupActions {
         SetupIssue.BLOCK_REFUSED -> SetupStep(issue, "Open", SetupHelp.blockRefused) {
             open(activity, Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
         }
+        SetupIssue.BLOCK_DISABLES -> SetupStep(issue, "Choose", SetupHelp.blockDisables, mayDisable(activity)) {}
         SetupIssue.BLUETOOTH_OFF -> SetupStep(
             issue, "Turn on", SetupHelp.bluetooth,
             busy = System.currentTimeMillis() - bluetoothTappedAt < BLUETOOTH_MS,
@@ -113,6 +114,14 @@ object SetupActions {
             activity.startActivity(Intent(Settings.ACTION_SETTINGS))
         }
     }
+
+    private fun mayDisable(activity: Activity) = Ask(
+        "Disable Android Auto?",
+        "It's disabled while Slipstream waits for a device, over USB too. Slipstream enables it again " +
+            "for a car that uses it, or when Slipstream is off.",
+        "Disable", { AndroidAutoBlocker.setMayDisable(activity, true) },
+        "Leave on", { AndroidAutoBlocker.setMayDisable(activity, false) },
+    )
 
     private fun readCode(activity: Activity) = Ask(
         "Pair automatically",

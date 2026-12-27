@@ -18,6 +18,7 @@ enum class SetupIssue(val text: String, val blocks: Boolean = true) {
     USB_DEBUGGING("USB debugging off"),
     INPUT_BLOCKED("Touch and buttons blocked", blocks = false),
     BLOCK_REFUSED("Can't block wireless Android Auto", blocks = false),
+    BLOCK_DISABLES("Android Auto can take the device", blocks = false),
     ANDROID_AUTO_MISSING("Android Auto not installed"),
     ANDROID_AUTO_SERVER("Android Auto server not running"),
     PERMISSIONS("Slipstream needs permissions"),
@@ -61,7 +62,8 @@ enum class SetupIssue(val text: String, val blocks: Boolean = true) {
             val pm = context.packageManager
             if (SlipstreamMode.isOn(context)) {
                 if (served && Shell.inputBlocked()) issues += INPUT_BLOCKED
-                if (served && BlockAndroidAutoSwitch.refused(context)) issues += BLOCK_REFUSED
+                // What a device takes can't be read with Bluetooth off.
+                if (served && bluetoothOn(context)) AndroidAutoBlocker.issue(context)?.let { issues += it }
             } else {
                 if (!AndroidAuto.installed(context)) {
                     issues += ANDROID_AUTO_MISSING
