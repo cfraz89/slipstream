@@ -98,15 +98,7 @@ enum class PadShape(
     internal val outline: Path by lazy {
         when (this) {
             CFMOTO -> rounded(ARM + ARM.mirrored(1, -1).reversed() + ARM.mirrored(-1, -1) + ARM.mirrored(-1, 1).reversed(), 0.057f)
-            RING -> circle(1f)
-            KNOB -> rounded(
-                List(KNURLS * 2) { i ->
-                    val turn = PI * i / KNURLS
-                    val out = if (i % 2 == 0) 1f else 0.95f
-                    Offset(out * sin(turn).toFloat(), -out * cos(turn).toFloat())
-                },
-                0.01f,
-            )
+            RING, KNOB -> circle(1f)
         }
     }
 
@@ -141,7 +133,6 @@ enum class PadShape(
 }
 
 private val ARROWS = (PadPlace.entries - PadPlace.MIDDLE).associateWith { PadMark.Chevron }
-private const val KNURLS = 90
 private const val KEY_SWEEP = 68f
 
 /** The CFMoto pad's outline from the top round to the right, and what lights of its arms. */

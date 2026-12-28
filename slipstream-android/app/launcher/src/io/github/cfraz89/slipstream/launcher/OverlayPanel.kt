@@ -116,6 +116,9 @@ private val CARD_MIN = 190.dp
 private val CARD_MIN_DIAL = 230.dp
 private val CARD_MAX = 270.dp
 private val LIST_MAX = 720.dp
+/** A list and its preview, which is [PREVIEW] of the list's width. */
+private val SPLIT_MAX = 1080.dp
+private const val PREVIEW = 0.75f
 /** Past the list's first and last rows. */
 private val LIST_END = 12.dp
 
@@ -186,6 +189,7 @@ internal fun OverlayPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
             else -> BAR_HEIGHT
         }
         val beside = thickness + BAR_MARGIN * 2
+        val ratio = maxWidth / maxHeight
         val clear = Modifier.padding(
             start = if (dock.side == Side.LEFT) beside else 0.dp,
             top = if (dock.side == Side.TOP) top + beside else top,
@@ -193,9 +197,9 @@ internal fun OverlayPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
             bottom = if (dock.side == Side.BOTTOM) beside else 0.dp,
         )
         Column(clear.fillMaxSize().padding(horizontal = MARGIN), horizontalAlignment = Alignment.CenterHorizontally) {
-            BoxWithConstraints(Modifier.weight(1f).widthIn(max = LIST_MAX)) {
+            BoxWithConstraints(Modifier.weight(1f).widthIn(max = if (place.section == Section.SHORTCUTS) SPLIT_MAX else LIST_MAX)) {
                 val row = (maxHeight / ROWS / PITCH).coerceIn(ROW_MIN, ROW_MAX)
-                Sections(place, dock.side, row, flight)
+                Sections(place, dock.side, row, ratio, flight)
             }
             GuideCard(Modifier.widthIn(max = LIST_MAX).graphicsLayer { alpha = entry.alpha })
             HomeOverlay.pad?.let { Hints(it, place.section, closable, Modifier.graphicsLayer { alpha = entry.alpha }) }
@@ -412,7 +416,7 @@ private fun FlyingIcons(flight: Flight) {
 
 /** [place]'s section, sliding the way the menu bar's pill goes. */
 @Composable
-private fun Sections(place: Place, side: Side, row: Dp, flight: Flight) {
+private fun Sections(place: Place, side: Side, row: Dp, ratio: Float, flight: Flight) {
     AnimatedContent(
         place.section,
         Modifier.fillMaxSize(),
@@ -440,16 +444,25 @@ private fun Sections(place: Place, side: Side, row: Dp, flight: Flight) {
             items.isEmpty() -> Notice(
                 section.icon, stringResource(if (section == Section.NOTIFICATIONS) R.string.no_notifications else R.string.no_apps), null, whole,
             )
-            else -> SectionItems(if (place.section == section) place else Place.Start(section), items, row, flight)
+            else -> {
+                val at = if (place.section == section) place else Place.Start(section)
+                val chosen = HomeOverlay.keys().indexOf(at) ?: 0
+                val app = items.getOrNull(chosen).takeIf { section == Section.SHORTCUTS }
+                Row(Modifier.fillMaxSize(), Arrangement.spacedBy(MARGIN), Alignment.CenterVertically) {
+                    SectionItems(section, chosen, items, row, flight, Modifier.weight(1f))
+                    if (app != null) {
+                        val shown = Modifier.weight(PREVIEW).fillMaxHeight().padding(vertical = LIST_END).graphicsLayer { alpha = flight.entry.alpha }
+                        AppPreview(app, ratio, shown) { HomeOverlay.touch(section, app) }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun SectionItems(place: Place, items: List<OverlayItem>, row: Dp, flight: Flight) {
-    val section = place.section
-    val chosen = HomeOverlay.keys().indexOf(place) ?: 0
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+private fun SectionItems(section: Section, chosen: Int, items: List<OverlayItem>, row: Dp, flight: Flight, modifier: Modifier) {
+    BoxWithConstraints(modifier.fillMaxHeight()) {
         val share = items.size.coerceIn(1, 2)
         val least = if (HomeOverlay.pad?.shape == PadShape.KNOB) CARD_MIN_DIAL else CARD_MIN
         val card = ((maxHeight - LIST_END * 2 - row / 10 * (share - 1)) / share).coerceIn(least, CARD_MAX)

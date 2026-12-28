@@ -18,6 +18,7 @@ import io.github.cfraz89.slipstream.launcher.Place
 import io.github.cfraz89.slipstream.launcher.Section
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -140,6 +141,14 @@ class OverlayTest {
                 awaitPlace("$section") { it == Place.Start(section) }
             }
         }
+    }
+
+    @Test
+    fun anAppLeftHasASnapshot() {
+        openFirstFavourite()
+        home.clear()
+        home.waitFor("a snapshot of $APP", 5_000) { HomeOverlay.snapshot(APP) != null }
+        assertNull(HomeOverlay.snapshot("no.such.app"))
     }
 
     @Test

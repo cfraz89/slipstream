@@ -1,5 +1,6 @@
 package io.github.cfraz89.slipstream.launcher
 
+import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
@@ -51,6 +52,9 @@ object HomeOverlay {
     /** Supplied by the app, to open an [OverlayApp.entry] and to change to an [OverlayMode.id]. */
     @Volatile var launch: (String) -> Unit = {}
     @Volatile var changeMode: (String) -> Unit = {}
+
+    /** Supplied by the app: how an [OverlayApp.entry] last looked, null where there's no telling. Blocks. */
+    @Volatile var snapshot: (String) -> Bitmap? = { null }
 
     /** The mode just changed to, shown for a moment. */
     var mode by shared { mutableStateOf<OverlayMode?>(null) }

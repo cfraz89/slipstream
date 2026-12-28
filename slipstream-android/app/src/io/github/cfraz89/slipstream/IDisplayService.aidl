@@ -1,5 +1,6 @@
 package io.github.cfraz89.slipstream;
 
+import android.hardware.HardwareBuffer;
 import android.os.ParcelFileDescriptor;
 import android.view.Surface;
 
@@ -151,6 +152,9 @@ interface IDisplayService {
 
     /** Whether the display has a task started as {@code component} ("pkg/class"). */
     boolean hasTask(String component) = 61;
+
+    /** How {@code pkg} last looked on the display; null where it isn't there or forbids it. */
+    HardwareBuffer snapshot(String pkg) = 62;
 
     /** What keeping the display took since the last call, for the log. */
     String workload() = 52;

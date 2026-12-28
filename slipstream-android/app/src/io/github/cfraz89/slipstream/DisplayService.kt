@@ -14,6 +14,7 @@ import android.content.pm.PackageManager
 import android.graphics.Point
 import android.graphics.Rect
 import io.github.cfraz89.slipstream.aa.AndroidAuto
+import android.hardware.HardwareBuffer
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.view.Display
@@ -29,10 +30,13 @@ import io.github.cfraz89.slipstream.hidden.IWifiManager
 import io.github.cfraz89.slipstream.hidden.IWindowManager
 import io.github.cfraz89.slipstream.hidden.InputManagerGlobal
 import io.github.cfraz89.slipstream.hidden.RootTaskInfo
+import io.github.cfraz89.slipstream.hidden.TaskSnapshot
+import io.github.cfraz89.slipstream.hidden.TaskSnapshotManager
 import io.github.cfraz89.slipstream.hidden.WindowContainerTransaction
 import io.github.cfraz89.slipstream.hidden.WindowContainerTransaction.Companion.addInsets
 import android.os.Binder
 import android.os.IBinder
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 import android.os.SystemClock
@@ -482,6 +486,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     private fun start(component: String, vararg extras: String) {
         val id = displayId ?: return
         val target = resolve(component) ?: return
+        keepLooks(id)
         // An existing task on the phone would take the launch there.
         ComponentName.unflattenFromString(target)?.let { moveOver(it.packageName, id) }
         if (target == bars?.home && extras.isEmpty()) {
@@ -582,6 +587,43 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         return task(id) { it.baseActivity == wanted } != null
     }
 
+    override fun snapshot(pkg: String): HardwareBuffer? {
+        val task = task(displayId ?: return null) { it.baseActivity?.packageName == pkg } ?: return null
+        if (task.isVisible) keepLook(task)
+        val look = looks[task.taskId] ?: return null
+        return if (Build.VERSION.SDK_INT > Build.VERSION_CODES.BAKLAVA) look.wrapToBitmap()?.hardwareBuffer else look.getHardwareBuffer()
+    }
+
+    /** By task id. Android's are only of apps its transitions covered. */
+    private val looks = ConcurrentHashMap<Int, TaskSnapshot>()
+
+    /** Before an app covers those on [display]. */
+    private fun keepLooks(display: Int) {
+        val tasks = try {
+            ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(display)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "No tasks on display $display", e)
+            return
+        }
+        looks.keys.retainAll(tasks.map { it.taskId }.toSet())
+        tasks.firstOrNull { it.isVisible }?.takeIf { it.baseActivity?.packageName != APP_ID }?.let(::keepLook)
+    }
+
+    private fun keepLook(task: RootTaskInfo) {
+        try {
+            val look = when {
+                Build.VERSION.SDK_INT > Build.VERSION_CODES.BAKLAVA ->
+                    TaskSnapshotManager.getInstance().takeTaskSnapshot(task.taskId, false)
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
+                    ActivityTaskManager.getService().takeTaskSnapshot(task.taskId, false)
+                else -> ActivityTaskManager.getService().takeTaskSnapshot(task.taskId)
+            }?.takeIf { it.isRealSnapshot() }
+            if (look != null) looks[task.taskId] = look else looks.remove(task.taskId)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "No snapshot of ${task.baseActivity}", e)
+        }
+    }
+
     override fun topPackage(): String? {
         val id = displayId ?: return null
         return try {
@@ -623,6 +665,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         val id = displayId ?: return
         val target = resolve(component) ?: return
         val app = ComponentName.unflattenFromString(target)?.packageName ?: return
+        keepLooks(id)
         moveOver(app, id)
         val task = task(id) { it.baseActivity?.packageName == app && it.baseActivity?.flattenToString() != bars?.home }
         val now = SystemClock.uptimeMillis()
@@ -952,6 +995,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         insetting = null
         bars = null
         launched.clear()
+        looks.clear()
         awake?.stop()
         awake = null
         display?.release()

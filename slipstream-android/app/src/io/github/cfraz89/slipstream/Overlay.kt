@@ -83,6 +83,7 @@ object Overlay {
         HomeOverlay.launch = { thread(name = "slipstream-switch") { DeviceDisplay.switchTo(context, it) } }
         val app = context.applicationContext
         HomeOverlay.changeMode = { Modes.choose(app, front, it) }
+        HomeOverlay.snapshot = { Shell.snapshot(Taskbar.appOf(it)) }
         readControls(context)
         val step = Profiles.global(app).getString(PREF_GUIDE, null)
         HomeOverlay.guideStep = HomeOverlay.pad.steps.let { steps ->

@@ -152,6 +152,13 @@ object Shell {
         emptyList()
     }
 
+    /** How [pkg] last looked on the display, if it's there and allows it. Blocks. */
+    fun snapshot(pkg: String): Bitmap? = try {
+        active?.snapshot(pkg)?.use { Bitmap.wrapHardwareBuffer(it, null) }
+    } catch (e: RemoteException) {
+        null
+    }
+
     /** False without a display. */
     fun bringOver(component: ComponentName): Boolean {
         val s = active ?: return false

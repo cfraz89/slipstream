@@ -3,8 +3,10 @@ package io.github.cfraz89.slipstream.hidden
 import android.content.AttributionSource
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Point
 import android.graphics.Rect
+import android.hardware.HardwareBuffer
 import android.hardware.display.VirtualDisplay
 import android.hardware.display.VirtualDisplayConfig
 import android.net.wifi.WifiInfo
@@ -30,6 +32,30 @@ interface IActivityTaskManager {
     fun getAllRootTaskInfosOnDisplay(displayId: Int): List<RootTaskInfo>
     fun moveRootTaskToDisplay(taskId: Int, displayId: Int)
     fun getWindowOrganizerController(): IWindowOrganizerController
+    /** Android 14 to 16. */
+    fun takeTaskSnapshot(taskId: Int, updateCache: Boolean): TaskSnapshot?
+    /** Android 13. */
+    fun takeTaskSnapshot(taskId: Int): TaskSnapshot?
+}
+
+/** From Android 17. */
+interface TaskSnapshotManager {
+    fun takeTaskSnapshot(taskId: Int, updateCache: Boolean): TaskSnapshot?
+
+    interface Statics {
+        fun getInstance(): TaskSnapshotManager
+    }
+
+    companion object : Statics by Hidden.statics("android.window.TaskSnapshotManager")
+}
+
+interface TaskSnapshot {
+    /** Null from Android 17. */
+    fun getHardwareBuffer(): HardwareBuffer?
+    /** From Android 17. */
+    fun wrapToBitmap(): Bitmap?
+    /** False for a stand-in, where the app forbids it. */
+    fun isRealSnapshot(): Boolean
 }
 
 interface IWindowOrganizerController {

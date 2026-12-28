@@ -71,6 +71,8 @@ The process restart check does not exercise a phone reboot.
   [OverlayNavigationTest], [OverlayTest]
 - [x] Shortcuts starts on the last app used of those listed but the one in front, else the first
   other, so opening the overlay then selecting swaps apps. [OverlayNavigationTest], [OverlayTest]
+- [x] Beside the shortcuts is how the highlighted app last looked on the display, or its icon where
+  it isn't open there or forbids screenshots. [OverlayTest]
 - [x] The highlight follows its item as lists change. [OverlayNavigationTest]
 - [x] Media is a player: up is the previous track, select plays or pauses and down is the next
   track, with no highlight. With nothing playing, play asks Android for the last player.
