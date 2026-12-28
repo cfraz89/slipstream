@@ -54,8 +54,8 @@ The process restart check does not exercise a phone reboot.
   closes. [NavbarLookTest], [OverlayTest]
 - [x] Its menu bar goes along the navbar's edge, or where Auto puts it with the navbar off.
   [HomeLayoutTest]
-- [x] Down the side of a short display, the menus' icons shrink to leave room for their labels, which
-  go beside them where that isn't enough. [DeviceChangeTest]
+- [x] The menus' labels are under their icons, or beside them down the side of a display of compact
+  height or along one of expanded width. [DeviceChangeTest]
 - [x] Until its layout is chosen, a device with up and down but not left and right is taken for a
   dial, unless its maker's pad fits. [LayoutsTest]
 - [x] Pressing a dial with no Back or Home button twice opens the overlay, then goes to the next

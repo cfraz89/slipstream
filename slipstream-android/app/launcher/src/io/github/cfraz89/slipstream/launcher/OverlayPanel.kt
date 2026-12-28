@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -87,6 +86,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
+import androidx.window.core.layout.WindowSizeClass
+import androidx.window.core.layout.WindowSizeClass.Companion.HEIGHT_DP_MEDIUM_LOWER_BOUND
+import androidx.window.core.layout.WindowSizeClass.Companion.WIDTH_DP_EXPANDED_LOWER_BOUND
+import androidx.window.core.layout.computeWindowSizeClass
 import io.github.cfraz89.slipstream.DrawableImage
 import io.github.cfraz89.slipstream.Loadable
 import io.github.cfraz89.slipstream.Loaded
@@ -117,21 +120,26 @@ private val BAR_HEIGHT = 76.dp
 private val BAR_WIDTH = 112.dp
 /** With labels beside the icons, where they fit. */
 private val BAR_HEIGHT_WIDE = 64.dp
-private val WIDE = 760.dp
 private val CLOSE = 56.dp
 private val TAB_ICON = 26.dp
 private val TAB_PILL_WIDTH = 64.dp
 private val TAB_PILL_HEIGHT = 34.dp
 private val TAB_LABEL_HEIGHT = 22.dp
-/** Cells shorter than this have their labels beside the icons. */
-private val TAB_SHORT = 40.dp
 private const val LABEL_MIN = 11f
 
 /** Where the menus' labels go. */
 private enum class TabLook(val beside: Boolean, val size: Float, val gap: Dp, val inset: Dp) {
     UNDER(false, 16f, 0.dp, 0.dp),
     BESIDE(true, 16f, 6.dp, 2.dp),
-    WIDE(true, 20f, 8.dp, 8.dp),
+    WIDE(true, 20f, 8.dp, 8.dp);
+
+    companion object {
+        fun of(side: Side, window: WindowSizeClass) = when {
+            side.vertical -> if (window.isHeightAtLeastBreakpoint(HEIGHT_DP_MEDIUM_LOWER_BOUND)) UNDER else BESIDE
+            window.isWidthAtLeastBreakpoint(WIDTH_DP_EXPANDED_LOWER_BOUND) -> WIDE
+            else -> UNDER
+        }
+    }
 }
 
 /** Unshadowed: the overlay is shaded already. */
@@ -163,10 +171,10 @@ internal fun OverlayPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
     BoxWithConstraints(
         Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { if (HomeOverlay.covered) HomeOverlay.close() },
     ) {
-        val wide = !dock.side.vertical && maxWidth >= WIDE
+        val look = TabLook.of(dock.side, WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(maxWidth.value, maxHeight.value))
         val thickness = when {
             dock.side.vertical -> BAR_WIDTH
-            wide -> BAR_HEIGHT_WIDE
+            look.beside -> BAR_HEIGHT_WIDE
             else -> BAR_HEIGHT
         }
         val beside = thickness + BAR_MARGIN * 2
@@ -190,7 +198,7 @@ internal fun OverlayPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
             Side.BOTTOM -> Alignment.BottomCenter
         }
         val along = if (dock.side.vertical) Modifier.fillMaxHeight().width(thickness) else Modifier.fillMaxWidth().height(thickness)
-        MenuBar(dock, wide, place.section, closable, entry, Modifier.align(edge).padding(top = top).padding(BAR_MARGIN).then(along))
+        MenuBar(dock, look, place.section, closable, entry, Modifier.align(edge).padding(top = top).padding(BAR_MARGIN).then(along))
         if (place.section == Section.SHORTCUTS) FlyingIcons(flight)
     }
 }
@@ -205,7 +213,7 @@ private fun HomeBars.Dock.origin(bar: Rect): Rect = navbar?.let { (if (it.flatte
     }
 
 @Composable
-private fun MenuBar(dock: HomeBars.Dock, wide: Boolean, section: Section, closable: Boolean, entry: Entry, modifier: Modifier) {
+private fun MenuBar(dock: HomeBars.Dock, look: TabLook,section: Section, closable: Boolean, entry: Entry, modifier: Modifier) {
     var bar by remember { mutableStateOf(Rect.Zero) }
     Box(
         modifier.onPlaced { bar = Rect(it.positionInRoot(), it.size.toSize()) }
@@ -226,12 +234,12 @@ private fun MenuBar(dock: HomeBars.Dock, wide: Boolean, section: Section, closab
         if (dock.side.vertical) {
             Column(Modifier.fillMaxSize().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Close(closable)
-                Tabs(section, vertical = true, wide = false, Modifier.weight(1f))
+                Tabs(section, vertical = true, look, Modifier.weight(1f))
             }
         } else {
             Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Close(closable)
-                Tabs(section, vertical = false, wide, Modifier.weight(1f))
+                Tabs(section, vertical = false, look, Modifier.weight(1f))
             }
         }
     }
@@ -253,17 +261,12 @@ private fun Close(on: Boolean) {
     }
 }
 
-/** The menus, one pill sliding between them; [wide] has labels beside the icons. */
+/** The menus, one pill sliding between them. */
 @Composable
-private fun Tabs(section: Section, vertical: Boolean, wide: Boolean, modifier: Modifier) {
+private fun Tabs(section: Section, vertical: Boolean, look: TabLook, modifier: Modifier) {
     val menus = HomeOverlay.sections
     val at by animateFloatAsState(menus.indexOf(section).coerceAtLeast(0).toFloat(), overlayMotion.defaultSpatialSpec(), label = "menu")
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val look = when {
-            wide -> TabLook.WIDE
-            vertical && maxHeight / menus.size < TAB_SHORT -> TabLook.BESIDE
-            else -> TabLook.UNDER
-        }
         val width = if (vertical) maxWidth else maxWidth / menus.size
         val label = labelSize(menus, look.size, if (look.beside) width - TAB_ICON - look.gap * 4 else width - 4.dp)
         val share = 1f / menus.size
@@ -281,7 +284,7 @@ private fun Tabs(section: Section, vertical: Boolean, wide: Boolean, modifier: M
     }
 }
 
-/** A menu's cell, or the pill's. Where it's short, the pill gives way before the label. */
+/** A menu's cell, or the pill's. */
 @Composable
 private fun TabFrame(look: TabLook, modifier: Modifier, label: @Composable () -> Unit = {}, pill: @Composable BoxScope.() -> Unit) {
     if (look.beside) {
@@ -289,7 +292,7 @@ private fun TabFrame(look: TabLook, modifier: Modifier, label: @Composable () ->
         return
     }
     Column(modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
-        Box(Modifier.weight(1f, fill = false).size(TAB_PILL_WIDTH, TAB_PILL_HEIGHT), Alignment.Center, content = pill)
+        Box(Modifier.size(TAB_PILL_WIDTH, TAB_PILL_HEIGHT), Alignment.Center, content = pill)
         Box(Modifier.height(TAB_LABEL_HEIGHT), Alignment.Center) { label() }
     }
 }
@@ -313,8 +316,7 @@ private fun Tab(menu: Section, on: Boolean, look: TabLook, labelSize: TextUnit, 
     val pad = HomeOverlay.pad.takeIf { menu == Section.BUTTONS }
     val icon = @Composable {
         Box(contentAlignment = Alignment.Center) {
-            val size = if (look.beside) Modifier.size(TAB_ICON) else Modifier.fillMaxHeight(TAB_ICON / TAB_PILL_HEIGHT).aspectRatio(1f, true)
-            val shape = size.graphicsLayer { scaleX = scale; scaleY = scale }
+            val shape = Modifier.size(TAB_ICON).graphicsLayer { scaleX = scale; scaleY = scale }
             if (pad != null) {
                 val shown = padColors(tint.copy(alpha = 0.35f)).copy(middle = Color.Transparent, lit = tint)
                 PadPicture(pad.shape, pad.current.labels.keys, pad.current.moves, shown, shape, marked = false)
