@@ -15,7 +15,9 @@ internal class ShellAudioCapture(
     private val channels: Int,
 ) {
     private val lock = Any()
-    private var running = false
+    var running = false
+        get() = synchronized(lock) { field }
+        private set(value) = synchronized(lock) { field = value }
     private var stream: DataInputStream? = null
 
     /** Null once started, else why not. */
@@ -23,13 +25,13 @@ internal class ShellAudioCapture(
         val pipe = Shell.captureAudio(sampleRate, channels) ?: return "The shell server couldn't capture audio"
         val input = DataInputStream(ParcelFileDescriptor.AutoCloseInputStream(pipe))
         stream = input
-        synchronized(lock) { running = true }
+        running = true
         thread(name = "slipstream-audio-$handle", isDaemon = true) { forward(input) }
         return null
     }
 
     fun stop() {
-        synchronized(lock) { running = false }
+        running = false
         try {
             stream?.close()
         } catch (ignored: IOException) {
@@ -54,13 +56,14 @@ internal class ShellAudioCapture(
                 for (sample in samples) peak = maxOf(peak, kotlin.math.abs(sample.toInt()))
                 total += samples.size
                 if (total >= sampleRate * channels * 5L) {
-                    Log.i("slipstream", "Audio capture active: $total PCM samples, peak=$peak")
+                    if (peak > 0) Log.i("slipstream", "Audio capture active: $total PCM samples, peak=$peak")
                     total = 0
                     peak = 0
                 }
             }
         } catch (e: IOException) {
-            if (synchronized(lock) { running }) Log.w("slipstream", "Audio capture pipe closed", e)
+            if (running) Log.w("slipstream", "Audio capture pipe closed", e)
+            running = false
         }
     }
 }

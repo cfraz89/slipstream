@@ -153,6 +153,7 @@ class Session(
 
     override fun startAudio(sampleRate: Int, channels: Int) {
         val posted = handler.post {
+            if (audioCapture?.running == true) return@post
             audioCapture?.stop()
             val capture = ShellAudioCapture(handle, sampleRate, channels)
             val error = capture.start()

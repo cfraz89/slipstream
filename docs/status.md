@@ -14,6 +14,8 @@ on `MainHighAudio`.
   `DEVICE_VOLUME_BEHAVIOR_FULL` on it changes nothing (Android 17).
 - The audio stream is set up **after** `RECORD`. Set up before it, the unit accepted `SETUP` and
   took RTP, but its feedback stayed at `sample_time: 0` and nothing was heard.
+- The mix is held for the session, so nothing reaches the phone's speaker before the stream opens.
+  It takes media from a Bluetooth headset too.
 - The controller takes `mainAudio`, which this unit otherwise owns, only while something plays on
   the phone, and hands it back 5 s after. If the unit takes or borrows it, the phone is paused.
   Neither has been tried on a unit.

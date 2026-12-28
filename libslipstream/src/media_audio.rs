@@ -23,8 +23,12 @@ const LINGER: Duration = Duration::from_secs(5);
 
 /// The phone's side. None of these may block.
 pub trait MediaPlayer: Send + Sync + 'static {
-    /// Capture the phone's sound until [`Self::stop`].
-    fn start(&self, config: &MediaAudioConfig) -> mpsc::Receiver<Vec<i16>>;
+    /// Keep the phone's sound off its speaker. Idempotent.
+    fn hold(&self, config: &MediaAudioConfig);
+    /// The phone plays its sound itself.
+    fn release(&self);
+    /// The held sound, until [`Self::stop`].
+    fn start(&self) -> mpsc::Receiver<Vec<i16>>;
     fn stop(&self);
     /// Ask whatever is playing to pause.
     fn pause(&self);
@@ -134,6 +138,7 @@ pub(crate) async fn run(
     mut interruptions: mpsc::UnboundedReceiver<Interruption>,
 ) {
     let MediaSource { player, mut playing } = source;
+    player.hold(&config);
     let mut phase = Phase::Closed;
     let mut stream: Option<TeardownGuard<StreamType>> = None;
     let mut linger_until = Instant::now();
@@ -198,10 +203,13 @@ async fn open(
     main_audio.send(MainAudio::Take(reply)).await.ok()?;
     if !taken.await.unwrap_or(false) {
         tracing::warn!("The accessory won't give up main audio; the phone plays its own sound");
+        player.release();
         return None;
     }
+    // A refusal releases it.
+    player.hold(config);
     // Ahead of SETUP, so less of the start is lost.
-    let samples = player.start(config);
+    let samples = player.start();
     match tx
         .setup_audio(
             LATENCY,
@@ -220,6 +228,7 @@ async fn open(
         Err(e) => {
             tracing::warn!("Media audio setup failed; the phone plays its own sound: {e}");
             player.stop();
+            player.release();
             let _ = main_audio.send(MainAudio::Release).await;
             None
         }

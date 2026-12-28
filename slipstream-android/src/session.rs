@@ -51,7 +51,8 @@ pub trait Platform: Send + Sync + 'static {
     fn identified(&self, accessory: &Accessory);
     /// Join the accessory's AP, answering through [`SessionCtl::wifi_joined`].
     fn join_wifi(&self, creds: &WifiCredentials);
-    /// Ask the platform to capture media playback and feed samples to [`SessionCtl::push_audio`].
+    /// Ask the platform to capture media playback, if it isn't already, and feed samples to
+    /// [`SessionCtl::push_audio`].
     fn start_audio(&self, audio: &MediaAudioConfig);
     fn stop_audio(&self);
     /// Press play or pause for whatever has the phone's media keys.
@@ -109,15 +110,20 @@ struct PhonePlayer {
 }
 
 impl MediaPlayer for PhonePlayer {
-    fn start(&self, config: &MediaAudioConfig) -> mpsc::Receiver<Vec<i16>> {
-        let samples = self.ctl.prepare_audio_capture();
+    fn hold(&self, config: &MediaAudioConfig) {
         self.platform.start_audio(config);
-        samples
+    }
+
+    fn release(&self) {
+        self.platform.stop_audio();
+    }
+
+    fn start(&self) -> mpsc::Receiver<Vec<i16>> {
+        self.ctl.queue_audio()
     }
 
     fn stop(&self) {
-        self.ctl.stop_audio_capture();
-        self.platform.stop_audio();
+        self.ctl.discard_audio();
     }
 
     fn pause(&self) {
@@ -139,7 +145,7 @@ impl SessionCtl {
         }
     }
 
-    fn prepare_audio_capture(&self) -> mpsc::Receiver<Vec<i16>> {
+    fn queue_audio(&self) -> mpsc::Receiver<Vec<i16>> {
         let (audio_tx, audio_rx) = mpsc::channel(QUEUED_AUDIO_CHUNKS);
         *self.audio.lock().unwrap() = Some(audio_tx);
         audio_rx
@@ -181,7 +187,7 @@ impl SessionCtl {
         }
     }
 
-    fn stop_audio_capture(&self) {
+    fn discard_audio(&self) {
         self.audio.lock().unwrap().take();
     }
 
@@ -498,8 +504,8 @@ pub async fn run(
         }
     };
     ctl.video.lock().unwrap().take();
-    ctl.stop_audio_capture();
-    platform.stop_audio();
+    // The platform still holds the sound, to pause what's playing before it lets go.
+    ctl.discard_audio();
     // Once streaming, an end is the accessory's.
     result.map_err(|e| Ended(e.to_string()).into())
 }
