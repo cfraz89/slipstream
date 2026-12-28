@@ -85,12 +85,12 @@ data class Controls(val layout: SwitchgearLayout, val modes: List<Mapping>) {
         return Mapping("overlay", "Overlay", places + beside, true, mode.doublePress.opening(), mode.longPress.opening())
     }
 
-    /** What does [action] in [mapping], by a press, else a hold, else a double press; null if nothing does. */
+    /** What does [action] in [mapping], by a press, else a double press, else a hold; null if nothing does. */
     fun press(mapping: Mapping, action: Action): PadPress? {
         fun of(inputs: Map<Input, Action>, title: (String) -> String) = layout.inputs.firstOrNull { inputs[it] == action }?.let { input ->
             PadPress(title(layout.title(input)), layout.places.entries.firstOrNull { it.value == input }?.key)
         }
-        return of(mapping.actions) { it } ?: of(mapping.longPress) { "Hold ${it.lowercase()}" } ?: of(mapping.doublePress) { "$it twice" }
+        return of(mapping.actions) { it } ?: of(mapping.doublePress) { "$it twice" } ?: of(mapping.longPress) { "Hold ${it.lowercase()}" }
     }
 
     /** Those that move the selection in [mode]. */

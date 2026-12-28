@@ -96,7 +96,12 @@ object Layouts {
 
     private fun ring(inputs: Set<Input>) = generic("ring", "D-pad", PadShape.RING, inputs)
 
-    private fun knob(inputs: Set<Input>) = generic("knob", "Dial", PadShape.KNOB, inputs)
+    /** Some report a hold as a tap, so with no other button for the overlay, pressing twice opens it too. */
+    private fun knob(inputs: Set<Input>): SwitchgearLayout {
+        val knob = generic("knob", "Dial", PadShape.KNOB, inputs)
+        if (Input.BACK in inputs || Input.HOME in inputs) return knob
+        return knob.copy(modes = knob.modes.map { it.copy(doublePress = mapOf(Input.SELECT to Action.OVERLAY)) })
+    }
 
     /** Arrows round select, the rest beside them. */
     private fun generic(id: String, name: String, shape: PadShape, inputs: Set<Input>): SwitchgearLayout {

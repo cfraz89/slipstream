@@ -58,6 +58,8 @@ The process restart check does not exercise a phone reboot.
   go beside them where that isn't enough. [DeviceChangeTest]
 - [x] Until its layout is chosen, a device with up and down but not left and right is taken for a
   dial, unless its maker's pad fits. [LayoutsTest]
+- [x] Pressing a dial with no Back or Home button twice opens the overlay, then goes to the next
+  menu. [MappingsTest]
 - [x] Its menus are Shortcuts, All apps, Notifications, Media and, for a device with buttons,
   Buttons. They go round, both ways. It always opens on Shortcuts. [OverlayNavigationTest],
   [OverlayTest]

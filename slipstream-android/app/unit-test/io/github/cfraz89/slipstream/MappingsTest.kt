@@ -85,6 +85,19 @@ class MappingsTest {
     }
 
     @Test
+    fun pressingADialTwiceOpensTheOverlayThenGoesRoundTheMenus() {
+        val address = "00:00:00:00:01:0C"
+        Mappings.declared(context, address, intArrayOf(23, 19, 20, 79, 6, 87, 88))
+        val controls = Mappings.controls(context, address)
+        for (mode in controls.modes) {
+            assertEquals(PadPress("Middle twice", PadPlace.MIDDLE), controls.opener(mode))
+            val overlay = controls.overlay(mode)
+            assertEquals(Action.SELECT, overlay.action(Input.SELECT))
+            assertEquals(Action.OVERLAY, overlay.doublePress[Input.SELECT])
+        }
+    }
+
+    @Test
     fun changingABuiltInModeKeepsItsPlaceUntilReset() {
         val address = cfmoto("00:00:00:00:01:03")
         val dpad = Mappings.controls(context, address).modes[1]
