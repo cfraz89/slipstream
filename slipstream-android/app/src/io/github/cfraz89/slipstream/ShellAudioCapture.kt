@@ -30,6 +30,14 @@ internal class ShellAudioCapture(
         return null
     }
 
+    /** Stops, with what's playing moved to the phone. */
+    fun release() {
+        running = false
+        Shell.releaseAudio()
+        stop()
+    }
+
+    /** Stops, pausing what's playing. */
     fun stop() {
         running = false
         try {

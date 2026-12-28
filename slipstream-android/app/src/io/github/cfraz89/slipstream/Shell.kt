@@ -294,6 +294,16 @@ object Shell {
         }
     }
 
+    /** Ends [captureAudio] with what's playing moved to the phone. Blocks. */
+    fun releaseAudio() = withService(Unit) { s ->
+        try {
+            s.releaseAudio()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't release audio", e)
+            Unit
+        }
+    }
+
     fun setAppOp(pkg: String, op: String, allowed: Boolean): Boolean = withService(false) { s ->
         try {
             s.setAppOp(pkg, op, allowed)

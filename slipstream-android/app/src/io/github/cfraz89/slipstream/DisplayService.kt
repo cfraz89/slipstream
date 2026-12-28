@@ -181,6 +181,8 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     override fun captureAudio(sampleRate: Int, channels: Int): ParcelFileDescriptor? =
         context?.let { ShellAudio.capture(it, sampleRate, channels) }
 
+    override fun releaseAudio() = ShellAudio.release()
+
     override fun systemLog(part: Int): ParcelFileDescriptor? {
         val suffix = SYSTEM_LOG_SUFFIXES.getOrNull(part) ?: return null
         return try {

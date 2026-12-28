@@ -1,5 +1,6 @@
 //! One CarPlay connection, the app's side behind [`Platform`].
 
+use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -98,7 +99,7 @@ struct FrameSink {
 pub struct SessionCtl {
     wifi: Mutex<Option<oneshot::Sender<Result<JoinedWifi, String>>>>,
     video: Mutex<Option<FrameSink>>,
-    audio: Mutex<Option<mpsc::Sender<Vec<i16>>>>,
+    audio: Mutex<CapturedAudio>,
     dropped_audio_chunks: AtomicU64,
     playing: watch::Sender<bool>,
     pub cancel: CancellationToken,
@@ -135,8 +136,33 @@ impl MediaPlayer for PhonePlayer {
     }
 }
 
-/// 10 ms each: what's captured while the stream opens.
-const QUEUED_AUDIO_CHUNKS: usize = 64;
+/// 10 ms each. catplay buffers little more than this.
+const QUEUED_AUDIO_CHUNKS: usize = 100;
+
+/// Covers noticing playback and taking the speakers; the rest of the queue covers SETUP.
+const KEPT_AUDIO_CHUNKS: usize = 64;
+
+/// Where the phone's captured sound goes.
+enum CapturedAudio {
+    /// No stream yet: the latest sound, from where silence last ended.
+    Kept(VecDeque<Vec<i16>>),
+    Streaming(mpsc::Sender<Vec<i16>>),
+}
+
+impl Default for CapturedAudio {
+    fn default() -> Self {
+        Self::Kept(VecDeque::new())
+    }
+}
+
+fn keep(kept: &mut VecDeque<Vec<i16>>, samples: &[i16]) {
+    kept.push_back(samples.to_vec());
+    while kept.len() > KEPT_AUDIO_CHUNKS
+        || kept.front().is_some_and(|chunk| chunk.iter().all(|sample| *sample == 0))
+    {
+        kept.pop_front();
+    }
+}
 
 impl SessionCtl {
     pub fn wifi_joined(&self, result: Result<JoinedWifi, String>) {
@@ -147,7 +173,13 @@ impl SessionCtl {
 
     fn queue_audio(&self) -> mpsc::Receiver<Vec<i16>> {
         let (audio_tx, audio_rx) = mpsc::channel(QUEUED_AUDIO_CHUNKS);
-        *self.audio.lock().unwrap() = Some(audio_tx);
+        let mut audio = self.audio.lock().unwrap();
+        if let CapturedAudio::Kept(kept) = &mut *audio {
+            for samples in kept.drain(..) {
+                let _ = audio_tx.try_send(samples);
+            }
+        }
+        *audio = CapturedAudio::Streaming(audio_tx);
         audio_rx
     }
 
@@ -167,8 +199,10 @@ impl SessionCtl {
     }
 
     pub fn push_audio(&self, samples: &[i16]) {
-        let Some(tx) = self.audio.lock().unwrap().as_ref().cloned() else {
-            return;
+        let mut audio = self.audio.lock().unwrap();
+        let tx = match &mut *audio {
+            CapturedAudio::Kept(kept) => return keep(kept, samples),
+            CapturedAudio::Streaming(tx) => tx,
         };
         match tx.try_send(samples.to_vec()) {
             Ok(()) => {}
@@ -188,7 +222,7 @@ impl SessionCtl {
     }
 
     fn discard_audio(&self) {
-        self.audio.lock().unwrap().take();
+        *self.audio.lock().unwrap() = CapturedAudio::default();
     }
 
     /// One encoder output buffer, Annex-B. Blocks while the stream is backed up, which is the
@@ -546,6 +580,44 @@ mod tests {
         let frame = rx.try_recv().unwrap();
         assert_eq!(frame.config.unwrap().sps_pps, &KEYFRAME[..21]);
         assert_eq!(frame.data, BARE_KEYFRAME);
+    }
+
+    fn queued(rx: &mut mpsc::Receiver<Vec<i16>>) -> Vec<i16> {
+        std::iter::from_fn(|| rx.try_recv().ok()).flatten().collect()
+    }
+
+    #[test]
+    fn a_stream_opens_with_the_start_of_the_sound() {
+        let ctl = SessionCtl::default();
+        for sample in [0, 0, 1, 0, 2] {
+            ctl.push_audio(&[sample]);
+        }
+        let mut rx = ctl.queue_audio();
+        ctl.push_audio(&[3]);
+        assert_eq!(queued(&mut rx), [1, 0, 2, 3]);
+    }
+
+    #[test]
+    fn a_stream_opens_without_what_ended_before() {
+        let ctl = SessionCtl::default();
+        ctl.push_audio(&[1]);
+        for _ in 0..KEPT_AUDIO_CHUNKS {
+            ctl.push_audio(&[0]);
+        }
+        assert!(queued(&mut ctl.queue_audio()).is_empty());
+
+        ctl.push_audio(&[2]);
+        ctl.discard_audio();
+        assert!(queued(&mut ctl.queue_audio()).is_empty());
+    }
+
+    #[test]
+    fn kept_sound_leaves_room_for_setup() {
+        let ctl = SessionCtl::default();
+        for _ in 0..QUEUED_AUDIO_CHUNKS * 2 {
+            ctl.push_audio(&[1]);
+        }
+        assert_eq!(queued(&mut ctl.queue_audio()).len(), KEPT_AUDIO_CHUNKS);
     }
 
     /// Only a keyframe request earns the next keyframe a config.

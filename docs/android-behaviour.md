@@ -206,10 +206,15 @@ The process restart check does not exercise a phone reboot.
 - [ ] **Sound on demand** With the device's radio on, play music on the phone. It moves to the
   device's speakers, with nothing heard from the phone. Skip a track, and it stays there. Pause, and
   the radio is back within 10 s.
-- [x] Sound on the device ignores the phone's volume, except that media volume at 0 silences it.
-  [ShellAudioTest]
+- [x] Sound on the device ignores the phone's volume. Media volume at 0 is lifted to its lowest step
+  for the session, then put back. [ShellAudioTest]
+- [x] The phone's music pauses when the device disconnects or Slipstream dies, but plays on where the
+  device refuses sound. [ShellAudioTest]
+- [ ] **Start of a song** With nothing playing for 10 s, play a song from its start. The device plays
+  it from the first note.
 - [ ] **Sound at disconnect** Disconnect with the phone's music on the device. The music pauses, with
-  nothing heard from the phone. Repeat with a device that takes no sound, and it plays on.
+  nothing heard from the phone. Repeat by updating Slipstream, and with a device that takes no
+  sound, where it plays on.
 - [ ] **Device takes the sound** With the phone's music on the device, switch to its radio. The
   music pauses, and stays paused until played again. After a short interruption it resumes.
 - [ ] **Two devices** Check each nearby device has its own button and each disabled device

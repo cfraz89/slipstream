@@ -21,11 +21,9 @@ internal class MediaPlayback(
             changed(carried(configs))
     }
 
-    val playing get() = carried(audio.activePlaybackConfigurations)
-
     fun start() {
         audio.registerAudioPlaybackCallback(callback, handler)
-        changed(playing)
+        changed(playing(audio))
     }
 
     fun stop() = audio.unregisterAudioPlaybackCallback(callback)
@@ -39,10 +37,12 @@ internal class MediaPlayback(
         }
     }
 
-    private fun carried(configs: List<AudioPlaybackConfiguration>) =
-        configs.any { carried(it.audioAttributes.usage) }
-
     companion object {
+        fun playing(audio: AudioManager) = carried(audio.activePlaybackConfigurations)
+
+        private fun carried(configs: List<AudioPlaybackConfiguration>) =
+            configs.any { carried(it.audioAttributes.usage) }
+
         /** Not calls, or the phone's rings, alarms and clicks. */
         val CARRIED = setOf(
             AudioAttributes.USAGE_MEDIA, AudioAttributes.USAGE_GAME, AudioAttributes.USAGE_UNKNOWN,

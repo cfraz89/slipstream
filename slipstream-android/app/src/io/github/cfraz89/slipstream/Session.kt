@@ -164,15 +164,14 @@ class Session(
     }
 
     override fun stopAudio() {
-        if (!handler.post(::stopAudioCapture)) stopAudioCapture()
+        val release = Runnable {
+            audioCapture?.release()
+            audioCapture = null
+        }
+        if (!handler.post(release)) release.run()
     }
 
     override fun playMedia(play: Boolean) = playback.press(play)
-
-    private fun stopAudioCapture() {
-        audioCapture?.stop()
-        audioCapture = null
-    }
 
     override fun startVideo(
         width: Int, height: Int, fps: Int, viewX: Int, viewY: Int, viewWidth: Int,
@@ -333,9 +332,9 @@ class Session(
         streaming(false)
         status("Session ended")
         val cleanup = Runnable {
-            if (audioCapture != null && playback.playing) playback.press(play = false)
             playback.stop()
-            stopAudioCapture()
+            audioCapture?.stop()
+            audioCapture = null
             if (current === this) current = null
             handler.removeCallbacks(still)
             video = null

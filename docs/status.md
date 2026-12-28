@@ -16,6 +16,10 @@ on `MainHighAudio`.
   took RTP, but its feedback stayed at `sample_time: 0` and nothing was heard.
 - The mix is held for the session, so nothing reaches the phone's speaker before the stream opens.
   It takes media from a Bluetooth headset too.
+- Up to 0.64 s of sound is kept while there's no stream, and opens the next one. Android Auto does
+  the same.
+- Android mutes players at media volume 0, whatever the mix. On Android 17 `setStreamVolume` from the
+  shell is ignored, but `cmd audio set-volume` works.
 - The controller takes `mainAudio`, which this unit otherwise owns, only while something plays on
   the phone, and hands it back 5 s after. If the unit takes or borrows it, the phone is paused.
   Neither has been tried on a unit.
