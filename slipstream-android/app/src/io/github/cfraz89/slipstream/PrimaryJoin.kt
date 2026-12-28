@@ -4,6 +4,7 @@ package io.github.cfraz89.slipstream
 enum class PrimaryJoin {
     JOINED,
     TIMED_OUT,
+    ABANDONED,
 
     /** No shell server, or Android refuses it: 13 and 14 keep connect-network for root. */
     UNAVAILABLE,

@@ -34,8 +34,8 @@ class SetupWatch(context: Context, private val handler: Handler, private val che
         /** Gathers a burst of changes into one check. */
         const val GATHER_MS = 100L
         val SETTINGS = listOf(Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, Settings.Global.ADB_ENABLED, ServerStarter.ADB_WIFI)
-        /** Written with every status. */
-        val UNRELATED = setOf("status", "retryable")
+        /** Written by the service as it goes. */
+        val UNRELATED = setOf("status", "retryable", BlockAndroidAutoSwitch.LEFT_BLOCKED)
     }
 
     private var started = false

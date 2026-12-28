@@ -1,6 +1,5 @@
 package io.github.cfraz89.slipstream
 
-import android.bluetooth.BluetoothSocket
 import android.graphics.Rect
 import android.content.Context
 import android.os.Handler
@@ -18,7 +17,7 @@ import kotlin.math.roundToInt
 class Session(
     private val context: Context,
     private val handler: Handler,
-    private val socket: BluetoothSocket,
+    private val channel: IapChannel,
     private val wifi: AccessoryWifi,
     private val status: (String) -> Unit,
     private val streaming: (Boolean) -> Unit,
@@ -31,6 +30,8 @@ class Session(
         private const val STILL_INTERVAL_MS = 15_000L
         /** As offline stills are kept. */
         private const val STILL_SCALE = 0.5f
+        /** The core's error when the stream's socket closes, whichever end closed it. */
+        private const val SOCKET_CLOSED = "Screen socket closed by accessory"
 
         /** Set while video is up, for settings changes. */
         @Volatile var current: Session? = null
@@ -43,7 +44,9 @@ class Session(
         val viewWidth: Int, val viewHeight: Int, val hevc: Boolean, val dpi: Float,
     )
 
+    private val socket get() = channel.socket
     @Volatile private var handle = 0L
+    private var joining: AccessoryWifi.Result? = null
     private var video: Video? = null
     /** [video] as the stream was opened, after [VideoInsets]. */
     private var opened: Video? = null
@@ -59,6 +62,9 @@ class Session(
     /** The core's reason it ended; null if it finished cleanly. */
     @Volatile var error: String? = null
         private set
+    /** The device ended the stream, as when it's switched off, rather than its WiFi dropping. */
+    var closedByDevice = false
+        private set
     /** The device failed CarPlay authentication, which another try won't change. */
     @Volatile var unauthenticated = false
         private set
@@ -70,7 +76,7 @@ class Session(
     fun start(name: String?, address: String?, codec: Int) {
         val pair = ParcelFileDescriptor.createSocketPair()
         val ours = pair[0]
-        pump("slipstream-iap-rx", socket.inputStream, FileOutputStream(ours.fileDescriptor), ours)
+        pump("slipstream-iap-rx", channel.input, FileOutputStream(ours.fileDescriptor), ours)
         pump("slipstream-iap-tx", FileInputStream(ours.fileDescriptor), socket.outputStream, ours)
         handle = Native.startSession(this, pair[1].detachFd(), name, address, codec)
     }
@@ -139,20 +145,28 @@ class Session(
 
     override fun joinWifi(ssid: String, passphrase: String?, bssid: String?) {
         status("Joining $ssid")
-        handler.post {
-            wifi.join(ssid, passphrase, bssid, object : AccessoryWifi.Result {
-                override fun joined(iface: String, mac: String) {
-                    status("Starting the stream")
-                    Native.wifiJoined(handle, iface, mac)
-                    ServerStarter.startOverAccessoryWifi(context)
-                }
+        val details = WifiDetails(ssid, passphrase)
+        val saved = SavedWifi(context)
+        val address = socket.remoteDevice.address
+        val result = object : AccessoryWifi.Result {
+            override fun joined(iface: String, mac: String) {
+                status("Starting the stream")
+                Native.wifiJoined(handle, iface, mac)
+                ServerStarter.startOverAccessoryWifi(context)
+                // An early join is only ever the phone's main network.
+                if (wifi.primary) saved.save(address, details)
+            }
 
-                override fun failed(reason: String) {
-                    status("Couldn't join $ssid")
-                    failure = "Couldn't join $ssid"
-                    Native.wifiJoined(handle, null, reason)
-                }
-            })
+            override fun failed(reason: String) {
+                status("Couldn't join $ssid")
+                failure = "Couldn't join $ssid"
+                Native.wifiJoined(handle, null, reason)
+                saved.forget(address)
+            }
+        }
+        handler.post {
+            joining = result
+            wifi.join(details, bssid, result)
         }
     }
 
@@ -342,7 +356,8 @@ class Session(
             stream?.stop()
             stream = null
             touch = null
-            wifi.leave()
+            closedByDevice = error == SOCKET_CLOSED && wifi.connected
+            joining?.let(wifi::leave)
             Bluetooth.closeQuietly(socket)
             listener(this)
         }
