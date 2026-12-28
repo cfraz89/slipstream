@@ -19,8 +19,8 @@ class LayoutsTest {
 
     @Test
     fun declaringTheSameButtonsMakesAKnownPadACandidateLikeliestFromItsMaker() {
-        assertEquals(listOf("knob", "ring", "cfmoto-pad"), ids(Layouts.of(device("Linux"), dial, null)))
-        assertEquals(listOf("cfmoto-pad", "knob", "ring"), ids(Layouts.of(device("FA90", "CFMOTO"), dial, null)))
+        assertEquals(listOf("ring", "knob", "cfmoto-pad"), ids(Layouts.of(device("Linux"), dial, null)))
+        assertEquals(listOf("cfmoto-pad", "ring", "knob"), ids(Layouts.of(device("FA90", "CFMOTO"), dial, null)))
     }
 
     @Test

@@ -58,7 +58,7 @@ The process restart check does not exercise a phone reboot.
   [OverlayTest]
 - [x] Its buttons follow the mode. In Standard the middle goes to the next menu, right selects and
   left closes it. As a D-pad left and right change menu, the middle selects, and what opened it
-  closes it. A dial has no left and right, so what opens it goes to the next menu. [MappingsTest]
+  closes it. Without left and right, what opens it goes to the next menu. [MappingsTest]
 - [x] Up and down go through the menu's list, and wrap. Held, they repeat, faster after a second.
   [OverlayNavigationTest], [OverlayTest]
 - [x] Shortcuts starts on the last app used of those listed but the one in front, else the first
@@ -83,8 +83,9 @@ The process restart check does not exercise a phone reboot.
 ## Switchgear
 
 - [x] A device's layout, the buttons it has and how they're drawn, comes from its model, else from
-  the buttons it declares. Where those fit several, the likeliest is used and the settings ask
-  which it is. The user's choice wins while it fits. [LayoutsTest], [MappingsTest]
+  the buttons it declares, a stick being four arrows. Where those fit several, the likeliest is
+  used, a D-pad unless its maker's known, and the settings ask which it is. The user's choice wins
+  while it fits. [LayoutsTest], [MappingsTest]
 - [x] The CFMoto starts in Standard, its factory mapping: up and down step, left is Back, right is
   Select and the middle opens the overlay at once. In D-pad, arrows are arrows, the middle selects,
   and held for 0.6 s opens the overlay. [MappingsTest], [PressesTest]

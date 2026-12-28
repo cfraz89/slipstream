@@ -132,7 +132,7 @@ object Layouts {
         // Voice arrives as a command, so it's never declared.
         val heard = inputs + Input.VOICE
         val dial = Input.UP in inputs && Input.DOWN in inputs && Input.LEFT !in inputs && Input.RIGHT !in inputs
-        val generic = if (dial) listOf(knob(heard), ring(heard)) else listOf(ring(heard))
+        val generic = if (dial) listOf(ring(heard), knob(heard)) else listOf(ring(heard))
         val alike = models.filter { it.declares == inputs - Input.VOICE && it !in exact }
         val (made, others) = alike.partition { device != null && device.madeBy(it.maker) }
         return (exact + made).map { it.layout } + generic + others.map { it.layout }
