@@ -70,6 +70,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -258,8 +259,9 @@ private fun Tabs(section: Section, vertical: Boolean, wide: Boolean, modifier: M
         val width = if (vertical) maxWidth else maxWidth / menus.size
         val height = if (vertical) maxHeight / menus.size else maxHeight
         val pillWidth = if (wide) width - 8.dp else minOf(TAB_PILL_WIDTH, width)
-        val pillHeight = if (wide) height - 16.dp else TAB_PILL_HEIGHT
-        val pillTop = if (wide) 8.dp else (height - TAB_PILL_HEIGHT - TAB_LABEL_HEIGHT) / 2
+        val labelled = wide || height >= TAB_PILL_HEIGHT + TAB_LABEL_HEIGHT
+        val pillHeight = if (wide) height - 16.dp else minOf(TAB_PILL_HEIGHT, height)
+        val pillTop = if (wide) 8.dp else (height - pillHeight - if (labelled) TAB_LABEL_HEIGHT else 0.dp) / 2
         val label = labelSize(menus, if (wide) LABEL_WIDE else LABEL, if (wide) width - TAB_ICON - 32.dp else width - 4.dp)
         Box(
             Modifier.offset {
@@ -271,7 +273,7 @@ private fun Tabs(section: Section, vertical: Boolean, wide: Boolean, modifier: M
         )
         menus.forEachIndexed { i, menu ->
             val cell = Modifier.offset(if (vertical) 0.dp else width * i, if (vertical) height * i else 0.dp).size(width, height)
-            Tab(menu, menu == section, wide, pillTop, label, cell)
+            Tab(menu, menu == section, wide, pillTop, pillHeight, label.takeIf { labelled }, cell)
         }
     }
 }
@@ -286,8 +288,10 @@ private fun labelSize(menus: List<Section>, size: Float, room: Dp): TextUnit {
     return (size * fits.coerceAtMost(1f)).coerceAtLeast(LABEL_MIN).sp
 }
 
+/** [labelSize] is null where only the icon fits. */
 @Composable
-private fun Tab(menu: Section, on: Boolean, wide: Boolean, pillTop: Dp, size: TextUnit, modifier: Modifier) {
+private fun Tab(menu: Section, on: Boolean, wide: Boolean, pillTop: Dp, pillHeight: Dp, labelSize: TextUnit?, modifier: Modifier) {
+    val title = stringResource(menu.title)
     val tint by animateColorAsState(if (on) Palette.onTonal else Palette.textSecondary, overlayMotion.defaultEffectsSpec(), label = "tint")
     val scale by animateFloatAsState(if (on) 1.12f else 1f, overlayMotion.fastSpatialSpec(), label = "icon")
     val waiting = menu == Section.NOTIFICATIONS && Notifications.groups.isNotEmpty()
@@ -305,10 +309,11 @@ private fun Tab(menu: Section, on: Boolean, wide: Boolean, pillTop: Dp, size: Te
         }
     }
     val label = @Composable {
-        Text(stringResource(menu.title), style = flatText(size, FontWeight.SemiBold, tint), maxLines = 1, softWrap = false)
+        if (labelSize != null) Text(title, style = flatText(labelSize, FontWeight.SemiBold, tint), maxLines = 1, softWrap = false)
     }
+    val described = if (labelSize == null) Modifier.semantics { contentDescription = title } else Modifier
     Box(
-        modifier.semantics { selected = on; role = Role.Tab }.tappable(RoundedCornerShape(BAR_CORNER - 4.dp)) { HomeOverlay.touch(menu) },
+        modifier.then(described).semantics { selected = on; role = Role.Tab }.tappable(RoundedCornerShape(BAR_CORNER - 4.dp)) { HomeOverlay.touch(menu) },
         contentAlignment = Alignment.TopCenter,
     ) {
         if (wide) {
@@ -319,8 +324,8 @@ private fun Tab(menu: Section, on: Boolean, wide: Boolean, pillTop: Dp, size: Te
             }
         } else {
             Column(Modifier.padding(top = pillTop), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.height(TAB_PILL_HEIGHT), contentAlignment = Alignment.Center) { icon() }
-                Box(Modifier.height(TAB_LABEL_HEIGHT), contentAlignment = Alignment.Center) { label() }
+                Box(Modifier.height(pillHeight), contentAlignment = Alignment.Center) { icon() }
+                if (labelSize != null) Box(Modifier.height(TAB_LABEL_HEIGHT), contentAlignment = Alignment.Center) { label() }
             }
         }
     }

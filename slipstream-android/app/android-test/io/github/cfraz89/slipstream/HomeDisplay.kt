@@ -1,5 +1,6 @@
 package io.github.cfraz89.slipstream
 
+import android.app.Activity
 import android.content.ComponentName
 import android.graphics.ImageFormat
 import android.graphics.Rect
@@ -13,6 +14,7 @@ import android.view.inspector.WindowInspector
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import io.github.cfraz89.slipstream.launcher.HomeActivity
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.HomeOverlay
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
@@ -88,11 +90,22 @@ class HomeDisplay : ExternalResource() {
 
     private fun closing(): Boolean {
         var closing = false
-        instrumentation.runOnMainSync {
-            val monitor = ActivityLifecycleMonitorRegistry.getInstance()
-            closing = (Stage.entries - Stage.DESTROYED).flatMap(monitor::getActivitiesInStage).any { it.isFinishing }
-        }
+        instrumentation.runOnMainSync { closing = activities().any { it.isFinishing } }
         return closing
+    }
+
+    /** On the main thread. */
+    private fun activities(): List<Activity> {
+        val monitor = ActivityLifecycleMonitorRegistry.getInstance()
+        return (Stage.entries - Stage.DESTROYED).flatMap(monitor::getActivitiesInStage)
+    }
+
+    /** Home closes between the sessions. */
+    fun reconnectWithoutHome() {
+        endSession()
+        instrumentation.runOnMainSync { activities().filterIsInstance<HomeActivity>().forEach { it.finishAndRemoveTask() } }
+        waitFor("home to be gone") { "$LAUNCHER " !in sh("am stack list") }
+        show()
     }
 
     /** Once per run, as a session does. */

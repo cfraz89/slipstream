@@ -149,6 +149,9 @@ interface IDisplayService {
     /** Whether an app is over home. */
     boolean coversHome() = 43;
 
+    /** Whether the display has a task started as {@code component} ("pkg/class"). */
+    boolean hasTask(String component) = 61;
+
     /** What keeping the display took since the last call, for the log. */
     String workload() = 52;
 

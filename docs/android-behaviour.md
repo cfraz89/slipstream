@@ -49,10 +49,13 @@ The process restart check does not exercise a phone reboot.
 
 - [x] It shows with no app on the display, and can't be closed then. An app left on the display
   carries on in the next session. [OverlayTest], [OverlayNavigationTest]
+- [x] Where a crash took home off the display, the next session starts it again. [DeviceChangeTest]
 - [x] It fills the display but for the status bar. The navbar fades out under it and is back as it
   closes. [NavbarLookTest], [OverlayTest]
 - [x] Its menu bar goes along the navbar's edge, or where Auto puts it with the navbar off.
   [HomeLayoutTest]
+- [x] On a display too short for the menus' labels, the menu bar has only their icons.
+  [DeviceChangeTest]
 - [x] Its menus are Shortcuts, All apps, Notifications, Media and, for a device with buttons,
   Buttons. They go round, both ways. It always opens on Shortcuts. [OverlayNavigationTest],
   [OverlayTest]

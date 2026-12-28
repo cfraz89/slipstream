@@ -4,6 +4,8 @@ import android.graphics.Rect
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.HomeOverlay
+import io.github.cfraz89.slipstream.launcher.Section
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
@@ -36,7 +38,21 @@ class DeviceChangeTest {
         }
     }
 
+    @Test
+    fun theOverlayOpensOnAShortDisplay() = home.onDevice(SHORT_WIDTH, SHORT_HEIGHT) {
+        home.waitFor("the overlay over all of it") { home.showsAt(Rect(0, 0, SHORT_WIDTH, SHORT_HEIGHT)) }
+        assertEquals("not every menu shows", Section.entries, HomeOverlay.sections)
+    }
+
+    @Test
+    fun homeComesBackWhereItsGone() {
+        home.reconnectWithoutHome()
+        home.waitFor("home") { home.taskVisible(HomeDisplay.LAUNCHER) && HomeOverlay.hosted && HomeOverlay.isOpen }
+    }
+
     private companion object {
+        const val SHORT_WIDTH = 800
+        const val SHORT_HEIGHT = 480
         const val WIDTH = 800
         const val HEIGHT = 1056
     }

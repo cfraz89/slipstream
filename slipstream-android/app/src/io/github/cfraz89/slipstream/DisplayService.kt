@@ -576,6 +576,12 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         }
     }
 
+    override fun hasTask(component: String): Boolean {
+        val id = displayId ?: return false
+        val wanted = ComponentName.unflattenFromString(component)
+        return task(id) { it.baseActivity == wanted } != null
+    }
+
     override fun topPackage(): String? {
         val id = displayId ?: return null
         return try {

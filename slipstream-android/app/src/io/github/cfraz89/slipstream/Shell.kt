@@ -67,8 +67,8 @@ object Shell {
     }
 
     /**
-     * Resumes the kept display, else creates one showing [home]. Returns what detaches it; null
-     * without the server.
+     * Resumes the kept display, else creates one; [home] starts where the display doesn't have it.
+     * Returns what detaches it; null without the server.
      */
     fun open(target: Surface, width: Int, height: Int, density: Int, home: String): Runnable? {
         val s = bind() ?: return null
@@ -76,6 +76,11 @@ object Shell {
             var id = s.resume(target, width, height, density)
             if (id >= 0) {
                 Log.i(TAG, "Display back as the last session left it")
+                // A crash takes home off it.
+                if (!s.hasTask(home)) {
+                    Log.w(TAG, "Home was gone from it, starting it again")
+                    s.launch(home)
+                }
             } else {
                 id = s.create(target, width, height, density)
                 if (id < 0) return null
