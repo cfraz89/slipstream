@@ -6,8 +6,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.SequenceInputStream
 
-/** An iAP channel with a device: one it [opened], or one we dialled and it has spoken on. */
-class IapChannel(val socket: BluetoothSocket, val input: InputStream, val opened: Boolean)
+/** An iAP channel the device has spoken on. */
+class IapChannel(val socket: BluetoothSocket, val input: InputStream)
 
 /** [input] from its start, once something comes in on it; null if it closes first. Blocks. */
 fun spokenOn(input: InputStream): InputStream? = try {

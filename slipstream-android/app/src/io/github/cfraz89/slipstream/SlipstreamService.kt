@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothSocket
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -52,8 +53,6 @@ class SlipstreamService : Service() {
         private const val DIAL_IN_MS = 3_500L
         /** As above on a link we reset, where the CFMOTO has taken 5.4 s. */
         private const val DIAL_IN_RESET_MS = 8_000L
-        /** A session on a channel we dialled yields to the device's own channel within this. */
-        private const val DIALLED_SETUP_MS = 6_000L
         /** How long a device disconnected by hand stays unlinked before it may connect again. */
         private const val GONE_MS = 30_000L
         private const val MAX_CYCLES = 2
@@ -98,8 +97,6 @@ class SlipstreamService : Service() {
     private lateinit var bluetooth: Bluetooth
     private lateinit var wifi: AccessoryWifi
     private var session: Session? = null
-    private var sessionDialled = false
-    private var sessionStarted = 0L
     /** A device linked at startup gets only the dial grace. */
     private var offerWait = DIAL_IN_RESET_MS
     private var waitingSince = 0L
@@ -203,7 +200,11 @@ class SlipstreamService : Service() {
         handler = Handler(thread.looper)
         wifi = AccessoryWifi(this, handler)
         AccessoryWifi.reset()
-        bluetooth = Bluetooth(this, handler) { channel -> handler.post { accept(channel) } }
+        bluetooth = Bluetooth(
+            this, handler,
+            onOpened = { socket -> handler.post { opened(socket) } },
+            onSpoken = { channel -> handler.post { accept(channel) } },
+        )
         // Devices dial iAP only on a fresh link, if at all, and some drop one left unused.
         bluetooth.setOnDeviceLinked { device ->
             if (!Profiles.accepts(this, device.address)) {
@@ -552,7 +553,7 @@ class SlipstreamService : Service() {
     }
 
     private fun dialLinked(device: BluetoothDevice) {
-        if (session != null || holdsOff(device) || blocked(device)) return
+        if (session != null || holdsOff(device) || bluetooth.dialledIn(device) || blocked(device)) return
         status("Connecting to ${shown(device)}")
         bluetooth.dial(device) { unused(device) }
     }
@@ -564,7 +565,8 @@ class SlipstreamService : Service() {
 
     /** [device] neither dialled in nor used the channel we dialled. */
     private fun unused(device: BluetoothDevice) {
-        if (session != null || holdsOff(device)) return
+        if (session != null || holdsOff(device) || bluetooth.dialledIn(device)) return
+        bluetooth.closeChannels()
         giveUpEarly(device.address)
         PhoneRemoteActivity.failed("Couldn't connect to ${shown(device)}")
         waitingSince = now()
@@ -572,40 +574,34 @@ class SlipstreamService : Service() {
         if (!failed(device) && Profiles.accepts(this, device.address)) relinkAfterSession(device)
     }
 
+    private fun refused(device: BluetoothDevice): Boolean {
+        if (!Profiles.accepts(this, device.address)) {
+            Log.i(TAG, "$device is disabled; refusing it")
+            offer(device)
+            return true
+        }
+        if (holdsOff(device)) {
+            Log.i(TAG, "$device was disconnected; refusing it")
+            return true
+        }
+        val current = session ?: return blocked(device)
+        if (device == sessionDevice && !current.streamed) return false
+        Log.w(TAG, "Already in a session; refusing $device")
+        return true
+    }
+
+    private fun opened(socket: BluetoothSocket) {
+        if (refused(socket.remoteDevice)) Bluetooth.closeQuietly(socket) else bluetooth.listenTo(socket)
+    }
+
     private fun accept(channel: IapChannel) {
         val socket = channel.socket
-        val dialled = !channel.opened
-        if (!Profiles.accepts(this, socket.remoteDevice.address)) {
-            Log.i(TAG, "${socket.remoteDevice} is disabled; refusing it")
-            Bluetooth.closeQuietly(socket)
-            offer(socket.remoteDevice)
+        if (session != null && socket.remoteDevice == sessionDevice) {
+            Log.w(TAG, "${socket.remoteDevice} spoke on a second iAP channel; ignoring it")
             return
         }
-        if (holdsOff(socket.remoteDevice)) {
-            Log.i(TAG, "${socket.remoteDevice} was disconnected; refusing it")
-            Bluetooth.closeQuietly(socket)
-            return
-        }
-        if (session == null && blocked(socket.remoteDevice)) {
-            Bluetooth.closeQuietly(socket)
-            return
-        }
-        if (channel.opened) bluetooth.dropDial()
-        session?.let { current ->
-            // A device prefers the channel it opened to one we dialled.
-            if (sessionDialled && !dialled && now() - sessionStarted < DIALLED_SETUP_MS) {
-                Log.i(TAG, "The device dialled in; dropping the channel we dialled")
-                session = null
-                current.stop()
-            } else {
-                Log.w(TAG, "Already in a session; refusing ${socket.remoteDevice}")
-                Bluetooth.closeQuietly(socket)
-                return
-            }
-        }
+        if (refused(socket.remoteDevice)) return bluetooth.close(socket)
         endEarlyWifi()
-        sessionDialled = dialled
-        sessionStarted = now()
         offerWait = OFFER_WAIT_MS
         val device = socket.remoteDevice
         holdScanning()
@@ -614,6 +610,8 @@ class SlipstreamService : Service() {
         val address = BluetoothAddress.read(this)
         Reports.log("Phone's Bluetooth address: ${address.summary()}")
         val started = Session(this, handler, channel, wifi, { status(it) }, ::promote) { ended ->
+            // Null once disconnected by hand.
+            if (session == null || session === ended) bluetooth.closeChannels()
             if (session !== ended) return@Session
             val unauthenticated = when {
                 !ended.unauthenticated -> null
@@ -654,7 +652,7 @@ class SlipstreamService : Service() {
         } catch (e: IOException) {
             Log.e(TAG, "Could not start a session", e)
             PhoneRemoteActivity.failed("Couldn't connect to ${shown(device)}")
-            Bluetooth.closeQuietly(socket)
+            bluetooth.closeChannels()
             session = null
             sessionDevice = null
             wifi.leaveUnclaimed()

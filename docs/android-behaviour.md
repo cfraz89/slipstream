@@ -174,9 +174,12 @@ The process restart check does not exercise a phone reboot.
   left to it, and Slipstream pauses.
 - [x] A paused device stays eligible until its hold expires. Projection renews the hold and
   the stored hold survives an app restart. [HoldTest], [HoldStoreTest]
-- [x] The channel we dialled only starts a session once the device speaks on it. [IapChannelTest]
+- [x] An iAP channel only starts a session once the device speaks on it, whoever opened it.
+  [IapChannelTest]
 - [ ] **Device that dials in** It has 4 s from linking before Slipstream dials it, or 8 s after
-  Slipstream reset the link. The channel it opened is used.
+  Slipstream reset the link.
+- [ ] **Device that dials in as Slipstream dials it** The session uses the channel the device speaks on
+  first, and the other stays open until the session ends.
 - [ ] **Device that calls RFCOMM channel 1** Android refuses its call, and it takes ours before it
   hangs up, connecting on its first link.
 - [x] Session notices offer Disconnect. Failures offer retry and stop. [NoticeTest]

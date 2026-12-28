@@ -34,7 +34,9 @@ import java.util.concurrent.atomic.AtomicInteger
 class Bluetooth(
     private val context: Context,
     private val handler: Handler,
-    private val onIap: (IapChannel) -> Unit,
+    /** The device opened an iAP channel. */
+    private val onOpened: (BluetoothSocket) -> Unit,
+    private val onSpoken: (IapChannel) -> Unit,
 ) {
     companion object {
         private const val TAG = "slipstream"
@@ -133,11 +135,17 @@ class Bluetooth(
         probeNext()
     }
     @Volatile private var running = false
-    /** One dial at a time; closing its socket abandons it. */
-    private val dialLock = Any()
-    /** Scans and probes wait for it, as they'd hold up its page. */
+    private enum class Opener { DEVICE, PHONE }
+
+    /** For [running], [dialling] and adding to [channels]. */
+    private val channelLock = Any()
+    /** One at a time. Scans and probes wait for it, as they'd hold up its page. */
     @Volatile private var dialling = false
-    private var dialSocket: BluetoothSocket? = null
+    /**
+     * iAP channels open or being dialled. A spare one is left open, as the CFMOTO seems to drop its
+     * channel when the other closes.
+     */
+    private val channels = ConcurrentHashMap<BluetoothSocket, Opener>()
     /** Closed to stop their threads. */
     private val servers = ConcurrentHashMap.newKeySet<BluetoothServerSocket>()
     /** Car devices with a link up, paired or not. */
@@ -241,7 +249,7 @@ class Bluetooth(
         // Listening means both are up.
         listOf(IAP_NAME, CARPLAY_NAME).forEach { listening(it, Loadable.Loading) }
         // Listeners retry until the adapter is on.
-        listen(IAP_DEVICE, IAP_NAME) { onIap(IapChannel(it, it.inputStream, opened = true)) }
+        listen(IAP_DEVICE, IAP_NAME, onOpened)
         listen(CARPLAY_DEVICE, CARPLAY_NAME, ::closeQuietly)
         findConnectedDevice(BluetoothProfile.HEADSET)
         findConnectedDevice(BluetoothProfile.A2DP)
@@ -297,9 +305,9 @@ class Bluetooth(
     fun linked(): BluetoothDevice? = lastLinked
 
     fun stop() {
-        synchronized(dialLock) {
+        synchronized(channelLock) {
             running = false
-            dialSocket?.let(::closeQuietly)
+            closeChannels()
         }
         pausedFor = null
         pausedOnAndroidAuto = false
@@ -515,64 +523,92 @@ class Bluetooth(
     }
 
     /**
-     * For devices that don't dial in. Some take the channel but only use one they opened, so it's
-     * handed on once the device speaks; if it doesn't, [onSilent] runs on the handler.
+     * For devices that don't dial in. If the device doesn't speak on the channel, [onSilent] runs on
+     * the handler and the channel stays open.
      */
     fun dial(device: BluetoothDevice, onSilent: () -> Unit = {}) {
-        synchronized(dialLock) {
+        synchronized(channelLock) {
             if (!running || dialling) return
             dialling = true
+        }
+        val dialled = {
+            dialling = false
+            probeNext()
+        }
+        val silent = Runnable {
+            Log.i(TAG, "${device.address} didn't use the channel we dialled")
+            dialled()
+            onSilent()
         }
         val thread = Thread({
             Log.i(TAG, "Dialling ${device.address}'s iAP service")
             var socket: BluetoothSocket? = null
-            var handed = false
             try {
                 adapter.cancelDiscovery()
                 val created = device.createRfcommSocketToServiceRecord(IAP_ACCESSORY)
                 socket = created
-                synchronized(dialLock) {
-                    if (!running) return@Thread
-                    dialSocket = created
-                }
-                created.connect()
-                Log.i(TAG, "iAP channel dialled to ${device.address}")
-                val giveUp = Runnable { closeQuietly(created) }
-                handler.postDelayed(giveUp, SPEAK_MS)
-                val input = spokenOn(created.inputStream)
-                handler.removeCallbacks(giveUp)
-                synchronized(dialLock) {
-                    if (!running || dialSocket == null) return@Thread
-                    if (input == null) {
-                        Log.i(TAG, "${device.address} didn't use the channel we dialled")
-                        handler.post(onSilent)
-                        return@Thread
+                if (track(created, Opener.PHONE)) {
+                    created.connect()
+                    Log.i(TAG, "iAP channel dialled to ${device.address}")
+                    handler.postDelayed(silent, SPEAK_MS)
+                    val dropped = hear(created)
+                    handler.post {
+                        if (!handler.hasCallbacks(silent)) return@post
+                        handler.removeCallbacks(silent)
+                        if (dropped) silent.run() else dialled()
                     }
-                    onIap(IapChannel(created, input, opened = false))
-                    handed = true
+                    return@Thread
                 }
             } catch (e: IOException) {
                 Log.w(TAG, "Dialling ${device.address} failed: ${e.message}")
             } catch (e: SecurityException) {
                 Log.w(TAG, "Dialling ${device.address} failed: ${e.message}")
-            } finally {
-                // A failed socket holds the channel until collected.
-                if (!handed) socket?.let(::closeQuietly)
-                synchronized(dialLock) {
-                    dialSocket = null
-                    dialling = false
-                }
-                handler.post(::probeNext)
             }
+            // A failed socket holds the channel until collected.
+            socket?.let(::close)
+            handler.post(dialled)
         }, "slipstream-dial")
         thread.isDaemon = true
         thread.start()
     }
 
-    /** Abandons a dial that hasn't been handed on. */
-    fun dropDial() = synchronized(dialLock) {
-        dialSocket?.let(::closeQuietly)
-        dialSocket = null
+    /** Hands on a channel the device opened, once it speaks. */
+    fun listenTo(socket: BluetoothSocket) {
+        if (!track(socket, Opener.DEVICE)) return
+        val thread = Thread({ hear(socket) }, "slipstream-iap-hear")
+        thread.isDaemon = true
+        thread.start()
+    }
+
+    /** Whether [device] has a channel open that it opened. */
+    fun dialledIn(device: BluetoothDevice) =
+        channels.any { (socket, opener) -> opener == Opener.DEVICE && socket.remoteDevice == device }
+
+    fun close(socket: BluetoothSocket) {
+        channels.remove(socket)
+        closeQuietly(socket)
+    }
+
+    fun closeChannels() = channels.keys.toList().forEach(::close)
+
+    private fun track(socket: BluetoothSocket, opener: Opener): Boolean = synchronized(channelLock) {
+        if (running) channels[socket] = opener else closeQuietly(socket)
+        running
+    }
+
+    /** Blocks until the device speaks or the channel closes; true if we weren't the one to close it. */
+    private fun hear(socket: BluetoothSocket): Boolean {
+        val input = try {
+            spokenOn(socket.inputStream)
+        } catch (ignored: IOException) {
+            null
+        }
+        if (input != null) {
+            onSpoken(IapChannel(socket, input))
+            return false
+        }
+        closeQuietly(socket)
+        return channels.remove(socket) != null
     }
 
     private fun setLinked(device: BluetoothDevice?) {
