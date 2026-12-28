@@ -105,6 +105,7 @@ private val CHOICES = listOf(
         Action.BACK to null,
     ),
     "Arrows" to listOf(Action.UP to null, Action.DOWN to null, Action.LEFT to null, Action.RIGHT to null),
+    "Music" to listOf(Action.PREVIOUS_TRACK to null, Action.NEXT_TRACK to null),
     "Slipstream" to listOf(
         Action.OVERLAY to "Apps, notifications, media and modes",
         Action.VOICE to null,
@@ -156,7 +157,7 @@ private fun SwitchgearScreen(context: Context, device: KnownDevice, onClose: () 
             SegmentedList(Modifier.padding(top = 24.dp)) {
                 ListItem(
                     onClick = {
-                        Overlay.replayGuide(context)
+                        Overlay.replayTip(context)
                         replayed = true
                     },
                     leadingContent = { GlyphBadge(UiR.drawable.ic_sl_info) },
@@ -165,7 +166,7 @@ private fun SwitchgearScreen(context: Context, device: KnownDevice, onClose: () 
                     },
                     shapes = ListItemDefaults.segmentShapes(),
                     colors = ListItemDefaults.segmentColors(),
-                ) { Text(if (replayed) "Tips will show in the overlay" else "Show the tips again") }
+                ) { Text(if (replayed) "Tip will show in the overlay" else "Show the tip again") }
             }
         }
     }
@@ -385,6 +386,7 @@ private fun PadEditor(controls: Controls, mode: Mapping, open: Input?, onPick: (
         val label = controls.label(mode, input)
         ListItem(
             onClick = { onPick(input) },
+            leadingContent = input.icon?.let { { GlyphBadge(it) } },
             supportingContent = { Text((listOf(label.text) + label.more).joinToString(" · ")) },
             trailingContent = { Chevron() },
             shapes = ListItemDefaults.segmentShapes(),

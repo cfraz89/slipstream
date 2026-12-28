@@ -241,12 +241,16 @@ fun PadPicture(
     }
 }
 
-/** [place] of a pad alone, for beside text: lit on the pad, or the way a dial turns. */
+/** [place] of a pad alone, for beside text: lit on the pad, or an arrow round the dial the way it turns. */
 @Composable
 fun PlacePicture(shape: PadShape, places: Set<PadPlace>, place: PadPlace, colors: PadColors, modifier: Modifier = Modifier) {
     if (shape == PadShape.KNOB && place != PadPlace.MIDDLE) {
-        val arrow = remember { turnArrow(0.62f, from = -270f, sweep = 270f, head = 0.27f) }
-        Canvas(modifier) { turn(arrow, place, size.minDimension / 2, colors.lit, 0.17f) }
+        val arrow = remember { turnArrow(0.84f, from = -200f, sweep = 200f, head = 0.24f) }
+        Canvas(modifier) {
+            val radius = size.minDimension / 2
+            drawCircle(colors.body, radius * 0.56f)
+            turn(arrow, place, radius, colors.lit, 0.16f)
+        }
     } else {
         PadPicture(shape, places, setOf(place), colors, modifier, marked = false)
     }

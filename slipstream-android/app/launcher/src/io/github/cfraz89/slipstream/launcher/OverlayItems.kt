@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -291,10 +292,22 @@ private fun ModeCard(look: ItemLook.Mode, on: Boolean, modifier: Modifier, onCli
             }
         }
         if (look.mode.beside.isNotEmpty()) {
-            Text(
-                look.mode.beside.joinToString("  ·  "), Modifier.padding(top = 8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                style = flatText(16.sp, color = colors.content.copy(alpha = 0.85f)),
-            )
+            FlowRow(Modifier.padding(top = 8.dp), Arrangement.spacedBy(16.dp), Arrangement.spacedBy(2.dp), maxLines = 2) {
+                for (button in look.mode.beside) Beside(button, colors.content.copy(alpha = 0.85f))
+            }
         }
+    }
+}
+
+@Composable
+private fun Beside(button: OverlayButton, color: Color) {
+    val style = flatText(16.sp, color = color)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (button.icon != null) {
+            Icon(painterResource(button.icon), button.title, Modifier.size(20.dp), tint = color)
+        } else {
+            Text(button.title, style = flatText(16.sp, FontWeight.Bold, color), maxLines = 1)
+        }
+        Text((listOf(button.label.text) + button.label.more).joinToString(" · "), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

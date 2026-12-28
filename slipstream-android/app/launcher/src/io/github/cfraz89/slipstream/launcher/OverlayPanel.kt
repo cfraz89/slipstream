@@ -96,7 +96,6 @@ import io.github.cfraz89.slipstream.DrawableImage
 import io.github.cfraz89.slipstream.Loadable
 import io.github.cfraz89.slipstream.Loaded
 import io.github.cfraz89.slipstream.PadPicture
-import io.github.cfraz89.slipstream.PadPlace
 import io.github.cfraz89.slipstream.PadShape
 import io.github.cfraz89.slipstream.PlacePicture
 import io.github.cfraz89.slipstream.ui.R as UiR
@@ -201,7 +200,7 @@ internal fun OverlayPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
                 val row = (maxHeight / ROWS / PITCH).coerceIn(ROW_MIN, ROW_MAX)
                 Sections(place, dock.side, row, ratio, flight)
             }
-            GuideCard(Modifier.widthIn(max = LIST_MAX).graphicsLayer { alpha = entry.alpha })
+            TipCard(HomeOverlay.tip.takeIf { place.section == Section.SHORTCUTS && LauncherPreview.profile == null }, Modifier.widthIn(max = LIST_MAX).graphicsLayer { alpha = entry.alpha })
             HomeOverlay.pad?.let { Hints(it, place.section, closable, Modifier.graphicsLayer { alpha = entry.alpha }) }
         }
         val edge = when (dock.side) {
@@ -524,52 +523,38 @@ internal fun Notice(icon: Int, title: String, reason: String?, modifier: Modifie
 }
 
 @Composable
-private fun GuideCard(modifier: Modifier) {
+private fun TipCard(shown: Tip?, modifier: Modifier) {
     AnimatedContent(
-        HomeOverlay.guideStep?.takeIf { LauncherPreview.profile == null },
+        shown,
         modifier,
         transitionSpec = {
             (slideInVertically(overlayMotion.defaultSpatialSpec()) { it } + fadeIn(overlayMotion.defaultEffectsSpec())) togetherWith
                 (slideOutVertically(overlayMotion.fastSpatialSpec()) { it } + fadeOut(overlayMotion.fastEffectsSpec()))
         },
-        label = "guide",
-    ) { step ->
-        if (step == null) return@AnimatedContent
+        label = "tip",
+    ) { tip ->
+        if (tip == null) return@AnimatedContent
         val pad = HomeOverlay.pad
         Row(
             Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(28.dp)).background(Palette.tonal).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (pad != null) {
-                PadPicture(pad.shape, pad.current.labels.keys, pad.pressed(step), padColors(), Modifier.size(84.dp))
+                PadPicture(pad.shape, pad.current.labels.keys, setOfNotNull(pad.current.opener?.place), padColors(), Modifier.size(84.dp))
                 Spacer(Modifier.width(MARGIN))
             }
-            Text(guideText(step, pad), Modifier.weight(1f), style = flatText(22.sp, FontWeight.SemiBold, Palette.onTonal))
+            val text = when (tip) {
+                Tip.REOPEN -> stringResource(
+                    R.string.tip_reopen, pad?.current?.opener?.title.orEmpty(), pad?.keys?.get(OverlayKey.IN)?.title.orEmpty().lowercase(),
+                )
+                Tip.TOUCH -> stringResource(R.string.tip_touch)
+            }
+            Text(text, Modifier.weight(1f), style = flatText(22.sp, FontWeight.SemiBold, Palette.onTonal))
             Icon(
-                painterResource(UiR.drawable.ic_sl_close), stringResource(R.string.guide_skip),
-                Modifier.size(56.dp).tappable(CircleShape) { HomeOverlay.skipGuide() }.padding(16.dp), tint = Palette.onTonal,
+                painterResource(UiR.drawable.ic_sl_close), stringResource(R.string.tip_close),
+                Modifier.size(56.dp).tappable(CircleShape) { HomeOverlay.dropTip() }.padding(16.dp), tint = Palette.onTonal,
             )
         }
-    }
-}
-
-/** What [step] has the rider press. */
-private fun OverlayPad.pressed(step: GuideStep): Set<PadPlace> = when (step) {
-    GuideStep.MOVE -> listOf(keys[OverlayKey.UP], keys[OverlayKey.DOWN])
-    GuideStep.REOPEN -> listOf(current.opener)
-    else -> listOf(keys[step.key])
-}.mapNotNull { it?.place }.toSet()
-
-@Composable
-private fun guideText(step: GuideStep, pad: OverlayPad?): String {
-    val press = pad?.keys?.get(step.key)?.title.orEmpty()
-    return when (step) {
-        GuideStep.MOVE -> stringResource(if (pad?.shape == PadShape.KNOB) R.string.guide_move_dial else R.string.guide_move)
-        GuideStep.NEXT_MENU -> stringResource(R.string.guide_next_menu, press)
-        GuideStep.GO_IN -> stringResource(R.string.guide_go_in, press)
-        GuideStep.REOPEN -> stringResource(R.string.guide_reopen, pad?.current?.opener?.title.orEmpty(), pad?.keys?.get(OverlayKey.IN)?.title.orEmpty().lowercase())
-        GuideStep.GO_OUT -> stringResource(R.string.guide_go_out, press)
-        GuideStep.TOUCH -> stringResource(R.string.guide_touch)
     }
 }
 

@@ -51,6 +51,11 @@ building anything like it again.
 7. **Freeform windows only take caption bars.** On 16 and 17, a `navigationBars()` source sits on a
    freeform task but the app sees 0. Full-screen tasks do get it, which is why apps went full screen
    on 2026-12-25, with the navbar and status bar as insets.
+8. **Apps draw under a bar at the top or bottom, not at the side.** On 2026-12-28 Google Maps drew its
+   map under a bottom navbar, but stopped short of one at the side however it was given:
+   `navigationBars()` with or without `tappableElement()`, `displayCutout()` or `systemOverlays()`. It
+   ignores `systemGestures()`, so its controls slide under the bar. A `captionBar()` counts only from
+   the top. AllTrails doesn't pad for a side bar at all. So a side navbar is solid over apps.
 
 ## Why it went
 

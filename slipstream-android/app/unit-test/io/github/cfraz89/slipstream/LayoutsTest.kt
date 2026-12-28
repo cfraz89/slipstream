@@ -43,4 +43,10 @@ class LayoutsTest {
         assertEquals(DeviceButtons.Unheard, Layouts.of(device(), null, null))
         assertEquals(DeviceButtons.None, Layouts.of(device(), emptySet(), null))
     }
+
+    @Test
+    fun trackButtonsDontTellWhichPadItIs() {
+        assertEquals(listOf("cfmoto-pad", "knob", "ring"), ids(Layouts.of(device("FA90", "CFMOTO"), dial + Input.TRACKS, null)))
+        assertEquals(DeviceButtons.None, Layouts.of(device(), Input.TRACKS, null))
+    }
 }

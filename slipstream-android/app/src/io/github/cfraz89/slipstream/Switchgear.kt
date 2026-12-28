@@ -70,6 +70,8 @@ object Switchgear {
                 DeviceDisplay.key(context, KeyEvent.KEYCODE_BACK, down)
             }
             Action.VOICE -> DeviceDisplay.key(context, KeyEvent.KEYCODE_VOICE_ASSIST, down)
+            Action.PREVIOUS_TRACK -> DeviceDisplay.key(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS, down)
+            Action.NEXT_TRACK -> DeviceDisplay.key(context, KeyEvent.KEYCODE_MEDIA_NEXT, down)
             Action.OVERLAY, Action.NONE -> {}
         }
     }

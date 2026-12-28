@@ -2,5 +2,7 @@
 <resources>
     <!-- SystemUI's, for its shade, notifications and dialogs. -->
     <dimen name="blur_radius">34dp</dimen>
+    <!-- A bar's over an app: under its thickness, so the app's shapes show. -->
+    <dimen name="bar_blur_radius">8dp</dimen>
     <dimen name="status_detail_size">15sp</dimen>
 </resources>

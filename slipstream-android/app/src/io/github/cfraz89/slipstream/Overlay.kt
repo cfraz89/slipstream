@@ -13,14 +13,15 @@ import io.github.cfraz89.slipstream.launcher.AppHistory
 import io.github.cfraz89.slipstream.launcher.HomeOverlay
 import io.github.cfraz89.slipstream.launcher.LauncherPreview
 import io.github.cfraz89.slipstream.launcher.OverlayApp
+import io.github.cfraz89.slipstream.launcher.OverlayButton
 import io.github.cfraz89.slipstream.launcher.OverlayKey
 import io.github.cfraz89.slipstream.launcher.OverlayMode
 import io.github.cfraz89.slipstream.launcher.OverlayNavigation
 import io.github.cfraz89.slipstream.launcher.OverlayPad
 import io.github.cfraz89.slipstream.launcher.OverlayState
-import io.github.cfraz89.slipstream.launcher.steps
 import io.github.cfraz89.slipstream.launcher.Section
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
+import io.github.cfraz89.slipstream.launcher.tip
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
@@ -43,8 +44,7 @@ object Overlay {
     /** Open apps listed after the favourites. */
     private const val OPEN_APPS = 8
     private const val PREF_HISTORY = "app_history"
-    private const val PREF_GUIDE = "overlay_guide"
-    private const val GUIDE_DONE = "done"
+    private const val PREF_TIPPED = "overlay_tipped"
 
     /** [top] is the package showing; [recent] the display's apps, top first. */
     data class Seen(
@@ -85,11 +85,8 @@ object Overlay {
         HomeOverlay.changeMode = { Modes.choose(app, front, it) }
         HomeOverlay.snapshot = { Shell.snapshot(Taskbar.appOf(it)) }
         readControls(context)
-        val step = Profiles.global(app).getString(PREF_GUIDE, null)
-        HomeOverlay.guideStep = HomeOverlay.pad.steps.let { steps ->
-            if (step == GUIDE_DONE) null else steps.firstOrNull { it.name == step } ?: steps.firstOrNull()
-        }
-        HomeOverlay.saveGuide = { Profiles.global(app).edit().putString(PREF_GUIDE, it?.name ?: GUIDE_DONE).apply() }
+        HomeOverlay.tip = HomeOverlay.pad.tip.takeUnless { Profiles.global(app).getBoolean(PREF_TIPPED, false) }
+        HomeOverlay.tipped = { Profiles.global(app).edit().putBoolean(PREF_TIPPED, true).apply() }
         val now = look()
         // An app left on the display carries on.
         HomeOverlay.state = if (now.covered) OverlayState.Closed(SystemClock.uptimeMillis()) else OverlayState.Open()
@@ -116,7 +113,7 @@ object Overlay {
         if (address != null && Mappings.buttons(context, address) is DeviceButtons.None) return null
         val overlay = controls.overlay(mode)
         val modes = controls.modes.map { m ->
-            val beside = controls.layout.buttons.map { "${it.title}: ${controls.label(m, it).text}" }
+            val beside = controls.layout.buttons.map { OverlayButton(it.title, it.icon, controls.label(m, it)) }
             OverlayMode(m.id, m.name, controls.labels(m), beside, controls.moves(m), controls.opener(m))
         }
         return OverlayPad(
@@ -127,10 +124,10 @@ object Overlay {
         )
     }
 
-    /** The guide from its start, the next time the overlay's up. */
-    fun replayGuide(context: Context) {
-        Profiles.global(context).edit().remove(PREF_GUIDE).apply()
-        HomeOverlay.guideStep = HomeOverlay.pad.steps.firstOrNull()
+    /** Shows the tip again, the next time the overlay's up. */
+    fun replayTip(context: Context) {
+        Profiles.global(context).edit().remove(PREF_TIPPED).apply()
+        HomeOverlay.tip = HomeOverlay.pad.tip
     }
 
     private fun look() = Seen(Shell.topPackage(), Shell.coversHome(), false, Shell.recentApps())
@@ -223,7 +220,7 @@ object Overlay {
         Action.RIGHT, Action.OVERLAY -> OverlayKey.NEXT_MENU
         Action.SELECT -> OverlayKey.IN
         Action.BACK -> OverlayKey.OUT
-        Action.VOICE, Action.NONE -> null
+        Action.VOICE, Action.PREVIOUS_TRACK, Action.NEXT_TRACK, Action.NONE -> null
     }
 
     private fun startRepeating(key: OverlayKey) {

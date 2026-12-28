@@ -93,6 +93,7 @@ class MappingsTest {
         val mode = controls.modes.single()
         assertEquals("Standard", mode.name)
         assertEquals(PadPress("Press twice", PadPlace.MIDDLE, Gesture.TWICE), controls.opener(mode))
+        assertEquals(PadLabel("Select", listOf("Twice: Overlay")), controls.labels(mode)[PadPlace.MIDDLE])
         val overlay = controls.overlay(mode)
         assertEquals(Action.SELECT, overlay.action(Input.SELECT))
         assertEquals(Action.OVERLAY, overlay.doublePress[Input.SELECT])
@@ -103,6 +104,21 @@ class MappingsTest {
             ),
             Overlay.pad(context, controls, mode)!!.keys,
         )
+    }
+
+    @Test
+    fun trackButtonsSkipTracksUntilMapped() {
+        val address = "00:00:00:00:01:0D"
+        Mappings.declared(context, address, intArrayOf(23, 19, 20, 87, 88))
+        val controls = Mappings.controls(context, address)
+        val mode = controls.modes.single()
+        assertEquals(listOf(Input.VOICE, Input.PREVIOUS_TRACK, Input.NEXT_TRACK), controls.layout.buttons)
+        assertEquals(Action.NEXT_TRACK, mode.action(Input.NEXT_TRACK))
+        assertEquals(Action.NEXT_TRACK, controls.overlay(mode).action(Input.NEXT_TRACK))
+        Mappings.change(context, address, mode, mode.copy(actions = mode.actions + (Input.NEXT_TRACK to Action.NONE)))
+        val changed = Mappings.controls(context, address).modes.single()
+        assertEquals(Action.NONE, changed.action(Input.NEXT_TRACK))
+        assertEquals(Action.PREVIOUS_TRACK, changed.action(Input.PREVIOUS_TRACK))
     }
 
     @Test

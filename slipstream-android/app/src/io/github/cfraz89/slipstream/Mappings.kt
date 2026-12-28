@@ -2,24 +2,31 @@ package io.github.cfraz89.slipstream
 
 import android.content.Context
 import android.util.Log
+import androidx.annotation.DrawableRes
 import io.github.cfraz89.slipstream.launcher.Gesture
 import io.github.cfraz89.slipstream.launcher.PadPress
+import io.github.cfraz89.slipstream.ui.R as UiR
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-/** Key codes as the core reports them. */
-enum class Input(val code: Int, val title: String) {
+/** Key codes as the core reports them. [unmapped] is what one does in a mode that doesn't say. */
+enum class Input(val code: Int, val title: String, @param:DrawableRes val icon: Int? = null, val unmapped: Action = Action.NONE) {
     UP(19, "Up"),
     DOWN(20, "Down"),
     LEFT(21, "Left"),
     RIGHT(22, "Right"),
     SELECT(23, "Select"),
-    BACK(4, "Back"),
-    HOME(3, "Home"),
-    VOICE(231, "Voice");
+    BACK(4, "Back", UiR.drawable.ic_sl_nav_back),
+    HOME(3, "Home", UiR.drawable.ic_sl_home),
+    VOICE(231, "Voice", R.drawable.ic_sl_voice),
+    PREVIOUS_TRACK(88, "Previous track", R.drawable.ic_sl_skip_previous, Action.PREVIOUS_TRACK),
+    NEXT_TRACK(87, "Next track", R.drawable.ic_sl_skip_next, Action.NEXT_TRACK);
 
     companion object {
+        /** On a steering wheel or handlebar as often as by the pad, so they don't tell which pad it is. */
+        val TRACKS = setOf(PREVIOUS_TRACK, NEXT_TRACK)
+
         fun of(code: Int) = entries.firstOrNull { it.code == code }
     }
 }
@@ -36,6 +43,8 @@ enum class Action(val title: String) {
     /** Pressed again there, it goes to the next menu. */
     OVERLAY("Overlay"),
     VOICE("Voice assistant"),
+    PREVIOUS_TRACK("Previous track"),
+    NEXT_TRACK("Next track"),
     NONE("Nothing");
 
     companion object {
@@ -44,7 +53,7 @@ enum class Action(val title: String) {
     }
 }
 
-/** See [Presses]. Media keys pass through unmapped. A custom one has its built-in [base], and the [SwitchgearLayout.id] it suits; null suits any. */
+/** See [Presses]. A custom one has its built-in [base], and the [SwitchgearLayout.id] it suits; null suits any. */
 data class Mapping(
     val id: String,
     val name: String,
@@ -55,7 +64,7 @@ data class Mapping(
     val base: String? = null,
     val layout: String? = null,
 ) {
-    fun action(input: Input) = actions[input] ?: Action.NONE
+    fun action(input: Input) = actions[input] ?: input.unmapped
 
     fun suits(layout: SwitchgearLayout) = this.layout == null || this.layout == layout.id
 }

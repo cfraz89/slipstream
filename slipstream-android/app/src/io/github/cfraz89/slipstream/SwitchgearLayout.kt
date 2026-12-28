@@ -106,13 +106,13 @@ object Layouts {
         listOf(Mappings.direct, Mappings.step),
     )
 
-    /** Some report a hold as a tap, so with no other button for the overlay, pressing twice opens it too. */
+    /** Some report a hold as a tap, so with no other button for the overlay, pressing twice opens it. */
     private fun knob(inputs: Set<Input>): SwitchgearLayout {
         val alone = Input.BACK !in inputs && Input.HOME !in inputs
         return generic(
             "knob", "Dial", PadShape.KNOB, inputs,
             mapOf(PadPlace.LEFT to Input.UP, PadPlace.RIGHT to Input.DOWN, PadPlace.MIDDLE to Input.SELECT),
-            listOf(if (alone) Mappings.step.copy(doublePress = mapOf(Input.SELECT to Action.OVERLAY)) else Mappings.step),
+            listOf(if (alone) Mappings.step.copy(doublePress = Mappings.step.longPress, longPress = emptyMap()) else Mappings.step),
         )
     }
 
@@ -139,12 +139,13 @@ object Layouts {
     fun fitting(device: DeviceIdentity?, declared: Set<Input>?): List<SwitchgearLayout> {
         val exact = models.filter { device?.model?.uppercase() in it.models }
         val inputs = declared ?: exact.firstOrNull()?.declares ?: return emptyList()
-        if (inputs.isEmpty()) return exact.map { it.layout }
+        val pad = inputs - Input.VOICE - Input.TRACKS
+        if (pad.isEmpty()) return exact.map { it.layout }
         // Voice arrives as a command, so it's never declared.
         val heard = inputs + Input.VOICE
         val dial = Input.UP in inputs && Input.DOWN in inputs && Input.LEFT !in inputs && Input.RIGHT !in inputs
         val generic = if (dial) listOf(knob(heard), ring(heard)) else listOf(ring(heard))
-        val alike = models.filter { it.declares == inputs - Input.VOICE && it !in exact }
+        val alike = models.filter { it.declares == pad && it !in exact }
         val (made, others) = alike.partition { device != null && device.madeBy(it.maker) }
         return (exact + made).map { it.layout } + generic + others.map { it.layout }
     }

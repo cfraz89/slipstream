@@ -59,10 +59,10 @@ object HomeOverlay {
     /** The mode just changed to, shown for a moment. */
     var mode by shared { mutableStateOf<OverlayMode?>(null) }
 
-    var guideStep by shared { mutableStateOf<GuideStep?>(null) }
+    var tip by shared { mutableStateOf<Tip?>(null) }
 
-    /** Supplied by the app: keeps the step, null once done. */
-    @Volatile var saveGuide: (GuideStep?) -> Unit = {}
+    /** Supplied by the app: keeps that [tip] is done. */
+    @Volatile var tipped: () -> Unit = {}
 
     /** Supplied by home. */
     internal var nowPlaying by shared { mutableStateOf<NowPlaying?>(null) }
@@ -84,7 +84,7 @@ object HomeOverlay {
     fun open() {
         if (isOpen) return
         show(OverlayState.Open())
-        if (covered) guide(GuideEvent.Reopened)
+        if (covered) did(Tip.REOPEN)
     }
 
     @Synchronized
@@ -103,14 +103,13 @@ object HomeOverlay {
         val open = state as? OverlayState.Open ?: return
         val out = OverlayNavigation.press(open, key, keys(), covered, SystemClock.uptimeMillis())
         show(out.state)
-        guide(GuideEvent.Pressed(key))
         val (section, name) = out.choice ?: return
         if (section == Section.MEDIA) worked = Worked(name)
         items(section).firstOrNull { it.key.name == name }?.let { main.post(it.run) }
     }
 
     internal fun touch(section: Section) {
-        guide(GuideEvent.Touched)
+        did(Tip.TOUCH)
         show(OverlayState.Open(Place.Start(section)))
     }
 
@@ -123,18 +122,13 @@ object HomeOverlay {
         item.run()
     }
 
-    @Synchronized
-    fun guide(event: GuideEvent) {
-        val step = guideStep ?: return
-        val next = Guide.after(step, event, pad.steps)
-        if (next == step) return
-        guideStep = next
-        saveGuide(next)
+    private fun did(what: Tip) {
+        if (tip == what) dropTip()
     }
 
-    internal fun skipGuide() {
-        guideStep = null
-        saveGuide(null)
+    internal fun dropTip() {
+        tip = null
+        tipped()
     }
 
     internal fun keys() = OverlayKeys(

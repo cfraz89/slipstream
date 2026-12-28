@@ -86,7 +86,6 @@ private fun Idle(items: List<OverlayItem>, modifier: Modifier) {
         Column(Modifier.size(CONTROL_MAX)) { for (item in items) Control(item, playing = false) }
         Spacer(Modifier.height(24.dp))
         Text(stringResource(R.string.nothing_playing), style = flatText(28.sp, FontWeight.SemiBold))
-        Text(stringResource(R.string.resume_last), style = flatText(20.sp, color = Palette.textSecondary))
     }
 }
 

@@ -21,14 +21,15 @@ enum class Side {
 object HomeBars {
     /**
      * A bar in a window of its own over home and its apps, blurring what's under it; [rect] and
-     * [corner] in px. While [flattened], it fills [flat] instead, square, and opaque
-     * without blur. While [collapsed], it shrinks to [grip]. While [hidden], it's gone.
+     * [corner] in px. While [flattened], it fills [flat] instead, square, and opaque without blur
+     * or if [solid]: apps draw under the top and bottom bars, but few under one at the side. While [collapsed], it shrinks to [grip]. While [hidden], it's gone.
      */
     class Panel(
         val rect: Rect,
         val corner: Float,
         val tint: Int,
         val flat: Rect? = null,
+        val solid: Boolean = false,
         val flattened: State<Boolean> = mutableStateOf(false),
         val grip: Rect? = null,
         val collapsed: State<Boolean> = mutableStateOf(false),

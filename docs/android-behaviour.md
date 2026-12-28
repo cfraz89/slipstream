@@ -60,7 +60,7 @@ The process restart check does not exercise a phone reboot.
   dial, unless its maker's pad fits. [LayoutsTest]
 - [x] Pressing a dial with no Back or Home button twice opens the overlay, then goes to the next
   menu. A dial has only Standard, as it can't go left or right. [MappingsTest]
-- [x] Its menus are Shortcuts, All apps, Notifications, Media and, for a device with buttons,
+- [x] Its menus are Shortcuts, Apps, Notifications, Media and, for a device with buttons,
   Buttons. It always opens on Shortcuts. The next menu after the last closes it over an app, else
   they go round. [OverlayNavigationTest], [OverlayTest]
 - [x] Along its bottom is what each of the device's buttons does there. [OverlayHintTest]
@@ -82,7 +82,8 @@ The process restart check does not exercise a phone reboot.
   [NotificationGroupTest]
 - [x] Buttons shows each mode with what every button does in it, starting on one not in use.
   Choosing one goes back to the app and names the mode. [OverlayNavigationTest], [OverlayTest]
-- [x] Tips wait for what they ask, and skip what the device's buttons can't do. [GuideTest]
+- [x] Until the overlay is first opened over an app, a tip in Shortcuts says what opens it. With
+  only a touchscreen, one says where to tap, until something is. [TipTest]
 - [ ] **Device** Open, mark as read and dismiss a real conversation, and Clear all. Play, pause and
   skip in a real player, and resume it once Android has dropped it.
 - [ ] **Device** With the navbar on each edge and off, check the taskbar's icons fly to their rows
@@ -104,6 +105,8 @@ The process restart check does not exercise a phone reboot.
   Android Auto always uses the first. [MappingsTest]
 - [x] A changed built-in mode keeps its place, and resets. A custom one is offered only for the
   layout it was made for. A mapping chosen before modes comes first. [MappingsTest]
+- [x] Buttons for the next and previous track skip tracks, in the overlay too, unless a mode maps
+  them to something else. [MappingsTest]
 - [x] A release follows the mapping its press had. [PressesTest]
 - [ ] **Switchgear** On the bike, press and hold each button in both modes, in an app and in the
   overlay. Check that no key stays down, the mode shows when it changes, and the settings
@@ -121,8 +124,9 @@ The process restart check does not exercise a phone reboot.
   Right and Top stay fixed. Turning the bar off removes its strip. [HomeLayoutTest]
 - [x] The bars float over home, the status bar over the overlay too, and are flat over an app.
   [NavbarLookTest]
-- [ ] **Device** Over an app the bars show it blurred, and turn solid with battery saver on, which
-  stops the blur. Check their text still reads at a glance over a light map.
+- [ ] **Device** Over an app the bars at the top and bottom show it blurred, and turn solid with
+  battery saver on, which stops the blur. Check their text still reads at a glance over a light map.
+  One at the side is always solid, as apps leave the space under it blank.
 - [x] Apps run full screen, with system bar insets where the bars are. Before Android 14 the bars
   are drawn beside the display, and never hide. [AppInsetsTest], [NavbarTouchTest]
 - [x] The status bar spans the top, above the navbar on any edge and above apps. Each bar has
@@ -244,7 +248,6 @@ The process restart check does not exercise a phone reboot.
 [ServerStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ServerStatsTest.kt
 [StreamStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/StreamStatsTest.kt
 [DeviceChangeTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DeviceChangeTest.kt
-[GuideTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/GuideTest.kt
 [LayoutsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/LayoutsTest.kt
 [NotificationGroupTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NotificationGroupTest.kt
 [MappingsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/MappingsTest.kt
@@ -279,6 +282,7 @@ The process restart check does not exercise a phone reboot.
 [ServerTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ServerTest.kt
 [SetupTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupTest.kt
 [TaskbarTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/TaskbarTest.kt
+[TipTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/TipTest.kt
 [DeviceNoticeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeviceNoticeTest.kt
 [UpdatesInstallTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/UpdatesInstallTest.kt
 [WirelessPairingTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/WirelessPairingTest.kt

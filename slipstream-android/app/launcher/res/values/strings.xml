@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Slipstream Launcher</string>
     <string name="shortcuts">Shortcuts</string>
-    <string name="all_apps">All apps</string>
+    <string name="all_apps">Apps</string>
     <string name="notifications">Notifications</string>
     <string name="media">Media</string>
     <string name="buttons">Buttons</string>
@@ -24,7 +24,6 @@
     <string name="age_days">%1$d d</string>
 
     <string name="nothing_playing">Nothing playing</string>
-    <string name="resume_last">Play picks up the last player</string>
     <string name="playing_failed">Can\'t see what\'s playing</string>
     <string name="playing_no_access">No notification access</string>
     <string name="playing_previous">Previous track</string>
@@ -46,14 +45,8 @@
     <string name="hint_twice">×2</string>
     <string name="hint_hold">Hold</string>
 
-    <string name="guide_move">Up and down to move</string>
-    <string name="guide_move_dial">Turn to move</string>
-    <!-- These start with a press, e.g. "Middle" or "Hold middle". -->
-    <string name="guide_next_menu">%1$s for the next menu</string>
-    <string name="guide_go_in">%1$s to open</string>
-    <string name="guide_go_out">%1$s to go back to the app</string>
-    <!-- The second is lower case. -->
-    <string name="guide_reopen">%1$s in any app for this. Then %2$s for the last app</string>
-    <string name="guide_touch">Tap a menu, then an app. The navbar brings this back</string>
-    <string name="guide_skip">Skip tips</string>
+    <!-- Of presses, e.g. "Hold middle", the second lower case. -->
+    <string name="tip_reopen">%1$s in any app for this. Then %2$s for the last app</string>
+    <string name="tip_touch">Tap a menu, then an app. The navbar brings this back</string>
+    <string name="tip_close">Close the tip</string>
 </resources>

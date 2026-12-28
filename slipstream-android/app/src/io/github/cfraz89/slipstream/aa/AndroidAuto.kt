@@ -379,6 +379,8 @@ object AndroidAuto {
             Action.BACK -> KeyEvent.KEYCODE_BACK
             Action.OVERLAY -> KeyEvent.KEYCODE_HOME
             Action.VOICE -> KeyEvent.KEYCODE_SEARCH
+            Action.PREVIOUS_TRACK -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            Action.NEXT_TRACK -> KeyEvent.KEYCODE_MEDIA_NEXT
             Action.NONE -> return
         }
         s.key(mapped, down)

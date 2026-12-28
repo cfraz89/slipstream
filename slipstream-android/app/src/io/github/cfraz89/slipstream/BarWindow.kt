@@ -145,9 +145,13 @@ object BarWindow {
             val rect = Rect(it.rect).apply { offset(-view.left, -view.top) }
             val status = it.kind == Navbar.Kind.STATUS
             val look = shown.look(it.kind)
+            val flat = Navbar.strip(context, it).apply {
+                offset(-view.left, -view.top)
+                // Behind the status bar's corner, which apps leave blank too.
+                if (it.vertical) top = 0
+            }
             it.kind to HomeBars.Panel(
-                rect, if (status) 0f else Navbar.corner(it.thickness), tint,
-                Navbar.strip(context, it).apply { offset(-view.left, -view.top) }, derivedStateOf { look.value.flat },
+                rect, if (status) 0f else Navbar.corner(it.thickness), tint, flat, solid = it.vertical, derivedStateOf { look.value.flat },
                 // The status bar leaves no grip: it slides off the screen, and back with the navbar.
                 grip = if (status && collapses) Rect(rect).apply { offset(0, -rect.height()) } else grip,
                 collapsed = derivedStateOf { look.value.collapsed },
