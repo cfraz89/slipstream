@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.media.AudioFormat
 import android.media.AudioRecord
-import android.media.MediaRecorder
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.util.Log
@@ -14,20 +13,34 @@ import java.io.IOException
 import kotlin.concurrent.thread
 
 /**
- * The phone's audio output, captured as shell and streamed into a pipe as PCM16. While it
- * records, Android plays nothing on the phone. Ends when the reader closes the pipe.
+ * What the device's speakers carry, captured as shell and streamed into a pipe as PCM16. While it
+ * records, Android doesn't play that on the phone. Ends when the reader closes the pipe, or
+ * another capture starts.
  */
 object ShellAudio {
     private const val TAG = "slipstream"
     private const val SHELL = "com.android.shell"
 
-    /** Bumped for each capture, which ends the one before. */
-    @Volatile private var generation = 0
+    private var current: Capture? = null
+
+    private class Capture(private val route: MediaRoute, val record: AudioRecord) {
+        @Volatile var running = true
+            private set
+
+        @Synchronized
+        fun stop() {
+            if (!running) return
+            running = false
+            close(route)
+        }
+    }
 
     @SuppressLint("MissingPermission") // Shell holds RECORD_AUDIO and CAPTURE_AUDIO_OUTPUT.
     @Synchronized
     fun capture(context: Context, sampleRate: Int, channels: Int): ParcelFileDescriptor? {
-        val mine = ++generation
+        // Before the next route opens: what's playing when a route closes goes to the phone's speaker.
+        current?.stop()
+        current = null
         val mask = if (channels == 1) AudioFormat.CHANNEL_IN_MONO else AudioFormat.CHANNEL_IN_STEREO
         val shell = object : ContextWrapper(context) {
             override fun getPackageName() = SHELL
@@ -35,6 +48,7 @@ object ShellAudio {
             override fun getAttributionSource() =
                 AttributionSource.Builder(Process.myUid()).setPackageName(SHELL).build()
         }
+        var route: MediaRoute? = null
         var record: AudioRecord? = null
         return try {
             val minimum = AudioRecord.getMinBufferSize(sampleRate, mask, AudioFormat.ENCODING_PCM_16BIT)
@@ -44,40 +58,47 @@ object ShellAudio {
                 .setSampleRate(sampleRate)
                 .setChannelMask(mask)
                 .build()
-            val opened = AudioRecord.Builder()
-                .setContext(shell)
-                .setAudioSource(MediaRecorder.AudioSource.REMOTE_SUBMIX)
-                .setAudioFormat(format)
-                .setBufferSizeInBytes(maxOf(minimum * 2, sampleRate * channels * 2 / 5))
-                .build()
+            val routed = MediaRoute(shell, format)
+            route = routed
+            val opened = routed.record(maxOf(minimum * 2, sampleRate * channels * 2 / 5))
             record = opened
             opened.startRecording()
             check(opened.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Recording didn't start" }
             val (read, write) = ParcelFileDescriptor.createPipe()
+            val capture = Capture(routed, opened)
+            current = capture
             thread(name = "slipstream-audio", isDaemon = true) {
-                pump(opened, write, sampleRate * channels / 100 * 2, mine)
+                pump(capture, write, sampleRate * channels / 100 * 2)
             }
             Log.i(TAG, "Capturing the phone's audio output")
             read
         } catch (e: IOException) {
-            failed(record, e)
+            failed(route, record, e)
         } catch (e: RuntimeException) {
-            failed(record, e)
+            failed(route, record, e)
         }
     }
 
-    private fun failed(record: AudioRecord?, e: Exception): ParcelFileDescriptor? {
+    private fun failed(route: MediaRoute?, record: AudioRecord?, e: Exception): ParcelFileDescriptor? {
         Log.w(TAG, "Couldn't capture the phone's audio output", e)
         record?.release()
+        route?.let(::close)
         return null
     }
 
-    private fun pump(record: AudioRecord, write: ParcelFileDescriptor, chunk: Int, mine: Int) {
+    private fun close(route: MediaRoute) = try {
+        route.close()
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "Couldn't give the phone its sound back", e)
+        Unit
+    }
+
+    private fun pump(capture: Capture, write: ParcelFileDescriptor, chunk: Int) {
         val bytes = ByteArray(chunk)
         try {
             ParcelFileDescriptor.AutoCloseOutputStream(write).use { out ->
-                while (generation == mine) {
-                    val count = record.read(bytes, 0, bytes.size)
+                while (capture.running) {
+                    val count = capture.record.read(bytes, 0, bytes.size)
                     if (count < 0) {
                         Log.w(TAG, "Audio output capture failed: $count")
                         break
@@ -88,7 +109,8 @@ object ShellAudio {
         } catch (ignored: IOException) {
             // The reader closed the pipe.
         } finally {
-            record.release()
+            capture.stop()
+            capture.record.release()
             Log.i(TAG, "Audio output capture ended")
         }
     }

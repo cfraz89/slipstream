@@ -6,9 +6,12 @@ works belong in `CLAUDE.md`, not here.
 
 ## Media audio plays through the head unit (2026-12-27)
 
-Heard on a CFMOTO unit (`FA85`): the shell server records the phone's output (`REMOTE_SUBMIX`,
-which also silences the phone), and it goes to the unit as AAC-LC 44.1 kHz on `MainHighAudio`.
+Heard on a CFMOTO unit (`FA85`): the shell server records the phone's media through an
+`AudioPolicy` loopback mix, which also silences it on the phone, and it goes to the unit as AAC-LC
+on `MainHighAudio`.
 
+- Recording `REMOTE_SUBMIX` without a mix follows the phone's media volume.
+  `DEVICE_VOLUME_BEHAVIOR_FULL` on it changes nothing (Android 17).
 - The audio stream is set up **after** `RECORD`. Set up before it, the unit accepted `SETUP` and
   took RTP, but its feedback stayed at `sample_time: 0` and nothing was heard.
 - The controller takes `mainAudio`, which this unit otherwise owns, only while something plays on

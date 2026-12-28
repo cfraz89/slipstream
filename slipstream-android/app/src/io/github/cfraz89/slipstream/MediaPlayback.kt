@@ -41,11 +41,11 @@ internal class MediaPlayback(
 
     companion object {
         /** Not calls, or the phone's rings, alarms and clicks. */
-        fun carried(usage: Int) = when (usage) {
+        val CARRIED = setOf(
             AudioAttributes.USAGE_MEDIA, AudioAttributes.USAGE_GAME, AudioAttributes.USAGE_UNKNOWN,
             AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE, AudioAttributes.USAGE_ASSISTANT,
-            -> true
-            else -> false
-        }
+        )
+
+        fun carried(usage: Int) = usage in CARRIED
     }
 }

@@ -205,6 +205,8 @@ The process restart check does not exercise a phone reboot.
   rings, alarms and notifications don't. [MediaPlaybackTest]
 - [ ] **Sound on demand** With the device's radio on, play music on the phone. It moves to the
   device's speakers. Skip a track, and it stays there. Pause, and the radio is back within 10 s.
+- [x] Sound on the device ignores the phone's volume, except that media volume at 0 silences it.
+  [ShellAudioTest]
 - [ ] **Device takes the sound** With the phone's music on the device, switch to its radio. The
   music pauses, and stays paused until played again. After a short interruption it resumes.
 - [ ] **Two devices** Check each nearby device has its own button and each disabled device
@@ -213,6 +215,7 @@ The process restart check does not exercise a phone reboot.
   Check the session display turns off between connections. Repeat after a phone reboot.
 
 [AndroidAutoBlockTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/AndroidAutoBlockTest.kt
+[ShellAudioTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ShellAudioTest.kt
 [ShellBlockTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ShellBlockTest.kt
 [AttemptsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/AttemptsTest.kt
 [BlockAndroidAutoTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/BlockAndroidAutoTest.kt
