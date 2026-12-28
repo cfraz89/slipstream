@@ -154,8 +154,11 @@ The process restart check does not exercise a phone reboot.
 - [x] Updates lists every version the channel offers, newest first: Stable the stable ones, Beta the
   betas too, Dev everything. Each dev build is listed once. Only a newer build is offered as an
   update. [UpdatesListTest]
-- [x] Any build from 1000 on can be installed over any other. Older ones offer a download, as
-  Android refuses them until Slipstream is uninstalled. [UpdatesListTest]
+- [x] A version's page shows its changes, and Install unless it's the installed one. A failed check
+  says so. [VersionsScreenTest]
+- [x] Any build from 1000 on can be installed over any other, keeping settings. Older ones offer a
+  download, as Android refuses them until Slipstream is uninstalled. [UpdatesListTest],
+  [OlderBuildTest], [VersionsScreenTest]
 - [ ] **Phone** Open an older version from Updates, read its changes and install it, with and without
   Slipstream's service running. It reopens as that build with settings kept, and offers the newer one.
 - [ ] **Phone and device** Check system navigation stops growing at its maximum size and
@@ -312,4 +315,6 @@ The process restart check does not exercise a phone reboot.
 [DeviceNoticeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeviceNoticeTest.kt
 [UpdatesInstallTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/UpdatesInstallTest.kt
 [UpdatesListTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/UpdatesListTest.kt
+[VersionsScreenTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/VersionsScreenTest.kt
+[OlderBuildTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/OlderBuildTest.kt
 [WirelessPairingTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/WirelessPairingTest.kt

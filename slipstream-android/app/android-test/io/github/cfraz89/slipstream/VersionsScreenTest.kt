@@ -1,0 +1,135 @@
+package io.github.cfraz89.slipstream
+
+import android.app.Activity
+import android.content.Intent
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+
+/** Updates' versions and their pages, with releases standing in for GitHub's. */
+@RunWith(AndroidJUnit4::class)
+class VersionsScreenTest {
+    @get:Rule val screen = createEmptyComposeRule()
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val apks = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
+    private val channel = Updates.channel(context)
+    private var settings: Activity? = null
+
+    private fun release(tag: String, title: String, changes: String) = JSONObject()
+        .put("tag_name", tag)
+        .put("name", title)
+        .put("prerelease", true)
+        .put("published_at", "2026-12-01T10:00:00Z")
+        .put("body_html", "<ul><li>$changes</li></ul>")
+        .put(
+            "assets",
+            JSONArray().put(
+                JSONObject().put("name", "Slipstream.apk").put("browser_download_url", "https://127.0.0.1:${apks.localPort}/$tag.apk"),
+            ),
+        )
+
+    @After
+    fun reset() {
+        settings?.let { instrumentation.runOnMainSync { it.finish() } }
+        apks.close()
+        Updates.setChannel(context, channel)
+        Updates.page = Updates::githubPage
+        Updates.recheck()
+    }
+
+    private fun shown(text: String) = try {
+        screen.waitUntil(20_000) {
+            runCatching { screen.onNodeWithText(text, substring = true).assertExists() }.isSuccess
+        }
+    } catch (e: ComposeTimeoutException) {
+        val texts = screen.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes()
+            .map { it.config.getOrNull(SemanticsProperties.Text)?.joinToString() }
+        throw AssertionError("\"$text\" not on screen once: $texts", e)
+    }
+
+    private fun open(text: String) {
+        shown(text)
+        screen.onNodeWithText(text, substring = true).performClick()
+    }
+
+    private fun openUpdates() {
+        Updates.recheck()
+        settings = instrumentation.startActivitySync(
+            Intent(context, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        open("General")
+        open("Updates")
+        shown("Installed: ")
+        screen.onNodeWithText("Dev").performClick()
+    }
+
+    private fun openUpdatesWithVersions() {
+        val installed = "Slipstream ${Updates.installed(context)} (build ${Updates.build(context)})"
+        Updates.page = {
+            listOf(
+                release("slipstream-dev-1", installed, "This one"),
+                release("slipstream-dev-1000", "Slipstream 0.0.2-dev (build 1000)", "Quicker joins"),
+                release("slipstream-v0.0.1", "Slipstream 0.0.1", "First release"),
+            )
+        }
+        openUpdates()
+    }
+
+    @Test
+    fun anOlderBuildShowsItsChangesAndInstalls() {
+        openUpdatesWithVersions()
+        open("v0.0.2-dev · build 1000")
+        shown("Quicker joins")
+        screen.onNodeWithText("Download").assertDoesNotExist()
+        apks.soTimeout = 20_000
+        screen.onNodeWithText("Install").performClick()
+        // Fails the download, which returns to idle.
+        apks.accept().close()
+        shown("Install")
+    }
+
+    @Test
+    fun aVersionAndroidWouldRefuseOffersADownload() {
+        openUpdatesWithVersions()
+        open("v0.0.1")
+        shown("First release")
+        shown("Uninstall Slipstream first")
+        screen.onNodeWithText("Download").assertExists()
+        screen.onNodeWithText("Install").assertDoesNotExist()
+    }
+
+    @Test
+    fun theInstalledVersionSaysSo() {
+        openUpdatesWithVersions()
+        shown("v0.0.2-dev")
+        screen.onNodeWithText("Installed").performClick()
+        shown("This one")
+        screen.onNodeWithText("Installed").assertExists()
+        screen.onNodeWithText("Install").assertDoesNotExist()
+    }
+
+    @Test
+    fun aFailedCheckSaysSo() {
+        Updates.page = { throw IOException("test") }
+        openUpdates()
+        shown("Couldn't check")
+        screen.onNodeWithText("Up to date").assertDoesNotExist()
+    }
+}

@@ -144,7 +144,7 @@ _gradle +tasks:
     mkdir -p ~/.gradle ~/.cargo
     podman run --rm --userns=keep-id --security-opt label=disable \
         -v {{justfile_directory()}}:/src -w /src/slipstream-android \
-        -v ~/.gradle:/gradle -e GRADLE_USER_HOME=/gradle -v ~/.cargo:/cargo -e CARGO_HOME=/cargo \
+        -v ~/.gradle:/gradle -e GRADLE_USER_HOME=/gradle -e ANDROID_USER_HOME=/gradle/android -v ~/.cargo:/cargo -e CARGO_HOME=/cargo \
         $([ -d $keys ] && echo "-v $keys:/keys:ro -e SLIPSTREAM_KEYS=/keys") -e SENTRY_DSN -e SLIPSTREAM_BUILD -e SLIPSTREAM_VERSION \
         -e GITHUB_SHA="$(git rev-parse HEAD)" \
         localhost/slipstream-android-build gradle --no-daemon -q {{tasks}}
@@ -166,12 +166,22 @@ slipstream: (_gradle ":slipstream:assembleRelease")
 # Slipstream's JVM unit tests (slipstream-android/app/unit-test); reports in target/gradle/slipstream/reports/tests.
 slipstream-unit-test: (_gradle ":slipstream:testDebugUnitTest")
 
+# A build for OlderBuildTest to go back to.
+[private]
+[script('bash')]
+_slipstream-older:
+    set -euo pipefail
+    SLIPSTREAM_BUILD=1 SLIPSTREAM_VERSION=0.0.1-older just _gradle -Pemulator :slipstream:assembleDebug
+    apks=target/gradle/slipstream/outputs/apk
+    mkdir -p $apks/older
+    cp $apks/debug/slipstream-debug.apk $apks/older/slipstream-older.apk
+
 # slipstream-android/emulator-tests on emulator-5560, booted for the run unless already up. Takes
 # suites (scenarios, app), scenario classes (SetupTest, ServerTest#clearedServerRefused) or app
 # classes (app:DockTest); all by default. adb gets its own server port, clear of other versions'.
 # API picks the image (36 by default; 37.2 is Android 17).
 [script('bash')]
-slipstream-emulator-test *suites: (_gradle "-Pemulator" ":slipstream:assembleDebug" ":slipstream:assembleDebugAndroidTest" ":scenarios:assembleDebug")
+slipstream-emulator-test *suites: _slipstream-older (_gradle "-Pemulator" ":slipstream:assembleDebug" ":slipstream:assembleDebugAndroidTest" ":scenarios:assembleDebug")
     set -euo pipefail
     export ANDROID_HOME=${ANDROID_HOME:-$HOME/Android/Sdk} ANDROID_ADB_SERVER_PORT=5038
     export ANDROID_SERIAL=emulator-5560 ADB=$ANDROID_HOME/platform-tools/adb
@@ -181,6 +191,7 @@ slipstream-emulator-test *suites: (_gradle "-Pemulator" ":slipstream:assembleDeb
         trap '"$ADB" emu kill >/dev/null 2>&1' EXIT
     fi
     $tests/run.sh target/gradle/slipstream/outputs/apk/debug/slipstream-debug.apk \
+        target/gradle/slipstream/outputs/apk/older/slipstream-older.apk \
         target/gradle/slipstream/outputs/apk/androidTest/debug/slipstream-debug-androidTest.apk \
         target/gradle/scenarios/outputs/apk/debug/scenarios-debug.apk {{suites}}
 

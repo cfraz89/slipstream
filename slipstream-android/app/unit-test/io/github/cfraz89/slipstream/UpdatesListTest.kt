@@ -77,6 +77,26 @@ class UpdatesListTest {
         assertTrue(Updates.releases(listOf(json("slipstream-v1.0", "Slipstream 1.0", 1, asset = "notes.txt"))).isEmpty())
     }
 
+    /** The pages asked for to read [total] releases. */
+    private fun paged(total: Int): List<Int> {
+        val asked = mutableListOf<Int>()
+        val all = List(total) { JSONObject().put("id", it) }
+        val got = Updates.everyPage { number ->
+            asked += number
+            all.drop((number - 1) * Updates.PAGE).take(Updates.PAGE)
+        }
+        assertEquals(all, got)
+        return asked
+    }
+
+    @Test
+    fun everyPageIsRead() {
+        assertEquals(listOf(1), paged(0))
+        assertEquals(listOf(1), paged(20))
+        assertEquals(listOf(1, 2, 3), paged(250))
+        assertEquals("a full last page", listOf(1, 2, 3), paged(200))
+    }
+
     @Test
     fun onlyANewerBuildIsAnUpdate() {
         assertEquals("slipstream-dev-1012", releases.on(Channel.DEV).newerThan(1011)?.tag)

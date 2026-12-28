@@ -30,7 +30,7 @@ object Updates {
     /** Release titles: "Slipstream <version> (build <n>)", or without a build before there were any. */
     private val TITLE = Regex("""^Slipstream (\S+)(?: \(build (\d+)\))?$""")
     /** GitHub's most per request. */
-    private const val PAGE = 100
+    const val PAGE = 100
     private const val CHECK_MS = 6 * 60 * 60 * 1000L
     private const val TIMEOUT_MS = 15_000
     private const val CHANNEL = "update_channel"
@@ -181,14 +181,7 @@ object Updates {
 
     /** Every release on GitHub; throws where they can't be read. */
     private fun fetch(): List<Release> = try {
-        val pages = generateSequence(1) { it + 1 }.map(::page)
-        val json = buildList {
-            for (page in pages) {
-                addAll(page)
-                if (page.size < PAGE) break
-            }
-        }
-        releases(json)
+        releases(everyPage(page))
     } catch (e: IOException) {
         Log.w(TAG, "No release info", e)
         throw e
@@ -197,7 +190,19 @@ object Updates {
         throw e
     }
 
-    private fun page(number: Int): List<JSONObject> {
+    /** [page]s from 1 to the first that isn't full. */
+    fun everyPage(page: (Int) -> List<JSONObject>): List<JSONObject> = buildList {
+        var number = 1
+        do {
+            val got = page(number++)
+            addAll(got)
+        } while (got.size == PAGE)
+    }
+
+    /** A page of GitHub's releases, by number; tests stand in for it. */
+    @Volatile var page: (Int) -> List<JSONObject> = ::githubPage
+
+    fun githubPage(number: Int): List<JSONObject> {
         val url = URL("https://api.github.com/repos/$REPO/releases?per_page=$PAGE&page=$number")
         val connection = url.openConnection() as HttpURLConnection
         connection.connectTimeout = TIMEOUT_MS
