@@ -17,12 +17,15 @@ internal class MediaPlayback(
     private val audio = context.getSystemService(AudioManager::class.java)
 
     private val callback = object : AudioManager.AudioPlaybackCallback() {
-        override fun onPlaybackConfigChanged(configs: List<AudioPlaybackConfiguration>) = report(configs)
+        override fun onPlaybackConfigChanged(configs: List<AudioPlaybackConfiguration>) =
+            changed(carried(configs))
     }
+
+    val playing get() = carried(audio.activePlaybackConfigurations)
 
     fun start() {
         audio.registerAudioPlaybackCallback(callback, handler)
-        report(audio.activePlaybackConfigurations)
+        changed(playing)
     }
 
     fun stop() = audio.unregisterAudioPlaybackCallback(callback)
@@ -36,8 +39,8 @@ internal class MediaPlayback(
         }
     }
 
-    private fun report(configs: List<AudioPlaybackConfiguration>) =
-        changed(configs.any { carried(it.audioAttributes.usage) })
+    private fun carried(configs: List<AudioPlaybackConfiguration>) =
+        configs.any { carried(it.audioAttributes.usage) }
 
     companion object {
         /** Not calls, or the phone's rings, alarms and clicks. */

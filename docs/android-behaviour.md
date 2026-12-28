@@ -207,6 +207,8 @@ The process restart check does not exercise a phone reboot.
   device's speakers. Skip a track, and it stays there. Pause, and the radio is back within 10 s.
 - [x] Sound on the device ignores the phone's volume, except that media volume at 0 silences it.
   [ShellAudioTest]
+- [ ] **Sound at disconnect** Disconnect with the phone's music on the device. The music pauses, with
+  nothing heard from the phone. Repeat with it on a Bluetooth headset, and it plays on.
 - [ ] **Device takes the sound** With the phone's music on the device, switch to its radio. The
   music pauses, and stays paused until played again. After a short interruption it resumes.
 - [ ] **Two devices** Check each nearby device has its own button and each disabled device

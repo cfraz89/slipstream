@@ -332,6 +332,7 @@ class Session(
         streaming(false)
         status("Session ended")
         val cleanup = Runnable {
+            if (audioCapture != null && playback.playing) playback.press(play = false)
             playback.stop()
             stopAudioCapture()
             if (current === this) current = null

@@ -21,6 +21,9 @@ object ShellAudio {
     private const val TAG = "slipstream"
     private const val SHELL = "com.android.shell"
 
+    /** For a player to pause before the phone's speaker has its sound back. */
+    private const val PAUSE_MS = 1000L
+
     private var current: Capture? = null
 
     private class Capture(private val route: MediaRoute, val record: AudioRecord) {
@@ -107,7 +110,8 @@ object ShellAudio {
                 }
             }
         } catch (ignored: IOException) {
-            // The reader closed the pipe.
+            // The reader closed the pipe, having asked the player to pause.
+            if (capture.running) Thread.sleep(PAUSE_MS)
         } finally {
             capture.stop()
             capture.record.release()
