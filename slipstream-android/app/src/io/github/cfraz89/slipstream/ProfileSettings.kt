@@ -170,6 +170,7 @@ fun DeviceSettings(
                 trailingContent = { RowSwitch(device.enabled) },
                 shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(),
             ) { Text("Enabled") }
+            SupportsAndroidAutoRow(context, device, onChange)
         }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -247,6 +248,22 @@ fun DeviceSettings(
             SwitchgearRow(context, device)
         }
     }
+}
+
+/** As detected until the user sets it. */
+@Composable
+private fun SupportsAndroidAutoRow(context: Context, device: KnownDevice, onChange: () -> Unit) {
+    val takes = remember(device) { Bluetooth.takesAndroidAuto(context, device.address) }
+    ListItem(
+        checked = takes == TakesAndroidAuto.YES,
+        onCheckedChange = {
+            Devices.setAndroidAuto(context, device.address, device.name, it)
+            onChange()
+        },
+        supportingContent = if (takes == TakesAndroidAuto.UNKNOWN) ({ Text("Not detected yet") }) else null,
+        trailingContent = { RowSwitch(takes == TakesAndroidAuto.YES) },
+        shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(),
+    ) { Text("Supports Android Auto") }
 }
 
 /** For a phone that can't block only wireless Android Auto. */

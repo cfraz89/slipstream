@@ -162,6 +162,9 @@ The process restart check does not exercise a phone reboot.
   listens in Slipstream mode, as it takes a device the moment it links. That holds after Android
   resets its permissions, and ends as soon as Slipstream is disabled, or a minute after it dies or is
   uninstalled. With no such device Android Auto isn't touched. [TurnTest], [BlockAndroidAutoTest]
+- [x] Supports Android Auto, on each device's page, shows what was detected, or that nothing has been
+  yet. Setting it replaces that, and detection never changes it back. Off, an enabled device doesn't
+  need the block, and a disabled one isn't left to Android Auto. [DeviceAndroidAutoTest], [TurnTest]
 - [x] It's another device's turn once one links that isn't enabled and takes Android Auto, or is
   listed and may. An enabled device or one being paired comes first, a session isn't interrupted, and
   an intercom changes nothing. [TurnTest]
@@ -233,6 +236,7 @@ The process restart check does not exercise a phone reboot.
 [HoldStoreTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldStoreTest.kt
 [HoldTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldTest.kt
 [TurnTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/TurnTest.kt
+[DeviceAndroidAutoTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeviceAndroidAutoTest.kt
 [HomeKeysTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/HomeKeysTest.kt
 [HomeLayoutTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeLayoutTest.kt
 [HomeNavigationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeNavigationTest.kt

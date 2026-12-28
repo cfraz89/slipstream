@@ -10,9 +10,10 @@ enum class TakesAndroidAuto {
     ;
 
     companion object {
-        /** [seen] taking it before, or by the [services] it lists, which can be none. */
-        fun of(seen: Boolean, services: Collection<UUID>) = when {
-            seen || Bluetooth.ANDROID_AUTO in services -> YES
+        /** [KnownDevice.androidAuto] as [known], else by the [services] it lists, which can be none. */
+        fun of(known: Boolean?, services: Collection<UUID>) = when {
+            known != null -> if (known) YES else NO
+            Bluetooth.ANDROID_AUTO in services -> YES
             Bluetooth.IAP_ACCESSORY in services -> NO
             else -> UNKNOWN
         }

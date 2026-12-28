@@ -10,8 +10,8 @@ import org.junit.Test
 class TurnTest {
     private val handsFree = UUID.fromString("0000111e-0000-1000-8000-00805f9b34fb")
 
-    private fun device(name: String, enabled: Boolean?, vararg services: UUID, seen: Boolean = false) =
-        InRange(name, Standing.of(enabled, services.toList()), TakesAndroidAuto.of(seen, services.toList()))
+    private fun device(name: String, enabled: Boolean?, vararg services: UUID, takes: Boolean? = null) =
+        InRange(name, Standing.of(enabled, services.toList()), TakesAndroidAuto.of(takes, services.toList()))
 
     private val bike = device("bike", true, Bluetooth.IAP_ACCESSORY, Bluetooth.ANDROID_AUTO)
     private val car = device("car", false, Bluetooth.IAP_ACCESSORY, Bluetooth.ANDROID_AUTO)
@@ -26,18 +26,24 @@ class TurnTest {
         Turn.AndroidAuto(device.address, device.takes, linked, projecting)
 
     @Test
-    fun aDeviceTakesAndroidAutoIfSeenToOrListed() {
+    fun aDeviceTakesAndroidAutoIfKnownToOrListed() {
         assertEquals(TakesAndroidAuto.YES, TakesAndroidAuto.of(true, emptyList()))
-        assertEquals(TakesAndroidAuto.YES, TakesAndroidAuto.of(false, listOf(Bluetooth.ANDROID_AUTO)))
+        assertEquals(TakesAndroidAuto.YES, TakesAndroidAuto.of(null, listOf(Bluetooth.ANDROID_AUTO)))
         assertEquals(TakesAndroidAuto.YES, TakesAndroidAuto.of(true, listOf(Bluetooth.IAP_ACCESSORY)))
-        assertEquals(TakesAndroidAuto.NO, TakesAndroidAuto.of(false, listOf(Bluetooth.IAP_ACCESSORY)))
+        assertEquals(TakesAndroidAuto.NO, TakesAndroidAuto.of(null, listOf(Bluetooth.IAP_ACCESSORY)))
+    }
+
+    @Test
+    fun theUsersNoOutranksWhatItLists() {
+        assertEquals(TakesAndroidAuto.NO, TakesAndroidAuto.of(false, listOf(Bluetooth.ANDROID_AUTO)))
+        assertEquals(TakesAndroidAuto.NO, TakesAndroidAuto.of(false, emptyList()))
     }
 
     /** Some answer SDP with nothing, or leave CarPlay out. */
     @Test
     fun unlistedServicesLeaveItUnknown() {
-        assertEquals(TakesAndroidAuto.UNKNOWN, TakesAndroidAuto.of(false, emptyList()))
-        assertEquals(TakesAndroidAuto.UNKNOWN, TakesAndroidAuto.of(false, listOf(handsFree)))
+        assertEquals(TakesAndroidAuto.UNKNOWN, TakesAndroidAuto.of(null, emptyList()))
+        assertEquals(TakesAndroidAuto.UNKNOWN, TakesAndroidAuto.of(null, listOf(handsFree)))
     }
 
     @Test
