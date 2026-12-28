@@ -10,9 +10,12 @@ import io.github.cfraz89.slipstream.hidden.Hidden
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Tells [listener] the [top] app, at first and as it changes, until [stop] or its process dies. In the shell server. */
-class TopWatch(private val worker: Executor, private val top: () -> String?, private val listener: ITopListener) {
-    private var told: String? = null
+/**
+ * [read]s the display as its tasks change, on [worker], telling [listener] what's new until [stop]
+ * or its process dies. In the shell server.
+ */
+class SeenWatch(private val worker: Executor, private val read: () -> Seen, private val listener: ISeenListener) {
+    private var told: Seen? = null
     private val due = AtomicBoolean()
     @Volatile private var stopped = false
 
@@ -39,19 +42,21 @@ class TopWatch(private val worker: Executor, private val top: () -> String?, pri
         ActivityTaskManager.getService().unregisterTaskStackListener(events)
     }
 
-    private fun look() {
+    fun look() {
         if (due.getAndSet(true)) return
         worker.execute {
             due.set(false)
             if (stopped) return@execute
-            val app = top()
-            if (app == told) return@execute
-            told = app
             try {
-                listener.topChanged(app)
+                val seen = read()
+                if (seen == told) return@execute
+                told = seen
+                listener.seen(seen.top, seen.covered, seen.immersive, seen.recent.toTypedArray())
             } catch (e: RemoteException) {
-                Log.i("slipstream", "The top app's listener is gone: ${e.message}")
+                Log.i("slipstream", "The display's listener is gone: ${e.message}")
                 stop()
+            } catch (e: RuntimeException) {
+                Log.w("slipstream", "Couldn't read what's on the display", e)
             }
         }
     }

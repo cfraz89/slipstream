@@ -180,7 +180,7 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
     private fun watchApp() {
         appWatch?.cancel()
         appWatch = lifecycleScope.launch {
-            snapshotFlow { Shell.topApp }.dropWhile { it == null }.collectLatest { top ->
+            snapshotFlow { Shell.seen?.top }.dropWhile { it == null }.collectLatest { top ->
                 if (top != null) return@collectLatest
                 delay(GONE_MS)
                 finish()

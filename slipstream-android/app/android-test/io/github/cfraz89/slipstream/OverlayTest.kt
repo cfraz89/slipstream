@@ -75,7 +75,7 @@ class OverlayTest {
         openFirstFavourite()
         home.waitFor("$APP filling the display") { home.bounds(APP) == whole }
         home.waitFor("the overlay's window to go") { !home.showsAt(whole) }
-        val recent = Shell.recentApps()
+        val recent = Overlay.seen.recent
         assertTrue(APP in recent)
         assertFalse(APP_ID in recent)
     }
@@ -87,7 +87,7 @@ class OverlayTest {
             press(KEYCODE_HOME)
             awaitPlace("the overlay") { it == Place.Start(Section.SHORTCUTS) }
             home.waitFor("the overlay's window") { home.showsAt(whole) }
-            assertTrue("$APP left", Shell.coversHome())
+            assertTrue("$APP left", Overlay.seen.covered)
             press(close)
             awaitApp(APP)
         }
@@ -128,7 +128,7 @@ class OverlayTest {
     @Test
     fun itReturnsWhenTheAppCloses() {
         openFirstFavourite()
-        for (app in Shell.recentApps()) home.sh("am force-stop $app")
+        for (app in Overlay.seen.recent) home.sh("am force-stop $app")
         home.waitFor("the overlay") { HomeOverlay.isOpen }
     }
 

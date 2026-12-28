@@ -196,7 +196,8 @@ The process restart check does not exercise a phone reboot.
   it awake. [PhoneRemoteTest]
 - [x] Loading, failure and a loaded value are distinct. A pending setup check shows as loading.
   Stale results cannot overwrite a newer request. [HomeStateTest], [LoadableTest], [RefreshedTest]
-- [x] The remote and a preview follow which app is on the device's display. [TopAppTest]
+- [x] The overlay, bars and a preview follow the apps on the device's display as they open, close
+  and hide the bars. Closed with no app behind, the overlay returns. [SeenWatchTest], [SeenTest]
 - [x] Updates report download progress, ignore duplicate requests and return to idle after
   failure or installation. [UpdatesInstallTest]
 - [ ] **Phone and device** Check system navigation stops growing at its maximum size and
@@ -327,7 +328,8 @@ The process restart check does not exercise a phone reboot.
 [SetupTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupTest.kt
 [SetupIssueTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SetupIssueTest.kt
 [SetupWatchTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupWatchTest.kt
-[TopAppTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/TopAppTest.kt
+[SeenTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SeenTest.kt
+[SeenWatchTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/SeenWatchTest.kt
 [TaskbarTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/TaskbarTest.kt
 [DeviceNoticeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeviceNoticeTest.kt
 [UpdatesInstallTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/UpdatesInstallTest.kt

@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import io.github.cfraz89.slipstream.launcher.AppHistory
 import io.github.cfraz89.slipstream.launcher.HomeOverlay
 import io.github.cfraz89.slipstream.launcher.LauncherPreview
@@ -21,19 +22,27 @@ import io.github.cfraz89.slipstream.launcher.OverlayPad
 import io.github.cfraz89.slipstream.launcher.OverlayState
 import io.github.cfraz89.slipstream.launcher.Section
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
-import java.util.concurrent.Executors
-import java.util.concurrent.RejectedExecutionException
-import java.util.concurrent.ScheduledExecutorService
-import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.thread
 
 /** Feeds [HomeOverlay] what's on the device's display, and the keys meant for it. */
 object Overlay {
     private const val TAG = "slipstream"
-    /** Apps open and close without telling us. */
-    private const val POLL_MS = 1_000L
-    /** For a switch to show. */
-    private const val SWITCH_MS = 300L
+    /** For the server's first word of the display. */
+    private const val SEEN_WAIT_MS = 3_000L
     /** As Android repeats a held key, but slower, for a list. */
     private const val REPEAT_AFTER_MS = 400L
     private const val REPEAT_MS = 110L
@@ -44,17 +53,7 @@ object Overlay {
     private const val OPEN_APPS = 8
     private const val PREF_HISTORY = "app_history"
 
-    /** [top] is the package showing; [recent] the display's apps, top first. */
-    data class Seen(
-        val top: String? = null,
-        val covered: Boolean = false,
-        val immersive: Boolean = false,
-        val recent: List<String> = emptyList(),
-    ) {
-        /** The app over the wallpaper. */
-        val front get() = recent.firstOrNull().takeIf { covered }
-    }
-
+    /** [Shell.seen], once the apps in it are loaded. */
     var seen by shared { mutableStateOf(Seen()) }
         private set
 
@@ -65,7 +64,6 @@ object Overlay {
     val isOpen get() = HomeOverlay.isOpen
 
     private val main = Handler(Looper.getMainLooper())
-    @Volatile private var poller: ScheduledExecutorService? = null
     /** Keys the overlay took, whose releases are its too. */
     private val held = mutableSetOf<Action>()
     private var repeat: Runnable? = null
@@ -83,20 +81,39 @@ object Overlay {
         HomeOverlay.changeMode = { Modes.choose(app, front, it) }
         HomeOverlay.snapshot = { Shell.snapshot(Taskbar.appOf(it)) }
         readControls(context)
-        val now = look()
+        val display = snapshotFlow { Shell.seen }.filterNotNull()
+        val now = runBlocking { withTimeoutOrNull(SEEN_WAIT_MS) { display.first() } } ?: Seen()
         update(context, Seen(), now)
         // An app left on the display carries on, but one started again may come up blank.
         val carriesOn = now.covered && !Shell.appEnded()
         HomeOverlay.state = if (carriesOn) OverlayState.Closed(SystemClock.uptimeMillis()) else OverlayState.Open()
-        val polls = Executors.newSingleThreadScheduledExecutor { Thread(it, "slipstream-overlay") }
-        poller?.shutdownNow()
-        poller = polls
-        polls.scheduleWithFixedDelay({ poll(context) }, POLL_MS, POLL_MS, TimeUnit.MILLISECONDS)
-        return Runnable {
-            polls.shutdownNow()
-            if (poller === polls) poller = null
+        val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1))
+        scope.launch {
+            combine(display, favouritesChanged()) { seen, _ -> seen }.collect {
+                try {
+                    update(context, seen, it)
+                } catch (e: RuntimeException) {
+                    Log.w(TAG, "Couldn't show what's on the display", e)
+                }
+            }
         }
+        scope.launch {
+            snapshotFlow { HomeOverlay.state to seen.covered }.collectLatest { (state, covered) ->
+                if (state !is OverlayState.Closed || covered) return@collectLatest
+                delay(state.since + OverlayNavigation.SETTLE_MS - SystemClock.uptimeMillis())
+                settle(was = false, covered = false)
+            }
+        }
+        return Runnable { scope.cancel() }
     }
+
+    /** At first and at each change. */
+    private fun favouritesChanged() = callbackFlow {
+        val changed: () -> Unit = { trySend(Unit) }
+        ShortcutStore.listeners += changed
+        send(Unit)
+        awaitClose { ShortcutStore.listeners -= changed }
+    }.conflate()
 
     /** The device's buttons; again when settings change them. */
     fun readControls(context: Context) {
@@ -121,15 +138,8 @@ object Overlay {
         )
     }
 
-    private fun look() = Seen(Shell.topPackage(), Shell.coversHome(), false, Shell.recentApps())
-        .let { it.copy(immersive = it.top in Shell.immersiveApps()) }
-
-    private fun poll(context: Context) {
-        try {
-            update(context, seen, look())
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "Couldn't read what's on the display", e)
-        }
+    private fun settle(was: Boolean, covered: Boolean) = synchronized(HomeOverlay) {
+        HomeOverlay.state = OverlayNavigation.settle(HomeOverlay.state, was, covered, SystemClock.uptimeMillis())
     }
 
     private fun update(context: Context, before: Seen, now: Seen) {
@@ -145,10 +155,7 @@ object Overlay {
         HomeOverlay.apps = apps
         HomeOverlay.previous = entries.firstOrNull { Taskbar.appOf(it) == previous }
         HomeOverlay.covered = now.covered
-        synchronized(HomeOverlay) {
-            val same = before.covered && before.front == front
-            HomeOverlay.state = OverlayNavigation.settle(HomeOverlay.state, same, now.covered, SystemClock.uptimeMillis())
-        }
+        settle(was = before.covered && before.front == front, now.covered)
         if (front != before.front) Modes.entered(context, front)
         favourites = pinned
     }
@@ -163,14 +170,6 @@ object Overlay {
         val now = AppHistory.visited(history(context), app)
         history = now
         Profiles.global(context).edit().putString(PREF_HISTORY, now.joinToString("\n")).apply()
-    }
-
-    /** Shows a switch without waiting for the next poll. */
-    fun refreshSoon(context: Context) {
-        try {
-            poller?.schedule({ poll(context) }, SWITCH_MS, TimeUnit.MILLISECONDS)
-        } catch (ignored: RejectedExecutionException) {
-        }
     }
 
     fun open(context: Context) {

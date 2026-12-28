@@ -99,6 +99,9 @@ interface WindowContainerTransaction {
     }
 }
 
+/** A [RootTaskInfo.topActivityType]. */
+const val ACTIVITY_TYPE_STANDARD = 1
+
 interface RootTaskInfo {
     /** A WindowContainerToken. */
     val token: Any

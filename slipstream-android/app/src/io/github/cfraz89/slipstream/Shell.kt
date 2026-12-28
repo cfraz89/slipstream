@@ -27,29 +27,29 @@ object Shell {
     @Volatile var displayId: Int? = null
         private set
 
-    /** On the display. Null without one, or with nothing left on it. */
-    var topApp by shared { mutableStateOf<String?>(null) }
+    /** On the display. Null without one, or before the server has said. */
+    var seen by shared { mutableStateOf<Seen?>(null) }
         private set
 
-    @Volatile private var topListener: TopListener? = null
+    @Volatile private var seenListener: SeenListener? = null
 
-    private class TopListener : ITopListener.Stub() {
-        override fun topChanged(app: String?) {
+    private class SeenListener : ISeenListener.Stub() {
+        override fun seen(top: String?, covered: Boolean, immersive: Boolean, recent: Array<String>) {
             // A call may be on its way as the display closes.
-            synchronized(Shell) { if (topListener === this) topApp = app }
+            synchronized(Shell) { if (seenListener === this) seen = Seen(top, covered, immersive, recent.toList()) }
         }
     }
 
-    private fun watchTop(service: IDisplayService, on: Boolean) {
-        val listener = if (on) TopListener() else null
+    private fun watchSeen(service: IDisplayService, on: Boolean) {
+        val listener = if (on) SeenListener() else null
         synchronized(this) {
-            topListener = listener
-            topApp = null
+            seenListener = listener
+            seen = null
         }
         try {
-            service.watchTop(listener)
+            service.watchSeen(listener)
         } catch (e: RemoteException) {
-            Log.i(TAG, "No server to say what's on top: ${e.message}")
+            Log.i(TAG, "No server to say what's on the display: ${e.message}")
         }
     }
 
@@ -63,12 +63,6 @@ object Shell {
             active?.setApps(within, home.flattenToString(), yields)
         } catch (ignored: RemoteException) {
         }
-    }
-
-    fun immersiveApps(): Set<String> = try {
-        active?.immersiveApps()?.toSet().orEmpty()
-    } catch (e: RemoteException) {
-        emptySet()
     }
 
     /** The server's part of a stream's log line; null without a display. */
@@ -118,11 +112,11 @@ object Shell {
             }
             displayId = id
             active = s
-            watchTop(s, true)
+            watchSeen(s, true)
             Runnable {
                 active = null
                 displayId = null
-                watchTop(s, false)
+                watchSeen(s, false)
                 try {
                     s.detach()
                 } catch (ignored: RemoteException) {
@@ -143,11 +137,11 @@ object Shell {
             s.launchExitingOnBack(app)
             displayId = id
             active = s
-            watchTop(s, true)
+            watchSeen(s, true)
             Runnable {
                 active = null
                 displayId = null
-                watchTop(s, false)
+                watchSeen(s, false)
                 try {
                     s.release()
                 } catch (ignored: RemoteException) {
@@ -157,18 +151,6 @@ object Shell {
             Log.w(TAG, "Display service failed", e)
             null
         }
-    }
-
-    fun topPackage(): String? = try {
-        active?.topPackage()
-    } catch (e: RemoteException) {
-        null
-    }
-
-    fun coversHome(): Boolean = try {
-        active?.coversHome() == true
-    } catch (e: RemoteException) {
-        false
     }
 
     fun appEnded(): Boolean = try {
@@ -182,13 +164,6 @@ object Shell {
             active?.launch(component)
         } catch (ignored: RemoteException) {
         }
-    }
-
-    /** Blocks. */
-    fun recentApps(): List<String> = try {
-        active?.recentApps()?.toList().orEmpty()
-    } catch (e: RemoteException) {
-        emptyList()
     }
 
     /** How [pkg] last looked on the display, if it's there and allows it. Blocks. */

@@ -18,6 +18,7 @@ import android.hardware.HardwareBuffer
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.view.Display
+import io.github.cfraz89.slipstream.hidden.ACTIVITY_TYPE_STANDARD
 import io.github.cfraz89.slipstream.hidden.ActivityManager
 import io.github.cfraz89.slipstream.hidden.ActivityTaskManager
 import io.github.cfraz89.slipstream.hidden.ActivityThread
@@ -101,13 +102,11 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         const val PRIMARY_POLL_MS = 500L
         const val WIFI_ON_MS = 5_000L
         const val ASSISTANT_WAIT_MS = 3_000L
-        const val INSET_MS = 250L
         /** So an app that won't stay open isn't started over and over. */
         const val REOPEN_MS = 5_000L
         const val IMMERSIVE_MS = 1_000L
         /** "Window{hash u0 pkg/activity}". */
         val WINDOW_PACKAGE = Regex("""Window\{\w+ u\d+ ([\w.]+)/""")
-        const val ACTIVITY_TYPE_STANDARD = 1
         const val DEVICE_DROP_MS = 10_000L
         /** Lets the device reconnect first, as it would on its own. */
         const val DEVICE_SETTLE_MS = 2_000L
@@ -421,7 +420,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     private class Bars(val home: String, val frames: Map<Int, Rect>, val yields: Boolean)
 
     @Volatile private var bars: Bars? = null
-    private var insetting: ScheduledFuture<*>? = null
     /** Packages whose windows hide the system bars. */
     @Volatile private var immersive: Set<String> = emptySet()
     private var immersiveAt = 0L
@@ -440,19 +438,14 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         bars = Bars(home, AppInsets.frames(whole, Rect(left, top, right, bottom)), yields)
         // Desktop windowing may make it freeform.
         run("cmd", "window", "set-display-windowing-mode", "-d", id.toString(), "1")
-        insetting?.cancel(false)
-        insetting = repeater.scheduleWithFixedDelay(::insetTasks, 0, INSET_MS, TimeUnit.MILLISECONDS)
+        seenWatch?.look()
     }
 
     /** Keeps apps clear of our bars, including tasks they open. */
-    private fun insetTasks() {
-        val id = displayId ?: return
-        val bars = bars ?: return
+    private fun insetTasks(atm: IActivityTaskManager, bars: Bars, tasks: List<RootTaskInfo>) {
         val from = SystemClock.uptimeMillis()
         try {
-            val atm = ActivityTaskManager.getService()
-            val tasks = atm.getAllRootTaskInfosOnDisplay(id)
-            refreshImmersive(bars, tasks.firstOrNull { it.isVisible }, tasks.mapNotNull { it.baseActivity?.packageName }.toSet())
+            refreshImmersive(bars, tasks.firstOrNull { it.visible }, tasks.mapNotNull { it.baseActivity?.packageName }.toSet())
             insets.keys.retainAll(tasks.map { it.taskId }.toSet())
             for (task in tasks) {
                 val app = task.baseActivity ?: continue
@@ -460,7 +453,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
                 inset(atm, task, if (app.packageName in immersive) emptyMap() else bars.frames)
             }
         } catch (e: RuntimeException) {
-            Log.w(TAG, "Couldn't inset tasks on display $id", e)
+            Log.w(TAG, "Couldn't inset the display's tasks", e)
         } finally {
             stats.checked(SystemClock.uptimeMillis() - from)
         }
@@ -503,21 +496,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         return false
     }
 
-    override fun immersiveApps(): Array<String> = immersive.toTypedArray()
-
-    override fun recentApps(): Array<String> {
-        val id = displayId ?: return emptyArray()
-        return try {
-            ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(id)
-                .filter { it.topActivityType == ACTIVITY_TYPE_STANDARD }
-                .mapNotNull { it.baseActivity?.packageName }
-                .filter { it != APP_ID }.distinct().toTypedArray()
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "No tasks for display $id", e)
-            emptyArray()
-        }
-    }
-
     private fun start(component: String, vararg extras: String) {
         val id = displayId ?: return
         val target = resolve(component) ?: return
@@ -530,7 +508,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         }
         val out = run("am", "start", "--display", id.toString(), "-n", target, *extras)
         if ("Error" in out || "Warning" in out) Log.w(TAG, "Launching $target: ${out.trim()}")
-        repeater.execute(::insetTasks)
     }
 
     /** "pkg/class", resolving a bare package to its first launcher activity; null if it has none. */
@@ -604,19 +581,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         true
     }
 
-    override fun coversHome(): Boolean {
-        val id = displayId ?: return false
-        return try {
-            // By order alone, as none is visible while the display wakes.
-            val top = ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(id)
-                .firstOrNull { it.topActivityType == ACTIVITY_TYPE_STANDARD } ?: return false
-            top.baseActivity?.packageName.let { it != null && it != APP_ID }
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "No top app for display $id", e)
-            false
-        }
-    }
-
     override fun hasTask(component: String): Boolean {
         val id = displayId ?: return false
         val wanted = ComponentName.unflattenFromString(component)
@@ -660,33 +624,37 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         }
     }
 
-    override fun topPackage(): String? {
-        val id = displayId ?: return null
-        return try {
-            ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(id)
-                // No task event follows the drawing.
-                .filter { it.visible }
-                .firstNotNullOfOrNull { it.topActivity?.packageName }
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "No top app for display $id", e)
-            null
-        }
-    }
-
-    private var topWatch: TopWatch? = null
+    @Volatile private var seenWatch: SeenWatch? = null
+    /** On [repeater]. */
+    private var nextLook: ScheduledFuture<*>? = null
 
     @Synchronized
-    override fun watchTop(listener: ITopListener?) {
-        topWatch?.stop()
-        topWatch = listener?.let { TopWatch(repeater, ::topPackage, it) }?.also { it.start() }
+    override fun watchSeen(listener: ISeenListener?) {
+        seenWatch?.stop()
+        seenWatch = listener?.let { SeenWatch(repeater, ::look, it) }?.also { it.start() }
+    }
+
+    /** What's on the display, with its apps kept clear of our bars. */
+    private fun look(): Seen {
+        val id = displayId ?: return Seen()
+        val atm = ActivityTaskManager.getService()
+        val tasks = atm.getAllRootTaskInfosOnDisplay(id)
+        val bars = bars
+        if (bars != null) insetTasks(atm, bars, tasks)
+        val seen = Seen.of(tasks, immersive)
+        nextLook?.cancel(false)
+        // Nothing announces an app hiding the system bars.
+        nextLook = if (bars?.yields == true && seen.covered) {
+            repeater.schedule({ seenWatch?.look() }, IMMERSIVE_MS, TimeUnit.MILLISECONDS)
+        } else {
+            null
+        }
+        return seen
     }
 
     /** Moves the app's tasks over first, or the launch would resume it on the phone. */
     @Synchronized
-    override fun bringOver(component: String) {
-        open(component)
-        repeater.execute(::insetTasks)
-    }
+    override fun bringOver(component: String) = open(component)
 
     private fun task(id: Int, match: (RootTaskInfo) -> Boolean): RootTaskInfo? = try {
         ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(id).firstOrNull(match)
@@ -1036,8 +1004,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
 
     @Synchronized
     override fun release() {
-        insetting?.cancel(false)
-        insetting = null
         bars = null
         left = null
         launched.clear()
