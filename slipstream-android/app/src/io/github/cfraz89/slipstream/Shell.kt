@@ -202,15 +202,9 @@ object Shell {
         withService(Unit) { it.enableBluetooth() }
     }
 
-    /** Blocks up to ~15 s. */
-    fun reconnectDevice(address: String): Boolean = withService(false) {
-        try {
-            it.reconnectDevice(address)
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "Couldn't reconnect $address", e)
-            false
-        }
-    }
+    fun disconnectDevice(address: String): Boolean = withService(false) { it.disconnectDevice(address) }
+
+    fun connectDevice(address: String): Boolean = withService(false) { it.connectDevice(address) }
 
     fun interfaceMac(iface: String): String? =
         withService(null) { s -> s.interfaceMac(iface)?.takeIf { MAC.matches(it) } }
@@ -218,19 +212,10 @@ object Shell {
     /** Null too where the primary WiFi isn't [ssid], if given. */
     fun wifiMac(ssid: String?): String? = withService(null) { it.wifiMac(ssid) }
 
-    /** Blocks up to ~30 s from the last [hurryPrimary], or until [abandonPrimary], with the same [token]. */
-    fun joinPrimary(details: WifiDetails, token: Long): PrimaryJoin = withService(PrimaryJoin.UNAVAILABLE) {
-        PrimaryJoin.valueOf(it.joinPrimary(details.ssid, details.passphrase, token))
-    }
+    /** Asks Android to switch over, which [onPrimary] says it has. False where it refuses, or without the server. */
+    fun joinPrimary(details: WifiDetails): Boolean = withService(false) { it.joinPrimary(details.ssid, details.passphrase) }
 
-    /** Restarts the join's time limit, and has it ask Android again if it's been waiting a while. */
-    fun hurryPrimary(token: Long) {
-        withService(Unit) { it.hurryPrimary(token) }
-    }
-
-    fun abandonPrimary(token: Long) {
-        withService(Unit) { it.abandonPrimary(token) }
-    }
+    fun onPrimary(ssid: String): Boolean = withService(false) { it.onPrimary(ssid) }
 
     fun leavePrimary(ssid: String?) {
         withService(Unit) { it.leavePrimary(ssid) }
