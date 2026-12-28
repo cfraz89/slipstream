@@ -367,10 +367,7 @@ object BarWindow {
 
         private fun tap(action: () -> Unit) {
             if (preview) return
-            thread(name = "slipstream-bar") {
-                action()
-                Dash.refreshSoon(settings)
-            }
+            thread(name = "slipstream-bar") { action() }
             // Use of a revealed bar keeps it up.
             if (grip.visible) reveal()
         }

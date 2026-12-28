@@ -65,7 +65,7 @@ class SlipstreamService : Service() {
         private const val FAILURE_WINDOW_MS = 120_000L
         private const val HOLD_MS = 5 * 60_000L
         private const val SCAN_QUIET_MS = 30_000L
-        private const val SETUP_CHECK_MS = 5_000L
+        private const val SETUP_RECHECK_MS = 5_000L
         private const val EXIT_GRACE_MS = 1_500L
 
         fun createChannel(context: Context) {
@@ -199,7 +199,7 @@ class SlipstreamService : Service() {
             bluetooth.start()
             waitingSince = now()
             handler.post(watch)
-            handler.post(checkSetup)
+            setupWatch.start()
         }
     }
 
@@ -336,14 +336,15 @@ class SlipstreamService : Service() {
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification.build())
     }
 
-    private val checkSetup = object : Runnable {
-        override fun run() {
-            handler.postDelayed(this, SETUP_CHECK_MS)
-            val found = setupIssues.updatedBy(SetupIssue.of(this@SlipstreamService).map(SetupIssue::blocking))
-            if (found != setupIssues) {
-                setupIssues = found
-                show()
-            }
+    private val setupWatch by lazy { SetupWatch(this, handler, ::checkSetup) }
+
+    private fun checkSetup() {
+        val issues = SetupIssue.of(this)
+        setupWatch.recheckIn(SETUP_RECHECK_MS.takeIf { SetupIssue.recheck(issues) })
+        val found = setupIssues.updatedBy(issues.map(SetupIssue::blocking))
+        if (found != setupIssues) {
+            setupIssues = found
+            show()
         }
     }
 
@@ -632,9 +633,9 @@ class SlipstreamService : Service() {
         running = false
         Listening.set(this, Loadable.Loading)
         handler.removeCallbacks(watch)
-        handler.removeCallbacks(checkSetup)
         pendingRelink?.let(handler::removeCallbacks)
         handler.post {
+            setupWatch.stop()
             disconnected(null)
             // Cleared first so the session's end callback doesn't relink.
             val stopping = session

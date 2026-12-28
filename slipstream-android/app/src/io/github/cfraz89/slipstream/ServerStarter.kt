@@ -16,7 +16,7 @@ object ServerStarter {
     private const val TAG = "slipstream"
     private const val PREFS = "adb"
     private const val PAIRED = "paired"
-    private const val ADB_WIFI = "adb_wifi_enabled"
+    const val ADB_WIFI ="adb_wifi_enabled"
     private const val ADVERTISED_MS = 1_500L
     private const val ADVERT_STALE_MS = 5_000L
     /** adbd's classic port, reachable over loopback without a network, until a reboot. */
@@ -88,7 +88,7 @@ object ServerStarter {
         else -> null
     }
 
-    private val advert = Refreshed("slipstream-adb-advert", ADVERT_STALE_MS, ::advertises)
+    private val advert = Refreshed("slipstream-adb-advert", ADVERT_STALE_MS, SetupNews::changed, ::advertises)
 
     private fun advertises(context: Context) = Adb.discover(context, Adb.CONNECT, ADVERTISED_MS) != null
 
@@ -136,6 +136,7 @@ object ServerStarter {
             return startNow(context)
         } finally {
             starting = false
+            SetupNews.changed()
         }
     }
 

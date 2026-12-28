@@ -9,6 +9,8 @@ import android.graphics.Rect
 import android.hardware.HardwareBuffer
 import android.hardware.display.VirtualDisplay
 import android.hardware.display.VirtualDisplayConfig
+import android.media.AudioAttributes
+import android.media.AudioFormat
 import android.net.wifi.WifiInfo
 import android.os.Bundle
 import android.os.IBinder
@@ -36,6 +38,10 @@ interface IActivityTaskManager {
     fun takeTaskSnapshot(taskId: Int, updateCache: Boolean): TaskSnapshot?
     /** Android 13. */
     fun takeTaskSnapshot(taskId: Int): TaskSnapshot?
+
+    /** Takes an ITaskStackListener, as does [unregisterTaskStackListener]. */
+    fun registerTaskStackListener(listener: Any)
+    fun unregisterTaskStackListener(listener: Any)
 }
 
 /** From Android 17. */
@@ -93,6 +99,9 @@ interface WindowContainerTransaction {
     }
 }
 
+/** A [RootTaskInfo.topActivityType]. */
+const val ACTIVITY_TYPE_STANDARD = 1
+
 interface RootTaskInfo {
     /** A WindowContainerToken. */
     val token: Any
@@ -101,7 +110,10 @@ interface RootTaskInfo {
     val baseActivity: ComponentName?
     val topActivity: ComponentName?
     val bounds: Rect
+    /** Once drawn. */
     val isVisible: Boolean
+    /** By the tasks' order, drawn or not. */
+    val visible: Boolean
     fun getWindowingMode(): Int
 }
 
@@ -166,6 +178,40 @@ interface HiddenBluetoothDevice {
     fun connect(): Int
     fun disconnect(): Int
     fun isConnected(): Boolean
+}
+
+interface HiddenAudioManager {
+    fun registerAudioPolicy(policy: Any): Int
+    fun unregisterAudioPolicy(policy: Any)
+}
+
+interface HiddenAudioAttributesBuilder {
+    fun setInternalCapturePreset(preset: Int): Any
+    fun addTag(tag: String): Any
+}
+
+interface HiddenAudioRecordBuilder {
+    fun setAudioAttributes(attributes: AudioAttributes): Any
+}
+
+interface AudioMixingRuleBuilder {
+    fun addMixRule(rule: Int, property: Any): Any
+    fun build(): Any
+}
+
+interface AudioMixBuilder {
+    fun setFormat(format: AudioFormat): Any
+    fun setRouteFlags(routeFlags: Int): Any
+    fun build(): AudioMix
+}
+
+interface AudioMix {
+    fun getRegistration(): String
+}
+
+interface AudioPolicyBuilder {
+    fun addMix(mix: Any): Any
+    fun build(): Any
 }
 
 interface HiddenWallpaperManager {
