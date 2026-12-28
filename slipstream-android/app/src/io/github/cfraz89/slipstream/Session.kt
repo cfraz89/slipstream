@@ -30,6 +30,8 @@ class Session(
         private const val STILL_INTERVAL_MS = 15_000L
         /** As offline stills are kept. */
         private const val STILL_SCALE = 0.5f
+        /** The core's error when the stream's socket closes, whichever end closed it. */
+        private const val SOCKET_CLOSED = "Screen socket closed by accessory"
 
         /** Set while video is up, for settings changes. */
         @Volatile var current: Session? = null
@@ -59,6 +61,9 @@ class Session(
         private set
     /** The core's reason it ended; null if it finished cleanly. */
     @Volatile var error: String? = null
+        private set
+    /** The device ended the stream, as when it's switched off, rather than its WiFi dropping. */
+    var closedByDevice = false
         private set
     /** The device failed CarPlay authentication, which another try won't change. */
     @Volatile var unauthenticated = false
@@ -351,6 +356,7 @@ class Session(
             stream?.stop()
             stream = null
             touch = null
+            closedByDevice = error == SOCKET_CLOSED && wifi.connected
             joining?.let(wifi::leave)
             Bluetooth.closeQuietly(socket)
             listener(this)

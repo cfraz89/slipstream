@@ -206,6 +206,9 @@ The process restart check does not exercise a phone reboot.
   It never turns Wi-Fi on for this, nor asks to approve it. [AccessoryWifiTest]
 - [x] Each Bluetooth link joins the saved Wi-Fi afresh, and a session still waiting on it gets the full
   30 s. [AccessoryWifiTest]
+- [ ] **Bike switched off** Slipstream doesn't link to it again as it shuts down, and the phone stays on
+  its Wi-Fi. A device that ends the stream with Bluetooth already down gets 12 s to go or link by
+  itself; after any other end, Slipstream reconnects at once.
 - [ ] **Bike switched off and straight back on** The stream starts on the first try.
 - [ ] **Link without a session** If no session starts within 20 s of linking, or 6 s of unlinking, the
   phone goes back to its Wi-Fi, and that device isn't joined early again until it has streamed.

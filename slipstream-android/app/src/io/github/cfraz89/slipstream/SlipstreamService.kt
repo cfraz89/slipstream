@@ -60,6 +60,8 @@ class SlipstreamService : Service() {
         private const val MAX_RELINKS = 3
         private const val RELINK_WINDOW_MS = 30_000L
         private const val RELINK_SETTLE_MS = 15_000L
+        /** The CFMOTO takes links for 10–11 s after it's switched off. */
+        private const val SWITCH_OFF_MS = 12_000L
         /** Per [FAILURE_WINDOW_MS]: about half the rate a device whose WiFi won't come up fails at. */
         private const val MAX_FAILURES = 3
         private const val FAILURE_WINDOW_MS = 120_000L
@@ -220,6 +222,7 @@ class SlipstreamService : Service() {
             offerWait = OFFER_WAIT_MS
             if (session == null) status("${shown(device)} connected")
             joinEarly(device)
+            cancelRelink()
             cancelDial()
             val dialIn = if (resetting == device.address) DIAL_IN_RESET_MS else DIAL_IN_MS
             resetting = null
@@ -470,7 +473,7 @@ class SlipstreamService : Service() {
         }
         status("Trying ${shown(device)} again")
         waitingSince = now()
-        pendingRelink?.let(handler::removeCallbacks)
+        cancelRelink()
         holdScanning()
         relink(device)
     }
@@ -641,8 +644,9 @@ class SlipstreamService : Service() {
             } else if (ended.error != STOPPED && failed(device)) {
                 return@Session
             }
-            // The device stays linked after a session and only dials iAP on a fresh link.
-            if (Profiles.accepts(this, device.address)) relinkAfterSession(device)
+            // A device that stays linked after a session only dials iAP on a fresh link.
+            val switchingOff = ended.closedByDevice && !bluetooth.hasLink(device.address)
+            if (Profiles.accepts(this, device.address)) relinkAfterSession(device, if (switchingOff) SWITCH_OFF_MS else 0L)
         }
         session = started
         sessionDevice = device
@@ -661,11 +665,13 @@ class SlipstreamService : Service() {
         }
     }
 
-    /** Rate-limited so fast-failing sessions can't cycle the link nonstop. */
-    private fun relinkAfterSession(device: BluetoothDevice) {
+    /** After [wait] ms at least, and rate-limited so fast-failing sessions can't cycle the link nonstop. */
+    private fun relinkAfterSession(device: BluetoothDevice, wait: Long = 0L) {
         while (relinks.isNotEmpty() && now() - relinks.first() >= RELINK_WINDOW_MS) relinks.removeFirst()
-        val delay = if (relinks.size < MAX_RELINKS) 0L else relinks.first() + RELINK_WINDOW_MS - now()
-        if (delay > 0) status("Trying ${shown(device)} again in ${(delay + 999) / 1000} s")
+        val limit = if (relinks.size < MAX_RELINKS) 0L else relinks.first() + RELINK_WINDOW_MS - now()
+        val delay = maxOf(limit, wait)
+        if (limit > wait) status("Trying ${shown(device)} again in ${(limit + 999) / 1000} s") else if (wait > 0) status(WAITING)
+        cancelRelink()
         val relink = Runnable {
             pendingRelink = null
             if (session != null) return@Runnable
@@ -675,6 +681,11 @@ class SlipstreamService : Service() {
         }
         pendingRelink = relink
         handler.postDelayed(relink, delay)
+    }
+
+    private fun cancelRelink() {
+        pendingRelink?.let(handler::removeCallbacks)
+        pendingRelink = null
     }
 
     private fun codec() = when (Profiles.setting(this, "codec", "auto")) {
@@ -712,7 +723,7 @@ class SlipstreamService : Service() {
         handler.removeCallbacks(watch)
         handler.removeCallbacks(checkSetup)
         cancelDial()
-        pendingRelink?.let(handler::removeCallbacks)
+        cancelRelink()
         handler.post {
             disconnected(null)
             endEarlyWifi()
