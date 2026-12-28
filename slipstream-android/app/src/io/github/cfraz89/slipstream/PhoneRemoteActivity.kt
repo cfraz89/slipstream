@@ -175,6 +175,11 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         /** Loading apps with icons is slow. */
         @Volatile private var appsCache: List<AppEntry>? = null
 
+        /** The app as it was left; must match the icon's intent. */
+        fun openIntent(context: Context): Intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            .setClass(context, PhoneRemoteActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+
         /** Over the caller, so back returns to it: inert controls, or live ones during a session. */
         fun previewIntent(context: Context): Intent =
             Profiles.editing(context, Intent(context, PhoneRemotePreviewActivity::class.java).putExtra(EXTRA_PREVIEW, true))

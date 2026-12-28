@@ -41,14 +41,14 @@ object Switchgear {
         }
     }
 
-    private val remoteOverlay by lazy { Controls(Layouts.any, listOf(Mappings.direct)).overlay(Mappings.direct) }
+    private val remoteOverlay by lazy { Controls(SwitchgearType.any, listOf(Mapping.DPAD)).overlay(Mapping.DPAD) }
 
-    /** The phone remote's, always [Mappings.direct]. */
+    /** The phone remote's, always [Mapping.DPAD]. */
     fun remote(context: Context, code: Int, down: Boolean) {
         handler.post {
             this.context = context.applicationContext
             val input = Input.of(code)
-            if (input == null) DeviceDisplay.key(context, code, down) else remotePresses.press(if (Overlay.isOpen) remoteOverlay else Mappings.direct, input, down)
+            if (input == null) DeviceDisplay.key(context, code, down) else remotePresses.press(if (Overlay.isOpen) remoteOverlay else Mapping.DPAD, input, down)
         }
     }
 
@@ -60,19 +60,12 @@ object Switchgear {
             Action.PREVIOUS -> DeviceDisplay.inject(
                 KeyEvent.KEYCODE_TAB, down, KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON,
             )
-            Action.UP -> DeviceDisplay.key(context, KeyEvent.KEYCODE_DPAD_UP, down)
-            Action.DOWN -> DeviceDisplay.key(context, KeyEvent.KEYCODE_DPAD_DOWN, down)
-            Action.LEFT -> DeviceDisplay.key(context, KeyEvent.KEYCODE_DPAD_LEFT, down)
-            Action.RIGHT -> DeviceDisplay.key(context, KeyEvent.KEYCODE_DPAD_RIGHT, down)
             Action.SELECT -> select(context, down)
             Action.BACK -> {
                 if (down) ScreenStream.current?.cue(true)
                 DeviceDisplay.key(context, KeyEvent.KEYCODE_BACK, down)
             }
-            Action.VOICE -> DeviceDisplay.key(context, KeyEvent.KEYCODE_VOICE_ASSIST, down)
-            Action.PREVIOUS_TRACK -> DeviceDisplay.key(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS, down)
-            Action.NEXT_TRACK -> DeviceDisplay.key(context, KeyEvent.KEYCODE_MEDIA_NEXT, down)
-            Action.OVERLAY, Action.NONE -> {}
+            else -> action.key?.let { DeviceDisplay.key(context, it, down) }
         }
     }
 

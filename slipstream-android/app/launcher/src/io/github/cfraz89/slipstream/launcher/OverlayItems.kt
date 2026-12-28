@@ -274,7 +274,7 @@ private fun ModeCard(look: ItemLook.Mode, on: Boolean, modifier: Modifier, onCli
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
         PadCallouts(
-            pad.shape, look.mode.labels, emptySet(),
+            pad.illustration, look.mode.labels, emptySet(),
             CalloutLook(
                 padColors(if (on) Palette.onAccent else Palette.background), line.copy(alpha = 0.75f), dot, dot,
                 flatText(20.sp, FontWeight.SemiBold, colors.content), flatText(17.sp, color = colors.content.copy(alpha = 0.85f)),

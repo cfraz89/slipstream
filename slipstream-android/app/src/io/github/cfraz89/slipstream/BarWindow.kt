@@ -446,7 +446,7 @@ object BarWindow {
                     Button(bar, h, { Modes.next(settings, Overlay.front) }, modifier) {
                         val ink = Color(Navbar.FOREGROUND)
                         PadPicture(
-                            pad.shape, pad.current.labels.keys, pad.current.moves,
+                            pad.illustration, pad.current.labels.keys, pad.current.moves,
                             PadColors(ink.copy(alpha = MODE_BODY), Color.Transparent, ink, ink, ink),
                             Modifier.size((h * MODE_SIZE).dp()).semantics { contentDescription = "Buttons: ${pad.current.name}" }, marked = false,
                         )

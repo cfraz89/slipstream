@@ -107,14 +107,14 @@ object Overlay {
     /** The device's buttons in [mode], as the overlay shows them; null with none. */
     fun pad(context: Context, controls: Controls, mode: Mapping): OverlayPad? {
         val address = Mappings.activeAddress(context)
-        if (address != null && Mappings.buttons(context, address) is DeviceButtons.None) return null
+        if (address != null && Mappings.switchgear(context, address) is DeviceSwitchgear.None) return null
         val overlay = controls.overlay(mode)
         val modes = controls.modes.map { m ->
-            val beside = controls.layout.buttons.map { OverlayButton(it.title, it.icon, controls.label(m, it)) }
+            val beside = controls.layout.beside.map { OverlayButton(it.title, it.icon, controls.label(m, it)) }
             OverlayMode(m.id, m.name, controls.labels(m), beside, controls.moves(m), controls.opener(m))
         }
         return OverlayPad(
-            controls.layout.shape, modes, controls.modes.indexOfFirst { it.id == mode.id },
+            controls.type.illustration, modes, controls.modes.indexOfFirst { it.id == mode.id },
             Action.entries.reversed().mapNotNull { action ->
                 key(action)?.let { key -> controls.press(overlay, action)?.let { key to it } }
             }.toMap(),
@@ -211,7 +211,7 @@ object Overlay {
         Action.RIGHT, Action.OVERLAY -> OverlayKey.NEXT_MENU
         Action.SELECT -> OverlayKey.IN
         Action.BACK -> OverlayKey.OUT
-        Action.VOICE, Action.PREVIOUS_TRACK, Action.NEXT_TRACK, Action.NONE -> null
+        else -> null
     }
 
     private fun startRepeating(key: OverlayKey) {

@@ -4,6 +4,8 @@ package io.github.cfraz89.slipstream.aa
 
 import android.os.SystemClock
 import android.util.SparseIntArray
+import io.github.cfraz89.slipstream.Action
+import io.github.cfraz89.slipstream.ActionGroup
 import io.github.cfraz89.slipstream.aa.proto.Common
 import io.github.cfraz89.slipstream.aa.proto.Control
 import io.github.cfraz89.slipstream.aa.proto.Input
@@ -36,7 +38,8 @@ class AaSession(
 ) {
     companion object {
         /** Android Auto takes Android keycodes. */
-        val KEYCODES = intArrayOf(3, 4, 19, 20, 21, 22, 23, 84, 85, 87, 88, 126, 127)
+        val KEYCODES = listOf(3, 4, 19, 20, 21, 22, 23, 84, 85, 87, 88, 126, 127) +
+            Action.entries.filter { it.group == ActionGroup.APP }.mapNotNull { it.key }
         private const val SENSOR_NIGHT = 10
     }
 

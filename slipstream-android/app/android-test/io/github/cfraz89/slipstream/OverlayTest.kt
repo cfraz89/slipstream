@@ -1,6 +1,7 @@
 package io.github.cfraz89.slipstream
 
 import android.graphics.Rect
+import android.media.AudioManager
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
@@ -11,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.APP
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.HEIGHT
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.WIDTH
+import io.github.cfraz89.slipstream.launcher.Gesture
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.HomeOverlay
 import io.github.cfraz89.slipstream.launcher.Place
@@ -167,9 +169,55 @@ class OverlayTest {
         awaitPlace("the modes") { it == Place.Start(Section.BUTTONS) }
         press(KEYCODE_DPAD_CENTER)
         awaitApp(APP)
-        home.waitFor("Standard mode") { HomeOverlay.pad?.current?.name == "Standard" }
+        home.waitFor("Navigation mode") { HomeOverlay.pad?.current?.name == "Navigation" }
         Modes.next(home.context, APP)
         assertEquals("D-pad", HomeOverlay.pad?.current?.name)
+    }
+
+    /** By the switchgear, a button beside the pad. */
+    @Test
+    fun aMappedVolumeButtonWorksInAnAppAndTheOverlayAndRepeats() {
+        // Android 14 withholds focus from an app opened during home's animation.
+        Thread.sleep(SETTLE_MS)
+        openFirstFavourite()
+        val context = home.context
+        val button = Input.NEXT_TRACK
+        fun switchgear(down: Boolean) = Switchgear.key(context, button.code, down)
+        /** In silence, Android's first volume press only shows the slider. */
+        fun tapTwice() = repeat(2) {
+            switchgear(true)
+            switchgear(false)
+            Thread.sleep(700)
+        }
+        val audio = context.getSystemService(AudioManager::class.java)
+        fun volume() = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        fun awaitVolume(what: String, check: (Int) -> Boolean) = home.waitFor("$what, from ${volume()}", 5_000) { check(volume()) }
+        val before = volume()
+        val address = "AA:BB:CC:00:00:01"
+        Mappings.identified(context, DeviceIdentity("Bike", null, null, null, address = address))
+        val mapping = Mappings.add(context, address).with(button, Gesture.PRESS, Action.VOLUME_UP)
+        Mappings.save(context, mapping)
+        Modes.choose(context, APP, mapping.id)
+        try {
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, 1, 0)
+            awaitVolume("quiet") { it == 1 }
+            tapTwice()
+            awaitVolume("a step up in the app") { it >= 2 }
+            switchgear(true)
+            awaitVolume("steps up while held") { it >= 5 }
+            switchgear(false)
+            press(KEYCODE_HOME)
+            awaitPlace("the overlay") { it != null }
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, 1, 0)
+            awaitVolume("quiet") { it == 1 }
+            tapTwice()
+            awaitVolume("a step up in the overlay") { it >= 2 }
+        } finally {
+            switchgear(false)
+            Mappings.delete(context, mapping)
+            Modes.choose(context, APP, Mapping.DPAD.id)
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0)
+        }
     }
 
     @Test

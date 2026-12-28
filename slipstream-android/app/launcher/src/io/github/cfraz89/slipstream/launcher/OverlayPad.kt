@@ -1,9 +1,9 @@
 package io.github.cfraz89.slipstream.launcher
 
 import androidx.annotation.DrawableRes
+import io.github.cfraz89.slipstream.Illustration
 import io.github.cfraz89.slipstream.PadLabel
 import io.github.cfraz89.slipstream.PadPlace
-import io.github.cfraz89.slipstream.PadShape
 
 enum class Gesture { PRESS, TWICE, HOLD }
 
@@ -26,7 +26,7 @@ data class OverlayMode(
 )
 
 /** The device's buttons: in use is [modes]' [index], whose presses in the overlay are [keys]. */
-data class OverlayPad(val shape: PadShape, val modes: List<OverlayMode>, val index: Int, val keys: Map<OverlayKey, PadPress>) {
+data class OverlayPad(val illustration: Illustration,val modes: List<OverlayMode>, val index: Int, val keys: Map<OverlayKey, PadPress>) {
     val current get() = modes[index]
 
     /** The one after [current]. */

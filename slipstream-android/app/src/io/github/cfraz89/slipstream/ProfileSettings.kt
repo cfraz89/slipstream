@@ -153,16 +153,9 @@ fun setDeviceEnabled(context: Context, device: KnownDevice, enabled: Boolean) {
 
 /** The name saves as it's typed; blank goes back to the device's own. */
 @Composable
-fun DeviceSettings(
-    context: Context,
-    device: KnownDevice,
-    onRenamed: (String) -> Unit,
-    onChange: () -> Unit,
-    onEditProfile: (String) -> Unit,
-) {
+fun DeviceSettings(context: Context, device: KnownDevice, onRenamed: (String) -> Unit, onChange: () -> Unit) {
     var label by remember(device.address) { mutableStateOf(device.label.orEmpty()) }
-    val current = Profiles.profileOf(context, device.address) ?: Profiles.default(context)
-    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
+    Column(verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
         SegmentedList {
             ListItem(
                 checked = device.enabled,
@@ -204,50 +197,48 @@ fun DeviceSettings(
                 onChange()
             }
         }
-        Section("Profile") {
-            fun assign(id: String) {
-                Profiles.assign(context, device.address, device.name, id)
-                onChange()
-            }
-            val config = LocalConfiguration.current
-            BoxWithConstraints {
-                val cardWidth = (maxWidth - CARD_GAP) / 2
-                val miniature = cardWidth - CARD_PADDING * 2
-                val profiles = Profiles.all(context)
-                // This device's screen, else each profile's own.
-                val panels = profiles.associate { it.id to (device.screen ?: previewPanel(context, it.id)) }
-                val tallest = panels.values.maxOf { miniatureHeight(config, miniature, it) }
-                val cardHeight = CARD_PADDING * 2 + tallest + CARD_NAME
-                val cards = profiles.map { it as Profile? } + null
-                Column(verticalArrangement = Arrangement.spacedBy(CARD_GAP)) {
-                    for (pair in cards.chunked(2)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
-                            for (profile in pair) {
-                                val modifier = Modifier.width(cardWidth).height(cardHeight)
-                                if (profile == null) {
-                                    NewProfileCard(modifier) {
-                                        val id = Profiles.add(context, "").id
-                                        assign(id)
-                                        onEditProfile(id)
-                                    }
-                                } else {
-                                    ProfileCard(
-                                        context, profile, profile.id == current.id, miniature, panels.getValue(profile.id), modifier,
-                                        onPick = { assign(profile.id) },
-                                        onEdit = { onEditProfile(profile.id) },
-                                    )
-                                }
+    }
+}
+
+/** Cards to pick [device]'s profile from. */
+@Composable
+fun DeviceProfile(context: Context, device: KnownDevice, onChange: () -> Unit, onEditProfile: (String) -> Unit) {
+    val current = Profiles.profileOf(context, device.address) ?: Profiles.default(context)
+    fun assign(id: String) {
+        Profiles.assign(context, device.address, device.name, id)
+        onChange()
+    }
+    val config = LocalConfiguration.current
+    BoxWithConstraints {
+        val cardWidth = (maxWidth - CARD_GAP) / 2
+        val miniature = cardWidth - CARD_PADDING * 2
+        val profiles = Profiles.all(context)
+        // This device's screen, else each profile's own.
+        val panels = profiles.associate { it.id to (device.screen ?: previewPanel(context, it.id)) }
+        val tallest = panels.values.maxOf { miniatureHeight(config, miniature, it) }
+        val cardHeight = CARD_PADDING * 2 + tallest + CARD_NAME
+        val cards = profiles.map { it as Profile? } + null
+        Column(verticalArrangement = Arrangement.spacedBy(CARD_GAP)) {
+            for (pair in cards.chunked(2)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
+                    for (profile in pair) {
+                        val modifier = Modifier.width(cardWidth).height(cardHeight)
+                        if (profile == null) {
+                            NewProfileCard(modifier) {
+                                val id = Profiles.add(context, "").id
+                                assign(id)
+                                onEditProfile(id)
                             }
+                        } else {
+                            ProfileCard(
+                                context, profile, profile.id == current.id, miniature, panels.getValue(profile.id), modifier,
+                                onPick = { assign(profile.id) },
+                                onEdit = { onEditProfile(profile.id) },
+                            )
                         }
                     }
                 }
             }
-        }
-        Section("Display") {
-            SegmentedList { DeviceDisplaySettings(context, device) }
-        }
-        SegmentedList {
-            SwitchgearRow(context, device)
         }
     }
 }

@@ -13,6 +13,9 @@ side effects, in any language:
   syncing copies.
 - Model a thing that is one of several cases as one union type, not several flags or nullable
   fields that can contradict each other.
+- Where a union's cases differ only in values, declare those as constructor parameters of the sealed
+  class and have each case pass its own, `data object Dial : Illustration(parts = …)`, rather than
+  abstract members each one overrides.
 - Put decisions in pure functions over plain data; keep I/O, platform calls and mutation in a thin
   shell around them. This also makes the logic testable without the platform.
 - Don't merge facts that are genuinely independent just to have fewer variables.

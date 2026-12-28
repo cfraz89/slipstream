@@ -84,7 +84,7 @@
             android:name=".PhoneRemoteActivity"
             android:exported="true"
             android:theme="@style/SlipstreamTheme"
-            android:launchMode="singleTask"
+            android:launchMode="singleTop"
             android:taskAffinity=".remote"
             android:autoRemoveFromRecents="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize">

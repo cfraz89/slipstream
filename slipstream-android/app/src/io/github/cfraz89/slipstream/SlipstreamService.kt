@@ -212,7 +212,7 @@ class SlipstreamService : Service() {
     }
 
     private fun openApp(): PendingIntent = PendingIntent.getActivity(
-        this, 0, Intent(this, PhoneRemoteActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        this, 0, PhoneRemoteActivity.openIntent(this), PendingIntent.FLAG_IMMUTABLE,
     )
 
     private fun shown(device: BluetoothDevice): String = Devices.title(this, device.address, name(device))

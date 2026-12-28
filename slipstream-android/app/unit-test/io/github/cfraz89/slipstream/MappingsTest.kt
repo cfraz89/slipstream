@@ -6,7 +6,6 @@ import io.github.cfraz89.slipstream.launcher.HomeOverlay
 import io.github.cfraz89.slipstream.launcher.OverlayKey
 import io.github.cfraz89.slipstream.launcher.PadPress
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,20 +26,20 @@ class MappingsTest {
 
     private fun names(address: String) = Mappings.controls(context, address).modes.map { it.name }
 
-    private fun Controls.does(mode: Mapping) = PadPlace.entries.map { mode.action(layout.places.getValue(it)) }
+    private fun Controls.does(mode: Mapping) = PadPlace.entries.map { mode.action(layout.pad.getValue(it)) }
 
     @Test
     fun theCfmotoStartsWithItsFactoryMappingAndHasADpad() {
         val controls = Mappings.controls(context, cfmoto("00:00:00:00:01:01"))
-        val (standard, dpad) = controls.modes
-        assertEquals(listOf("Standard", "D-pad"), controls.modes.map { it.name })
-        assertEquals(listOf(Action.PREVIOUS, Action.SELECT, Action.NEXT, Action.BACK, Action.OVERLAY), controls.does(standard))
+        val (navigation, dpad) = controls.modes
+        assertEquals(listOf("Navigation", "D-pad"), controls.modes.map { it.name })
+        assertEquals(listOf(Action.PREVIOUS, Action.SELECT, Action.NEXT, Action.BACK, Action.OVERLAY), controls.does(navigation))
         assertEquals(listOf(Action.UP, Action.RIGHT, Action.DOWN, Action.LEFT, Action.SELECT), controls.does(dpad))
-        assertEquals(dpad, controls.after(standard))
-        assertEquals(standard, controls.after(dpad))
-        assertEquals(PadPress("Middle", PadPlace.MIDDLE), controls.opener(standard))
+        assertEquals(dpad, controls.after(navigation))
+        assertEquals(navigation, controls.after(dpad))
+        assertEquals(PadPress("Middle", PadPlace.MIDDLE), controls.opener(navigation))
         assertEquals(PadPress("Hold middle", PadPlace.MIDDLE, Gesture.HOLD), controls.opener(dpad))
-        assertEquals(setOf(PadPlace.UP, PadPlace.DOWN), controls.moves(standard))
+        assertEquals(setOf(PadPlace.UP, PadPlace.DOWN), controls.moves(navigation))
         assertEquals(PadPlace.entries.toSet() - PadPlace.MIDDLE, controls.moves(dpad))
         assertEquals(PadLabel("Select", listOf("Hold: Overlay")), controls.labels(dpad)[PadPlace.MIDDLE])
     }
@@ -48,9 +47,9 @@ class MappingsTest {
     @Test
     fun theOverlaysButtonsFollowTheMode() {
         val controls = Mappings.controls(context, cfmoto("00:00:00:00:01:02"))
-        val (standard, dpad) = controls.modes.map(controls::overlay)
-        assertEquals(listOf(Action.UP, Action.SELECT, Action.DOWN, Action.BACK, Action.OVERLAY), controls.does(standard))
-        assertEquals(emptyMap<Input, Action>(), standard.longPress)
+        val (navigation, dpad) = controls.modes.map(controls::overlay)
+        assertEquals(listOf(Action.UP, Action.SELECT, Action.DOWN, Action.BACK, Action.OVERLAY), controls.does(navigation))
+        assertEquals(emptyMap<Input, Action>(), navigation.longPress)
         assertEquals(listOf(Action.UP, Action.RIGHT, Action.DOWN, Action.LEFT, Action.SELECT), controls.does(dpad))
         // What opened it closes it.
         assertEquals(mapOf(Input.VOICE to Action.BACK), dpad.longPress)
@@ -78,7 +77,7 @@ class MappingsTest {
         val address = "00:00:00:00:01:0A"
         Mappings.declared(context, address, intArrayOf(19, 20, 23, 3))
         val controls = Mappings.controls(context, address)
-        assertEquals("knob", controls.layout.id)
+        assertEquals("knob", controls.type.id)
         assertEquals(PadPlace.MIDDLE, controls.opener(controls.modes.first())?.place)
         val overlay = controls.overlay(controls.modes.first())
         assertEquals(Action.SELECT, overlay.action(Input.SELECT))
@@ -92,7 +91,7 @@ class MappingsTest {
         Mappings.declared(context, address, intArrayOf(23, 19, 20, 79, 6, 87, 88))
         val controls = Mappings.controls(context, address)
         val mode = controls.modes.single()
-        assertEquals("Standard", mode.name)
+        assertEquals("Navigation", mode.name)
         assertEquals(PadPress("Press twice", PadPlace.MIDDLE, Gesture.TWICE), controls.opener(mode))
         assertEquals(PadLabel("Select", listOf("Twice: Overlay")), controls.labels(mode)[PadPlace.MIDDLE])
         val overlay = controls.overlay(mode)
@@ -113,73 +112,101 @@ class MappingsTest {
         Mappings.declared(context, address, intArrayOf(23, 19, 20, 87, 88))
         val controls = Mappings.controls(context, address)
         val mode = controls.modes.single()
-        assertEquals(listOf(Input.VOICE, Input.PREVIOUS_TRACK, Input.NEXT_TRACK), controls.layout.buttons)
+        assertEquals(listOf(Input.VOICE, Input.PREVIOUS_TRACK, Input.NEXT_TRACK), controls.layout.beside)
         assertEquals(Action.NEXT_TRACK, mode.action(Input.NEXT_TRACK))
         assertEquals(Action.NEXT_TRACK, controls.overlay(mode).action(Input.NEXT_TRACK))
-        Mappings.change(context, address, mode, mode.copy(actions = mode.actions + (Input.NEXT_TRACK to Action.NONE)))
-        val changed = Mappings.controls(context, address).modes.single()
+        val changed = Mappings.add(context, address, mode).with(Input.NEXT_TRACK, Gesture.PRESS, Action.NONE)
+        Mappings.save(context, changed)
+        assertEquals(changed, Mappings.controls(context, address).modes.last())
         assertEquals(Action.NONE, changed.action(Input.NEXT_TRACK))
         assertEquals(Action.PREVIOUS_TRACK, changed.action(Input.PREVIOUS_TRACK))
     }
 
     @Test
-    fun changingABuiltInModeKeepsItsPlaceUntilReset() {
+    fun aCopyStartsAsTheMappingItsOfAndANewOneWithNothingMapped() {
         val address = cfmoto("00:00:00:00:01:03")
-        val dpad = Mappings.controls(context, address).modes[1]
-        val changed = Mappings.change(context, address, dpad, dpad.copy(name = "Maps"))
-        assertFalse(changed.builtIn)
-        assertEquals(listOf("Standard", "Maps"), names(address))
-        assertEquals(changed, Mappings.change(context, address, changed, changed))
-        Mappings.reset(context, address, changed)
-        assertEquals(listOf("Standard", "D-pad"), names(address))
+        val navigation = Mappings.controls(context, address).modes[0]
+        val copy = Mappings.add(context, address, navigation)
+        val blank = Mappings.add(context, address)
+        assertEquals(listOf("Navigation", "D-pad", "Navigation copy", "Mapping 1"), names(address))
+        assertEquals(navigation.actions, copy.actions)
+        val controls = Mappings.controls(context, address)
+        assertEquals(List(5) { Action.NONE }, controls.does(blank))
+        assertNull(controls.opener(blank))
+        Mappings.add(context, address, navigation)
+        assertEquals("Navigation copy 2", names(address).last())
     }
 
     @Test
-    fun aModeTakenOffCanBeAddedBack() {
+    fun mappingsKeepTheirOrderWithNewOnesLast() {
         val address = cfmoto("00:00:00:00:01:04")
-        Mappings.setModes(context, address, Mappings.controls(context, address).modes.drop(1))
-        assertEquals(listOf("D-pad"), names(address))
-        assertEquals(listOf("Standard"), Mappings.addable(context, address).map { it.name })
+        Mappings.setOrder(context, address, Mappings.controls(context, address).modes.reversed())
+        val added = Mappings.add(context, address)
+        assertEquals(listOf("D-pad", "Navigation", "Mapping 1"), names(address))
+        Mappings.setOrder(context, address, listOf(added) + Mappings.controls(context, address).modes.dropLast(1))
+        assertEquals(listOf("Mapping 1", "D-pad", "Navigation"), names(address))
+        Mappings.delete(context, added)
+        assertEquals(listOf("D-pad", "Navigation"), names(address))
     }
 
     @Test
-    fun aModeDeletedElsewhereIsSkipped() {
-        val address = cfmoto("00:00:00:00:01:05")
-        val added = Mappings.add(context, address, Mappings.controls(context, address).modes[0], "Third")
-        assertEquals(listOf("Standard", "D-pad", "Third"), names(address))
-        Mappings.delete(context, added.id)
-        assertEquals(listOf("Standard", "D-pad"), names(address))
-    }
-
-    @Test
-    fun aChosenLayoutBringsItsModesAndOnlySuitableCustomOnes() {
+    fun customMappingsAreSharedByDevicesWithTheSameSwitchgear() {
         val address = "00:00:00:00:01:06"
         Mappings.declared(context, address, intArrayOf(23, 4, 19, 20, 126))
-        val added = Mappings.add(context, address, Mappings.controls(context, address).modes[0], "Mine")
-        assertEquals("knob", added.layout)
-        val pad = Mappings.layouts(context, address).first { it.id == "cfmoto-pad" }
-        Mappings.chooseLayout(context, address, pad)
-        assertEquals(DeviceButtons.Known(pad, DeviceButtons.By.USER), Mappings.buttons(context, address))
-        assertEquals(listOf("D-pad", "Standard").sorted(), names(address).sorted())
-        assertFalse(added in Mappings.addable(context, address))
+        val added = Mappings.add(context, address)
+        assertEquals("knob", added.type)
+        assertEquals(listOf("Navigation", "D-pad"), names(cfmoto("00:00:00:00:01:05")))
+        Mappings.chooseType(context, address, SwitchgearType.CfmotoPad)
+        assertEquals(DeviceSwitchgear.Known(SwitchgearType.CfmotoPad, DeviceSwitchgear.By.USER), Mappings.switchgear(context, address))
+        assertEquals(listOf("Navigation", "D-pad"), names(address))
+        Mappings.add(context, address)
+        assertEquals(listOf("Navigation", "D-pad", "Mapping 1"), names("00:00:00:00:01:05"))
+    }
+
+    @Test
+    fun aCustomMappingSendsAnyKeyAndSoundWorksInTheOverlay() {
+        val address = "00:00:00:00:01:0E"
+        Mappings.declared(context, address, intArrayOf(23, 19, 20, 21, 22, 87, 88))
+        val mapping = Mappings.add(context, address)
+            .with(Input.UP, Gesture.HOLD, Action.F5)
+            .with(Input.NEXT_TRACK, Gesture.PRESS, Action.VOLUME_UP)
+            .with(Input.PREVIOUS_TRACK, Gesture.PRESS, Action.PAGE_UP)
+        Mappings.save(context, mapping)
+        val controls = Mappings.controls(context, address)
+        assertEquals(mapping, controls.modes.last())
+        assertEquals(Action.F5, mapping.action(Input.UP, Gesture.HOLD))
+        assertEquals(Action.VOLUME_UP, controls.overlay(mapping).action(Input.NEXT_TRACK))
+        assertEquals(Action.PREVIOUS_TRACK, controls.overlay(mapping).action(Input.PREVIOUS_TRACK))
     }
 
     @Test
     fun aTouchscreenAloneHasNoButtons() {
         val address = "00:00:00:00:01:0B"
-        assertEquals(DeviceButtons.Unheard, Mappings.buttons(context, address))
+        assertEquals(DeviceSwitchgear.Unheard, Mappings.switchgear(context, address))
         Mappings.declared(context, address, intArrayOf(126))
-        assertEquals(DeviceButtons.None, Mappings.buttons(context, address))
+        assertEquals(DeviceSwitchgear.None, Mappings.switchgear(context, address))
+    }
+
+    private fun chosenBefore(address: String, id: String) {
+        val prefs = Profiles.prefsOf(context, Profiles.default(context).id)
+        prefs.edit().putString("mapping", id).putString("unit", """{"model":"FA85","address":"$address"}""").apply()
+        // The default profile's choice goes to devices with none.
+        Devices.setEnabled(context, address, "Bike", true)
     }
 
     @Test
     fun aMappingChosenBeforeModesComesFirst() {
         val address = "00:00:00:00:01:07"
-        val prefs = Profiles.prefsOf(context, Profiles.default(context).id)
-        prefs.edit().putString("mapping", "cfmoto-1000mtx-dpad").putString("unit", """{"model":"FA85","address":"$address"}""").apply()
-        // The default profile's choice goes to devices with none.
-        Devices.setEnabled(context, address, "Bike", true)
-        assertEquals(listOf("D-pad", "Standard"), names(address))
+        chosenBefore(address, "cfmoto-1000mtx-dpad")
+        assertEquals(listOf("D-pad", "Navigation"), names(address))
+    }
+
+    @Test
+    fun oneItsTypeLacksIsCopied() {
+        val address = "00:00:00:00:01:0F"
+        chosenBefore(address, "direct")
+        assertEquals(listOf("D-pad copy", "Navigation", "D-pad"), names(address))
+        assertEquals(Mapping.DPAD.actions, Mappings.controls(context, address).modes[0].actions)
     }
 
     @Test
@@ -194,18 +221,18 @@ class MappingsTest {
         val address = cfmoto("00:00:00:00:01:08")
         val controls = Mappings.controls(context, address)
         fun mode(app: String?) = Modes.current(context, controls, app).name
-        assertEquals("Standard", mode("maps"))
+        assertEquals("Navigation", mode("maps"))
         Modes.next(context, "maps")
         assertEquals("D-pad", mode("maps"))
         assertEquals("D-pad", HomeOverlay.mode?.name)
-        assertEquals("Standard", mode("music"))
+        assertEquals("Navigation", mode("music"))
         HomeOverlay.mode = null
         // Told only when the mode differs from the last one.
         Modes.entered(context, "maps")
         assertNull(HomeOverlay.mode)
         Modes.entered(context, "music")
-        assertEquals("Standard", HomeOverlay.mode?.name)
+        assertEquals("Navigation", HomeOverlay.mode?.name)
         Modes.choose(context, "maps", controls.modes[0].id)
-        assertEquals("Standard", mode("maps"))
+        assertEquals("Navigation", mode("maps"))
     }
 }

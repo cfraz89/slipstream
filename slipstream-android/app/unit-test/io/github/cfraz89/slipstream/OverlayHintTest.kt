@@ -18,7 +18,7 @@ class OverlayHintTest {
         keys: Set<OverlayKey>, section: Section = Section.SHORTCUTS, last: Boolean = false, covered: Boolean = true, opener: PadPress? = null,
     ): List<OverlayHint> {
         val mode = OverlayMode("m", "Mode", emptyMap(), emptyList(), emptySet(), opener)
-        val pad = OverlayPad(PadShape.RING, listOf(mode), 0, keys.associateWith(::press))
+        val pad = OverlayPad(Illustration.DPad, listOf(mode), 0, keys.associateWith(::press))
         return OverlayHint.of(pad, section, last, covered).map { it.second }
     }
 

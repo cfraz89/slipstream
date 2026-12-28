@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.media.AudioManager
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -25,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.cfraz89.slipstream.Action
 import io.github.cfraz89.slipstream.Input
+import io.github.cfraz89.slipstream.Mapping
 import io.github.cfraz89.slipstream.Mappings
 import io.github.cfraz89.slipstream.Presses
 import io.github.cfraz89.slipstream.Profiles
@@ -348,20 +350,23 @@ object AndroidAuto {
     /** Serialises keys for [presses], and touches. */
     private val keys = Handler(HandlerThread("slipstream-aa-keys").apply { start() }.looper)
     private val presses = Presses(keys) { action, down -> perform(action, down) }
+    /** For [presses]; set before each press. */
+    private var audio: AudioManager? = null
 
     /** In the first mode, as there's no overlay to change it from. */
     fun key(context: Context, code: Int, down: Boolean) {
         keys.post {
+            audio = context.getSystemService(AudioManager::class.java)
             val input = Input.of(code)
             if (input == null) session?.key(code, down) else presses.press(Mappings.active(context).modes.first(), input, down)
         }
     }
 
-    /** Always [Mappings.direct]. */
+    /** Always [Mapping.DPAD]. */
     fun remote(code: Int, down: Boolean) {
         keys.post {
             val input = Input.of(code)
-            if (input == null) session?.key(code, down) else perform(Mappings.direct.action(input), down)
+            if (input == null) session?.key(code, down) else perform(Mapping.DPAD.action(input), down)
         }
     }
 
@@ -371,18 +376,25 @@ object AndroidAuto {
             // Not rotary: declaring one moves Android Auto's rail to the bottom.
             Action.NEXT -> KeyEvent.KEYCODE_DPAD_DOWN
             Action.PREVIOUS -> KeyEvent.KEYCODE_DPAD_UP
-            Action.UP -> KeyEvent.KEYCODE_DPAD_UP
-            Action.DOWN -> KeyEvent.KEYCODE_DPAD_DOWN
-            Action.LEFT -> KeyEvent.KEYCODE_DPAD_LEFT
-            Action.RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
-            Action.SELECT -> KeyEvent.KEYCODE_DPAD_CENTER
-            Action.BACK -> KeyEvent.KEYCODE_BACK
             Action.OVERLAY -> KeyEvent.KEYCODE_HOME
             Action.VOICE -> KeyEvent.KEYCODE_SEARCH
-            Action.PREVIOUS_TRACK -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
-            Action.NEXT_TRACK -> KeyEvent.KEYCODE_MEDIA_NEXT
-            Action.NONE -> return
+            else -> action.key ?: return
         }
-        s.key(mapped, down)
+        if (mapped in AaSession.KEYCODES) s.key(mapped, down) else onPhone(mapped, down)
+    }
+
+    /** Android Auto takes few keys; the phone takes those for sound itself. */
+    private fun onPhone(code: Int, down: Boolean) {
+        val adjust = when (code) {
+            KeyEvent.KEYCODE_VOLUME_UP -> AudioManager.ADJUST_RAISE
+            KeyEvent.KEYCODE_VOLUME_DOWN -> AudioManager.ADJUST_LOWER
+            KeyEvent.KEYCODE_VOLUME_MUTE -> AudioManager.ADJUST_TOGGLE_MUTE
+            else -> null
+        }
+        when {
+            adjust != null -> if (down) audio?.adjustVolume(adjust, AudioManager.FLAG_SHOW_UI)
+            KeyEvent.isMediaSessionKey(code) ->
+                audio?.dispatchMediaKeyEvent(KeyEvent(if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, code))
+        }
     }
 }

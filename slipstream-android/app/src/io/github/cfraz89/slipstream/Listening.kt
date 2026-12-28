@@ -100,8 +100,10 @@ object Listening {
             Intent(context, SlipstreamService::class.java).setAction(SlipstreamService.ACTION_RETRY),
             PendingIntent.FLAG_IMMUTABLE,
         )
+        // Its request code sets it apart from the service's, which keeps settings open.
         val open = PendingIntent.getActivity(
-            context, 0, Intent(context, PhoneRemoteActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+            context, 1, PhoneRemoteActivity.openIntent(context).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE,
         )
         manager.notify(
             NOTIFICATION_ID,

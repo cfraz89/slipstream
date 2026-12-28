@@ -198,7 +198,8 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             ParcelFileDescriptor.AutoCloseInputStream(apk).use { input -> file.outputStream().use { input.copyTo(it) } }
             ProcessBuilder(
                 "setsid", "sh", "-c",
-                "pm install -r $UPDATE_APK; rm -f $UPDATE_APK; am start -n $reopen",
+                "pm install -r $UPDATE_APK; rm -f $UPDATE_APK; " +
+                    "am start -a ${Intent.ACTION_MAIN} -c ${Intent.CATEGORY_LAUNCHER} -n $reopen",
             ).redirectErrorStream(true).redirectOutput(File("/dev/null")).start()
             true
         } catch (e: IOException) {

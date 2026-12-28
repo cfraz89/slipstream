@@ -108,6 +108,13 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         GENERAL("General", R.drawable.ic_sl_settings),
     }
 
+    private enum class DeviceTab(val title: String, val icon: Int) {
+        GENERAL("General", R.drawable.ic_sl_settings),
+        PROFILE("Profile", R.drawable.ic_sl_profiles),
+        DISPLAY("Display", R.drawable.ic_sl_screen),
+        SWITCHGEAR("Switchgear", R.drawable.ic_sl_dpad),
+    }
+
     /** A profile's submenus. */
     private enum class Section(val title: String, val icon: Int) {
         REMOTE("Phone Remote", R.drawable.ic_sl_phone),
@@ -134,6 +141,9 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         private const val TABS = "tabs"
         private const val ARG_ID = "id"
         private const val DEVICE = "device/{$ARG_ID}"
+        private const val ARG_MAPPING = "mapping"
+        private const val ARG_INPUT = "input"
+        private const val BUTTON = "$DEVICE/{$ARG_MAPPING}/{$ARG_INPUT}"
         private const val PROFILE = "profile/{$ARG_ID}"
         private const val MENU = "menu"
         private const val LOGGING = "logging"
@@ -183,6 +193,9 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     private fun openDevice(address: String) = nav?.navigate("device/${Uri.encode(address)}")
 
     private fun openProfile(id: String) = nav?.navigate("profile/${Uri.encode(id)}")
+
+    private fun openButton(address: String, mapping: Mapping.Custom, input: Input) =
+        nav?.navigate("device/${Uri.encode(address)}/${Uri.encode(mapping.id)}/${input.name}")
 
     private fun openSection(section: Section) = sectionNav?.navigate(section.name)
 
@@ -305,6 +318,13 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             ) { entry ->
                 DeviceScreen(entry.arguments?.getString(ARG_ID).orEmpty())
             }
+            composable(BUTTON) { entry ->
+                fun arg(name: String) = entry.arguments?.getString(name).orEmpty()
+                val input = Input.entries.firstOrNull { it.name == arg(ARG_INPUT) }
+                val mapping = remember { Mappings.custom(this@SettingsActivity).firstOrNull { it.id == arg(ARG_MAPPING) } }
+                if (input != null && mapping != null) ButtonScreen(this@SettingsActivity, arg(ARG_ID), mapping, input, ::back)
+                else LaunchedEffect(Unit) { if (nav?.currentBackStackEntry == entry) back() }
+            }
             composable(
                 PROFILE,
                 listOf(
@@ -413,18 +433,46 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
 
     @Composable
     private fun DeviceScreen(address: String) {
-        val scroll = rememberScrollState()
+        val context = this
+        val scrolls = DeviceTab.entries.associateWith { rememberScrollState() }
         fun read() = listedDevices(this).firstOrNull { it.address.equals(address, ignoreCase = true) }
         // Outside the key, so typing doesn't rebuild under the text field.
         var title by remember(address) { mutableStateOf(read()?.title.orEmpty()) }
-        key(revision, address) { read()?.let { shown -> Page({ TopBar(title.trim().ifEmpty { shown.name }, onBack = ::back, subtitle = "Settings") }, scroll) {
-            DeviceSettings(
-                this@SettingsActivity, shown,
-                onRenamed = { title = it },
-                onChange = { revision++ },
-                onEditProfile = { openProfile(it) },
-            )
-        } } }
+        var tab by rememberSaveable(address) { mutableStateOf(DeviceTab.GENERAL) }
+        var mapping by rememberSaveable(address) { mutableStateOf<String?>(null) }
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                key(revision, address) { read()?.let { TopBar(title.trim().ifEmpty { it.name }, ::back) } }
+                EditorTabs(DeviceTab.entries, tab, { it.title }, { it.icon }) { tab = it }
+                key(revision, address, tab) {
+                    read()?.let { device ->
+                        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scrolls.getValue(tab)).padding(pageMargin)) {
+                            when (tab) {
+                                DeviceTab.GENERAL -> DeviceSettings(context, device, onRenamed = { title = it }, onChange = { revision++ })
+                                DeviceTab.PROFILE -> DeviceProfile(context, device, onChange = { revision++ }, onEditProfile = { openProfile(it) })
+                                DeviceTab.DISPLAY -> SegmentedList { DeviceDisplaySettings(context, device) }
+                                DeviceTab.SWITCHGEAR -> SwitchgearSettings(
+                                    context, address, mapping, onShow = { mapping = it }, onEdit = { shown, input -> openButton(address, shown, input) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** The tabs of a device's or profile's page. */
+    @Composable
+    private fun <T> EditorTabs(tabs: List<T>, selected: T, title: (T) -> String, icon: (T) -> Int, onPick: (T) -> Unit) {
+        PrimaryTabRow(selectedTabIndex = tabs.indexOf(selected), containerColor = MaterialTheme.colorScheme.surface) {
+            tabs.forEach { item ->
+                Tab(selected == item, { onPick(item) }) {
+                    Icon(painterResource(icon(item)), null, Modifier.padding(top = 8.dp).size(22.dp))
+                    Text(title(item), Modifier.padding(top = 4.dp, bottom = 8.dp), style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
     }
 
     /** Changes to the session's profile apply mid-session. */
@@ -520,14 +568,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                         }
                     }
                 }
-                PrimaryTabRow(selectedTabIndex = tools.indexOf(tool), containerColor = MaterialTheme.colorScheme.surface) {
-                    tools.forEach { item ->
-                        Tab(tool == item, { tool = item }) {
-                            Icon(painterResource(item.icon), null, Modifier.padding(top = 8.dp).size(22.dp))
-                            Text(item.title, Modifier.padding(top = 4.dp, bottom = 8.dp), style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
+                EditorTabs(tools, tool, { it.title }, { it.icon }) { tool = it }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (tool) {
                         Editor.BARS -> bars.Editor(panel)

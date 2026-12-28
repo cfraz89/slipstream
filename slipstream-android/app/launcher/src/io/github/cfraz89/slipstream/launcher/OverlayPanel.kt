@@ -246,7 +246,7 @@ private fun PressPicture(pad: OverlayPad, press: PadPress) {
     val place = press.place ?: return Text(press.title, style = style, maxLines = 1, softWrap = false)
     if (press.gesture == Gesture.HOLD) Text(stringResource(R.string.hint_hold), style = style, maxLines = 1)
     val colors = padColors(Palette.textSecondary.copy(alpha = 0.35f)).copy(middle = Color.Transparent, lit = Palette.text)
-    PlacePicture(pad.shape, pad.current.labels.keys, place, colors, Modifier.size(HINT_ICON).semantics { contentDescription = press.title })
+    PlacePicture(pad.illustration,pad.current.labels.keys, place, colors, Modifier.size(HINT_ICON).semantics { contentDescription = press.title })
     if (press.gesture == Gesture.TWICE) Text(stringResource(R.string.hint_twice), style = style, maxLines = 1)
 }
 
@@ -370,7 +370,7 @@ private fun Tab(menu: Section, on: Boolean, look: TabLook, labelSize: TextUnit, 
             val shape = Modifier.size(TAB_ICON).graphicsLayer { scaleX = scale; scaleY = scale }
             if (pad != null) {
                 val shown = padColors(tint.copy(alpha = 0.35f)).copy(middle = Color.Transparent, lit = tint)
-                PadPicture(pad.shape, pad.current.labels.keys, pad.current.moves, shown, shape, marked = false)
+                PadPicture(pad.illustration,pad.current.labels.keys, pad.current.moves, shown, shape, marked = false)
             } else {
                 Icon(painterResource(menu.icon), null, shape, tint = tint)
             }
@@ -551,7 +551,7 @@ internal fun ModePill(mode: OverlayMode?) {
                 Arrangement.spacedBy(MARGIN), Alignment.CenterVertically,
             ) {
                 val colors = padColors(Palette.onAccent).copy(lit = Palette.text)
-                HomeOverlay.pad?.let { PadPicture(it.shape, shown.labels.keys, shown.moves, colors, Modifier.size(84.dp)) }
+                HomeOverlay.pad?.let { PadPicture(it.illustration,shown.labels.keys, shown.moves, colors, Modifier.size(84.dp)) }
                 Column {
                     Text(shown.name, style = flatText(30.sp, FontWeight.SemiBold, Palette.onAccent), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     shown.opener?.let { Text(stringResource(R.string.mode_opener, it.title), style = flatText(19.sp, color = Palette.onAccent), maxLines = 1) }

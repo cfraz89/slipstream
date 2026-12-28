@@ -58,17 +58,17 @@ The process restart check does not exercise a phone reboot.
   background reaches the display's edges. [HomeLayoutTest]
 - [x] The menus' labels are under their icons, or beside them down the side of a display of compact
   height or along one of expanded width. [DeviceChangeTest]
-- [x] Until its layout is chosen, a device with up and down but not left and right is taken for a
-  dial, unless its maker's pad fits. [LayoutsTest]
+- [x] Until its type is chosen, a device with up and down but not left and right is taken for a
+  dial, unless its maker's pad fits. [SwitchgearTypeTest]
 - [x] Pressing a dial with no Back or Home button twice opens the overlay, then goes to the next
-  menu. A dial has only Standard, as it can't go left or right. [MappingsTest]
+  menu. A dial comes with only Navigation, as it can't go left or right. [MappingsTest]
 - [x] Its menus are Shortcuts, Apps, Notifications, Media and, for a device with buttons,
   Buttons. It always opens on Shortcuts. The next menu after the last closes it over an app, else
   they go round. [OverlayNavigationTest], [OverlayTest]
 - [x] At the bottom, or the top with the menu bar at the bottom, is what each of the device's buttons
   does, with which opens the overlay, as Home, in a row above. A press on the pad is shown over a
   separate button, which a device may declare without having. [OverlayHintTest], [MappingsTest]
-- [x] Its buttons follow the mode. In Standard the middle goes to the next menu, right selects and
+- [x] Its buttons follow the mode. In Navigation the middle goes to the next menu, right selects and
   left closes it. As a D-pad left and right change menu, the middle selects, and what opened it
   closes it. Without left and right, what opens it goes to the next menu. [MappingsTest]
 - [x] Up and down go through the menu's list, and wrap. Held, they repeat, faster after a second.
@@ -95,24 +95,37 @@ The process restart check does not exercise a phone reboot.
 
 ## Switchgear
 
-- [x] A device's layout, the buttons it has and how they're drawn, comes from its model, else from
-  the buttons it declares, a stick being four arrows. Where those fit several, the likeliest is
-  used, and the settings ask which it is. The user's choice wins while it fits. [LayoutsTest],
-  [MappingsTest]
-- [x] The CFMoto starts in Standard, its factory mapping: up and down step, left is Back, right is
+- [x] A device's type of switchgear, with the buttons it has and how they're drawn, comes from its
+  model, else from the buttons it declares, a stick being four arrows. Where those fit several, the
+  likeliest is used, and the settings ask which it is. The user's choice wins while it fits.
+  [SwitchgearTypeTest], [MappingsTest]
+- [x] In the drawing, each label's line starts on its button, and a tap picks the button under it, else
+  the nearest. [IllustrationTest]
+- [x] The CFMoto starts in Navigation, its factory mapping: up and down step, left is Back, right is
   Select and the middle opens the overlay at once. In D-pad, arrows are arrows, the middle selects,
   and held for 0.6 s opens the overlay. [MappingsTest], [PressesTest]
 - [x] The mode changes in the overlay's Buttons menu or with the bar's Button mode module. Apps
   start in the first mode and keep the last one used, and coming to one with another mode names it.
   Android Auto always uses the first. [MappingsTest]
-- [x] A changed built-in mode keeps its place, and resets. A custom one is offered only for the
-  layout it was made for. A mapping chosen before modes comes first. [MappingsTest]
+- [x] Built-in mappings can't be changed, renamed or removed, only copied. A new mapping starts with
+  nothing on its buttons. Custom ones are shared by devices with the same type of switchgear, and
+  each device keeps its order of them. A mapping chosen before modes comes first. [MappingsTest]
+- [x] A custom mapping's buttons can also send media, volume, call, keyboard, function and controller
+  keys, and app keys, which Android gives no meaning. In the overlay, buttons off the pad keep their
+  media and volume keys. In Android Auto mode the phone takes the media and volume keys that Android
+  Auto doesn't, and other keys it doesn't take do nothing. Volume keeps stepping while its button is
+  held. [MappingsTest], [OverlayTest]
+- [ ] **Device** Map the headset button, and answer and end a call. Bind an app key in an app with key
+  settings.
 - [x] Buttons for the next and previous track skip tracks, in the overlay too, unless a mode maps
   them to something else. [MappingsTest]
 - [x] A release follows the mapping its press had. [PressesTest]
 - [ ] **Switchgear** On the bike, press and hold each button in both modes, in an app and in the
   overlay. Check that no key stays down, the mode shows when it changes, and the settings
-  drawing lights as buttons are pressed. Tap a button or its label there to change it.
+  drawing lights as buttons are pressed, and a dial's turns. Tap a button or its label in a custom
+  mapping to change it.
+- [x] Leaving the app and returning, by its icon, its notification or a session starting, finds the
+  same page open. Only an error's notification goes to the main screen, which shows it. [ReturnTest]
 
 ## Taskbar, navbar and status bar
 
@@ -250,7 +263,8 @@ The process restart check does not exercise a phone reboot.
 [ServerStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ServerStatsTest.kt
 [StreamStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/StreamStatsTest.kt
 [DeviceChangeTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DeviceChangeTest.kt
-[LayoutsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/LayoutsTest.kt
+[SwitchgearTypeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SwitchgearTypeTest.kt
+[IllustrationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/IllustrationTest.kt
 [NotificationGroupTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NotificationGroupTest.kt
 [MappingsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/MappingsTest.kt
 [OverlayHintTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/OverlayHintTest.kt
@@ -282,6 +296,7 @@ The process restart check does not exercise a phone reboot.
 [PhoneAddressTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PhoneAddressTest.kt
 [RemoteScreenTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/RemoteScreenTest.kt
 [ServerTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ServerTest.kt
+[ReturnTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ReturnTest.kt
 [SetupTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupTest.kt
 [TaskbarTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/TaskbarTest.kt
 [DeviceNoticeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeviceNoticeTest.kt

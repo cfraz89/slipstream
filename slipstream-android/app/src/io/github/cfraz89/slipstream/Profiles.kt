@@ -73,6 +73,7 @@ object Profiles {
     private val GLOBAL_KEYS = setOf(
         KEY_PROFILES, KEY_SELECTED, KEY_DEVICES, KEY_DEFAULT, KEY_MIGRATED, KEY_ACTIVE, KEY_DISABLED, "status", "retryable",
         "linked", "bluetooth_address", "aa_server_found", "crash_reports", "profiles_custom", "listening", "devices",
+        "switchgear_modes", "switchgear_units", "switchgear_last_unit", "switchgear_modes_carried", "switchgear_app_modes",
     )
 
     fun global(context: Context): SharedPreferences =
