@@ -218,12 +218,12 @@ object Shell {
     /** Null too where the primary WiFi isn't [ssid], if given. */
     fun wifiMac(ssid: String?): String? = withService(null) { it.wifiMac(ssid) }
 
-    /** Blocks up to ~30 s, or until [abandonPrimary] with the same [token]. */
+    /** Blocks up to ~30 s from the last [hurryPrimary], or until [abandonPrimary], with the same [token]. */
     fun joinPrimary(details: WifiDetails, token: Long): PrimaryJoin = withService(PrimaryJoin.UNAVAILABLE) {
         PrimaryJoin.valueOf(it.joinPrimary(details.ssid, details.passphrase, token))
     }
 
-    /** Has the join ask Android again if it's been waiting a while. */
+    /** Restarts the join's time limit, and has it ask Android again if it's been waiting a while. */
     fun hurryPrimary(token: Long) {
         withService(Unit) { it.hurryPrimary(token) }
     }

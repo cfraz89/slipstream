@@ -972,12 +972,14 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     override fun joinPrimary(ssid: String, passphrase: String?, token: Long): String =
         switchOver(ssid, passphrase, token).name
 
-    /** Tokens of the joins last hurried and abandoned. */
-    @Volatile private var hurried: Long? = null
+    private class Hurry(val token: Long, val at: Long)
+
+    @Volatile private var hurried: Hurry? = null
+    /** Token of the join last abandoned. */
     @Volatile private var abandoned: Long? = null
 
     override fun hurryPrimary(token: Long) {
-        hurried = token
+        hurried = Hurry(token, SystemClock.uptimeMillis())
     }
 
     override fun abandonPrimary(token: Long) {
@@ -1011,9 +1013,10 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         }
         if ("Connection failed" in asked) Log.w(TAG, "Android couldn't start connecting to $ssid")
         val connected = "Wifi is connected to \"$ssid\""
-        val deadline = SystemClock.uptimeMillis() + PRIMARY_JOIN_MS
-        var askedAt = SystemClock.uptimeMillis()
-        while (SystemClock.uptimeMillis() < deadline) {
+        val started = SystemClock.uptimeMillis()
+        fun hurriedAt() = hurried?.takeIf { it.token == token }?.at ?: started
+        var askedAt = started
+        while (SystemClock.uptimeMillis() < hurriedAt() + PRIMARY_JOIN_MS) {
             if (abandoned == token) {
                 Log.i(TAG, "No longer joining $ssid")
                 leavePrimary(ssid)
@@ -1024,9 +1027,8 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
                 return PrimaryJoin.JOINED
             }
             // A rejected association gets the AP blocklisted; asking again clears that.
-            val retryMs = if (hurried == token) PRIMARY_HURRY_MS else PRIMARY_RETRY_MS
+            val retryMs = if (hurriedAt() > askedAt) PRIMARY_HURRY_MS else PRIMARY_RETRY_MS
             if (SystemClock.uptimeMillis() - askedAt >= retryMs) {
-                hurried = null
                 Log.i(TAG, "Not on $ssid yet; asking again")
                 connect()
                 askedAt = SystemClock.uptimeMillis()

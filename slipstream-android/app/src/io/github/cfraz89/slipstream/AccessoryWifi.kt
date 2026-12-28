@@ -121,10 +121,13 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
             Stage.Switching, null -> false
         }
 
-    /** Starts a [join] ahead of its session, where that takes neither asking the user nor turning WiFi on. */
+    /**
+     * Starts a [join] ahead of its session, where that takes neither asking the user nor turning WiFi on.
+     * Joins again if already on it: a device that restarted forgets the phone, which Android can miss.
+     */
     fun joinEarly(details: WifiDetails) {
         val current = attempt
-        if (current != null && (current.claim != null || current.wifi == details)) return
+        if (current != null && (current.claim != null || current.wifi == details && current.stage == Stage.Switching)) return
         if (!wifi.isWifiEnabled) return
         leave()
         Log.i(TAG, "Joining $details as last time, ahead of the session")

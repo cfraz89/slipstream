@@ -10,6 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -60,6 +61,26 @@ class AccessoryWifiTest {
         early(EMULATORS)
         phone.waitFor("the early join", timeoutMs = 40_000) { wifi.primary }
         assertEquals("joined", join(EMULATORS))
+    }
+
+    @Test
+    fun aNewLinkJoinsAfresh() {
+        assumeTrue(shellMaySwitch)
+        early(EMULATORS)
+        phone.waitFor("the early join", timeoutMs = 40_000) { wifi.primary }
+        early(EMULATORS)
+        assertFalse(wifi.primary)
+        assertEquals("joined", join(EMULATORS))
+    }
+
+    @Test
+    fun aSessionGetsTheWholeTimeToJoin() {
+        assumeTrue(shellMaySwitch)
+        early(MISSING)
+        SystemClock.sleep(10_000)
+        val from = SystemClock.uptimeMillis()
+        assertNotEquals("joined", join(MISSING))
+        assertTrue(SystemClock.uptimeMillis() - from > 28_000)
     }
 
     @Test

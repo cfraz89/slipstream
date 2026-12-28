@@ -200,6 +200,9 @@ The process restart check does not exercise a phone reboot.
 - [x] The phone switches to a device's saved Wi-Fi as soon as Bluetooth links, and the session carries
   on with that if the device sends the same details. If they differ, it joins what the device sent.
   It never turns Wi-Fi on for this, nor asks to approve it. [AccessoryWifiTest]
+- [x] Each Bluetooth link joins the saved Wi-Fi afresh, and a session still waiting on it gets the full
+  30 s. [AccessoryWifiTest]
+- [ ] **Bike switched off and straight back on** The stream starts on the first try.
 - [ ] **Link without a session** If no session starts within 20 s of linking, or 6 s of unlinking, the
   phone goes back to its Wi-Fi, and that device isn't joined early again until it has streamed.
 - [ ] **Bluetooth beside the early join** The device dials in, or takes our dial, no later than without
