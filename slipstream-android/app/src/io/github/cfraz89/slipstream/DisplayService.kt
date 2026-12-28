@@ -182,6 +182,11 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
 
     private val displayId get() = display?.display?.displayId
 
+    override fun captureAudio(sampleRate: Int, channels: Int): ParcelFileDescriptor? =
+        context?.let { ShellAudio.capture(it, sampleRate, channels) }
+
+    override fun releaseAudio() = ShellAudio.release()
+
     override fun systemLog(part: Int): ParcelFileDescriptor? {
         val suffix = SYSTEM_LOG_SUFFIXES.getOrNull(part) ?: return null
         return try {
@@ -659,12 +664,21 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         val id = displayId ?: return null
         return try {
             ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(id)
-                .filter { it.isVisible }
+                // No task event follows the drawing.
+                .filter { it.visible }
                 .firstNotNullOfOrNull { it.topActivity?.packageName }
         } catch (e: RuntimeException) {
             Log.w(TAG, "No top app for display $id", e)
             null
         }
+    }
+
+    private var topWatch: TopWatch? = null
+
+    @Synchronized
+    override fun watchTop(listener: ITopListener?) {
+        topWatch?.stop()
+        topWatch = listener?.let { TopWatch(repeater, ::topPackage, it) }?.also { it.start() }
     }
 
     /** Moves the app's tasks over first, or the launch would resume it on the phone. */

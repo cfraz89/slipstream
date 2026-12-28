@@ -28,7 +28,10 @@ import io.github.cfraz89.slipstream.aa.AndroidAuto
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /** iAP listeners, CarPlay device discovery and dialling. */
 class Bluetooth(
@@ -52,13 +55,8 @@ class Bluetooth(
 
         /** The last device to link, kept across restarts. */
         fun lastDevice(context: Context): String? = Profiles.global(context).getString(LAST_DEVICE, null)
-        private const val RELISTEN_OFF_MS = 100L
         const val DISCOVERY_INTERVAL_MS = 15000L
         private const val PROBE_WAIT_MS = 10000L
-        private val CAR_CLASSES = setOf(
-            BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO,
-            BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE,
-        )
         private const val PROBE_RETRY_MS = 60000L
         private const val LE_SCAN_MS = 12000L
 
@@ -142,7 +140,14 @@ class Bluetooth(
     private val links = ConcurrentHashMap.newKeySet<String>()
     /** When a scan last found a CarPlay device that isn't disabled. */
     @Volatile private var sightedAt = 0L
+    private val listenLock = ReentrantLock()
+    /** Signalled as [running], [recordUp] or the adapter's state changes. */
+    private val listenChanged = listenLock.newCondition()
     @Volatile private var recordUp = true
+        set(value) {
+            field = value
+            wakeListeners()
+        }
     /** The hold survives restarts. */
     private val holds = HoldStore(context.getSharedPreferences("pause", Context.MODE_PRIVATE))
     /** The paused device that last unlinked. */
@@ -226,6 +231,7 @@ class Bluetooth(
         running = true
         setLinked(null)
         val filter = IntentFilter().apply {
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             addAction(BluetoothDevice.ACTION_PAIRING_REQUEST)
             addAction(BluetoothDevice.ACTION_FOUND)
             addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
@@ -238,7 +244,7 @@ class Bluetooth(
         context.registerReceiver(receiver, filter, null, handler, Context.RECEIVER_EXPORTED)
         // Listening means both are up.
         listOf(IAP_NAME, CARPLAY_NAME).forEach { listening(it, Loadable.Loading) }
-        // Listeners retry until the adapter is on.
+        // Listeners wait until the adapter is on.
         listen(IAP_DEVICE, IAP_NAME, onIap)
         listen(CARPLAY_DEVICE, CARPLAY_NAME, ::closeQuietly)
         findConnectedDevice(BluetoothProfile.HEADSET)
@@ -315,6 +321,7 @@ class Bluetooth(
             }
         }
         servers.clear()
+        wakeListeners()
     }
 
     fun name(): String? = adapter.name
@@ -322,7 +329,20 @@ class Bluetooth(
     /** What apps get for the phone's address. */
     fun placeholderAddress(): String? = adapter.address
 
-    /** Re-registers whenever the adapter comes back. */
+    private val canListen get() = recordUp && adapter.isEnabled
+
+    private fun wakeListeners() = listenLock.withLock { listenChanged.signalAll() }
+
+    /** Waits until there's a record to register; false once stopped. */
+    private fun awaitListen(): Boolean = listenLock.withLock {
+        while (running && !canListen) listenChanged.await()
+        running
+    }
+
+    /**
+     * Re-registers as soon as the adapter comes back: the device relinks within a second, and won't
+     * dial in without our SDP record.
+     */
     private fun listen(uuid: UUID, name: String, onAccept: (BluetoothSocket) -> Unit) {
         val thread = Thread({
             /** Since when registering has failed with Bluetooth on. */
@@ -330,18 +350,15 @@ class Bluetooth(
             fun ended(e: Exception) {
                 if (recordUp) Log.w(TAG, "$name listener ended: ${e.message}")
                 val now = SystemClock.elapsedRealtime()
-                failingSince = if (recordUp && adapter.isEnabled) failingSince ?: now else null
+                failingSince = if (canListen) failingSince ?: now else null
                 listening(name, Listening.down(failingSince?.let { now - it }, e))
             }
-            while (running) {
-                if (!recordUp) {
-                    try {
-                        Thread.sleep(RELISTEN_OFF_MS)
-                    } catch (e: InterruptedException) {
-                        return@Thread
-                    }
-                    continue
+            while (true) {
+                if (!canListen) {
+                    failingSince = null
+                    listening(name, Loadable.Loading)
                 }
+                if (!awaitListen()) break
                 try {
                     adapter.listenUsingRfcommWithServiceRecord(name, uuid).use { server ->
                         servers.add(server)
@@ -359,13 +376,9 @@ class Bluetooth(
                 } catch (e: SecurityException) {
                     ended(e)
                 }
-                if (!recordUp) continue
-                try {
-                    // After a Bluetooth cycle the device relinks within a second and won't dial in
-                    // if our SDP record isn't back yet.
-                    Thread.sleep(if (adapter.isEnabled) RELISTEN_DELAY_MS else RELISTEN_OFF_MS)
-                } catch (e: InterruptedException) {
-                    return@Thread
+                // Nothing announces why registering failed with Bluetooth on.
+                listenLock.withLock {
+                    if (running && canListen) listenChanged.await(RELISTEN_DELAY_MS, TimeUnit.MILLISECONDS)
                 }
             }
         }, "slipstream-$name")
@@ -466,12 +479,11 @@ class Bluetooth(
         }
     }
 
-    /** Audio/video devices go first. */
-    private fun queueProbe(device: BluetoothDevice, audioVideo: Boolean) {
+    private fun queueProbe(device: BluetoothDevice, first: Boolean) {
         val last = probed[device.address]
         if (last != null && SystemClock.elapsedRealtime() - last < PROBE_RETRY_MS) return
         if (toProbe.any { it.address == device.address } || probing?.address == device.address) return
-        if (audioVideo) toProbe.addFirst(device) else toProbe.addLast(device)
+        if (first) toProbe.addFirst(device) else toProbe.addLast(device)
     }
 
     private fun probeNext() {
@@ -592,7 +604,7 @@ class Bluetooth(
                         links.remove(it.address)
                         if (it.address == unpaused) unpaused = null
                         if (it.address == pausedFor?.address) hold(Hold(it.address, System.currentTimeMillis() + HOLD_MS))
-                    } else if (isTarget(it) || it.bluetoothClass?.deviceClass in CAR_CLASSES) {
+                    } else if (isTarget(it) || ServiceProbe.isCar(it.bluetoothClass?.deviceClass)) {
                         links.add(it.address)
                         noteAndroidAuto(it)
                     }
@@ -607,6 +619,7 @@ class Bluetooth(
                     setLinked(device)
                     onDeviceLinked(device)
                 }
+                BluetoothAdapter.ACTION_STATE_CHANGED -> wakeListeners()
                 // Bonded on a link that came up while pairing.
                 BluetoothDevice.ACTION_BOND_STATE_CHANGED -> if (device != null &&
                     intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1) ==
@@ -643,15 +656,19 @@ class Bluetooth(
                         "Found ${device.address} (${device.name}), class ${cls?.deviceClass?.let { "0x%04x".format(it) }}, " +
                             "EIR services ${eir?.contentToString() ?: "none"}",
                     )
-                    when {
-                        // Known devices are offered even when SDP comes back empty, as some always do.
-                        inProfile(device) || hostsIap(eir) || Devices.known(context, device.address) -> offerPairing(device)
-                        cls?.deviceClass in CAR_CLASSES -> {
-                            // Likely a CarPlay device: stop the scan to probe it now.
-                            queueProbe(device, true)
+                    // Known devices are offered even when SDP comes back empty, as some always do.
+                    if (inProfile(device) || hostsIap(eir) || Devices.known(context, device.address)) {
+                        offerPairing(device)
+                        return
+                    }
+                    when (ServiceProbe.of(cls?.deviceClass, named = device.name != null)) {
+                        ServiceProbe.NOW -> {
+                            queueProbe(device, first = true)
                             adapter.cancelDiscovery()
                         }
-                        else -> queueProbe(device, cls?.majorDeviceClass == BluetoothClass.Device.Major.AUDIO_VIDEO)
+                        ServiceProbe.FIRST -> queueProbe(device, first = true)
+                        ServiceProbe.LAST -> queueProbe(device, first = false)
+                        ServiceProbe.NEVER -> {}
                     }
                 }
                 BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> probeNext()

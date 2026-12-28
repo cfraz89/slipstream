@@ -21,6 +21,14 @@ object Native {
         /** The Android key [codes] its controls can send; none for a touchscreen alone. */
         fun controls(codes: IntArray)
 
+        /** Capture the phone's media audio in this format, answering through [audioCaptureReady]. */
+        fun startAudio(sampleRate: Int, channels: Int)
+
+        fun stopAudio()
+
+        /** Play or pause whichever app has the media keys. */
+        fun playMedia(play: Boolean)
+
         /** [dpi] is 0 when the device doesn't report its size. */
         fun startVideo(
             width: Int, height: Int, fps: Int, viewX: Int, viewY: Int, viewWidth: Int,
@@ -67,6 +75,16 @@ object Native {
     /** Null [iface] means the join failed, with [detail] the reason; else [detail] is the MAC. */
     @JvmStatic
     external fun wifiJoined(handle: Long, iface: String?, detail: String?)
+
+    /** Whether the phone is playing anything the device's speakers should carry. */
+    @JvmStatic
+    external fun mediaPlaying(handle: Long, playing: Boolean)
+
+    @JvmStatic
+    external fun audioCaptureReady(handle: Long, started: Boolean, reason: String?)
+
+    @JvmStatic
+    external fun pushAudio(handle: Long, samples: ShortArray, length: Int)
 
     @JvmStatic
     external fun pushFrame(

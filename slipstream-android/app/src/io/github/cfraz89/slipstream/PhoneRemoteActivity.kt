@@ -164,8 +164,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             current.get()?.let { it.runOnUiThread { it.shownRemote = false } }
         }
 
-        private const val SETUP_POLL_MS = 2_000L
-        private const val LOADING_MS = 300L
+        private const val RECHECK_MS = 2_000L
         /** Longest the launch screen is held; the loading arc takes over after. */
         private const val SPLASH_MS = 1_000L
 
@@ -193,20 +192,21 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
     /** Keeps the remote up across a mode change, when the display briefly goes. */
     private var shownRemote by mutableStateOf(false)
-    private var listening by mutableStateOf(true)
+    private val listeningPref by lazy { PrefState(Profiles.global(this)) { SlipstreamMode.isListening(this) } }
+    private val listening get() = listeningPref.value
+    private val enabledDevicesPref by lazy { PrefState(Profiles.global(this)) { Home.enabledDevices(this) } }
     /** Counts the switch's flips, each of which pulses from the logo. */
     private var toggles by mutableIntStateOf(0)
     private val snackbars = SnackbarHostState()
     private var setup by mutableStateOf<Loadable<List<SetupStep>>>(Loadable.Loading)
-    private var update by mutableStateOf<Loadable<Updates.Release?>>(Loadable.Loading)
     private var help by mutableStateOf<Help?>(null)
     private var ask by mutableStateOf<Ask?>(null)
 
     private val main = Handler(Looper.getMainLooper())
     private val dim = RemoteDim(this) { connected && !preview }
     private val background = Executors.newSingleThreadExecutor()
-    /** Polls are slow; one waits behind the running one and the rest are dropped, so results stay fresh. */
-    private val polls = java.util.concurrent.ThreadPoolExecutor(
+    /** Checks are slow; one waits behind the running one and the rest are dropped, so results stay fresh. */
+    private val checks =java.util.concurrent.ThreadPoolExecutor(
         1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS, java.util.concurrent.ArrayBlockingQueue(1),
         java.util.concurrent.ThreadPoolExecutor.DiscardPolicy(),
     )
@@ -243,9 +243,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         preview = intent.getBooleanExtra(EXTRA_PREVIEW, false) && !connected
         if (this !is PhoneRemotePreviewActivity) current = WeakReference(this)
         window.setDecorFitsSystemWindows(false)
-        // Cheap enough to read up front; setup issues wait for the poll.
-        listening = SlipstreamMode.isListening(this)
-        listenedFor = listenedFor()
         ShortcutStore.listeners += shortcutsChanged
         setContent {
             LaunchedEffect(connected) {
@@ -260,7 +257,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     @Composable
     protected open fun Framed(remote: @Composable () -> Unit) = remote()
 
-    /** The launch screen's icon sits where the logo does, so it stands in for loading until the first poll. */
+    /** The launch screen's icon sits where the logo does, so it stands in for loading until the first check. */
     private fun holdSplash() {
         val until = SystemClock.uptimeMillis() + SPLASH_MS
         val content = findViewById<View>(android.R.id.content)
@@ -276,9 +273,8 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     override fun onStart() {
         super.onStart()
         if (!preview) Bluetooth.remoteShown(true)
-        // Run now so it's queued ahead of onResume's slower background work.
-        main.removeCallbacks(pollSetup)
-        pollSetup.run()
+        setupWatch.start()
+        if (!preview) background.execute { Updates.available(this) }
     }
 
     /** Settings opened from here may have changed things. */
@@ -287,7 +283,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         SlipstreamMode.listen(this)
         dim.start()
         keepAwake()
-        if (!preview) SetupActions.autoSetUp(this, ::repoll)
+        if (!preview) SetupActions.autoSetUp(this, ::checkSetup)
         // Back from Accessibility with the reader on, where it didn't carry pairing on itself.
         if (Pairing.beginWhenReading && PairingReader.on(this)) Pairing.begin(this)
         refreshProfile()
@@ -338,7 +334,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     }
 
     override fun onStop() {
-        main.removeCallbacks(pollSetup)
+        setupWatch.stop()
         if (!preview) {
             Bluetooth.remoteShown(false)
             // Devices are only searched for while this shows.
@@ -350,10 +346,9 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     override fun onDestroy() {
         if (current.get() === this) current = WeakReference(null)
         ShortcutStore.listeners -= shortcutsChanged
-        main.removeCallbacks(pollSetup)
         awake.stop()
         background.shutdown()
-        polls.shutdown()
+        checks.shutdown()
         super.onDestroy()
     }
 
@@ -366,11 +361,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         send(code, true)
         send(code, false)
     }
-
-    /** Names of the enabled devices; read in [onCreate]. */
-    private var listenedFor by mutableStateOf(emptyList<String>())
-
-    private fun listenedFor(): List<String> = Home.enabledDevices(this)
 
     private fun pair(device: NearbyDevice) {
         val remote = getSystemService(android.bluetooth.BluetoothManager::class.java).adapter.getRemoteDevice(device.address)
@@ -395,19 +385,13 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 .putExtra(SlipstreamService.EXTRA_ADDRESS, address),
         )
         NearbyDevices.remove(address, NearbyDevice.State.DISABLED)
-        repoll()
     }
 
     /** After a grant. */
     private fun recheck() {
         if (preview) return
-        SetupActions.autoSetUp(this, ::repoll)
-        repoll()
-    }
-
-    private fun repoll() {
-        main.removeCallbacks(pollSetup)
-        main.post(pollSetup)
+        SetupActions.autoSetUp(this, ::checkSetup)
+        checkSetup()
     }
 
     @Deprecated("Deprecated in Java")
@@ -416,41 +400,29 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         recheck()
     }
 
-    private val pollSetup = object : Runnable {
-        override fun run() {
-            // A poll's reply can post the next after onDestroy.
-            if (polls.isShutdown) return
-            polls.execute {
-                val startedAt = SystemClock.uptimeMillis()
-                val on = SlipstreamMode.isListening(this@PhoneRemoteActivity)
-                val found = SetupActions.steps(this@PhoneRemoteActivity)
-                // The first list isn't settled until an automatic start has had its say.
-                val settled = !ServerStarter.starting
-                val devices = listenedFor()
-                // Permissions the server or the dialog has since granted.
-                if (!preview && !SlipstreamService.running && Listening.current is Loadable.Loading &&
-                    SlipstreamMode.ready(this@PhoneRemoteActivity)
-                ) {
-                    SlipstreamMode.listen(this@PhoneRemoteActivity)
-                }
-                val newer = if (preview) Loadable.Loaded(null) else Updates.available(this@PhoneRemoteActivity)
-                Log.d("slipstream", "Setup poll: ${found.map { steps -> steps.map { it.issue } }} in ${SystemClock.uptimeMillis() - startedAt}ms")
-                main.post {
-                    listening = on
-                    setup = if (!settled && setup is Loadable.Loading) Loadable.Loading else setup.updatedBy(found)
-                    update = update.updatedBy(newer)
-                    listenedFor = devices
-                    val adapter = getSystemService(android.bluetooth.BluetoothManager::class.java).adapter
-                    fun bond(address: String) = adapter.getRemoteDevice(address).bondState
-                    NearbyDevices.settle({ bond(it) == BluetoothDevice.BOND_BONDED }, { bond(it) == BluetoothDevice.BOND_BONDING })
-                    if (!settled || found is Loadable.Loading) {
-                        // Soon after this poll, not on a timer, so slow polls don't queue up.
-                        main.removeCallbacks(this)
-                        main.postDelayed(this, LOADING_MS)
-                    }
-                }
+    private val setupWatch by lazy { SetupWatch(this, main, ::checkSetup) }
+
+    private fun checkSetup() {
+        // The server's grant can answer after onDestroy.
+        if (checks.isShutdown) return
+        checks.execute {
+            val startedAt = SystemClock.uptimeMillis()
+            val found = SetupActions.steps(this)
+            // The first list isn't settled until an automatic start has had its say.
+            val settled = !ServerStarter.starting
+            // Permissions the server or the dialog has since granted.
+            if (!preview && !SlipstreamService.running && Listening.current is Loadable.Loading && SlipstreamMode.ready(this)) {
+                SlipstreamMode.listen(this)
             }
-            main.postDelayed(this, SETUP_POLL_MS)
+            Log.d("slipstream", "Setup: ${found.map { steps -> steps.map { it.issue } }} in ${SystemClock.uptimeMillis() - startedAt}ms")
+            main.post {
+                setup = if (!settled && setup is Loadable.Loading) Loadable.Loading else setup.updatedBy(found)
+                val adapter = getSystemService(android.bluetooth.BluetoothManager::class.java).adapter
+                fun bond(address: String) = adapter.getRemoteDevice(address).bondState
+                NearbyDevices.settle({ bond(it) == BluetoothDevice.BOND_BONDED }, { bond(it) == BluetoothDevice.BOND_BONDING })
+                val busy = found.getOrNull().orEmpty().any { it.busy }
+                setupWatch.recheckIn(RECHECK_MS.takeIf { busy || SetupIssue.recheck(found.map { steps -> steps.map { it.issue } }) })
+            }
         }
     }
 
@@ -663,7 +635,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private fun Connect(shared: Shared) {
         val home = Home.state(
             this, SessionStatus.current.text, SessionStatus.current.retryable, Bluetooth.pausedFor,
-            setup.map { steps -> SetupIssue.blocking(steps.map { it.issue }) }, Listening.current, listenedFor, listening,
+            setup.map { steps -> SetupIssue.blocking(steps.map { it.issue }) }, Listening.current, enabledDevicesPref.value, listening,
             NearbyDevices.pairing(NearbyDevices.all)?.let { Devices.title(this, it.address, it.name) },
             NearbyDevices.disconnected(NearbyDevices.all)?.let { Devices.title(this, it.address, it.name) },
         )
@@ -724,7 +696,8 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     version, Modifier.weight(1f, fill = false), textAlign = TextAlign.Center,
                     style = hudText(14.sp, FontWeight.Normal, onSurfaceVariant),
                 )
-                update.getOrNull()?.takeIf { setup !is Loadable.Loading }?.let { release -> UpdateButton(release) }
+                val update = remember(Updates.checks) { if (preview) null else Updates.available(this@PhoneRemoteActivity).getOrNull() }
+                update?.takeIf { setup !is Loadable.Loading }?.let { release -> UpdateButton(release) }
             }
         }
         LaunchedEffect(failure) {
@@ -868,7 +841,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                         Pill(step.action, busy = step.busy) {
                             step.ask?.let { ask = it } ?: run {
                                 step.onClick()
-                                repoll()
+                                checkSetup()
                             }
                         }
                     }
@@ -972,7 +945,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             shownRemote = false
             stopService(Intent(this, SlipstreamService::class.java))
         }
-        listening = on
         toggles++
         lifecycleScope.launch {
             snackbars.currentSnackbarData?.dismiss()

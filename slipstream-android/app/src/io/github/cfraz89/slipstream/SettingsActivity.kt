@@ -47,7 +47,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import android.text.format.Formatter
 import androidx.compose.material3.IconButton
@@ -783,15 +782,11 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         val context = this
         val card = MaterialTheme.colorScheme.surfaceContainer
         var channel by remember { mutableStateOf(Updates.channel(context)) }
-        var release by remember { mutableStateOf<Loadable<Updates.Release?>>(Loadable.Loading) }
+        val release = remember(channel, Updates.checks) { Updates.available(context) }
         val installing = Updates.installing
         LaunchedEffect(channel) {
             Updates.recheck()
-            // The check runs in the background; the first call starts it.
-            while (true) {
-                release = withContext(Dispatchers.IO) { Updates.available(context) }
-                delay(1_000)
-            }
+            Updates.available(context)
         }
         Page({ TopBar("Updates", ::back) }, rememberScrollState()) {
             TabNote("Installed: ${Updates.label(context)}")

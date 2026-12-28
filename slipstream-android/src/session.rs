@@ -1,7 +1,8 @@
 //! One CarPlay connection, the app's side behind [`Platform`].
 
+use std::collections::VecDeque;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -11,13 +12,14 @@ use eyre::{Result, eyre};
 use iap2_proto::error::Iap2Error;
 use iap2_proto::iap2::Iap2;
 use libslipstream::access_unit::{NAL_SIZE_LEN, split_access_unit};
-use libslipstream::airplay::{AirPlayConnection, EncodedFrame, VideoCodec};
+use libslipstream::airplay::{AirPlayConnection, EncodedFrame, MediaAudioConfig, VideoCodec};
 use libslipstream::carplay_ctrl::wait_for_carplay_ctrl_probe;
 use libslipstream::carplay_init::{
     Accessory, CarplayInit, DeviceIdentity, TouchEvent, WifiCredentials,
 };
+use libslipstream::media_audio::{MediaPlayer, MediaSource};
 use tokio::net::UnixStream;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
 
@@ -52,6 +54,12 @@ pub trait Platform: Send + Sync + 'static {
     fn join_wifi(&self, creds: &WifiCredentials);
     /// The Android key codes the accessory's controls can send. Called before `start_video`.
     fn controls(&self, codes: &[u32]);
+    /// Ask the platform to capture media playback, if it isn't already, and feed samples to
+    /// [`SessionCtl::push_audio`].
+    fn start_audio(&self, audio: &MediaAudioConfig);
+    fn stop_audio(&self);
+    /// Press play or pause for whatever has the phone's media keys.
+    fn play_media(&self, play: bool);
     /// Start encoding at the accessory's size, feeding [`SessionCtl::push_frame`].
     fn start_video(&self, video: &VideoConfig);
     fn request_keyframe(&self);
@@ -83,7 +91,7 @@ struct FrameSink {
     tx: mpsc::Sender<EncodedFrame>,
     codec: VideoCodec,
     /// Set by a keyframe request: the next keyframe carries the parameter sets.
-    answer_with_config: Arc<AtomicBool>,
+    answer_with_config: watch::Sender<bool>,
     /// The encoder's last parameter sets, for a keyframe that arrives without its own.
     parameter_sets: Vec<u8>,
 }
@@ -93,7 +101,69 @@ struct FrameSink {
 pub struct SessionCtl {
     wifi: Mutex<Option<oneshot::Sender<Result<JoinedWifi, String>>>>,
     video: Mutex<Option<FrameSink>>,
+    audio: Mutex<CapturedAudio>,
+    dropped_audio_chunks: AtomicU64,
+    playing: watch::Sender<bool>,
     pub cancel: CancellationToken,
+}
+
+struct PhonePlayer {
+    platform: Arc<dyn Platform>,
+    ctl: Arc<SessionCtl>,
+}
+
+impl MediaPlayer for PhonePlayer {
+    fn hold(&self, config: &MediaAudioConfig) {
+        self.platform.start_audio(config);
+    }
+
+    fn release(&self) {
+        self.platform.stop_audio();
+    }
+
+    fn start(&self) -> mpsc::Receiver<Vec<i16>> {
+        self.ctl.queue_audio()
+    }
+
+    fn stop(&self) {
+        self.ctl.discard_audio();
+    }
+
+    fn pause(&self) {
+        self.platform.play_media(false);
+    }
+
+    fn resume(&self) {
+        self.platform.play_media(true);
+    }
+}
+
+/// 10 ms each. catplay buffers little more than this.
+const QUEUED_AUDIO_CHUNKS: usize = 100;
+
+/// Covers noticing playback and taking the speakers; the rest of the queue covers SETUP.
+const KEPT_AUDIO_CHUNKS: usize = 64;
+
+/// Where the phone's captured sound goes.
+enum CapturedAudio {
+    /// No stream yet: the latest sound, from where silence last ended.
+    Kept(VecDeque<Vec<i16>>),
+    Streaming(mpsc::Sender<Vec<i16>>),
+}
+
+impl Default for CapturedAudio {
+    fn default() -> Self {
+        Self::Kept(VecDeque::new())
+    }
+}
+
+fn keep(kept: &mut VecDeque<Vec<i16>>, samples: &[i16]) {
+    kept.push_back(samples.to_vec());
+    while kept.len() > KEPT_AUDIO_CHUNKS
+        || kept.front().is_some_and(|chunk| chunk.iter().all(|sample| *sample == 0))
+    {
+        kept.pop_front();
+    }
 }
 
 impl SessionCtl {
@@ -101,6 +171,60 @@ impl SessionCtl {
         if let Some(tx) = self.wifi.lock().unwrap().take() {
             let _ = tx.send(result);
         }
+    }
+
+    fn queue_audio(&self) -> mpsc::Receiver<Vec<i16>> {
+        let (audio_tx, audio_rx) = mpsc::channel(QUEUED_AUDIO_CHUNKS);
+        let mut audio = self.audio.lock().unwrap();
+        if let CapturedAudio::Kept(kept) = &mut *audio {
+            for samples in kept.drain(..) {
+                let _ = audio_tx.try_send(samples);
+            }
+        }
+        *audio = CapturedAudio::Streaming(audio_tx);
+        audio_rx
+    }
+
+    pub fn media_playing(&self, playing: bool) {
+        self.playing.send_if_modified(|was| std::mem::replace(was, playing) != playing);
+    }
+
+    pub fn audio_capture_status(&self, result: Result<(), String>) {
+        match result {
+            Ok(()) => tracing::info!("Android media playback capture started"),
+            Err(e) => {
+                tracing::warn!("Android media playback capture unavailable: {e}");
+                // The accessory gets its speakers back.
+                self.media_playing(false);
+            }
+        }
+    }
+
+    pub fn push_audio(&self, samples: &[i16]) {
+        let mut audio = self.audio.lock().unwrap();
+        let tx = match &mut *audio {
+            CapturedAudio::Kept(kept) => return keep(kept, samples),
+            CapturedAudio::Streaming(tx) => tx,
+        };
+        match tx.try_send(samples.to_vec()) {
+            Ok(()) => {}
+            Err(mpsc::error::TrySendError::Full(_)) => {
+                let dropped = self.dropped_audio_chunks.fetch_add(1, Ordering::Relaxed) + 1;
+                if dropped == 1 || dropped.is_multiple_of(100) {
+                    tracing::warn!(
+                        dropped,
+                        "Dropping captured audio chunks to keep stream latency bounded"
+                    );
+                }
+            }
+            Err(mpsc::error::TrySendError::Closed(_)) => {
+                tracing::debug!("Audio capture stopped: receiver closed");
+            }
+        }
+    }
+
+    fn discard_audio(&self) {
+        *self.audio.lock().unwrap() = CapturedAudio::default();
     }
 
     /// One encoder output buffer, Annex-B. Blocks while the stream is backed up, which is the
@@ -122,7 +246,7 @@ impl SessionCtl {
             }
             let config = (keyframe
                 && !sink.parameter_sets.is_empty()
-                && sink.answer_with_config.swap(false, Ordering::Relaxed))
+                && sink.answer_with_config.send_if_modified(std::mem::take))
             .then(|| AvccConfig {
                 nal_size_len: NAL_SIZE_LEN,
                 sps_pps: sink.parameter_sets.clone(),
@@ -146,9 +270,8 @@ impl SessionCtl {
 const AIRPLAY_CONNECT_ATTEMPTS: usize = 4;
 const AIRPLAY_CONNECT_DELAY: Duration = Duration::from_millis(500);
 
-/// How long a keyframe request waits for its answer before the next is passed on: up to 1 s.
-const KEYFRAME_ANSWER_POLL: Duration = Duration::from_millis(10);
-const KEYFRAME_ANSWER_POLLS: usize = 100;
+/// How long a keyframe request waits for its answer before the next is passed on.
+const KEYFRAME_ANSWER_WAIT: Duration = Duration::from_secs(1);
 
 /// How long to wait for the accessory's invite before giving up on it.
 const INVITE_WAIT: Duration = Duration::from_secs(15);
@@ -335,11 +458,19 @@ pub async fn run(
     };
     tracing::info!(?video, "Streaming to the accessory");
 
+    let media = MediaSource {
+        player: Arc::new(PhonePlayer {
+            platform: platform.clone(),
+            ctl: ctl.clone(),
+        }),
+        playing: ctl.playing.subscribe(),
+    };
+
     let (video_tx, video_rx) = mpsc::channel::<EncodedFrame>(4);
     let (keyframe_tx, mut keyframe_rx) = mpsc::channel::<()>(1);
     let (touch_tx, mut touch_rx) = mpsc::channel::<TouchEvent>(64);
     let (key_tx, mut key_rx) = mpsc::channel::<libslipstream::hid::KeyEvent>(64);
-    let answer_with_config = Arc::new(AtomicBool::new(true));
+    let answer_with_config = watch::Sender::new(true);
     *ctl.video.lock().unwrap() = Some(FrameSink {
         tx: video_tx,
         codec,
@@ -353,16 +484,13 @@ pub async fn run(
         let platform = platform.clone();
         async move {
             while keyframe_rx.recv().await.is_some() {
-                answer_with_config.store(true, Ordering::Relaxed);
+                answer_with_config.send_replace(true);
                 platform.request_keyframe();
                 // MediaCodec folds requests close together into one keyframe, and a device that
                 // asked twice waits for two; so the next request waits for this one's answer.
-                for _ in 0..KEYFRAME_ANSWER_POLLS {
-                    if !answer_with_config.load(Ordering::Relaxed) {
-                        break;
-                    }
-                    tokio::time::sleep(KEYFRAME_ANSWER_POLL).await;
-                }
+                let mut wanted = answer_with_config.subscribe();
+                let answered = wanted.wait_for(|wanted| !wanted);
+                let _ = tokio::time::timeout(KEYFRAME_ANSWER_WAIT, answered).await;
             }
         }
     }));
@@ -387,6 +515,7 @@ pub async fn run(
         conn,
         codec,
         video_rx,
+        Some(media),
         touch_tx,
         Some(key_tx),
         keyframe_tx,
@@ -408,6 +537,8 @@ pub async fn run(
         }
     };
     ctl.video.lock().unwrap().take();
+    // The platform still holds the sound, to pause what's playing before it lets go.
+    ctl.discard_audio();
     // Once streaming, an end is the accessory's.
     result.map_err(|e| Ended(e.to_string()).into())
 }
@@ -424,9 +555,9 @@ mod tests {
     ];
     const BARE_KEYFRAME: &[u8] = &[0, 0, 0, 1, 0x26, 0x01, 0xaf];
 
-    fn ctl_with_sink() -> (SessionCtl, mpsc::Receiver<EncodedFrame>, Arc<AtomicBool>) {
+    fn ctl_with_sink() -> (SessionCtl, mpsc::Receiver<EncodedFrame>, watch::Sender<bool>) {
         let (tx, rx) = mpsc::channel(8);
-        let answer = Arc::new(AtomicBool::new(true));
+        let answer = watch::Sender::new(true);
         let ctl = SessionCtl::default();
         *ctl.video.lock().unwrap() = Some(FrameSink {
             tx,
@@ -450,6 +581,44 @@ mod tests {
         assert_eq!(frame.data, BARE_KEYFRAME);
     }
 
+    fn queued(rx: &mut mpsc::Receiver<Vec<i16>>) -> Vec<i16> {
+        std::iter::from_fn(|| rx.try_recv().ok()).flatten().collect()
+    }
+
+    #[test]
+    fn a_stream_opens_with_the_start_of_the_sound() {
+        let ctl = SessionCtl::default();
+        for sample in [0, 0, 1, 0, 2] {
+            ctl.push_audio(&[sample]);
+        }
+        let mut rx = ctl.queue_audio();
+        ctl.push_audio(&[3]);
+        assert_eq!(queued(&mut rx), [1, 0, 2, 3]);
+    }
+
+    #[test]
+    fn a_stream_opens_without_what_ended_before() {
+        let ctl = SessionCtl::default();
+        ctl.push_audio(&[1]);
+        for _ in 0..KEPT_AUDIO_CHUNKS {
+            ctl.push_audio(&[0]);
+        }
+        assert!(queued(&mut ctl.queue_audio()).is_empty());
+
+        ctl.push_audio(&[2]);
+        ctl.discard_audio();
+        assert!(queued(&mut ctl.queue_audio()).is_empty());
+    }
+
+    #[test]
+    fn kept_sound_leaves_room_for_setup() {
+        let ctl = SessionCtl::default();
+        for _ in 0..QUEUED_AUDIO_CHUNKS * 2 {
+            ctl.push_audio(&[1]);
+        }
+        assert_eq!(queued(&mut ctl.queue_audio()).len(), KEPT_AUDIO_CHUNKS);
+    }
+
     /// Only a keyframe request earns the next keyframe a config.
     #[test]
     fn the_config_rides_only_on_requested_keyframes() {
@@ -458,8 +627,10 @@ mod tests {
         assert!(rx.try_recv().unwrap().config.is_some());
         ctl.push_frame(KEYFRAME, true, false);
         assert!(rx.try_recv().unwrap().config.is_none());
-        answer.store(true, Ordering::Relaxed);
+        answer.send_replace(true);
+        let answered = answer.subscribe();
         ctl.push_frame(KEYFRAME, true, false);
         assert!(rx.try_recv().unwrap().config.is_some());
+        assert!(answered.has_changed().unwrap(), "the next request waits on this");
     }
 }

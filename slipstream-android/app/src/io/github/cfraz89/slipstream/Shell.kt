@@ -11,6 +11,9 @@ import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 import android.util.Log
 import android.view.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import java.io.IOException
 
 /** Client for [DisplayService], served as shell by [ShellServer]. */
@@ -23,6 +26,32 @@ object Shell {
 
     @Volatile var displayId: Int? = null
         private set
+
+    /** On the display. Null without one, or with nothing left on it. */
+    var topApp by shared { mutableStateOf<String?>(null) }
+        private set
+
+    @Volatile private var topListener: TopListener? = null
+
+    private class TopListener : ITopListener.Stub() {
+        override fun topChanged(app: String?) {
+            // A call may be on its way as the display closes.
+            synchronized(Shell) { if (topListener === this) topApp = app }
+        }
+    }
+
+    private fun watchTop(service: IDisplayService, on: Boolean) {
+        val listener = if (on) TopListener() else null
+        synchronized(this) {
+            topListener = listener
+            topApp = null
+        }
+        try {
+            service.watchTop(listener)
+        } catch (e: RemoteException) {
+            Log.i(TAG, "No server to say what's on top: ${e.message}")
+        }
+    }
 
     /**
      * Blocks. Apps lay out within [apps], relative to the display, null for all of it. With
@@ -89,9 +118,11 @@ object Shell {
             }
             displayId = id
             active = s
+            watchTop(s, true)
             Runnable {
                 active = null
                 displayId = null
+                watchTop(s, false)
                 try {
                     s.detach()
                 } catch (ignored: RemoteException) {
@@ -112,9 +143,11 @@ object Shell {
             s.launchExitingOnBack(app)
             displayId = id
             active = s
+            watchTop(s, true)
             Runnable {
                 active = null
                 displayId = null
+                watchTop(s, false)
                 try {
                     s.release()
                 } catch (ignored: RemoteException) {
@@ -281,6 +314,26 @@ object Shell {
             s.inputBlocked()
         } catch (e: RuntimeException) {
             false
+        }
+    }
+
+    /** The phone's audio output. Null without the server, or where it can't capture. Blocks. */
+    fun captureAudio(sampleRate: Int, channels: Int): ParcelFileDescriptor? = withService(null) { s ->
+        try {
+            s.captureAudio(sampleRate, channels)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't capture audio", e)
+            null
+        }
+    }
+
+    /** Ends [captureAudio] with what's playing moved to the phone. Blocks. */
+    fun releaseAudio() = withService(Unit) { s ->
+        try {
+            s.releaseAudio()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't release audio", e)
+            Unit
         }
     }
 

@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONArray
@@ -52,7 +53,11 @@ object Updates {
 
     val installing get() = install != Install.Idle
 
-    private val newest = Refreshed("slipstream-update-check", CHECK_MS, ::latest)
+    /** Finished so far; a new one may change what's [available]. */
+    var checks by shared { mutableIntStateOf(0) }
+        private set
+
+    private val newest = Refreshed("slipstream-update-check", CHECK_MS, { main { checks++ } }, ::latest)
 
     fun channel(context: Context): Channel =
         Profiles.global(context).getString(CHANNEL, null)?.let { runCatching { Channel.valueOf(it) }.getOrNull() } ?: Channel.STABLE
