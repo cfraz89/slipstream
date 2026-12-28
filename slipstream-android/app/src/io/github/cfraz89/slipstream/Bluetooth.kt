@@ -57,10 +57,6 @@ class Bluetooth(
         private const val RELISTEN_OFF_MS = 100L
         const val DISCOVERY_INTERVAL_MS = 15000L
         private const val PROBE_WAIT_MS = 10000L
-        private val CAR_CLASSES = setOf(
-            BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO,
-            BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE,
-        )
         private const val PROBE_RETRY_MS = 60000L
         private const val LE_SCAN_MS = 12000L
         /** Devices that use a channel we dialled speak within half a second. */
@@ -473,12 +469,11 @@ class Bluetooth(
         }
     }
 
-    /** Audio/video devices go first. */
-    private fun queueProbe(device: BluetoothDevice, audioVideo: Boolean) {
+    private fun queueProbe(device: BluetoothDevice, first: Boolean) {
         val last = probed[device.address]
         if (last != null && SystemClock.elapsedRealtime() - last < PROBE_RETRY_MS) return
         if (toProbe.any { it.address == device.address } || probing?.address == device.address) return
-        if (audioVideo) toProbe.addFirst(device) else toProbe.addLast(device)
+        if (first) toProbe.addFirst(device) else toProbe.addLast(device)
     }
 
     private fun probeNext() {
@@ -645,7 +640,7 @@ class Bluetooth(
                         links.remove(it.address)
                         if (it.address == unpaused) unpaused = null
                         if (it.address == pausedFor?.address) hold(Hold(it.address, System.currentTimeMillis() + HOLD_MS))
-                    } else if (isTarget(it) || it.bluetoothClass?.deviceClass in CAR_CLASSES) {
+                    } else if (isTarget(it) || ServiceProbe.isCar(it.bluetoothClass?.deviceClass)) {
                         links.add(it.address)
                         noteAndroidAuto(it)
                     }
@@ -696,15 +691,19 @@ class Bluetooth(
                         "Found ${device.address} (${device.name}), class ${cls?.deviceClass?.let { "0x%04x".format(it) }}, " +
                             "EIR services ${eir?.contentToString() ?: "none"}",
                     )
-                    when {
-                        // Known devices are offered even when SDP comes back empty, as some always do.
-                        inProfile(device) || hostsIap(eir) || Devices.known(context, device.address) -> offerPairing(device)
-                        cls?.deviceClass in CAR_CLASSES -> {
-                            // Likely a CarPlay device: stop the scan to probe it now.
-                            queueProbe(device, true)
+                    // Known devices are offered even when SDP comes back empty, as some always do.
+                    if (inProfile(device) || hostsIap(eir) || Devices.known(context, device.address)) {
+                        offerPairing(device)
+                        return
+                    }
+                    when (ServiceProbe.of(cls?.deviceClass, named = device.name != null)) {
+                        ServiceProbe.NOW -> {
+                            queueProbe(device, first = true)
                             adapter.cancelDiscovery()
                         }
-                        else -> queueProbe(device, cls?.majorDeviceClass == BluetoothClass.Device.Major.AUDIO_VIDEO)
+                        ServiceProbe.FIRST -> queueProbe(device, first = true)
+                        ServiceProbe.LAST -> queueProbe(device, first = false)
+                        ServiceProbe.NEVER -> {}
                     }
                 }
                 BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> probeNext()
