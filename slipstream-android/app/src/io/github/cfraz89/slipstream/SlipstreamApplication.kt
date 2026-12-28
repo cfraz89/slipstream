@@ -1,7 +1,6 @@
 package io.github.cfraz89.slipstream
 
 import android.app.Application
-import io.github.cfraz89.slipstream.launcher.AppRepository
 import io.github.cfraz89.slipstream.launcher.LauncherPreview
 import io.github.cfraz89.slipstream.launcher.Prefs
 import io.github.cfraz89.slipstream.launcher.Wallpapers
@@ -16,7 +15,6 @@ class SlipstreamApplication : Application() {
             BlockAndroidAutoSwitch.serverConnected(this)
         }
         Wallpapers.phoneFramed = Shell::framedWallpaper
-        AppRepository.bringOver = Shell::bringOver
         // The launcher isn't a ProfileEditor, so a preview passes its profile explicitly.
         Prefs.profile = { context -> LauncherPreview.profile?.let { Profiles.prefsOf(context, it) } ?: Profiles.prefs(context) }    }
 }

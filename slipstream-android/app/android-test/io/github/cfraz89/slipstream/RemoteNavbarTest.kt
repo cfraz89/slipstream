@@ -1,0 +1,50 @@
+package io.github.cfraz89.slipstream
+
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.cfraz89.slipstream.HomeDisplay.Companion.APP
+import io.github.cfraz89.slipstream.launcher.HomeBars
+import io.github.cfraz89.slipstream.launcher.HomeDash
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The phone remote's navbar, with the device's off. */
+@RunWith(AndroidJUnit4::class)
+class RemoteNavbarTest {
+    @get:Rule(order = 0) val home = HomeDisplay()
+    @get:Rule(order = 1) val screen = createEmptyComposeRule()
+
+    private fun tap(button: String) = screen.onNodeWithContentDescription(button).performClick()
+
+    @Test
+    fun itWorksTheDeviceWithItsNavbarOff() {
+        val context = home.context
+        val modules = Navbar.modules(context)
+        val rows = RemoteControl.rows(context)
+        Navbar.setModules(context, modules.turned(Navbar.Kind.NAVBAR, false))
+        RemoteControl.setRows(context, listOf(listOf(RemoteControl.NAVBAR)))
+        try {
+            home.reconnect()
+            home.waitFor("home, with the status bar alone") { HomeBars.current?.panels?.size == 1 && HomeDash.isOpen }
+            onRemote {
+                home.waitFor("the favourites") { Dash.favourites.isNotEmpty() }
+                screen.waitForIdle()
+                tap(context.packageManager.run { getApplicationLabel(getApplicationInfo(APP, 0)).toString() })
+                home.waitFor("the favourite in front") { Dash.front == APP && !HomeDash.isOpen }
+                tap("Dash")
+                home.waitFor("the dash") { HomeDash.isOpen }
+                tap("Back")
+                home.waitFor("the app again") { !HomeDash.isOpen }
+                assertEquals(APP, Dash.front)
+            }
+        } finally {
+            RemoteControl.setRows(context, rows)
+            Navbar.setModules(context, modules)
+            home.reconnect()
+        }
+    }
+}

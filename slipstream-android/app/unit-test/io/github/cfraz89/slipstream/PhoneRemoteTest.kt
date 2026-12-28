@@ -8,15 +8,14 @@ import android.view.KeyEvent
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import io.github.cfraz89.slipstream.RemoteControl.APPS
 import io.github.cfraz89.slipstream.RemoteControl.MEDIA
 import io.github.cfraz89.slipstream.RemoteControl.NAV
+import io.github.cfraz89.slipstream.RemoteControl.NAVBAR
 import io.github.cfraz89.slipstream.RemoteControl.REMOTE
 import io.github.cfraz89.slipstream.RemoteLayout.Binding
 import io.github.cfraz89.slipstream.RemoteLayout.Button
 import io.github.cfraz89.slipstream.RemoteLayout.Direction
 import io.github.cfraz89.slipstream.RemoteLayout.Pad
-import io.github.cfraz89.slipstream.launcher.ShortcutGrid
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,11 +41,26 @@ class PhoneRemoteTest {
             assertEquals(setOf(tile, other) == setOf(REMOTE, MEDIA), tile.canJoin(listOf(other)))
             assertFalse(tile.canJoin(listOf(REMOTE, MEDIA)))
         }
-        RemoteControl.setRows(context, listOf(listOf(NAV, MEDIA), listOf(APPS, REMOTE)))
-        assertEquals(listOf(NAV, MEDIA, APPS, REMOTE).map { listOf(it) }, RemoteControl.rows(context))
-        val rows = listOf(listOf(APPS), listOf(REMOTE, MEDIA), listOf(NAV))
+        RemoteControl.setRows(context, listOf(listOf(NAV, MEDIA), listOf(NAVBAR, REMOTE)))
+        assertEquals(listOf(NAV, MEDIA, NAVBAR, REMOTE).map { listOf(it) }, RemoteControl.rows(context))
+        val rows = listOf(listOf(NAVBAR), listOf(REMOTE, MEDIA), listOf(NAV))
         RemoteControl.setRows(context, rows)
         assertEquals(rows, RemoteControl.rows(context))
+    }
+
+    @Test
+    fun theNavbarTakesThePlaceOfTheAppsAReleaseSaved() {
+        Profiles.prefs(context).edit().putString("remote_rows", "DPAD,MEDIA;APPS;NAV").commit()
+        assertEquals(listOf(listOf(REMOTE, MEDIA), listOf(NAVBAR), listOf(NAV)), RemoteControl.rows(context))
+    }
+
+    @Test
+    fun theNavbarShowsWhileOffOnTheDeviceButNotInAndroidAuto() {
+        val parts = listOf(Navbar.Part.BUTTONS, Navbar.Part.TASKBAR)
+        Navbar.setModules(context, BarModules(mapOf(Navbar.Kind.NAVBAR to parts), emptySet()))
+        assertEquals(parts, RemoteScene.navbar(context))
+        Profiles.prefs(context).edit().putString("mode", "android_auto").commit()
+        assertEquals(emptyList<Navbar.Part>(), RemoteScene.navbar(context))
     }
 
     @Test
@@ -56,16 +70,6 @@ class PhoneRemoteTest {
         }
         assertArrayEquals(intArrayOf(40, 120, 220), positions(340))
         assertArrayEquals(intArrayOf(4, 76, 168), positions(252))
-    }
-
-    @Test
-    fun shortcutsUseOnlyTheRowsNeededThenPage() {
-        fun grid(count: Int) = ShortcutGrid.compact(count, 264f, 192f, 88f, 96f)
-        assertEquals(1, grid(3).rows)
-        assertEquals(2, grid(4).rows)
-        assertEquals(1, grid(6).pages)
-        assertEquals(2, grid(7).pages)
-        assertEquals(6, grid(7).perPage)
     }
 
     @Test

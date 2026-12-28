@@ -2,7 +2,7 @@ package io.github.cfraz89.slipstream
 
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.drawable.Drawable
+import android.graphics.Rect
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import androidx.compose.foundation.Image
@@ -15,12 +15,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,6 +32,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +43,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -52,17 +52,11 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.cfraz89.slipstream.launcher.AppEntry
-import io.github.cfraz89.slipstream.launcher.AppRepository
-import io.github.cfraz89.slipstream.launcher.ShortcutGrid
-import io.github.cfraz89.slipstream.launcher.ShortcutStore
-import io.github.cfraz89.slipstream.launcher.hudCaption
 import io.github.cfraz89.slipstream.launcher.hudText
 import io.github.cfraz89.slipstream.launcher.tappable
 import io.github.cfraz89.slipstream.ui.R as UiR
@@ -90,33 +84,28 @@ class RemoteTones(context: Context) {
 
 /** What the remote's controls show, and what they do; the defaults leave them inert. */
 class RemoteScene(
+    val context: Context,
     val tones: RemoteTones,
-    val rows: List<List<RemoteControl>>,
+    rows: List<List<RemoteControl>>,
     val layout: RemoteLayout,
-    val shortcuts: List<AppEntry>,
-    val showsApps: Boolean,
+    /** What [RemoteControl.NAVBAR] holds. */
+    val navbar: List<Navbar.Part>,
     val press: RemotePress? = null,
-    val openApp: (AppEntry) -> Unit = {},
-    /** Opens the phone's app drawer. */
-    val allApps: () -> Unit = {},
 ) {
-    companion object {
-        /** [context]'s profile, inert. Slow: loads app icons. */
-        fun load(context: Context, tones: RemoteTones): RemoteScene {
-            val rows = RemoteControl.rows(context)
-            return RemoteScene(
-                tones, rows, RemoteLayout.load(context), shortcuts(context),
-                rows.any { RemoteControl.APPS in it } && SlipstreamMode.isOn(context),
-            )
-        }
+    val rows = rows.map { row -> row.filter { it != RemoteControl.NAVBAR || navbar.isNotEmpty() } }.filter { it.isNotEmpty() }
 
-        /** In order, past any uninstalled. Slow. */
-        fun shortcuts(context: Context): List<AppEntry> =
-            ShortcutStore.all(context).mapNotNull { AppRepository.entryFor(context, it) }
+    companion object {
+        /** [context]'s profile, inert. */
+        fun load(context: Context, tones: RemoteTones) =
+            RemoteScene(context, tones, RemoteControl.rows(context), RemoteLayout.load(context), navbar(context))
+
+        /** The device's, also while it's off there; empty in Android Auto. */
+        fun navbar(context: Context): List<Navbar.Part> =
+            if (SlipstreamMode.isOn(context)) Navbar.modules(context).navbarAlone().shown(Navbar.Kind.NAVBAR) else emptyList()
     }
 }
 
-/** The remote, with the launcher beside or above it when apps are shown. */
+/** The remote's rows, or beside an upright navbar where they're too many to stack with it. */
 @Composable
 fun RemoteControls(scene: RemoteScene, modifier: Modifier, header: @Composable (Modifier) -> Unit) {
     BoxWithConstraints(modifier) {
@@ -124,19 +113,20 @@ fun RemoteControls(scene: RemoteScene, modifier: Modifier, header: @Composable (
         if (maxWidth > maxHeight) {
             Column(Modifier.fillMaxSize()) {
                 header(Modifier.fillMaxWidth())
-                // The launcher beside the other rows, which are too many to stack under it.
-                Row(Modifier.weight(1f).fillMaxWidth().then(body), verticalAlignment = Alignment.CenterVertically) {
-                    if (scene.showsApps) {
-                        RemoteLauncher(scene, Modifier.weight(2f).fillMaxHeight())
-                        Spacer(Modifier.width(MODULE_GAP))
-                    }
-                    RemoteRows(scene, Modifier.weight(1f).fillMaxHeight(), withApps = false)
+                Row(
+                    Modifier.weight(1f).fillMaxWidth().then(body),
+                    horizontalArrangement = Arrangement.spacedBy(MODULE_GAP),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val (navbar, rows) = scene.rows.partition { RemoteControl.NAVBAR in it }
+                    if (navbar.isNotEmpty()) RemoteNavbar(scene, vertical = true)
+                    RemoteRows(scene, rows, Modifier.weight(1f).fillMaxHeight())
                 }
             }
         } else {
             Column(Modifier.fillMaxSize()) {
                 header(Modifier.fillMaxWidth())
-                RemoteRows(scene, Modifier.weight(1f).fillMaxWidth().then(body), withApps = scene.showsApps)
+                RemoteRows(scene, scene.rows, Modifier.weight(1f).fillMaxWidth().then(body))
             }
         }
     }
@@ -215,35 +205,40 @@ fun HeaderButton(tones: RemoteTones, icon: Int, description: String, onTap: (() 
     }
 }
 
-/** The rows set in settings, spare height split evenly between them; a row's tiles share its width. */
+/** [rows], spare height split evenly between them; a row's tiles share its width. */
 @Composable
-private fun RemoteRows(scene: RemoteScene, modifier: Modifier, withApps: Boolean) {
-    val shown = scene.rows.map { row -> row.filter { it != RemoteControl.APPS || withApps } }.filter { it.isNotEmpty() }
-    // Shrinks to the height that's left: the launcher, or without it the d-pad.
-    val flexes = if (shown.any { RemoteControl.APPS in it }) RemoteControl.APPS else RemoteControl.REMOTE
-    BoxWithConstraints(modifier) {
-        // The shortcuts take no more than a row's share, paging past it.
-        val share = (maxHeight - MODULE_GAP * (shown.size - 1)) / shown.size.coerceAtLeast(1)
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = EvenGaps(MODULE_GAP)) {
-            for (row in shown) {
-                val flexible = flexes in row
-                Row(
-                    (if (flexible) Modifier.weight(1f, fill = false) else Modifier).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(MODULE_GAP),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    for (control in row) {
-                        BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            if (control == RemoteControl.APPS) {
-                                RemoteLauncher(scene, Modifier.fillMaxWidth().heightIn(max = share), compact = true)
-                            } else {
-                                Tile(scene, control, maxWidth)
-                            }
-                        }
-                    }
+private fun RemoteRows(scene: RemoteScene, rows: List<List<RemoteControl>>, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = EvenGaps(MODULE_GAP)) {
+        for (row in rows) {
+            // The d-pad shrinks to the height that's left.
+            val flexible = RemoteControl.REMOTE in row
+            Row(
+                (if (flexible) Modifier.weight(1f, fill = false) else Modifier).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(MODULE_GAP),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (control in row) {
+                    BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.Center) { Tile(scene, control, maxWidth) }
                 }
             }
         }
+    }
+}
+
+/** The device's navbar, filling the width, or the height when [vertical]. */
+@Composable
+private fun RemoteNavbar(scene: RemoteScene, vertical: Boolean) {
+    val live = scene.press != null
+    // Anew with other modules, so a change in settings shows at once.
+    val bars = remember(scene.navbar, live) { BarWindow.Shown(scene.context, BarWindow.Place.Phone(live)) }
+    DisposableEffect(bars) { onDispose { bars.close() } }
+    BoxWithConstraints(
+        (if (vertical) Modifier.fillMaxHeight().width(NAVBAR) else Modifier.fillMaxWidth().height(NAVBAR))
+            .clip(RoundedCornerShape(Navbar.corner(NAVBAR.value.toInt()).dp))
+            .background(scene.tones.neutral),
+    ) {
+        val padding = with(LocalDensity.current) { NAVBAR_PADDING.roundToPx() }
+        bars.Panel(Navbar.Bar(Rect(0, 0, constraints.maxWidth, constraints.maxHeight), vertical, padding), collapsed = false)
     }
 }
 
@@ -252,8 +247,7 @@ private fun RemoteRows(scene: RemoteScene, modifier: Modifier, withApps: Boolean
 private fun Tile(scene: RemoteScene, control: RemoteControl, width: Dp) {
     val tones = scene.tones
     when (control) {
-        // Sized by [RemoteRows].
-        RemoteControl.APPS -> {}
+        RemoteControl.NAVBAR -> RemoteNavbar(scene, vertical = false)
         RemoteControl.NAV -> {
             val size = minOf(NAV_MAX, (width - 20.dp) / 2)
             Row(horizontalArrangement = Arrangement.spacedBy(size * 0.18f)) {
@@ -343,93 +337,6 @@ private fun KeyButton(
     }
 }
 
-/** All apps, then the launcher's shortcuts. */
-@Composable
-private fun RemoteLauncher(scene: RemoteScene, modifier: Modifier, compact: Boolean = false) {
-    val tones = scene.tones
-    val cells = listOf<AppEntry?>(null) + scene.shortcuts
-    ShortcutGrid.Fitted(cells.indices.toList(), CELL_MIN_WIDTH, CELL_MIN_HEIGHT, tones.onSurface, modifier, ROW_GAP, compact) { index, cell ->
-        BoxWithConstraints(cell, contentAlignment = Alignment.Center) {
-            // Room for the label under it.
-            val icon = minOf(maxWidth * 0.6f, maxHeight - 40.dp, 72.dp).coerceAtLeast(28.dp)
-            when (index) {
-                null -> {}
-                0 -> AllAppsCell(tones, icon, Modifier.fillMaxWidth(), scene.allApps)
-                else -> cells[index]?.let { entry ->
-                    AppCell(tones, entry.icon, entry.label, icon, Modifier.fillMaxWidth()) { scene.openApp(entry) }
-                }
-            }
-        }
-    }
-}
-
-private val CELL_MIN_WIDTH = 88.dp
-private val CELL_MIN_HEIGHT = 96.dp
-
-@Composable
-fun AppCell(
-    tones: RemoteTones,
-    icon: Drawable,
-    label: String,
-    size: Dp,
-    modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null,
-    onTap: () -> Unit,
-) {
-    AppTile(tones, { DrawableImage(icon, it) }, label, size, modifier, onLongClick, onTap)
-}
-
-/** The all apps glyph, in a circle like an app icon's. */
-@Composable
-private fun AllAppsCell(tones: RemoteTones, size: Dp, modifier: Modifier, onTap: () -> Unit) {
-    val image: @Composable (Modifier) -> Unit = {
-        Box(it.background(tones.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_sl_apps), null, tint = tones.onPrimaryContainer, modifier = Modifier.size(size * 0.5f))
-        }
-    }
-    AppTile(tones, image, "Apps", size, modifier, null, onTap)
-}
-
-@Composable
-private fun AppTile(
-    tones: RemoteTones,
-    icon: @Composable (Modifier) -> Unit,
-    label: String,
-    size: Dp,
-    modifier: Modifier,
-    onLongClick: (() -> Unit)?,
-    onTap: () -> Unit,
-) {
-    val view = LocalView.current
-    Column(
-        modifier
-            .tappable(
-                RoundedCornerShape(16.dp),
-                onLongClick = onLongClick?.let { long ->
-                    {
-                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        long()
-                    }
-                },
-            ) {
-                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                onTap()
-            }
-            .padding(vertical = 8.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        icon(Modifier.size(size))
-        Spacer(Modifier.height(8.dp))
-        Text(
-            label,
-            style = hudCaption().copy(color = tones.onSurfaceVariant),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
 /** Spare height split evenly around and between the items, the gaps between at least [min]. */
 internal class EvenGaps(private val min: Dp) : Arrangement.Vertical {
     override val spacing = min
@@ -447,8 +354,10 @@ internal class EvenGaps(private val min: Dp) : Arrangement.Vertical {
     }
 }
 
-private val ROW_GAP = 12.dp
 val MODULE_GAP = 32.dp
+/** Across the navbar, and either side of what's in it. */
+private val NAVBAR = 56.dp
+private val NAVBAR_PADDING = 2.dp
 
 /** Around everything below the app bar. */
 val SCREEN_PADDING = 24.dp

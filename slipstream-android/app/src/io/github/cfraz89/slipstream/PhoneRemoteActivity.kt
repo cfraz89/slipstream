@@ -25,19 +25,8 @@ import androidx.compose.material3.SnackbarVisuals
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -129,11 +118,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.cfraz89.slipstream.launcher.AppEntry
-import io.github.cfraz89.slipstream.launcher.AppRepository
 import io.github.cfraz89.slipstream.launcher.Hud
 import io.github.cfraz89.slipstream.launcher.LauncherTheme
-import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import io.github.cfraz89.slipstream.launcher.hudCaption
 import io.github.cfraz89.slipstream.launcher.hudText
 import io.github.cfraz89.slipstream.launcher.tappable
@@ -172,8 +158,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         private const val EXTRA_PREVIEW = "io.github.cfraz89.slipstream.remote.PREVIEW"
 
         private var current = WeakReference<PhoneRemoteActivity>(null)
-        /** Loading apps with icons is slow. */
-        @Volatile private var appsCache: List<AppEntry>? = null
 
         /** The app as it was left; must match the icon's intent. */
         fun openIntent(context: Context): Intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -213,12 +197,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
     private var rows by mutableStateOf(emptyList<List<RemoteControl>>())
     private var layout by mutableStateOf(RemoteLayout(emptyList()))
-    private var shortcuts by mutableStateOf(emptyList<AppEntry>())
-    private var allApps by mutableStateOf(appsCache.orEmpty())
-    private var drawerOpen by mutableStateOf(false)
-    private val shortcutsChanged: () -> Unit = {
-        if (!background.isShutdown) background.execute { refreshLauncher() }
-    }
+    private var navbar by mutableStateOf(emptyList<Navbar.Part>())
     private var profile by mutableStateOf<Profile?>(null)
     private var deviceName by mutableStateOf<String?>(null)
     private var device by mutableStateOf<KnownDevice?>(null)
@@ -246,7 +225,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         // Cheap enough to read up front; setup issues wait for the poll.
         listening = SlipstreamMode.isListening(this)
         listenedFor = listenedFor()
-        ShortcutStore.listeners += shortcutsChanged
         setContent {
             LaunchedEffect(connected) {
                 keepAwake()
@@ -291,12 +269,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         // Back from Accessibility with the reader on, where it didn't carry pairing on itself.
         if (Pairing.beginWhenReading && PairingReader.on(this)) Pairing.begin(this)
         refreshProfile()
-        background.execute { refreshLauncher() }
-        background.execute {
-            val apps = AppRepository.launchableApps(this)
-            appsCache = apps
-            main.post { allApps = apps }
-        }
     }
 
     private fun refreshProfile() {
@@ -307,19 +279,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         profile = Profiles.current(this)
         rows = RemoteControl.rows(this)
         layout = RemoteLayout.load(this)
-    }
-
-    /** Background thread. */
-    private fun refreshLauncher() {
-        val entries = RemoteScene.shortcuts(this)
-        main.post { shortcuts = entries }
-    }
-
-    private val showsApps get() = rows.any { RemoteControl.APPS in it } && SlipstreamMode.isOn(this)
-
-    private fun open(entry: AppEntry) {
-        if (preview) return
-        AppRepository.bringOver?.invoke(entry.component)
+        navbar = RemoteScene.navbar(this)
     }
 
     override fun onPause() {
@@ -349,7 +309,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
     override fun onDestroy() {
         if (current.get() === this) current = WeakReference(null)
-        ShortcutStore.listeners -= shortcutsChanged
         main.removeCallbacks(pollSetup)
         awake.stop()
         background.shutdown()
@@ -462,8 +421,8 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 LaunchedEffect(connected) {
                     if (connected) shownRemote = true
                 }
-                // Taps must not take focus from the device; the drawer needs it for back.
-                val unfocusable = connected && !preview && !drawerOpen
+                // Taps must not take focus from the device.
+                val unfocusable = connected && !preview
                 LaunchedEffect(unfocusable) {
                     if (unfocusable) {
                         window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
@@ -481,13 +440,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                         val shared = Shared(this@SharedTransitionLayout, this)
                         if (remote) Controls(shared) else Connect(shared)
                     }
-                }
-                AnimatedVisibility(
-                    drawerOpen,
-                    enter = slideInVertically { it },
-                    exit = slideOutVertically { it },
-                ) {
-                    AllApps()
                 }
                 ask?.let { AskDialog(it) }
                 help?.let { SlipstreamTheme { HelpScreen(it) { help = null } } }
@@ -543,53 +495,9 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         )
     }
 
-    /** Opens on the device. */
-    @Composable
-    private fun AllApps() {
-        BackHandler { drawerOpen = false }
-        Column(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .padding(top = 8.dp)
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(sheet),
-        ) {
-            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(48.dp).tappable(CircleShape) { drawerOpen = false },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(painterResource(R.drawable.ic_sl_close), "Close", tint = onSurface, modifier = Modifier.size(24.dp))
-                }
-                Spacer(Modifier.width(8.dp))
-                Text("All apps", style = hudText(22.sp, FontWeight.SemiBold, onSurface))
-            }
-            val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(APP_CELL),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 16.dp + bottom),
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            ) {
-                items(allApps, key = { it.component.flattenToString() }) { entry ->
-                    AppCell(tones, entry.icon, entry.label, APP_ICON) {
-                        open(entry)
-                        drawerOpen = false
-                    }
-                }
-            }
-        }
-    }
-
-    /** The remote, with the launcher beside or above it when apps are shown. */
     @Composable
     private fun Controls(shared: Shared) {
-        val scene = RemoteScene(
-            tones, rows, layout, shortcuts, showsApps,
-            press = if (preview) null else ::send,
-            openApp = ::open,
-            allApps = { drawerOpen = true },
-        )
+        val scene = RemoteScene(this, tones, rows, layout, navbar, press = if (preview) null else ::send)
         RemoteControls(scene, Modifier.fillMaxSize().background(surface).safeDrawingPadding()) {
             Header(shared, it)
         }
@@ -1168,9 +1076,6 @@ class PhoneRemotePreviewActivity : PhoneRemoteActivity() {
         if (zoom?.closing() != true) super.finish()
     }
 }
-
-private val APP_CELL = 80.dp
-private val APP_ICON = 48.dp
 
 private val PULSE = 280.dp
 private val PULSE_LOGO = 96.dp

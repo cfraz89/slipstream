@@ -72,16 +72,16 @@ private sealed interface Drop {
 @Composable
 fun RemoteEditor(preview: (List<List<RemoteControl>>?) -> Unit, onChanged: () -> Unit) {
     val context = LocalContext.current
-    val apps = SlipstreamMode.isOn(context)
+    val slipstream = SlipstreamMode.isOn(context)
     var rows by remember { mutableStateOf(RemoteControl.rows(context)) }
     var dragging by remember { mutableStateOf<RemoteControl?>(null) }
     var layoutOpen by remember { mutableStateOf(false) }
     // Functions of state, as the drag handlers outlive the composition they were made in.
-    // Without Slipstream mode, Apps stays where it is but out of sight.
-    fun visible() = rows.map { row -> row.filter { apps || it != RemoteControl.APPS } }.filter { it.isNotEmpty() }
+    // Without Slipstream mode, the navbar stays where it is but out of sight.
+    fun visible() = rows.map { row -> row.filter { slipstream ||it != RemoteControl.NAVBAR } }.filter { it.isNotEmpty() }
     fun base() = dragging.let { d -> visible().map { row -> row.filter { it != d } }.filter { it.isNotEmpty() } }
     val visible = visible()
-    val hidden = RemoteControl.entries.filter { c -> (apps || c != RemoteControl.APPS) && visible.none { c in it } }
+    val hidden = RemoteControl.entries.filter { c -> (slipstream || c != RemoteControl.NAVBAR) && visible.none { c in it } }
 
     var pointer by remember { mutableStateOf(Offset.Zero) }
     var grab by remember { mutableStateOf(Offset.Zero) }
@@ -127,8 +127,8 @@ fun RemoteEditor(preview: (List<List<RemoteControl>>?) -> Unit, onChanged: () ->
 
     fun save(next: List<List<RemoteControl>>) {
         var saved = next
-        if (!apps) rows.indexOfFirst { RemoteControl.APPS in it }.takeIf { it >= 0 }?.let { i ->
-            saved = saved.toMutableList().apply { add(minOf(i, size), listOf(RemoteControl.APPS)) }
+        if (!slipstream) rows.indexOfFirst { RemoteControl.NAVBAR in it }.takeIf { it >= 0 }?.let { i ->
+            saved = saved.toMutableList().apply { add(minOf(i, size), listOf(RemoteControl.NAVBAR)) }
         }
         rows = saved
         RemoteControl.setRows(context, saved)
@@ -157,12 +157,12 @@ fun RemoteEditor(preview: (List<List<RemoteControl>>?) -> Unit, onChanged: () ->
     }
 
     // On the whole editor, as a lifted tile leaves the canvas and would take its gesture with it.
-    val drag = Modifier.pointerInput(apps) {
+    val drag = Modifier.pointerInput(slipstream) {
         detectDragGesturesAfterLongPress(
             onDragStart = { start ->
                 val at = origin + start
                 val control = RemoteControl.entries.firstOrNull { c ->
-                    (apps || c != RemoteControl.APPS) && tileBounds[c]?.contains(at) == true
+                    (slipstream || c != RemoteControl.NAVBAR) && tileBounds[c]?.contains(at) == true
                 } ?: return@detectDragGesturesAfterLongPress
                 val tile = tileBounds.getValue(control)
                 // Its space opens where it was, which the rows without it can't place.

@@ -196,7 +196,7 @@ class BarsSettings(private val context: Context) {
 
     @Composable
     private fun renderer(): BarWindow.Shown {
-        val shown = remember { BarWindow.Shown(context, Rect(), preview = true) }
+        val shown = remember { BarWindow.Shown(context, BarWindow.Place.Settings) }
         DisposableEffect(shown) { onDispose { shown.close() } }
         return shown
     }

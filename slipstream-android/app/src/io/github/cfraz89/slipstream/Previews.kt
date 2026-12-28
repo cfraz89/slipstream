@@ -382,9 +382,7 @@ private fun PhoneThumbnail(
     val title = remember { Profiles.activeDeviceName(context) ?: "Connected" }
     Box(modifier.background(tones.surface)) {
         scene?.let { saved ->
-            val shown = if (draft == null) saved else RemoteScene(
-                tones, draft, saved.layout, saved.shortcuts, draft.any { RemoteControl.APPS in it },
-            )
+            val shown = if (draft == null) saved else RemoteScene(context, tones, draft, saved.layout, saved.navbar)
             Box(Modifier.scaledFrom(config.screenWidthDp.dp, config.screenHeightDp.dp)) {
                 RemoteControls(shown, Modifier.fillMaxSize()) { RemoteHeader(tones, title, it) }
             }

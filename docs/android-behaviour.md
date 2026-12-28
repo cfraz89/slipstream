@@ -179,14 +179,16 @@ The process restart check does not exercise a phone reboot.
 
 ## Phone remote
 
-- [x] Rows hold at most two modules. Navigation and favourites each occupy a separate row.
+- [x] Rows hold at most two modules. Navigation and the navbar each occupy a separate row.
   Spare height is shared around and between rows. [PhoneRemoteTest]
+- [x] The navbar module is the device's navbar, with its modules in order, and works the device
+  as that does. Its taskbar has every favourite and open app, scrolling where they don't fit. It
+  shows with the device's navbar off too, but not in Android Auto. With the phone on its side
+  it's upright, beside the other rows. [PhoneRemoteTest], [RemoteNavbarTest]
 - [x] The grid rejects overlap. Switching from d-pad to controller buttons allocates distinct
   mappings or refuses the change when full. Text, icons and colours survive saving.
   [PhoneRemoteTest]
-- [x] Apps opens the phone drawer. Favourites use only the rows needed and page when full.
-  Disconnect in the app bar asks first and Cancel keeps the session. [RemoteScreenTest],
-  [PhoneRemoteTest]
+- [x] Disconnect in the app bar asks first and Cancel keeps the session. [RemoteScreenTest]
 - [x] Dimming and automatic brightness default on. After 10 s untouched, the idle setting is
   33% of active brightness by default. Touch restores brightness and restarts the timer.
   [PhoneRemoteTest], [RemoteDimTest]
@@ -199,8 +201,8 @@ The process restart check does not exercise a phone reboot.
 - [ ] **Phone and device** Check system navigation stops growing at its maximum size and
   its second button opens the dash. Check a round d-pad and a cross in button mode.
   Verify each mapped key produces one down and up on the virtual keyboard, including cancellation.
-  Check Apps is first with several favourites and confirm Disconnect ends the session.
-- [ ] **Phone** Delay updates, weather and drawer loading. Each shows progress until the result
+  Confirm Disconnect ends the session.
+- [ ] **Phone** Delay updates and weather. Each shows progress until the result
   arrives. Check automatic dimming and touch recovery under changing ambient light.
 
 ## Devices and streaming
@@ -295,6 +297,7 @@ The process restart check does not exercise a phone reboot.
 [RefreshedTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/RefreshedTest.kt
 [RemoteDimTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/RemoteDimTest.kt
 [PhoneAddressTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PhoneAddressTest.kt
+[RemoteNavbarTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/RemoteNavbarTest.kt
 [RemoteScreenTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/RemoteScreenTest.kt
 [ServerTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ServerTest.kt
 [ReturnTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ReturnTest.kt
