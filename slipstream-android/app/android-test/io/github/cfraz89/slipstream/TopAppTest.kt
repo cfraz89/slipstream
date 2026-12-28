@@ -16,7 +16,7 @@ class TopAppTest {
         awaitTop(DOCKED)
         home.sh("am start --display ${Shell.displayId} -f 0x18000000 -n $APP")
         awaitTop(APP.substringBefore('/'))
-        home.closeTasks(APP)
+        DeviceDisplay.goHome(home.context)
         awaitTop(DOCKED)
     }
 

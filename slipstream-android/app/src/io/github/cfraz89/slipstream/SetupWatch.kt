@@ -12,7 +12,9 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Handler
+import android.os.PatternMatcher
 import android.provider.Settings
+import io.github.cfraz89.slipstream.aa.AndroidAuto
 import java.util.concurrent.CopyOnWriteArraySet
 
 /** Changes within the app to what [SetupIssue.of] reads. */
@@ -24,7 +26,10 @@ object SetupNews {
 }
 
 /** Runs [check] on [handler] at the start and whenever what [SetupIssue.of] reads, or a bond, may have changed. */
-class SetupWatch(private val context: Context, private val handler: Handler, private val check: () -> Unit) {
+class SetupWatch(context: Context, private val handler: Handler, private val check: () -> Unit) {
+    /** Outlives a service that stops this after its onDestroy. */
+    private val context = context.applicationContext
+
     private companion object {
         /** Gathers a burst of changes into one check. */
         const val GATHER_MS = 100L
@@ -78,12 +83,13 @@ class SetupWatch(private val context: Context, private val handler: Handler, pri
         val bluetooth = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED).apply {
             addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
         }
-        val packages = IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply {
+        val androidAuto = IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply {
             addAction(Intent.ACTION_PACKAGE_REMOVED)
             addAction(Intent.ACTION_PACKAGE_CHANGED)
             addDataScheme("package")
+            addDataSchemeSpecificPart(AndroidAuto.PACKAGE, PatternMatcher.PATTERN_LITERAL)
         }
-        listOf(bluetooth, packages).forEach { context.registerReceiver(receiver, it, null, handler, Context.RECEIVER_EXPORTED) }
+        listOf(bluetooth, androidAuto).forEach { context.registerReceiver(receiver, it, null, handler, Context.RECEIVER_EXPORTED) }
         SETTINGS.forEach { context.contentResolver.registerContentObserver(Settings.Global.getUriFor(it), false, settings) }
         context.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network, handler)
         check()

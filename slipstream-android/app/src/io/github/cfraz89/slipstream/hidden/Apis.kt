@@ -62,7 +62,10 @@ interface RootTaskInfo {
     val baseActivity: ComponentName?
     val topActivity: ComponentName?
     val bounds: Rect
+    /** Once drawn. */
     val isVisible: Boolean
+    /** By the tasks' order, drawn or not. */
+    val visible: Boolean
     fun getWindowingMode(): Int
 }
 
