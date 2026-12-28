@@ -49,6 +49,8 @@ The process restart check does not exercise a phone reboot.
 
 - [x] It shows with no app on the display, and can't be closed then. An app left on the display
   carries on in the next session. [OverlayTest], [OverlayNavigationTest]
+- [x] Where Android ended that app between the sessions, the overlay is open over it, as it may come
+  back blank. [DeviceChangeTest]
 - [x] Where a crash took home off the display, the next session starts it again. [DeviceChangeTest]
 - [x] It fills the display but for the status bar. The navbar fades out under it and is back as it
   closes. [NavbarLookTest], [OverlayTest]

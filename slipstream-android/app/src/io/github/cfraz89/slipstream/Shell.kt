@@ -138,6 +138,12 @@ object Shell {
         false
     }
 
+    fun appEnded(): Boolean = try {
+        active?.appEnded() == true
+    } catch (e: RemoteException) {
+        false
+    }
+
     fun launch(component: String) {
         try {
             active?.launch(component)

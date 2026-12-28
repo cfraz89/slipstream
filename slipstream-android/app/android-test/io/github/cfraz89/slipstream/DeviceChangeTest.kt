@@ -7,6 +7,7 @@ import io.github.cfraz89.slipstream.launcher.HomeOverlay
 import io.github.cfraz89.slipstream.launcher.Section
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,6 +40,27 @@ class DeviceChangeTest {
     }
 
     @Test
+    fun theOverlayIsOpenOverAnAppThatEndedBetweenSessions() {
+        val app = home.otherApp()
+        DeviceDisplay.switchTo(home.context, app)
+        home.waitFor("$app in front") { Overlay.front == app && !HomeOverlay.isOpen }
+        val pid = home.sh("pidof $app").trim()
+        home.onDevice(WIDTH, HEIGHT, between = {
+            // Android drops an app that ends before it has saved its state.
+            home.waitFor("$app to stop") {
+                home.sh("dumpsys activity activities").substringAfter(" $app/").substringAfter(" state=").startsWith("STOPPED")
+            }
+            home.sh("su 0 kill -9 $pid")
+            home.waitFor("$app to end") { home.sh("pidof $app").trim() != pid }
+        }) {
+            home.waitFor("the overlay over all of it") { home.showsAt(Rect(0, 0, WIDTH, HEIGHT)) }
+            home.waitFor("$app under it") { Overlay.front == app }
+            Thread.sleep(SETTLE_MS)
+            assertTrue("it closed by itself", HomeOverlay.isOpen)
+        }
+    }
+
+    @Test
     fun theOverlaysMenusFitDownTheSideOfAShortDisplay() {
         val edge = Navbar.edge(home.context)
         Navbar.setEdge(home.context, Navbar.Edge.LEFT)
@@ -59,6 +81,7 @@ class DeviceChangeTest {
     }
 
     private companion object {
+        const val SETTLE_MS = 1_500L
         const val SHORT_WIDTH = 800
         const val SHORT_HEIGHT = 480
         const val WIDTH = 800

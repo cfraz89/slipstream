@@ -84,9 +84,10 @@ object Overlay {
         HomeOverlay.snapshot = { Shell.snapshot(Taskbar.appOf(it)) }
         readControls(context)
         val now = look()
-        // An app left on the display carries on.
-        HomeOverlay.state = if (now.covered) OverlayState.Closed(SystemClock.uptimeMillis()) else OverlayState.Open()
         update(context, Seen(), now)
+        // An app left on the display carries on, but one started again may come up blank.
+        val carriesOn = now.covered && !Shell.appEnded()
+        HomeOverlay.state = if (carriesOn) OverlayState.Closed(SystemClock.uptimeMillis()) else OverlayState.Open()
         val polls = Executors.newSingleThreadScheduledExecutor { Thread(it, "slipstream-overlay") }
         poller?.shutdownNow()
         poller = polls

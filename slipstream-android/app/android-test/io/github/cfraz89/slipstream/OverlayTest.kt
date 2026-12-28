@@ -11,7 +11,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.APP
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.HEIGHT
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.WIDTH
-import io.github.cfraz89.slipstream.launcher.AppRepository
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.HomeOverlay
 import io.github.cfraz89.slipstream.launcher.Place
@@ -110,8 +109,7 @@ class OverlayTest {
 
     @Test
     fun homeThenSelectSwapsWithThePreviousApp() {
-        val installed = AppRepository.launchableApps(home.context).map { it.component.packageName }
-        val other = SWAPS.first { it in installed }
+        val other = home.otherApp()
         openFirstFavourite()
         DeviceDisplay.switchTo(home.context, other)
         fun swap(from: String, to: String) {
@@ -201,10 +199,5 @@ class OverlayTest {
 
     private companion object {
         const val SETTLE_MS = 1_500L
-        /** On every emulator image, one or another. */
-        val SWAPS = listOf(
-            "com.google.android.deskclock", "com.google.android.contacts", "com.android.contacts", "com.android.camera2",
-            "com.google.android.calendar",
-        )
     }
 }

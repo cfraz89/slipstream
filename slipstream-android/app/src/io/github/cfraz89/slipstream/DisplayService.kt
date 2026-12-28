@@ -296,10 +296,39 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         }
     }
 
+    private data class AppProcess(val name: String, val pid: Int)
+
+    /** The front app's between sessions, when Android may end it. */
+    private var left: AppProcess? = null
+
+    /** Null with home in front. */
+    private fun frontProcess(id: Int): AppProcess? {
+        val app = task(id) { it.topActivityType == ACTIVITY_TYPE_STANDARD }?.topActivity?.takeIf { it.packageName != APP_ID } ?: return null
+        return try {
+            val name = shellContext().packageManager.getActivityInfo(app, 0).processName
+            processes().firstOrNull { it.name == name }
+        } catch (e: PackageManager.NameNotFoundException) {
+            Log.w(TAG, "No process for $app", e)
+            null
+        }
+    }
+
+    private fun processes(): List<AppProcess> =
+        shellContext().getSystemService(android.app.ActivityManager::class.java).runningAppProcesses.orEmpty()
+            .map { AppProcess(it.processName, it.pid) }
+
+    @Synchronized
+    override fun appEnded(): Boolean {
+        val app = left ?: return false
+        left = null
+        return (app !in processes()).also { if (it) Log.w(TAG, "${app.name} ended since the last session") }
+    }
+
     /** Kept for the next session. */
     @Synchronized
     override fun detach() {
         val d = display ?: return
+        left = frontProcess(d.display.displayId)
         d.surface = null
         awake?.stop()
         awake = null
@@ -572,8 +601,9 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     override fun coversHome(): Boolean {
         val id = displayId ?: return false
         return try {
+            // By order alone, as none is visible while the display wakes.
             val top = ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(id)
-                .firstOrNull { it.isVisible && it.topActivityType == ACTIVITY_TYPE_STANDARD } ?: return false
+                .firstOrNull { it.topActivityType == ACTIVITY_TYPE_STANDARD } ?: return false
             top.baseActivity?.packageName.let { it != null && it != APP_ID }
         } catch (e: RuntimeException) {
             Log.w(TAG, "No top app for display $id", e)
@@ -994,6 +1024,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         insetting?.cancel(false)
         insetting = null
         bars = null
+        left = null
         launched.clear()
         looks.clear()
         awake?.stop()

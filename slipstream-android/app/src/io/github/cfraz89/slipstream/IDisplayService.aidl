@@ -150,6 +150,12 @@ interface IDisplayService {
     /** Whether an app is over home. */
     boolean coversHome() = 43;
 
+    /**
+     * Whether the app in front at {@link #detach} has ended since, so that {@link #resume} starts
+     * it again; false once asked.
+     */
+    boolean appEnded() = 66;
+
     /** Whether the display has a task started as {@code component} ("pkg/class"). */
     boolean hasTask(String component) = 61;
 

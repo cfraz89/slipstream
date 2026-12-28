@@ -14,6 +14,7 @@ import android.view.inspector.WindowInspector
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import io.github.cfraz89.slipstream.launcher.AppRepository
 import io.github.cfraz89.slipstream.launcher.HomeActivity
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.HomeOverlay
@@ -116,6 +117,12 @@ class HomeDisplay : ExternalResource() {
         show()
     }
 
+    /** An app besides [APP]. */
+    fun otherApp(): String {
+        val installed = AppRepository.launchableApps(context).map { it.component.packageName }
+        return OTHERS.first { it in installed }
+    }
+
     fun launcher(app: String): ComponentName = context.packageManager.getLaunchIntentForPackage(app)!!.component!!
 
     /** Unless this install's is running; an earlier install's is replaced. */
@@ -140,10 +147,14 @@ class HomeDisplay : ExternalResource() {
         }, Handler(Looper.getMainLooper()))
     }
 
-    /** [block] in a session on a [width] by [height] device, which resizes the kept display, then in the usual one. */
-    fun onDevice(width: Int, height: Int, block: () -> Unit) {
+    /**
+     * [block] in a session on a [width] by [height] device, which resizes the kept display, then in the usual one.
+     * [between]: before that session.
+     */
+    fun onDevice(width: Int, height: Int, between: () -> Unit = {}, block: () -> Unit) {
         endSession()
         try {
+            between()
             show(width, height)
             block()
         } finally {
@@ -173,6 +184,11 @@ class HomeDisplay : ExternalResource() {
         /** The display has drawn. */
         val frames = AtomicInteger()
         const val APP = "com.android.settings"
+        /** On every emulator image, one or another. */
+        private val OTHERS = listOf(
+            "com.google.android.deskclock", "com.google.android.contacts", "com.android.contacts", "com.android.camera2",
+            "com.google.android.calendar",
+        )
         const val LAUNCHER = "io.github.cfraz89.slipstream/io.github.cfraz89.slipstream.launcher.HomeActivity"
         val BOUNDS = Regex("""bounds=\[(-?\d+),(-?\d+)]\[(-?\d+),(-?\d+)]""")
         private var display: Runnable? = null
