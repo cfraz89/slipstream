@@ -147,6 +147,7 @@ The process restart check does not exercise a phone reboot.
   it awake. [PhoneRemoteTest]
 - [x] Loading, failure and a loaded value are distinct. A pending setup check shows as loading.
   Stale results cannot overwrite a newer request. [HomeStateTest], [LoadableTest], [RefreshedTest]
+- [x] A keyboard still up from the app before doesn't move or squeeze the remote. [RemoteScreenTest]
 - [x] The remote and a preview follow which app is on the device's display. [TopAppTest]
 - [x] Updates report download progress, ignore duplicate requests and return to idle after
   failure or installation. [UpdatesInstallTest]

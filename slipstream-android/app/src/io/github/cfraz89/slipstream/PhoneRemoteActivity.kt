@@ -77,10 +77,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.Image
 import androidx.compose.material3.Icon
@@ -488,7 +491,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             )
             if (result == SnackbarResult.ActionPerformed) report("Hardware encoding failed")
         }
-        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().screenPadding().padding(16.dp), contentAlignment = Alignment.TopCenter) {
             SnackbarHost(notices)
         }
     }
@@ -566,7 +569,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             atHome = atHome,
             allApps = { drawerOpen = true },
         )
-        RemoteControls(scene, Modifier.fillMaxSize().background(surface).safeDrawingPadding()) {
+        RemoteControls(scene, Modifier.fillMaxSize().background(surface).screenPadding()) {
             Header(shared, it)
         }
     }
@@ -643,7 +646,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             NearbyDevices.pairing(NearbyDevices.all)?.let { Devices.title(this, it.address, it.name) },
             NearbyDevices.disconnected(NearbyDevices.all)?.let { Devices.title(this, it.address, it.name) },
         )
-        Column(Modifier.fillMaxSize().background(surface).safeDrawingPadding()) {
+        Column(Modifier.fillMaxSize().background(surface).screenPadding()) {
             HudAppBar(
                 tones,
                 Modifier.fillMaxWidth(),
@@ -709,7 +712,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             snackbars.currentSnackbarData?.dismiss()
             snackbars.showSnackbar(FailureVisuals(shown.message))
         }
-        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.fillMaxSize().screenPadding().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
             SnackbarHost(snackbars) { data ->
                 if (data.visuals is FailureVisuals) {
                     val colors = MaterialTheme.colorScheme
@@ -1144,6 +1147,10 @@ class PhoneRemotePreviewActivity : PhoneRemoteActivity() {
         if (zoom?.closing() != true) super.finish()
     }
 }
+
+/** Ignores the keyboard, which may still be up for the app before. */
+@Composable
+private fun Modifier.screenPadding() = windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
 
 private val APP_CELL = 80.dp
 private val APP_ICON = 48.dp
