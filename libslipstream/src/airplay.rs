@@ -17,7 +17,8 @@ use catplay_carplay::modes::{
     ResourceTransferPriority,
 };
 use catplay_carplay::msg::{
-    AudioFormat, AudioFormatStruct, AudioType, Command, SiriAction, StreamType,
+    AudioFormat, AudioFormatStruct, AudioType, Command, CommandDisableBluetooth, SiriAction,
+    StreamType,
 };
 use catplay_carplay::rtsp_frame::{HttpStatus, RtspResult};
 use catplay_carplay::screen::tx::{ScreenTransmitError, ScreenTransmitSink};
@@ -84,6 +85,8 @@ pub struct AirPlayConnection {
     pub media_audio: Option<MediaAudioConfig>,
     /// None when the panel declares no physical width.
     pub dpi: Option<f32>,
+    /// Our Bluetooth address.
+    bluetooth_id: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -157,6 +160,7 @@ pub async fn connect_airplay(
         None => tracing::info!("Unknown HomeKit accessory; expecting a full pair-setup"),
     }
 
+    let bluetooth_id = device_id.clone();
     let bootstrap = AirPlayTransmitterBootstrap {
         homekit,
         peer_ip: peer_addr,
@@ -261,6 +265,7 @@ pub async fn connect_airplay(
         hevc_expected,
         media_audio,
         dpi,
+        bluetooth_id,
     })
 }
 
@@ -312,6 +317,7 @@ pub async fn run_video_stream(
         hevc_expected: _,
         media_audio,
         dpi: _,
+        bluetooth_id,
     } = conn;
 
     // Before the screen stream, or the accessory tears the session down when video arrives.
@@ -353,8 +359,16 @@ pub async fn run_video_stream(
     tx.record().await?;
     tracing::info!("RECORD sent, streaming video");
 
-    // Audio is set up during the session, after RECORD, as a phone does. Set up before RECORD,
-    // a CFMOTO accepts the stream but never plays it.
+    // Some accessories hang up 6 s after pairing without it.
+    let disable_bluetooth = Command::DisableBluetooth(CommandDisableBluetooth {
+        device_id: bluetooth_id,
+    });
+    match tx.send_command_noresp(&disable_bluetooth, Duration::from_secs(5)) {
+        Ok(_) => tracing::info!("Asked the accessory to disable Bluetooth"),
+        Err(e) => tracing::warn!("Couldn't ask the accessory to disable Bluetooth: {e}"),
+    }
+
+    // A CFMOTO only plays a stream set up after RECORD.
     let _media_guard = media_audio.zip(media).map(|(config, source)| {
         abort_on_drop(tokio::spawn(crate::media_audio::run(
             tx.clone(),
