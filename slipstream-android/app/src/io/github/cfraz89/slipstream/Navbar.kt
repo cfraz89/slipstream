@@ -58,7 +58,7 @@ object Navbar {
      */
     enum class Kind(val title: String, val height: Int, val least: Int, val keyOn: String, val keySize: String) {
         NAVBAR("Navbar", HEIGHT_DP + 2 * PADDING_DP, 32, "system_bar", KEY_SIZE),
-        STATUS("Status bar", 22, 12, "status_bar", "status_bar_size"),
+        STATUS("Status bar", 28, 12, "status_bar", "status_bar_size"),
     }
 
     /**

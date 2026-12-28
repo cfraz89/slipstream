@@ -65,7 +65,7 @@ class HomeLayoutTest {
             val status = layout.status!!.rect
             assertEquals(Rect(wide.left, wide.top, wide.right, status.bottom), status)
             assertEquals(Navbar.thicknessAt(context, Navbar.Kind.STATUS, 100), status.height())
-            assertTrue(layout.bar!!.thickness > 2 * status.height() - 1)
+            assertTrue(layout.bar!!.thickness > status.height())
             for (rect in listOf(layout.bar.rect, layout.apps)) assertTrue("$edge", rect.top >= status.bottom && wide.contains(rect))
             assertFalse("$edge", Rect.intersects(layout.bar.rect, layout.apps))
         }

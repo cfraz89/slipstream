@@ -46,12 +46,15 @@ data class CalloutLook(val pad: PadColors, val line: Color, val overPad: Color, 
 /** The labels' rows: the title's side holds left and the middle, the other up, right and down. */
 private val PadPlace.side get() = if (this == PadPlace.LEFT || this == PadPlace.MIDDLE) -1 else 1
 
-/** Where it all goes in [width] by [height] px, with [above] over the top line for its label and [below] under the bottom ones. */
-private class CalloutPlan(private val shape: PadShape, val width: Float, val height: Float, above: Float, below: Float) {
+/**
+ * Where it all goes in [width] by [height] px, with [above] over the top line for its label and [below] under the bottom ones.
+ * The pad is [scale] of the largest that fits.
+ */
+private class CalloutPlan(private val shape: PadShape, val width: Float, val height: Float, above: Float, below: Float, scale: Float) {
     private val high = above
     private val low = height - below
     val centre = Offset(width / 2, height / 2)
-    val radius = min(height / 2, width * PAD_WIDTH / 2)
+    val radius = min(height / 2, width * PAD_WIDTH / 2) * scale
 
     fun line(place: PadPlace) = when (place) {
         PadPlace.UP -> high
@@ -82,7 +85,7 @@ private class CalloutPlan(private val shape: PadShape, val width: Float, val hei
     }
 }
 
-/** A pad with a line from each button to what it does. The [title] takes the corner no button's label does. */
+/** A pad, [scale] of the largest that fits, with a line from each button to what it does. The [title] takes the corner no button's label does. */
 @Composable
 fun PadCallouts(
     shape: PadShape,
@@ -90,6 +93,7 @@ fun PadCallouts(
     lit: Set<PadPlace>,
     look: CalloutLook,
     modifier: Modifier = Modifier,
+    scale: Float = 1f,
     onPick: ((PadPlace) -> Unit)? = null,
     title: @Composable () -> Unit = {},
 ) {
@@ -101,6 +105,7 @@ fun PadCallouts(
     val below = lines(look.more.fontSize, listOf(PadPlace.MIDDLE, PadPlace.DOWN).maxOf { labels[it]?.more?.size ?: 0 }) + gap
     val pick by rememberUpdatedState(onPick)
     val places = labels.keys
+    fun plan(width: Float, height: Float) = CalloutPlan(shape, width, height, above, below, scale)
     Layout(
         contents = listOf<@Composable () -> Unit>(
             { Box { title() } },
@@ -116,16 +121,16 @@ fun PadCallouts(
             { for ((place, label) in labels) More(place, label, look) },
         ),
         modifier = modifier.drawBehind {
-            val plan = CalloutPlan(shape, size.width, size.height, above, below)
+            val plan = plan(size.width, size.height)
             for (place in places) if (place != PadPlace.MIDDLE) leader(plan, place, look.line)
         }.drawWithContent {
             drawContent()
-            val plan = CalloutPlan(shape, size.width, size.height, above, below)
+            val plan = plan(size.width, size.height)
             if (PadPlace.MIDDLE in places) overPad(plan, look)
             for (place in places) dot(plan.from(place), look)
         },
     ) { (titles, pictures, mains, mores), constraints ->
-        val plan = CalloutPlan(shape, constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), above, below)
+        val plan = plan(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         fun Measurable.within(room: Float) = measure(Constraints(maxWidth = (room - gap).roundToInt().coerceAtLeast(0)))
         val across = (plan.radius * 2).roundToInt()
         val picture = pictures.single().measure(Constraints.fixed(across, across))

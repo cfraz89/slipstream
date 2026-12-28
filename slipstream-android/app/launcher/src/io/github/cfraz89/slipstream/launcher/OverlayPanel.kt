@@ -96,7 +96,6 @@ import io.github.cfraz89.slipstream.DrawableImage
 import io.github.cfraz89.slipstream.Loadable
 import io.github.cfraz89.slipstream.Loaded
 import io.github.cfraz89.slipstream.PadPicture
-import io.github.cfraz89.slipstream.PadShape
 import io.github.cfraz89.slipstream.PlacePicture
 import io.github.cfraz89.slipstream.ui.R as UiR
 import kotlin.math.abs
@@ -110,10 +109,6 @@ private val ROW_MAX = 80.dp
 private const val ROWS = 7
 /** With the gap after it, of a row. */
 private const val PITCH = 1.1f
-private val CARD_MIN = 190.dp
-/** Fits the mode's name above the left turn's label. */
-private val CARD_MIN_DIAL = 230.dp
-private val CARD_MAX = 270.dp
 private val LIST_MAX = 720.dp
 /** A list and its preview, which is [PREVIEW] of the list's width. */
 private val SPLIT_MAX = 1080.dp
@@ -462,9 +457,6 @@ private fun Sections(place: Place, side: Side, row: Dp, ratio: Float, flight: Fl
 @Composable
 private fun SectionItems(section: Section, chosen: Int, items: List<OverlayItem>, row: Dp, flight: Flight, modifier: Modifier) {
     BoxWithConstraints(modifier.fillMaxHeight()) {
-        val share = items.size.coerceIn(1, 2)
-        val least = if (HomeOverlay.pad?.shape == PadShape.KNOB) CARD_MIN_DIAL else CARD_MIN
-        val card = ((maxHeight - LIST_END * 2 - row / 10 * (share - 1)) / share).coerceIn(least, CARD_MAX)
         val centre = with(LocalDensity.current) { ((maxHeight - row) / 2).roundToPx() }
         val list = rememberLazyListState(chosen, -centre)
         LaunchedEffect(chosen, items.getOrNull(chosen)?.look) { list.centre(chosen) }
@@ -479,7 +471,7 @@ private fun SectionItems(section: Section, chosen: Int, items: List<OverlayItem>
                     Modifier.animateItem().padding(top = if (index == 0) 0.dp else item.look.gap(row))
                         .then(if (flies) Modifier.iconPlaced(row) { flight.rows[item.key.name] = it } else Modifier),
                 ) {
-                    ItemView(item, index == chosen, row, card, flight.entry, { flies && flight.flies(item.key.name) }) {
+                    ItemView(item, index == chosen, row, flight.entry, { flies && flight.flies(item.key.name) }) {
                         HomeOverlay.touch(section, item)
                     }
                 }

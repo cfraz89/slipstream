@@ -64,6 +64,8 @@ private val SEGMENT_GAP = 2.dp
 private val SEGMENT_CORNER = 6.dp
 private val GROUP_CORNER = 24.dp
 private val BUBBLE = 16.dp
+/** Three rows of labels, with the lines under the last. */
+private val PAD_HEIGHT = 132.dp
 private const val MESSAGES = 6
 private const val AGE_REFRESH_MS = 30_000L
 
@@ -98,16 +100,16 @@ private fun Modifier.enters(entry: Entry) = graphicsLayer {
     transformOrigin = TransformOrigin(0f, 0.5f)
 }
 
-/** [item], highlighted while [on]; an app's icon is left out while it [flies]. [card] is a mode's height. */
+/** [item], highlighted while [on]; an app's icon is left out while it [flies]. */
 @Composable
-internal fun ItemView(item: OverlayItem, on: Boolean, row: Dp, card: Dp, entry: Entry, flies: () -> Boolean, onClick: () -> Unit) {
+internal fun ItemView(item: OverlayItem, on: Boolean, row: Dp, entry: Entry, flies: () -> Boolean, onClick: () -> Unit) {
     val modifier = Modifier.semantics { selected = on }
     when (val look = item.look) {
         is ItemLook.App -> AppRow(look, on, row, modifier.enters(entry), flies, onClick)
         is ItemLook.Group -> GroupCard(look, on, row, modifier.enters(entry), onClick)
         is ItemLook.GroupAction -> ActionRow(look, on, row, modifier.enters(entry), onClick)
         ItemLook.ClearAll -> ClearAll(on, modifier.graphicsLayer { alpha = entry.alpha }, onClick)
-        is ItemLook.Mode -> ModeCard(look, on, modifier.enters(entry).height(card), onClick)
+        is ItemLook.Mode -> ModeCard(look, on, modifier.enters(entry), onClick)
         is ItemLook.Media -> {}
     }
 }
@@ -276,7 +278,7 @@ private fun ModeCard(look: ItemLook.Mode, on: Boolean, modifier: Modifier, onCli
     val dot = if (on) Palette.text else Palette.accent
     Column(
         modifier.fillMaxWidth().tappable(RoundedCornerShape(corner(if (on) 44.dp else 28.dp)), onClick = onClick).background(colors.fill)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
         PadCallouts(
             pad.shape, look.mode.labels, emptySet(),
@@ -284,11 +286,19 @@ private fun ModeCard(look: ItemLook.Mode, on: Boolean, modifier: Modifier, onCli
                 padColors(if (on) Palette.onAccent else Palette.background), line.copy(alpha = 0.75f), dot, dot,
                 flatText(20.sp, FontWeight.SemiBold, colors.content), flatText(17.sp, color = colors.content.copy(alpha = 0.85f)),
             ),
-            Modifier.fillMaxWidth().weight(1f),
+            Modifier.fillMaxWidth().height(PAD_HEIGHT), scale = 0.6f,
         ) {
-            Column {
-                Text(look.mode.name, style = flatText(28.sp, FontWeight.Bold, colors.content), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (look.current && pad.modes.size > 1) Text(stringResource(R.string.mode_in_use), style = flatText(16.sp, color = colors.content.copy(alpha = 0.8f)))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    look.mode.name, Modifier.weight(1f, fill = false).alignByBaseline(),
+                    style = flatText(24.sp, FontWeight.Bold, colors.content), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                if (look.current && pad.modes.size > 1) {
+                    Text(
+                        stringResource(R.string.mode_in_use), Modifier.alignByBaseline(),
+                        style = flatText(16.sp, color = colors.content.copy(alpha = 0.8f)), maxLines = 1,
+                    )
+                }
             }
         }
         if (look.mode.beside.isNotEmpty()) {
