@@ -42,11 +42,7 @@
     <string name="hint_play">Play or pause</string>
     <string name="hint_next_menu">Next menu</string>
     <string name="hint_previous_menu">Previous menu</string>
+    <string name="hint_home">Home</string>
     <string name="hint_twice">×2</string>
     <string name="hint_hold">Hold</string>
-
-    <!-- Of presses, e.g. "Hold middle", the second lower case. -->
-    <string name="tip_reopen">%1$s in any app for this. Then %2$s for the last app</string>
-    <string name="tip_touch">Tap a menu, then an app. The navbar brings this back</string>
-    <string name="tip_close">Close the tip</string>
 </resources>

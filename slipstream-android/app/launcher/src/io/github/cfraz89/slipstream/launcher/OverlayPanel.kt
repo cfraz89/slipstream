@@ -11,9 +11,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkOut
 import androidx.compose.animation.slideIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOut
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -130,6 +128,7 @@ private val TAB_PILL_HEIGHT = 34.dp
 private val TAB_LABEL_HEIGHT = 22.dp
 private const val LABEL_MIN = 11f
 private val HINT_ICON = 22.dp
+private val HINT_APP_MAX = 120.dp
 private val HINT_TEXT = 15.sp
 
 /** Where the menus' labels go. */
@@ -195,8 +194,7 @@ internal fun OverlayPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
                 val row = (maxHeight / ROWS / PITCH).coerceIn(ROW_MIN, ROW_MAX)
                 Sections(place, dock.side, row, ratio, flight)
             }
-            TipCard(HomeOverlay.tip.takeIf { place.section == Section.SHORTCUTS && LauncherPreview.profile == null }, Modifier.widthIn(max = LIST_MAX).graphicsLayer { alpha = entry.alpha })
-            HomeOverlay.pad?.let { Hints(it, place.section, closable, Modifier.graphicsLayer { alpha = entry.alpha }) }
+            HomeOverlay.pad?.let { Hints(it, place, closable,Modifier.graphicsLayer { alpha = entry.alpha }) }
         }
         val edge = when (dock.side) {
             Side.LEFT -> AbsoluteAlignment.CenterLeft
@@ -210,20 +208,25 @@ internal fun OverlayPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
     }
 }
 
-/** What [pad]'s buttons do in [section]. */
+/** What [pad]'s buttons do at [place]. */
 @Composable
-private fun Hints(pad: OverlayPad, section: Section, closable: Boolean, modifier: Modifier) {
+private fun Hints(pad: OverlayPad, place: Place, closable: Boolean, modifier: Modifier) {
     val style = flatText(HINT_TEXT, color = Palette.textSecondary)
+    val lastApp = HomeOverlay.lastApp(place)
     FlowRow(
         modifier.padding(vertical = 6.dp), Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(4.dp),
     ) {
-        for ((key, hint) in OverlayHint.of(pad.keys.keys, section, HomeOverlay.sections.last() == section, closable)) {
-            val press = pad.keys.getValue(key)
+        for ((press, hints) in OverlayHint.of(pad, place.section, HomeOverlay.sections.last() == place.section, closable)) {
             Row(
                 Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(5.dp), Alignment.CenterVertically,
             ) {
                 PressPicture(pad, press)
-                Text(stringResource(hint.title), style = style, maxLines = 1, softWrap = false)
+                if (lastApp != null && OverlayHint.SELECT in hints) {
+                    DrawableImage(lastApp.icon, Modifier.size(HINT_ICON))
+                    Text(lastApp.label, Modifier.widthIn(max = HINT_APP_MAX), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else {
+                    Text(hints.map { stringResource(it.title) }.joinToString(" · "), style = style, maxLines = 1, softWrap = false)
+                }
             }
         }
     }
@@ -511,42 +514,6 @@ internal fun Notice(icon: Int, title: String, reason: String?, modifier: Modifie
         Spacer(Modifier.height(12.dp))
         Text(title, style = flatText(24.sp, color = Palette.text))
         if (reason != null) Text(reason, style = flatText(18.sp, color = Palette.textSecondary))
-    }
-}
-
-@Composable
-private fun TipCard(shown: Tip?, modifier: Modifier) {
-    AnimatedContent(
-        shown,
-        modifier,
-        transitionSpec = {
-            (slideInVertically(overlayMotion.defaultSpatialSpec()) { it } + fadeIn(overlayMotion.defaultEffectsSpec())) togetherWith
-                (slideOutVertically(overlayMotion.fastSpatialSpec()) { it } + fadeOut(overlayMotion.fastEffectsSpec()))
-        },
-        label = "tip",
-    ) { tip ->
-        if (tip == null) return@AnimatedContent
-        val pad = HomeOverlay.pad
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(28.dp)).background(Palette.tonal).padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (pad != null) {
-                PadPicture(pad.shape, pad.current.labels.keys, setOfNotNull(pad.current.opener?.place), padColors(), Modifier.size(84.dp))
-                Spacer(Modifier.width(MARGIN))
-            }
-            val text = when (tip) {
-                Tip.REOPEN -> stringResource(
-                    R.string.tip_reopen, pad?.current?.opener?.title.orEmpty(), pad?.keys?.get(OverlayKey.IN)?.title.orEmpty().lowercase(),
-                )
-                Tip.TOUCH -> stringResource(R.string.tip_touch)
-            }
-            Text(text, Modifier.weight(1f), style = flatText(22.sp, FontWeight.SemiBold, Palette.onTonal))
-            Icon(
-                painterResource(UiR.drawable.ic_sl_close), stringResource(R.string.tip_close),
-                Modifier.size(56.dp).tappable(CircleShape) { HomeOverlay.dropTip() }.padding(16.dp), tint = Palette.onTonal,
-            )
-        }
     }
 }
 

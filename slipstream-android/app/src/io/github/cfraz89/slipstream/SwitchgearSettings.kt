@@ -153,21 +153,6 @@ private fun SwitchgearScreen(context: Context, device: KnownDevice, onClose: () 
                 LayoutRow(at, if (layouts.size > 1) ({ choosing = true }) else null)
                 if (at !is DeviceButtons.None) key(at.layout?.id) { ModesEditor(context, device.address) }
             }
-            var replayed by remember { mutableStateOf(false) }
-            SegmentedList(Modifier.padding(top = 24.dp)) {
-                ListItem(
-                    onClick = {
-                        Overlay.replayTip(context)
-                        replayed = true
-                    },
-                    leadingContent = { GlyphBadge(UiR.drawable.ic_sl_info) },
-                    trailingContent = {
-                        AnimatedVisibility(replayed) { Icon(painterResource(UiR.drawable.ic_sl_check), "Done", tint = MaterialTheme.colorScheme.primary) }
-                    },
-                    shapes = ListItemDefaults.segmentShapes(),
-                    colors = ListItemDefaults.segmentColors(),
-                ) { Text(if (replayed) "Tip will show in the overlay" else "Show the tip again") }
-            }
         }
     }
 }

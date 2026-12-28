@@ -79,6 +79,7 @@ class MappingsTest {
         Mappings.declared(context, address, intArrayOf(19, 20, 23, 3))
         val controls = Mappings.controls(context, address)
         assertEquals("knob", controls.layout.id)
+        assertEquals(PadPlace.MIDDLE, controls.opener(controls.modes.first())?.place)
         val overlay = controls.overlay(controls.modes.first())
         assertEquals(Action.SELECT, overlay.action(Input.SELECT))
         assertEquals(Action.OVERLAY, overlay.longPress[Input.SELECT])

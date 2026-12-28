@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ic_sl_slipstream in the app icon's colours. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round"
+        android:pathData="M20.85,15.47 A9.5,9.5 0 1 1 20.85,8.53" />
+    <path android:strokeColor="#FF5FA2" android:strokeWidth="1.8" android:strokeLineCap="round"
+        android:pathData="M7.25,7.81 C8.02,7.31 8.76,6.83 9.63,6.83 C10.49,6.83 11.23,7.31 12,7.81 C12.77,8.31 13.51,8.79 14.37,8.79 C15.24,8.79 15.98,8.31 16.75,7.81" />
+    <path android:strokeColor="#FF5FA2" android:strokeWidth="2" android:strokeLineCap="round"
+        android:pathData="M5.29,12 C6.39,11.43 7.43,10.88 8.65,10.88 C9.86,10.88 10.91,11.43 12,12 C13.09,12.57 14.14,13.12 15.35,13.12 C16.57,13.12 17.61,12.57 18.71,12" />
+    <path android:strokeColor="#FF5FA2" android:strokeWidth="1.8" android:strokeLineCap="round"
+        android:pathData="M7.25,16.19 C8.02,15.69 8.76,15.21 9.63,15.21 C10.49,15.21 11.23,15.69 12,16.19 C12.77,16.69 13.51,17.17 14.37,17.17 C15.24,17.17 15.98,16.69 16.75,16.19" />
+</vector>

@@ -21,7 +21,6 @@ import io.github.cfraz89.slipstream.launcher.OverlayPad
 import io.github.cfraz89.slipstream.launcher.OverlayState
 import io.github.cfraz89.slipstream.launcher.Section
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
-import io.github.cfraz89.slipstream.launcher.tip
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
@@ -44,7 +43,6 @@ object Overlay {
     /** Open apps listed after the favourites. */
     private const val OPEN_APPS = 8
     private const val PREF_HISTORY = "app_history"
-    private const val PREF_TIPPED = "overlay_tipped"
 
     /** [top] is the package showing; [recent] the display's apps, top first. */
     data class Seen(
@@ -85,8 +83,6 @@ object Overlay {
         HomeOverlay.changeMode = { Modes.choose(app, front, it) }
         HomeOverlay.snapshot = { Shell.snapshot(Taskbar.appOf(it)) }
         readControls(context)
-        HomeOverlay.tip = HomeOverlay.pad.tip.takeUnless { Profiles.global(app).getBoolean(PREF_TIPPED, false) }
-        HomeOverlay.tipped = { Profiles.global(app).edit().putBoolean(PREF_TIPPED, true).apply() }
         val now = look()
         // An app left on the display carries on.
         HomeOverlay.state = if (now.covered) OverlayState.Closed(SystemClock.uptimeMillis()) else OverlayState.Open()
@@ -122,12 +118,6 @@ object Overlay {
                 key(action)?.let { key -> controls.press(overlay, action)?.let { key to it } }
             }.toMap(),
         )
-    }
-
-    /** Shows the tip again, the next time the overlay's up. */
-    fun replayTip(context: Context) {
-        Profiles.global(context).edit().remove(PREF_TIPPED).apply()
-        HomeOverlay.tip = HomeOverlay.pad.tip
     }
 
     private fun look() = Seen(Shell.topPackage(), Shell.coversHome(), false, Shell.recentApps())

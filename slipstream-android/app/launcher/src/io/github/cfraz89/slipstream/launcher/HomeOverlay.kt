@@ -59,11 +59,6 @@ object HomeOverlay {
     /** The mode just changed to, shown for a moment. */
     var mode by shared { mutableStateOf<OverlayMode?>(null) }
 
-    var tip by shared { mutableStateOf<Tip?>(null) }
-
-    /** Supplied by the app: keeps that [tip] is done. */
-    @Volatile var tipped: () -> Unit = {}
-
     /** Supplied by home. */
     internal var nowPlaying by shared { mutableStateOf<NowPlaying?>(null) }
     internal var allApps by shared { mutableStateOf<Loadable<List<AppEntry>>>(Loadable.Loading) }
@@ -82,9 +77,7 @@ object HomeOverlay {
 
     @Synchronized
     fun open() {
-        if (isOpen) return
-        show(OverlayState.Open())
-        if (covered) did(Tip.REOPEN)
+        if (!isOpen) show(OverlayState.Open())
     }
 
     @Synchronized
@@ -108,10 +101,7 @@ object HomeOverlay {
         items(section).firstOrNull { it.key.name == name }?.let { main.post(it.run) }
     }
 
-    internal fun touch(section: Section) {
-        did(Tip.TOUCH)
-        show(OverlayState.Open(Place.Start(section)))
-    }
+    internal fun touch(section: Section) = show(OverlayState.Open(Place.Start(section)))
 
     internal fun touch(section: Section, item: OverlayItem) {
         val all = items(section).map { it.key }
@@ -122,13 +112,10 @@ object HomeOverlay {
         item.run()
     }
 
-    private fun did(what: Tip) {
-        if (tip == what) dropTip()
-    }
-
-    internal fun dropTip() {
-        tip = null
-        tipped()
+    /** The last app, while it's the one chosen at [place]. */
+    internal fun lastApp(place: Place): OverlayApp? {
+        if (place.section != Section.SHORTCUTS) return null
+        return keys().indexOf(place)?.let(apps::getOrNull)?.takeIf { it.entry == previous }
     }
 
     internal fun keys() = OverlayKeys(

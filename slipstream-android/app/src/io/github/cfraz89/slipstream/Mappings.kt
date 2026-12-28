@@ -96,11 +96,15 @@ data class Controls(val layout: SwitchgearLayout, val modes: List<Mapping>) {
         return Mapping("overlay", "Overlay", places + beside, true, mode.doublePress.opening(), mode.longPress.opening())
     }
 
-    /** What does [action] in [mapping], by a press, else a double press, else a hold; null if nothing does. */
+    /**
+     * What does [action] in [mapping], by a press, else a double press, else a hold; null if nothing does.
+     * The pad's come first: devices declare buttons they don't have, but not a pad.
+     */
     fun press(mapping: Mapping, action: Action): PadPress? {
         fun of(inputs: Map<Input, Action>, gesture: Gesture) =
-            layout.inputs.firstOrNull { inputs[it] == action }?.let { PadPress(title(it, gesture), layout.place(it), gesture) }
-        return of(mapping.actions, Gesture.PRESS) ?: of(mapping.doublePress, Gesture.TWICE) ?: of(mapping.longPress, Gesture.HOLD)
+            layout.inputs.filter { inputs[it] == action }.map { PadPress(title(it, gesture), layout.place(it), gesture) }
+        val ways = of(mapping.actions, Gesture.PRESS) + of(mapping.doublePress, Gesture.TWICE) + of(mapping.longPress, Gesture.HOLD)
+        return ways.firstOrNull { it.place != null } ?: ways.firstOrNull()
     }
 
     private fun title(input: Input, gesture: Gesture): String {

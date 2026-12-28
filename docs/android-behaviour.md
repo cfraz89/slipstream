@@ -63,7 +63,9 @@ The process restart check does not exercise a phone reboot.
 - [x] Its menus are Shortcuts, Apps, Notifications, Media and, for a device with buttons,
   Buttons. It always opens on Shortcuts. The next menu after the last closes it over an app, else
   they go round. [OverlayNavigationTest], [OverlayTest]
-- [x] Along its bottom is what each of the device's buttons does there. [OverlayHintTest]
+- [x] Along its bottom is what each of the device's buttons does there, and which opens it, as Home.
+  A press on the pad is shown over a separate button, which a device may declare without having.
+  Select shows the last app while that's the one highlighted. [OverlayHintTest], [MappingsTest]
 - [x] Its buttons follow the mode. In Standard the middle goes to the next menu, right selects and
   left closes it. As a D-pad left and right change menu, the middle selects, and what opened it
   closes it. Without left and right, what opens it goes to the next menu. [MappingsTest]
@@ -82,8 +84,6 @@ The process restart check does not exercise a phone reboot.
   [NotificationGroupTest]
 - [x] Buttons shows each mode with what every button does in it, starting on one not in use.
   Choosing one goes back to the app and names the mode. [OverlayNavigationTest], [OverlayTest]
-- [x] Until the overlay is first opened over an app, a tip in Shortcuts says what opens it. With
-  only a touchscreen, one says where to tap, until something is. [TipTest]
 - [ ] **Device** Open, mark as read and dismiss a real conversation, and Clear all. Play, pause and
   skip in a real player, and resume it once Android has dropped it.
 - [ ] **Device** With the navbar on each edge and off, check the taskbar's icons fly to their rows
@@ -282,7 +282,6 @@ The process restart check does not exercise a phone reboot.
 [ServerTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ServerTest.kt
 [SetupTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupTest.kt
 [TaskbarTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/TaskbarTest.kt
-[TipTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/TipTest.kt
 [DeviceNoticeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeviceNoticeTest.kt
 [UpdatesInstallTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/UpdatesInstallTest.kt
 [WirelessPairingTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/WirelessPairingTest.kt
