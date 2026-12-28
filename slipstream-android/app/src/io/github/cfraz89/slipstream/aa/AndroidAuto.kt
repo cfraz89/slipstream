@@ -353,7 +353,7 @@ object AndroidAuto {
     /** For [presses]; set before each press. */
     private var audio: AudioManager? = null
 
-    /** In the first mode, as there's no overlay to change it from. */
+    /** In the first mode, as there's no dash to change it from. */
     fun key(context: Context, code: Int, down: Boolean) {
         keys.post {
             audio = context.getSystemService(AudioManager::class.java)
@@ -376,7 +376,7 @@ object AndroidAuto {
             // Not rotary: declaring one moves Android Auto's rail to the bottom.
             Action.NEXT -> KeyEvent.KEYCODE_DPAD_DOWN
             Action.PREVIOUS -> KeyEvent.KEYCODE_DPAD_UP
-            Action.OVERLAY -> KeyEvent.KEYCODE_HOME
+            Action.DASH -> KeyEvent.KEYCODE_HOME
             Action.VOICE -> KeyEvent.KEYCODE_SEARCH
             else -> action.key ?: return
         }

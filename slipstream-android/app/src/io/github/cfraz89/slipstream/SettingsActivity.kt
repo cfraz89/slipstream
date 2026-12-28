@@ -656,7 +656,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     private val MODES = listOf(
         Mode(
             true, "Slipstream", "Run full apps, made for buttons",
-            "Slipstream's UI on the device. Runs your full phone apps, with an overlay to switch between them.",
+            "Slipstream's UI on the device. Runs your full phone apps, with a dash to switch between them.",
         ),
         Mode(
             false, "Android Auto", "Google's simplified UI, limited apps",

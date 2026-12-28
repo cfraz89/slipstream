@@ -49,7 +49,7 @@ sealed class SwitchgearType(
                 mapOf(
                     Input.UP to Action.PREVIOUS, Input.DOWN to Action.NEXT,
                     Input.BACK to Action.BACK, Input.SELECT to Action.SELECT,
-                    Input.VOICE to Action.OVERLAY,
+                    Input.VOICE to Action.DASH,
                 ),
             ),
             Mapping.BuiltIn(
@@ -59,7 +59,7 @@ sealed class SwitchgearType(
                     Input.BACK to Action.LEFT, Input.SELECT to Action.RIGHT,
                     Input.VOICE to Action.SELECT,
                 ),
-                longPress = mapOf(Input.VOICE to Action.OVERLAY),
+                longPress = mapOf(Input.VOICE to Action.DASH),
             ),
         ),
     ) {
@@ -80,7 +80,7 @@ sealed class SwitchgearType(
         Illustration.Dial,
         SwitchgearLayout.Dial(TURNS.having(heard), heard.beside(TURNS)),
         listOf(
-            // Some report a hold as a tap, so with no other button for the overlay, pressing twice opens it.
+            // Some report a hold as a tap, so with no other button for the dash, pressing twice opens it.
             if (Input.BACK in heard || Input.HOME in heard) Mapping.NAVIGATION
             else Mapping.NAVIGATION.copy(doublePress = Mapping.NAVIGATION.longPress, longPress = emptyMap()),
         ),

@@ -10,15 +10,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.cfraz89.slipstream.launcher.AppHistory
-import io.github.cfraz89.slipstream.launcher.HomeOverlay
+import io.github.cfraz89.slipstream.launcher.HomeDash
 import io.github.cfraz89.slipstream.launcher.LauncherPreview
-import io.github.cfraz89.slipstream.launcher.OverlayApp
-import io.github.cfraz89.slipstream.launcher.OverlayButton
-import io.github.cfraz89.slipstream.launcher.OverlayKey
-import io.github.cfraz89.slipstream.launcher.OverlayMode
-import io.github.cfraz89.slipstream.launcher.OverlayNavigation
-import io.github.cfraz89.slipstream.launcher.OverlayPad
-import io.github.cfraz89.slipstream.launcher.OverlayState
+import io.github.cfraz89.slipstream.launcher.DashApp
+import io.github.cfraz89.slipstream.launcher.DashButton
+import io.github.cfraz89.slipstream.launcher.DashKey
+import io.github.cfraz89.slipstream.launcher.DashMode
+import io.github.cfraz89.slipstream.launcher.DashNavigation
+import io.github.cfraz89.slipstream.launcher.DashPad
+import io.github.cfraz89.slipstream.launcher.DashState
 import io.github.cfraz89.slipstream.launcher.Section
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import java.util.concurrent.Executors
@@ -27,8 +27,8 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
-/** Feeds [HomeOverlay] what's on the device's display, and the keys meant for it. */
-object Overlay {
+/** Feeds [HomeDash] what's on the device's display, and the keys meant for it. */
+object Dash {
     private const val TAG = "slipstream"
     /** Apps open and close without telling us. */
     private const val POLL_MS = 1_000L
@@ -62,11 +62,11 @@ object Overlay {
         private set
 
     val front get() = seen.front
-    val isOpen get() = HomeOverlay.isOpen
+    val isOpen get() = HomeDash.isOpen
 
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var poller: ScheduledExecutorService? = null
-    /** Keys the overlay took, whose releases are its too. */
+    /** Keys the dash took, whose releases are its too. */
     private val held = mutableSetOf<Action>()
     private var repeat: Runnable? = null
     private var history: List<String>? = null
@@ -78,17 +78,17 @@ object Overlay {
         // Over apps, with the phone locked too.
         Shell.setAppOp(APP_ID, "SYSTEM_ALERT_WINDOW", true)
         Shell.setAppOp(APP_ID, "SYSTEM_APPLICATION_OVERLAY", true)
-        HomeOverlay.launch = { thread(name = "slipstream-switch") { DeviceDisplay.switchTo(context, it) } }
+        HomeDash.launch = { thread(name = "slipstream-switch") { DeviceDisplay.switchTo(context, it) } }
         val app = context.applicationContext
-        HomeOverlay.changeMode = { Modes.choose(app, front, it) }
-        HomeOverlay.snapshot = { Shell.snapshot(Taskbar.appOf(it)) }
+        HomeDash.changeMode = { Modes.choose(app, front, it) }
+        HomeDash.snapshot = { Shell.snapshot(Taskbar.appOf(it)) }
         readControls(context)
         val now = look()
         update(context, Seen(), now)
         // An app left on the display carries on, but one started again may come up blank.
         val carriesOn = now.covered && !Shell.appEnded()
-        HomeOverlay.state = if (carriesOn) OverlayState.Closed(SystemClock.uptimeMillis()) else OverlayState.Open()
-        val polls = Executors.newSingleThreadScheduledExecutor { Thread(it, "slipstream-overlay") }
+        HomeDash.state = if (carriesOn) DashState.Closed(SystemClock.uptimeMillis()) else DashState.Open()
+        val polls = Executors.newSingleThreadScheduledExecutor { Thread(it, "slipstream-dash") }
         poller?.shutdownNow()
         poller = polls
         polls.scheduleWithFixedDelay({ poll(context) }, POLL_MS, POLL_MS, TimeUnit.MILLISECONDS)
@@ -104,19 +104,19 @@ object Overlay {
         Modes.entered(context, front)
     }
 
-    /** The device's buttons in [mode], as the overlay shows them; null with none. */
-    fun pad(context: Context, controls: Controls, mode: Mapping): OverlayPad? {
+    /** The device's buttons in [mode], as the dash shows them; null with none. */
+    fun pad(context: Context, controls: Controls, mode: Mapping): DashPad? {
         val address = Mappings.activeAddress(context)
         if (address != null && Mappings.switchgear(context, address) is DeviceSwitchgear.None) return null
-        val overlay = controls.overlay(mode)
+        val dash = controls.dash(mode)
         val modes = controls.modes.map { m ->
-            val beside = controls.layout.beside.map { OverlayButton(it.title, it.icon, controls.label(m, it)) }
-            OverlayMode(m.id, m.name, controls.labels(m), beside, controls.moves(m), controls.opener(m))
+            val beside = controls.layout.beside.map { DashButton(it.title, it.mark,controls.label(m, it)) }
+            DashMode(m.id, m.name, controls.labels(m), beside, controls.moves(m), controls.opener(m))
         }
-        return OverlayPad(
+        return DashPad(
             controls.type.illustration, modes, controls.modes.indexOfFirst { it.id == mode.id },
             Action.entries.reversed().mapNotNull { action ->
-                key(action)?.let { key -> controls.press(overlay, action)?.let { key to it } }
+                key(action)?.let { key -> controls.press(dash, action)?.let { key to it } }
             }.toMap(),
         )
     }
@@ -142,19 +142,19 @@ object Overlay {
         val apps = entries.map { app(context, it, Taskbar.appOf(it) == front) }
         val previous = AppHistory.previous(history(context), front, entries.map(Taskbar::appOf))
         seen = now
-        HomeOverlay.apps = apps
-        HomeOverlay.previous = entries.firstOrNull { Taskbar.appOf(it) == previous }
-        HomeOverlay.covered = now.covered
-        synchronized(HomeOverlay) {
+        HomeDash.apps = apps
+        HomeDash.previous = entries.firstOrNull { Taskbar.appOf(it) == previous }
+        HomeDash.covered = now.covered
+        synchronized(HomeDash) {
             val same = before.covered && before.front == front
-            HomeOverlay.state = OverlayNavigation.settle(HomeOverlay.state, same, now.covered, SystemClock.uptimeMillis())
+            HomeDash.state = DashNavigation.settle(HomeDash.state, same, now.covered, SystemClock.uptimeMillis())
         }
         if (front != before.front) Modes.entered(context, front)
         favourites = pinned
     }
 
     private fun app(context: Context, entry: String, current: Boolean) =
-        OverlayApp(entry, Taskbar.label(context, entry), Taskbar.icon(context, entry), current)
+        DashApp(entry, Taskbar.label(context, entry), Taskbar.icon(context, entry), current)
 
     private fun history(context: Context) = history
         ?: Profiles.global(context).getString(PREF_HISTORY, null).orEmpty().split('\n').filter { it.isNotEmpty() }.also { history = it }
@@ -174,53 +174,53 @@ object Overlay {
     }
 
     fun open(context: Context) {
-        if (!HomeOverlay.hosted) DeviceDisplay.launchHome()
-        HomeOverlay.open()
+        if (!HomeDash.hosted) DeviceDisplay.launchHome()
+        HomeDash.open()
     }
 
     /** From a touch; it can't close with no app behind it. */
-    fun toggle(context: Context) = if (isOpen && seen.covered) HomeOverlay.close() else open(context)
+    fun toggle(context: Context) = if (isOpen && seen.covered) HomeDash.close() else open(context)
 
-    /** The navbar's: out of the overlay, else the app's. */
-    fun back(context: Context) = if (isOpen) HomeOverlay.press(OverlayKey.OUT) else DeviceDisplay.key(context, Navbar.KEYCODE_BACK)
+    /** The navbar's: out of the dash, else the app's. */
+    fun back(context: Context) = if (isOpen) HomeDash.press(DashKey.OUT) else DeviceDisplay.key(context, Navbar.KEYCODE_BACK)
 
-    /** Whether the overlay took [action]: everything it can use while open, and what opens it. */
+    /** Whether the dash took [action]: everything it can use while open, and what opens it. */
     @Synchronized
     fun claims(context: Context, action: Action, down: Boolean): Boolean {
         if (!down) {
             stopRepeating()
             return held.remove(action)
         }
-        if (!isOpen && action != Action.OVERLAY) return false
+        if (!isOpen && action != Action.DASH) return false
         val key = key(action) ?: return false
         held += action
         if (!isOpen) {
             open(context)
             return true
         }
-        HomeOverlay.press(key)
+        HomeDash.press(key)
         // Media skips a track a press.
-        if ((key == OverlayKey.UP || key == OverlayKey.DOWN) && HomeOverlay.place?.section != Section.MEDIA) startRepeating(key)
+        if ((key == DashKey.UP || key == DashKey.DOWN) && HomeDash.place?.section != Section.MEDIA) startRepeating(key)
         return true
     }
 
     private fun key(action: Action) = when (action) {
-        Action.UP, Action.PREVIOUS -> OverlayKey.UP
-        Action.DOWN, Action.NEXT -> OverlayKey.DOWN
-        Action.LEFT -> OverlayKey.PREVIOUS_MENU
-        Action.RIGHT, Action.OVERLAY -> OverlayKey.NEXT_MENU
-        Action.SELECT -> OverlayKey.IN
-        Action.BACK -> OverlayKey.OUT
+        Action.UP, Action.PREVIOUS -> DashKey.UP
+        Action.DOWN, Action.NEXT -> DashKey.DOWN
+        Action.LEFT -> DashKey.PREVIOUS_MENU
+        Action.RIGHT, Action.DASH -> DashKey.NEXT_MENU
+        Action.SELECT -> DashKey.IN
+        Action.BACK -> DashKey.OUT
         else -> null
     }
 
-    private fun startRepeating(key: OverlayKey) {
+    private fun startRepeating(key: DashKey) {
         stopRepeating()
         repeat = object : Runnable {
             private var repeats = 0
 
             override fun run() {
-                HomeOverlay.press(key)
+                HomeDash.press(key)
                 main.postDelayed(this, if (++repeats < SLOW_REPEATS) REPEAT_MS else FAST_REPEAT_MS)
             }
         }.also { main.postDelayed(it, REPEAT_AFTER_MS) }

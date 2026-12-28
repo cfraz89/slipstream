@@ -15,7 +15,7 @@ import android.view.Surface
 import io.github.cfraz89.slipstream.aa.AndroidAuto
 import io.github.cfraz89.slipstream.launcher.HomeActivity
 import io.github.cfraz89.slipstream.launcher.HomeBars
-import io.github.cfraz89.slipstream.launcher.HomeOverlay
+import io.github.cfraz89.slipstream.launcher.HomeDash
 
 /** What the device shows, and its input: the shell server's display in Slipstream mode, else Android Auto. */
 object DeviceDisplay {
@@ -116,7 +116,7 @@ object DeviceDisplay {
     /** Home as a key would go to the phone's home on an undecorated display. */
     fun key(context: Context, code: Int, down: Boolean) {
         when (code) {
-            KeyEvent.KEYCODE_HOME -> if (down) Overlay.open(context)
+            KeyEvent.KEYCODE_HOME -> if (down) Dash.open(context)
             KeyEvent.KEYCODE_VOICE_ASSIST, KeyEvent.KEYCODE_ASSIST -> if (down) voice()
             else -> inject(code, down, 0)
         }
@@ -148,9 +148,9 @@ object DeviceDisplay {
     /** From Android 14, apps take insets for bars the launcher draws over them. */
     val barsInDisplay = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
 
-    /** The overlay and bars over the display just opened, until the result is run. Off the main thread. */
+    /** The dash and bars over the display just opened, until the result is run. Off the main thread. */
     fun showHome(context: Context, layout: Navbar.Layout): Runnable {
-        val watch = Overlay.watch(context)
+        val watch = Dash.watch(context)
         val bars = if (barsInDisplay) BarWindow.show(context, layout) else withoutBars(context, layout)
         return Runnable {
             bars?.run()
@@ -173,8 +173,8 @@ object DeviceDisplay {
         val component = ComponentName.unflattenFromString(app)
             ?: context.packageManager.getLaunchIntentForPackage(app)?.component
         component?.let { Shell.bringOver(it) }
-        HomeOverlay.close()
-        Overlay.refreshSoon(context)
+        HomeDash.close()
+        Dash.refreshSoon(context)
     }
 
     /** The wallpaper to the front, its activity started if it's gone. */

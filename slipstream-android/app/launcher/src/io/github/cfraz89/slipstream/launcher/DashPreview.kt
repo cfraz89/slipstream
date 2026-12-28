@@ -31,27 +31,27 @@ private val ICON = 64.dp
 
 /** How the app highlighted last looked, or its icon; [ratio] is the display's. */
 @Composable
-internal fun AppPreview(item: OverlayItem, ratio: Float, alignment: Alignment, modifier: Modifier, onClick: () -> Unit) {
+internal fun AppPreview(item: DashItem, ratio: Float, alignment: Alignment, modifier: Modifier, onClick: () -> Unit) {
     AnimatedContent(
         item,
         modifier,
         transitionSpec = {
-            (fadeIn(overlayMotion.defaultEffectsSpec()) + scaleIn(overlayMotion.defaultSpatialSpec(), 0.92f)) togetherWith
-                fadeOut(overlayMotion.fastEffectsSpec())
+            (fadeIn(dashMotion.defaultEffectsSpec()) + scaleIn(dashMotion.defaultSpatialSpec(), 0.92f)) togetherWith
+                fadeOut(dashMotion.fastEffectsSpec())
         },
         contentAlignment = Alignment.Center,
         contentKey = { it.key.name },
         label = "preview",
     ) { shown ->
         val shot by produceState<Loadable<Bitmap?>>(Loadable.Loading) {
-            value = withContext(Dispatchers.IO) { Loadable.of { HomeOverlay.snapshot(shown.key.name) } }
+            value = withContext(Dispatchers.IO) { Loadable.of { HomeDash.snapshot(shown.key.name) } }
         }
         Box(Modifier.fillMaxSize(), alignment) {
             Box(
                 Modifier.aspectRatio(ratio).tappable(RoundedCornerShape(ITEM_CORNER), onClick = onClick).background(Palette.tonal),
                 Alignment.Center,
             ) {
-                Crossfade(shot, animationSpec = overlayMotion.defaultEffectsSpec(), label = "snapshot") { loaded ->
+                Crossfade(shot, animationSpec = dashMotion.defaultEffectsSpec(), label = "snapshot") { loaded ->
                     val bitmap = loaded.getOrNull()
                     Box(Modifier.fillMaxSize(), Alignment.Center) {
                         when {

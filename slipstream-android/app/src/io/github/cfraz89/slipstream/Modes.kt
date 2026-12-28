@@ -1,7 +1,7 @@
 package io.github.cfraz89.slipstream
 
 import android.content.Context
-import io.github.cfraz89.slipstream.launcher.HomeOverlay
+import io.github.cfraz89.slipstream.launcher.HomeDash
 import org.json.JSONObject
 
 /** The switchgear mode each app was last used in; one not seen before gets the first. */
@@ -46,7 +46,7 @@ object Modes {
         val controls = Mappings.active(context)
         val mode = current(context, controls, app)
         show(context, controls, mode)
-        // Home has the overlay up, which shows it.
+        // Home has the dash up, which shows it.
         if (app != null && mode.id != (known ?: controls.modes.first().id)) announce(mode)
         known = mode.id
     }
@@ -57,11 +57,11 @@ object Modes {
     }
 
     private fun show(context: Context, controls: Controls, mode: Mapping) {
-        HomeOverlay.pad = Overlay.pad(context, controls, mode)
+        HomeDash.pad = Dash.pad(context, controls, mode)
     }
 
     private fun announce(mode: Mapping) {
         known = mode.id
-        HomeOverlay.mode = HomeOverlay.pad?.current
+        HomeDash.mode = HomeDash.pad?.current
     }
 }

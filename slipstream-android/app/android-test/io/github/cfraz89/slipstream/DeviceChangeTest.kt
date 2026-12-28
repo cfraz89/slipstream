@@ -3,7 +3,7 @@ package io.github.cfraz89.slipstream
 import android.graphics.Rect
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.launcher.HomeBars
-import io.github.cfraz89.slipstream.launcher.HomeOverlay
+import io.github.cfraz89.slipstream.launcher.HomeDash
 import io.github.cfraz89.slipstream.launcher.Section
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,30 +20,30 @@ class DeviceChangeTest {
     @Test
     fun onlyTheNewLayoutsWindowsShow() = home.onDevice(WIDTH, HEIGHT) {
         home.waitFor("home laid out") { HomeBars.current?.view == Rect(0, 0, WIDTH, HEIGHT) && home.bounds(APP_ID)?.width() == WIDTH }
-        home.waitFor("the overlay over all of it") { home.showsAt(Rect(0, 0, WIDTH, HEIGHT)) }
+        home.waitFor("the dash over all of it") { home.showsAt(Rect(0, 0, WIDTH, HEIGHT)) }
         for (panel in HomeBars.current!!.panels) home.waitFor("a bar at ${panel.rect}, unless hidden") {
             home.showsAt(panel.rect) != panel.hidden.value
         }
-        assertFalse("the last overlay stayed", home.showsAt(Rect(0, 0, HomeDisplay.WIDTH, HomeDisplay.HEIGHT)))
+        assertFalse("the last dash stayed", home.showsAt(Rect(0, 0, HomeDisplay.WIDTH, HomeDisplay.HEIGHT)))
     }
 
     @Test
-    fun theOverlayFitsTheNewDeviceOverAnAppLeftOpen() {
+    fun theDashFitsTheNewDeviceOverAnAppLeftOpen() {
         DeviceDisplay.switchTo(home.context, HomeDisplay.APP)
-        home.waitFor("${HomeDisplay.APP} in front") { Overlay.front == HomeDisplay.APP && !HomeOverlay.isOpen }
+        home.waitFor("${HomeDisplay.APP} in front") { Dash.front == HomeDisplay.APP && !HomeDash.isOpen }
         home.onDevice(WIDTH, HEIGHT) {
             home.waitFor("the new layout") { HomeBars.current?.view == Rect(0, 0, WIDTH, HEIGHT) }
-            assertFalse("the app didn't carry on", HomeOverlay.isOpen)
-            Overlay.open(home.context)
-            home.waitFor("the overlay over all of it") { home.showsAt(Rect(0, 0, WIDTH, HEIGHT)) }
+            assertFalse("the app didn't carry on", HomeDash.isOpen)
+            Dash.open(home.context)
+            home.waitFor("the dash over all of it") { home.showsAt(Rect(0, 0, WIDTH, HEIGHT)) }
         }
     }
 
     @Test
-    fun theOverlayIsOpenOverAnAppThatEndedBetweenSessions() {
+    fun theDashIsOpenOverAnAppThatEndedBetweenSessions() {
         val app = home.otherApp()
         DeviceDisplay.switchTo(home.context, app)
-        home.waitFor("$app in front") { Overlay.front == app && !HomeOverlay.isOpen }
+        home.waitFor("$app in front") { Dash.front == app && !HomeDash.isOpen }
         val pid = home.sh("pidof $app").trim()
         home.onDevice(WIDTH, HEIGHT, between = {
             // Android drops an app that ends before it has saved its state.
@@ -53,21 +53,21 @@ class DeviceChangeTest {
             home.sh("su 0 kill -9 $pid")
             home.waitFor("$app to end") { home.sh("pidof $app").trim() != pid }
         }) {
-            home.waitFor("the overlay over all of it") { home.showsAt(Rect(0, 0, WIDTH, HEIGHT)) }
-            home.waitFor("$app under it") { Overlay.front == app }
+            home.waitFor("the dash over all of it") { home.showsAt(Rect(0, 0, WIDTH, HEIGHT)) }
+            home.waitFor("$app under it") { Dash.front == app }
             Thread.sleep(SETTLE_MS)
-            assertTrue("it closed by itself", HomeOverlay.isOpen)
+            assertTrue("it closed by itself", HomeDash.isOpen)
         }
     }
 
     @Test
-    fun theOverlaysMenusFitDownTheSideOfAShortDisplay() {
+    fun theDashsMenusFitDownTheSideOfAShortDisplay() {
         val edge = Navbar.edge(home.context)
         Navbar.setEdge(home.context, Navbar.Edge.LEFT)
         try {
             home.onDevice(SHORT_WIDTH, SHORT_HEIGHT) {
-                home.waitFor("the overlay over all of it") { home.showsAt(Rect(0, 0, SHORT_WIDTH, SHORT_HEIGHT)) }
-                assertEquals("not every menu shows", Section.entries, HomeOverlay.sections)
+                home.waitFor("the dash over all of it") { home.showsAt(Rect(0, 0, SHORT_WIDTH, SHORT_HEIGHT)) }
+                assertEquals("not every menu shows", Section.entries, HomeDash.sections)
             }
         } finally {
             Navbar.setEdge(home.context, edge)
@@ -77,7 +77,7 @@ class DeviceChangeTest {
     @Test
     fun homeComesBackWhereItsGone() {
         home.reconnectWithoutHome()
-        home.waitFor("home") { home.taskVisible(HomeDisplay.LAUNCHER) && HomeOverlay.hosted && HomeOverlay.isOpen }
+        home.waitFor("home") { home.taskVisible(HomeDisplay.LAUNCHER) && HomeDash.hosted && HomeDash.isOpen }
     }
 
     private companion object {

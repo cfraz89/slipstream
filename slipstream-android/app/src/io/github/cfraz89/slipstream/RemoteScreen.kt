@@ -260,7 +260,7 @@ private fun Tile(scene: RemoteScene, control: RemoteControl, width: Dp) {
                 KeyButton(scene, KeyEvent.KEYCODE_BACK, R.drawable.ic_sl_nav_back, "Back", size, tones.tertiaryContainer, tones.onTertiaryContainer)
                 KeyButton(
                     scene, KeyEvent.KEYCODE_HOME,
-                    R.drawable.ic_sl_slipstream, "Overlay",
+                    R.drawable.ic_sl_slipstream, "Dash",
                     size, tones.tertiaryContainer, tones.onTertiaryContainer,
                 )
             }

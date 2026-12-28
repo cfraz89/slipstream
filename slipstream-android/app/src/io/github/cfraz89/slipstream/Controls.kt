@@ -11,15 +11,15 @@ data class Controls(val type: SwitchgearType, val modes: List<Mapping>) {
 
     fun after(mode: Mapping) = modes[(modes.indexOfFirst { it.id == mode.id } + 1) % modes.size]
 
-    /** The overlay's while in [mode], by place on the pad. */
-    fun overlay(mode: Mapping): Mapping {
-        val opensFromMiddle = layout.pad[PadPlace.MIDDLE]?.let(mode::action) == Action.OVERLAY
+    /** The dash's while in [mode], by place on the pad. */
+    fun dash(mode: Mapping): Mapping {
+        val opensFromMiddle = layout.pad[PadPlace.MIDDLE]?.let(mode::action) == Action.DASH
         // What opens it goes round the menus; else left and right do, and it closes.
         val cycles = opensFromMiddle || when (layout) {
             is SwitchgearLayout.Dial -> true
             is SwitchgearLayout.FourWay -> PadPlace.LEFT !in layout.pad || PadPlace.RIGHT !in layout.pad
         }
-        val opener = if (cycles) Action.OVERLAY else Action.BACK
+        val opener = if (cycles) Action.DASH else Action.BACK
         val (left, right) = when (layout) {
             is SwitchgearLayout.Dial -> Action.UP to Action.DOWN
             is SwitchgearLayout.FourWay -> if (cycles) Action.BACK to Action.SELECT else Action.LEFT to Action.RIGHT
@@ -30,19 +30,19 @@ data class Controls(val type: SwitchgearType, val modes: List<Mapping>) {
                 PadPlace.DOWN -> Action.DOWN
                 PadPlace.LEFT -> left
                 PadPlace.RIGHT -> right
-                PadPlace.MIDDLE -> if (opensFromMiddle) Action.OVERLAY else Action.SELECT
+                PadPlace.MIDDLE -> if (opensFromMiddle) Action.DASH else Action.SELECT
             }
         }
         val beside = layout.beside.associateWith {
             val action = mode.action(it)
             when {
-                action == Action.OVERLAY -> opener
+                action == Action.DASH -> opener
                 action.group == ActionGroup.MEDIA || action.group == ActionGroup.SOUND -> action
                 else -> Mapping.DPAD.action(it)
             }
         }
-        fun Map<Input, Action>.opening() = filterValues { it == Action.OVERLAY }.mapValues { opener }
-        return Mapping.BuiltIn("overlay", "Overlay", pad + beside, mode.doublePress.opening(), mode.longPress.opening())
+        fun Map<Input, Action>.opening() = filterValues { it == Action.DASH }.mapValues { opener }
+        return Mapping.BuiltIn("dash", "Dash", pad + beside, mode.doublePress.opening(), mode.longPress.opening())
     }
 
     /**
@@ -68,8 +68,8 @@ data class Controls(val type: SwitchgearType, val modes: List<Mapping>) {
     /** Those that move the selection in [mode]. */
     fun moves(mode: Mapping) = layout.pad.filterValues { mode.action(it) in MOVES }.keys
 
-    /** What opens the overlay in [mode]. */
-    fun opener(mode: Mapping) = press(mode, Action.OVERLAY)
+    /** What opens the dash in [mode]. */
+    fun opener(mode: Mapping) = press(mode, Action.DASH)
 
     /** What [mode] does by place, as the drawing has it. */
     fun labels(mode: Mapping): Map<PadPlace, PadLabel> = layout.pad.mapValues { (_, input) -> label(mode, input) }

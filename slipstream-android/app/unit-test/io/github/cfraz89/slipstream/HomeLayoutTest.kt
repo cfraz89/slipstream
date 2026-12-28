@@ -38,7 +38,7 @@ class HomeLayoutTest {
     }
 
     @Test
-    fun theOverlaysMenusTakeTheNavbarsEdgeOrAutos() {
+    fun theDashsMenusTakeTheNavbarsEdgeOrAutos() {
         fun side(view: Rect) = Navbar.side(context, Navbar.layout(context, view))
         for (edge in Edge.entries - Edge.AUTO) {
             Navbar.setEdge(context, edge)

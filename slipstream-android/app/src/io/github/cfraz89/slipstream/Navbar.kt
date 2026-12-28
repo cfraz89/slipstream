@@ -193,7 +193,7 @@ object Navbar {
     fun placed(edge: Edge, width: Int, height: Int): Edge =
         edge.takeUnless { it == Edge.AUTO } ?: if (height > width) Edge.BOTTOM else Edge.LEFT
 
-    /** The overlay's menus go along the navbar's edge, or where [Edge.AUTO] would put it if it's off. */
+    /** The dash's menus go along the navbar's edge, or where [Edge.AUTO] would put it if it's off. */
     fun side(context: Context, layout: Layout): Side =
         when (placed(if (layout.bar == null) Edge.AUTO else edge(context), layout.display.width(), layout.display.height())) {
             Edge.LEFT -> Side.LEFT

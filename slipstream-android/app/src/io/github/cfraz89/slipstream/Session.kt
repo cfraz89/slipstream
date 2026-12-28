@@ -126,7 +126,7 @@ class Session(
 
     override fun controls(codes: IntArray) {
         Mappings.declared(context, socket.remoteDevice.address, codes)
-        Overlay.readControls(context)
+        Dash.readControls(context)
     }
 
     /** After a mid-session profile switch. */

@@ -99,7 +99,7 @@ import io.github.cfraz89.slipstream.PlacePicture
 import io.github.cfraz89.slipstream.ui.R as UiR
 import kotlin.math.abs
 
-internal val overlayMotion = MotionScheme.expressive()
+internal val dashMotion = MotionScheme.expressive()
 
 private val MARGIN = 16.dp
 private val ROW_MIN = 60.dp
@@ -147,12 +147,12 @@ private enum class TabLook(val beside: Boolean, val size: Float, val gap: Dp, va
     }
 }
 
-/** Unshadowed: the overlay is shaded already. */
+/** Unshadowed: the dash is shaded already. */
 @Composable
 internal fun flatText(size: TextUnit, weight: FontWeight = FontWeight.Medium, color: Color = Palette.text) =
     hudText(size, weight, color).copy(shadow = null)
 
-/** Runs [progress] from 0 to 1 as the overlay opens, and back; [moving] until it settles. */
+/** Runs [progress] from 0 to 1 as the dash opens, and back; [moving] until it settles. */
 internal class Entry(val progress: () -> Float, val moving: () -> Boolean) {
     val alpha get() = progress().coerceIn(0f, 1f)
 }
@@ -166,15 +166,15 @@ private class Flight(val entry: Entry) {
 
 /** A section and the menu bar, below the status bar's [top]. */
 @Composable
-internal fun OverlayPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
+internal fun DashPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
     // Kept as it was while it closes.
-    var place by remember { mutableStateOf(HomeOverlay.place ?: OverlayState.Open().place) }
-    HomeOverlay.place?.let { place = it }
-    var closable by remember { mutableStateOf(HomeOverlay.covered) }
-    if (HomeOverlay.isOpen) closable = HomeOverlay.covered
+    var place by remember { mutableStateOf(HomeDash.place ?: DashState.Open().place) }
+    HomeDash.place?.let { place = it }
+    var closable by remember { mutableStateOf(HomeDash.covered) }
+    if (HomeDash.isOpen) closable = HomeDash.covered
     val flight = remember(entry) { Flight(entry) }
     BoxWithConstraints(
-        Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { if (HomeOverlay.covered) HomeOverlay.close() },
+        Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { if (HomeDash.covered) HomeDash.close() },
     ) {
         val look = TabLook.of(dock.side, WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(maxWidth.value, maxHeight.value))
         val thickness = when {
@@ -200,7 +200,7 @@ internal fun OverlayPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
             horizontalAlignment = if (dock.side.vertical) Alignment.Start else Alignment.CenterHorizontally,
         ) {
             val hints = @Composable {
-                HomeOverlay.pad?.let { Hints(it, place.section, closable, dock.side, Modifier.graphicsLayer { alpha = entry.alpha }) }
+                HomeDash.pad?.let { Hints(it, place.section, closable, dock.side, Modifier.graphicsLayer { alpha = entry.alpha }) }
             }
             // Away from the menus, which the items go next to.
             if (dock.side == Side.BOTTOM) hints()
@@ -216,11 +216,11 @@ internal fun OverlayPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
     }
 }
 
-/** What [pad]'s buttons do in [section], with what opens the overlay in a row above. */
+/** What [pad]'s buttons do in [section], with what opens the dash in a row above. */
 @Composable
-private fun Hints(pad: OverlayPad, section: Section, closable: Boolean, side: Side, modifier: Modifier) {
-    val rows = OverlayHint.of(pad, section, HomeOverlay.sections.last() == section, closable)
-        .partition { it.second == OverlayHint.HOME }.toList().filter { it.isNotEmpty() }
+private fun Hints(pad: DashPad, section: Section, closable: Boolean, side: Side, modifier: Modifier) {
+    val rows = DashHint.of(pad, section, HomeDash.sections.last() == section, closable)
+        .partition { it.second == DashHint.HOME }.toList().filter { it.isNotEmpty() }
     val align = if (side.vertical) Alignment.Start else Alignment.CenterHorizontally
     Column(modifier.padding(vertical = HINT_ROW_GAP), Arrangement.spacedBy(HINT_ROW_GAP), align) {
         for (row in rows) {
@@ -232,7 +232,7 @@ private fun Hints(pad: OverlayPad, section: Section, closable: Boolean, side: Si
 }
 
 @Composable
-private fun Hint(pad: OverlayPad, press: PadPress, hint: OverlayHint) {
+private fun Hint(pad: DashPad, press: PadPress, hint: DashHint) {
     Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         PressPicture(pad, press)
         Text(stringResource(hint.title), style = flatText(HINT_TEXT, color = Palette.textSecondary), maxLines = 1, softWrap = false)
@@ -241,7 +241,7 @@ private fun Hint(pad: OverlayPad, press: PadPress, hint: OverlayHint) {
 
 /** [press] as a picture of its button, or its name off the pad. */
 @Composable
-private fun PressPicture(pad: OverlayPad, press: PadPress) {
+private fun PressPicture(pad: DashPad, press: PadPress) {
     val style = flatText(HINT_TEXT, FontWeight.Bold)
     val place = press.place ?: return Text(press.title, style = style, maxLines = 1, softWrap = false)
     if (press.gesture == Gesture.HOLD) Text(stringResource(R.string.hint_hold), style = style, maxLines = 1)
@@ -293,18 +293,18 @@ private fun MenuBar(dock: HomeBars.Dock, look: TabLook, section: Section, closab
     }
 }
 
-/** The navbar's overlay button, held in. For touch; the device's buttons close it by going out. */
+/** The navbar's dash button, held in. For touch; the device's buttons close it by going out. */
 @Composable
 private fun Close(on: Boolean) {
     AnimatedVisibility(
         on,
-        enter = expandIn(overlayMotion.defaultSpatialSpec()) + fadeIn(overlayMotion.defaultEffectsSpec()) +
-            scaleIn(overlayMotion.defaultSpatialSpec(), 0.6f),
-        exit = shrinkOut(overlayMotion.fastSpatialSpec()) + fadeOut(overlayMotion.fastEffectsSpec()) +
-            scaleOut(overlayMotion.fastSpatialSpec(), 0.6f),
+        enter = expandIn(dashMotion.defaultSpatialSpec()) + fadeIn(dashMotion.defaultEffectsSpec()) +
+            scaleIn(dashMotion.defaultSpatialSpec(), 0.6f),
+        exit = shrinkOut(dashMotion.fastSpatialSpec()) + fadeOut(dashMotion.fastEffectsSpec()) +
+            scaleOut(dashMotion.fastSpatialSpec(), 0.6f),
     ) {
         Box(
-            Modifier.padding(CLOSE_INSET).size(CLOSE).tappable(CircleShape) { HomeOverlay.close() }.background(Palette.tonal),
+            Modifier.padding(CLOSE_INSET).size(CLOSE).tappable(CircleShape) { HomeDash.close() }.background(Palette.tonal),
             contentAlignment = Alignment.Center,
         ) {
             Icon(painterResource(UiR.drawable.ic_sl_app), stringResource(R.string.close), Modifier.size(CLOSE_LOGO), tint = Color.Unspecified)
@@ -315,8 +315,8 @@ private fun Close(on: Boolean) {
 /** The menus, one pill sliding between them. */
 @Composable
 private fun Tabs(section: Section, vertical: Boolean, look: TabLook, modifier: Modifier) {
-    val menus = HomeOverlay.sections
-    val at by animateFloatAsState(menus.indexOf(section).coerceAtLeast(0).toFloat(), overlayMotion.defaultSpatialSpec(), label = "menu")
+    val menus = HomeDash.sections
+    val at by animateFloatAsState(menus.indexOf(section).coerceAtLeast(0).toFloat(), dashMotion.defaultSpatialSpec(), label = "menu")
     BoxWithConstraints(modifier.fillMaxSize()) {
         val width = if (vertical) maxWidth else maxWidth / menus.size
         val label = labelSize(menus, look.size, if (look.beside) width - TAB_ICON - look.gap * 4 else width - 4.dp)
@@ -361,10 +361,10 @@ private fun labelSize(menus: List<Section>, size: Float, room: Dp): TextUnit {
 @Composable
 private fun Tab(menu: Section, on: Boolean, look: TabLook, labelSize: TextUnit, modifier: Modifier) {
     val title = stringResource(menu.title)
-    val tint by animateColorAsState(if (on) Palette.onTonal else Palette.textSecondary, overlayMotion.defaultEffectsSpec(), label = "tint")
-    val scale by animateFloatAsState(if (on) 1.12f else 1f, overlayMotion.fastSpatialSpec(), label = "icon")
+    val tint by animateColorAsState(if (on) Palette.onTonal else Palette.textSecondary, dashMotion.defaultEffectsSpec(), label = "tint")
+    val scale by animateFloatAsState(if (on) 1.12f else 1f, dashMotion.fastSpatialSpec(), label = "icon")
     val waiting = menu == Section.NOTIFICATIONS && Notifications.groups.isNotEmpty()
-    val pad = HomeOverlay.pad.takeIf { menu == Section.BUTTONS }
+    val pad = HomeDash.pad.takeIf { menu == Section.BUTTONS }
     val icon = @Composable {
         Box(contentAlignment = Alignment.Center) {
             val shape = Modifier.size(TAB_ICON).graphicsLayer { scaleX = scale; scaleY = scale }
@@ -381,7 +381,7 @@ private fun Tab(menu: Section, on: Boolean, look: TabLook, labelSize: TextUnit, 
         Text(title, style = flatText(labelSize, FontWeight.SemiBold, tint), maxLines = 1, softWrap = false)
     }
     Box(
-        modifier.semantics { selected = on; role = Role.Tab }.tappable(CircleShape) { HomeOverlay.touch(menu) },
+        modifier.semantics { selected = on; role = Role.Tab }.tappable(CircleShape) { HomeDash.touch(menu) },
     ) {
         TabFrame(look, Modifier, label) {
             if (look.beside) {
@@ -399,7 +399,7 @@ private fun Tab(menu: Section, on: Boolean, look: TabLook, labelSize: TextUnit, 
 /** The taskbar's icons on their way to their rows, over everything. */
 @Composable
 private fun FlyingIcons(flight: Flight) {
-    for (app in HomeOverlay.apps) {
+    for (app in HomeDash.apps) {
         DrawableImage(
             app.icon,
             Modifier.size(ROW_MAX * ROW_ICON).graphicsLayer {
@@ -430,18 +430,18 @@ private fun Sections(place: Place, side: Side, row: Dp, ratio: Float, flight: Fl
         Modifier.fillMaxSize(),
         transitionSpec = {
             // Wrapping round carries on the same way.
-            val menus = HomeOverlay.sections
+            val menus = HomeDash.sections
             val step = menus.indexOf(targetState) - menus.indexOf(initialState)
             val on = if (menus.size > 2 && abs(step) == menus.lastIndex) step < 0 else step > 0
             val way = if (on) 1 else -1
             fun away(by: Int, width: Int, height: Int) = if (side.vertical) IntOffset(0, by * height / 3) else IntOffset(by * width / 3, 0)
-            (slideIn(overlayMotion.defaultSpatialSpec()) { away(way, it.width, it.height) } + fadeIn(overlayMotion.defaultEffectsSpec())) togetherWith
-                (slideOut(overlayMotion.defaultSpatialSpec()) { away(-way, it.width, it.height) } + fadeOut(overlayMotion.fastEffectsSpec()))
+            (slideIn(dashMotion.defaultSpatialSpec()) { away(way, it.width, it.height) } + fadeIn(dashMotion.defaultEffectsSpec())) togetherWith
+                (slideOut(dashMotion.defaultSpatialSpec()) { away(-way, it.width, it.height) } + fadeOut(dashMotion.fastEffectsSpec()))
         },
         label = "section",
     ) { section ->
-        val apps = HomeOverlay.allApps
-        val items by remember(section) { derivedStateOf { HomeOverlay.items(section) } }
+        val apps = HomeDash.allApps
+        val items by remember(section) { derivedStateOf { HomeDash.items(section) } }
         val whole = Modifier.fillMaxSize().graphicsLayer { alpha = flight.entry.alpha }
         when {
             section == Section.MEDIA -> Player(items, whole)
@@ -454,14 +454,14 @@ private fun Sections(place: Place, side: Side, row: Dp, ratio: Float, flight: Fl
             )
             else -> {
                 val at = if (place.section == section) place else Place.Start(section)
-                val chosen = HomeOverlay.keys().indexOf(at) ?: 0
+                val chosen = HomeDash.keys().indexOf(at) ?: 0
                 val app = items.getOrNull(chosen).takeIf { section == Section.SHORTCUTS }
                 val bottom = side == Side.BOTTOM
                 Row(Modifier.fillMaxSize(), Arrangement.spacedBy(MARGIN), Alignment.CenterVertically) {
                     SectionItems(section, chosen, items, row, flight, if (bottom) Arrangement.Bottom else Arrangement.Top, Modifier.weight(1f))
                     if (app != null) {
                         val shown = Modifier.weight(PREVIEW).fillMaxHeight().padding(vertical = LIST_END).graphicsLayer { alpha = flight.entry.alpha }
-                        AppPreview(app, ratio, if (bottom) Alignment.BottomCenter else Alignment.TopCenter, shown) { HomeOverlay.touch(section, app) }
+                        AppPreview(app, ratio, if (bottom) Alignment.BottomCenter else Alignment.TopCenter, shown) { HomeDash.touch(section, app) }
                     }
                 }
             }
@@ -471,7 +471,7 @@ private fun Sections(place: Place, side: Side, row: Dp, ratio: Float, flight: Fl
 
 @Composable
 private fun SectionItems(
-    section: Section, chosen: Int, items: List<OverlayItem>, row: Dp, flight: Flight, arrangement: Arrangement.Vertical, modifier: Modifier,
+    section: Section, chosen: Int, items: List<DashItem>, row: Dp, flight: Flight, arrangement: Arrangement.Vertical, modifier: Modifier,
 ) {
     BoxWithConstraints(modifier.fillMaxHeight()) {
         val centre = with(LocalDensity.current) { ((maxHeight - row) / 2).roundToPx() }
@@ -489,7 +489,7 @@ private fun SectionItems(
                         .then(if (flies) Modifier.iconPlaced(row) { flight.rows[item.key.name] = it } else Modifier),
                 ) {
                     ItemView(item, index == chosen, row, flight.entry, { flies && flight.flies(item.key.name) }) {
-                        HomeOverlay.touch(section, item)
+                        HomeDash.touch(section, item)
                     }
                 }
             }
@@ -506,7 +506,7 @@ private suspend fun LazyListState.centre(index: Int) {
         animateScrollToItem(index)
         off()?.let { scrollBy(it) }
     } else {
-        off()?.let { animateScrollBy(it, overlayMotion.defaultSpatialSpec()) }
+        off()?.let { animateScrollBy(it, dashMotion.defaultSpatialSpec()) }
     }
 }
 
@@ -533,13 +533,13 @@ internal fun Notice(icon: Int, title: String, reason: String?, modifier: Modifie
 
 /** The mode just changed to, for a moment. */
 @Composable
-internal fun ModePill(mode: OverlayMode?) {
+internal fun ModePill(mode: DashMode?) {
     AnimatedContent(
         mode,
         Modifier.fillMaxSize(),
         transitionSpec = {
-            (scaleIn(overlayMotion.defaultSpatialSpec(), 0.7f) + fadeIn(overlayMotion.fastEffectsSpec())) togetherWith
-                (scaleOut(overlayMotion.fastSpatialSpec(), 0.85f) + fadeOut(overlayMotion.fastEffectsSpec()))
+            (scaleIn(dashMotion.defaultSpatialSpec(), 0.7f) + fadeIn(dashMotion.fastEffectsSpec())) togetherWith
+                (scaleOut(dashMotion.fastSpatialSpec(), 0.85f) + fadeOut(dashMotion.fastEffectsSpec()))
         },
         contentAlignment = Alignment.Center,
         label = "mode",
@@ -551,7 +551,7 @@ internal fun ModePill(mode: OverlayMode?) {
                 Arrangement.spacedBy(MARGIN), Alignment.CenterVertically,
             ) {
                 val colors = padColors(Palette.onAccent).copy(lit = Palette.text)
-                HomeOverlay.pad?.let { PadPicture(it.illustration,shown.labels.keys, shown.moves, colors, Modifier.size(84.dp)) }
+                HomeDash.pad?.let { PadPicture(it.illustration,shown.labels.keys, shown.moves, colors, Modifier.size(84.dp)) }
                 Column {
                     Text(shown.name, style = flatText(30.sp, FontWeight.SemiBold, Palette.onAccent), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     shown.opener?.let { Text(stringResource(R.string.mode_opener, it.title), style = flatText(19.sp, color = Palette.onAccent), maxLines = 1) }

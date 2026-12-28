@@ -36,24 +36,24 @@ object Switchgear {
             }
             if (down) pressed = Pressed(input)
             val controls = Mappings.active(context)
-            val mode = Modes.current(context, controls, Overlay.front)
-            presses.press(if (Overlay.isOpen) controls.overlay(mode) else mode, input, down)
+            val mode = Modes.current(context, controls, Dash.front)
+            presses.press(if (Dash.isOpen) controls.dash(mode) else mode, input, down)
         }
     }
 
-    private val remoteOverlay by lazy { Controls(SwitchgearType.any, listOf(Mapping.DPAD)).overlay(Mapping.DPAD) }
+    private val remoteDash by lazy { Controls(SwitchgearType.any, listOf(Mapping.DPAD)).dash(Mapping.DPAD) }
 
     /** The phone remote's, always [Mapping.DPAD]. */
     fun remote(context: Context, code: Int, down: Boolean) {
         handler.post {
             this.context = context.applicationContext
             val input = Input.of(code)
-            if (input == null) DeviceDisplay.key(context, code, down) else remotePresses.press(if (Overlay.isOpen) remoteOverlay else Mapping.DPAD, input, down)
+            if (input == null) DeviceDisplay.key(context, code, down) else remotePresses.press(if (Dash.isOpen) remoteDash else Mapping.DPAD, input, down)
         }
     }
 
     private fun perform(context: Context, action: Action, down: Boolean) {
-        if (Overlay.claims(context, action, down)) return
+        if (Dash.claims(context, action, down)) return
         when (action) {
             // Tab reaches everything in order, wrapping; arrows only reach neighbours.
             Action.NEXT -> DeviceDisplay.inject(KeyEvent.KEYCODE_TAB, down, 0)

@@ -5,7 +5,6 @@ package io.github.cfraz89.slipstream
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -31,8 +30,12 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -57,7 +60,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.cfraz89.slipstream.launcher.Gesture
 import io.github.cfraz89.slipstream.ui.R as UiR
@@ -90,7 +92,7 @@ fun SwitchgearSettings(
     if (choosing || at is DeviceSwitchgear.Unsure) {
         TypeChoice(types, (at as? DeviceSwitchgear.Known)?.type) { chosen ->
             Mappings.chooseType(context, address, chosen)
-            Overlay.readControls(context)
+            Dash.readControls(context)
             switchgear = Mappings.switchgear(context, address)
             choosing = false
         }
@@ -184,30 +186,24 @@ private fun MappingsEditor(
     fun edit(change: () -> Unit) {
         change()
         controls = Mappings.controls(context, address)
-        Overlay.readControls(context)
+        Dash.readControls(context)
     }
     fun add(from: Mapping?) = edit { onShow(Mappings.add(context, address, from).id) }
 
     Heading("Mappings", Modifier)
-    HeadingNote(
-        if (controls.modes.size > 1) {
-            "Change in the overlay, or with the Button mode module. Apps start in ${controls.modes.first().name}, then keep the last one used"
-        } else {
-            "What the buttons do. Add another to change between them"
-        },
-    )
-    if (controls.modes.size > 1) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         ConnectedChoice(
             controls.modes.map { it.id }, mapping.id, onShow,
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 16.dp),
+            Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
         ) { id -> Text(controls.mode(id).name) }
+        AddMapping(controls.modes, ::add)
     }
     if (controls.opener(mapping) == null) {
         SectionCard(MaterialTheme.colorScheme.errorContainer, Modifier.padding(bottom = 16.dp)) {
             ListItem(
                 leadingContent = { GlyphBadge(UiR.drawable.ic_sl_warning) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            ) { Text("No button opens the overlay", color = MaterialTheme.colorScheme.onErrorContainer) }
+            ) { Text("No button opens the dash", color = MaterialTheme.colorScheme.onErrorContainer) }
         }
     }
 
@@ -233,7 +229,6 @@ private fun MappingsEditor(
         if (mapping is Mapping.Custom) {
             key(mapping.id) { NameField(mapping) { edit { Mappings.save(context, it) } } }
         }
-        ActionRow("Copy ${mapping.name}", UiR.drawable.ic_sl_copy, "To change what its buttons do".takeIf { mapping is Mapping.BuiltIn }) { add(mapping) }
         if (at > 0) ActionRow("Move earlier", UiR.drawable.ic_sl_arrow_back) {
             edit { Mappings.setOrder(context, address, controls.modes.toMutableList().apply { add(at - 1, removeAt(at)) }) }
         }
@@ -244,8 +239,33 @@ private fun MappingsEditor(
             }
         }
     }
-    SegmentedList(Modifier.padding(top = 24.dp)) {
-        ActionRow("New mapping", UiR.drawable.ic_sl_add, "With nothing on its buttons") { add(null) }
+}
+
+/** Adds one starting as one of [mappings], or blank for null. */
+@Composable
+private fun AddMapping(mappings: List<Mapping>, onAdd: (Mapping?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    @Composable
+    fun Item(title: String, from: Mapping?) = DropdownMenuItem(
+        text = { Text(title) },
+        onClick = {
+            open = false
+            onAdd(from)
+        },
+    )
+    Box {
+        Tooltipped("Add mapping") {
+            FilledTonalIconButton({ open = true }) { Icon(painterResource(UiR.drawable.ic_sl_add), "Add mapping") }
+        }
+        DropdownMenu(open, { open = false }) {
+            Text(
+                "Start from", Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            for (mapping in mappings) Item(mapping.name, mapping)
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            Item("Blank", null)
+        }
     }
 }
 
@@ -286,55 +306,44 @@ private fun DeleteRow(mapping: Mapping.Custom, onDelete: () -> Unit) {
 }
 
 @Composable
-private fun ActionRow(title: String, icon: Int, detail: String? = null, onClick: () -> Unit) {
+private fun ActionRow(title: String, icon: Int, onClick: () -> Unit) {
     ListItem(
         onClick = onClick,
         leadingContent = { GlyphBadge(icon) },
-        supportingContent = detail?.let { { Text(it) } },
         shapes = ListItemDefaults.segmentShapes(),
         colors = ListItemDefaults.segmentColors(),
     ) { Text(title) }
 }
 
-/** Segments for the device's buttons, laid out as on it, with what each does in [mapping]. */
+/** The device's buttons drawn on a segment, with what each does in [mapping]. */
 @Composable
 private fun ButtonsMap(controls: Controls, mapping: Mapping, onPick: ((Input) -> Unit)?) {
     val layout = controls.layout
     val lit = litInput()
-    if (layout.pad.isNotEmpty()) {
-        val colors = MaterialTheme.colorScheme
-        val type = MaterialTheme.typography
-        val look = CalloutLook(
-            padColors(), colors.outline, colors.inverseOnSurface, colors.primary,
-            type.labelLarge.copy(color = colors.onSurface), type.labelMedium.copy(color = colors.onSurfaceVariant),
-        )
-        Box(Modifier.segment().padding(16.dp)) {
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    val look = CalloutLook(
+        padColors(), colors.outline, colors.inverseOnSurface, colors.primary,
+        type.labelLarge.copy(color = colors.onSurface), type.labelMedium.copy(color = colors.onSurfaceVariant),
+    )
+    Column(Modifier.segment().padding(16.dp), Arrangement.spacedBy(8.dp)) {
+        val title = @Composable {
+            Text(if (onPick == null) "Built in" else "Tap to change", style = type.labelMedium, color = colors.onSurfaceVariant)
+        }
+        if (layout.pad.isEmpty()) {
+            title()
+        } else {
             PadCallouts(
                 controls.type.illustration, controls.labels(mapping), layout.pad.filterValues { it == lit }.keys, look,
-                Modifier.fillMaxWidth().height(PAD_HEIGHT), onPick = onPick?.let { pick -> { pick(layout.pad.getValue(it)) } },
-            ) { Text(if (onPick == null) "Built in" else "Tap to change", style = type.labelMedium, color = colors.onSurfaceVariant) }
+                Modifier.fillMaxWidth().height(PAD_HEIGHT), onPick = onPick?.let { pick -> { pick(layout.pad.getValue(it)) } }, title = title,
+            )
         }
-    }
-    for (input in layout.beside) {
-        val label = controls.label(mapping, input)
-        val color by animateColorAsState(
-            if (input == lit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            motion.fastEffectsSpec(), label = "lit",
+        KeyCallouts(
+            layout.beside.map { input ->
+                SideKey(input.title, input.mark, controls.label(mapping, input), input == lit, onPick?.let { pick -> { pick(input) } })
+            },
+            look,
         )
-        val title = @Composable { Text(controls.type.title(input), color = color, fontWeight = FontWeight.SemiBold) }
-        val icon: (@Composable () -> Unit)? = input.icon?.let { { GlyphBadge(it) } }
-        val does = @Composable { Text((listOf(label.text) + label.more).joinToString(" · ")) }
-        if (onPick == null) {
-            ListItem(
-                leadingContent = icon, supportingContent = does,
-                shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(), content = title,
-            )
-        } else {
-            ListItem(
-                onClick = { onPick(input) }, leadingContent = icon, supportingContent = does, trailingContent = { Chevron() },
-                shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(), content = title,
-            )
-        }
     }
 }
 
@@ -348,7 +357,7 @@ fun ButtonScreen(context: Context, address: String, mapping: Mapping.Custom, inp
     fun choose(action: Action) {
         edited = edited.with(input, gesture, action)
         Mappings.save(context, edited)
-        Overlay.readControls(context)
+        Dash.readControls(context)
     }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {

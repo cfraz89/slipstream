@@ -8,9 +8,9 @@ import org.junit.Test
 class NavbarLookTest {
     private data class Facts(
         val covered: Boolean = false, val immersive: Boolean = false, val grips: Boolean = false,
-        val revealed: Boolean = false, val overlay: Boolean = false,
+        val revealed: Boolean = false, val dash: Boolean = false,
     ) {
-        fun look(kind: Navbar.Kind) = NavbarLook.of(kind, covered, immersive, grips, revealed, overlay)
+        fun look(kind: Navbar.Kind) = NavbarLook.of(kind, covered, immersive, grips, revealed, dash)
         val navbar get() = look(Navbar.Kind.NAVBAR)
         val status get() = look(Navbar.Kind.STATUS)
     }
@@ -23,7 +23,7 @@ class NavbarLookTest {
     @Test
     fun flatOnlyAgainstAnApp() = every.forEach {
         assertEquals("$it", it.covered, it.navbar.flat)
-        assertEquals("$it", it.covered && !it.overlay, it.status.flat)
+        assertEquals("$it", it.covered && !it.dash, it.status.flat)
     }
 
     @Test
@@ -34,14 +34,14 @@ class NavbarLookTest {
     }
 
     @Test
-    fun theOverlayHidesOnlyTheNavbar() = every.forEach {
-        assertEquals("$it", it.overlay, it.navbar.hidden)
+    fun theDashHidesOnlyTheNavbar() = every.forEach {
+        assertEquals("$it", it.dash, it.navbar.hidden)
         assertFalse("$it", it.status.hidden)
     }
 
     @Test
     fun theNavbarFadesAsItWas() = every.forEach {
-        assertEquals("$it", it.copy(overlay = false).navbar, it.navbar.copy(hidden = false))
+        assertEquals("$it", it.copy(dash = false).navbar, it.navbar.copy(hidden = false))
     }
 
     @Test
@@ -52,10 +52,10 @@ class NavbarLookTest {
     }
 
     @Test
-    fun aRevealHoldsThemOpenAndTheOverlayTheStatusBar() {
+    fun aRevealHoldsThemOpenAndTheDashTheStatusBar() {
         val facts = Facts(covered = true, immersive = true, grips = true)
         assertFalse(facts.copy(revealed = true).navbar.collapsed)
         assertFalse(facts.copy(revealed = true).status.collapsed)
-        assertFalse(facts.copy(overlay = true).status.collapsed)
+        assertFalse(facts.copy(dash = true).status.collapsed)
     }
 }

@@ -1,0 +1,54 @@
+package io.github.cfraz89.slipstream
+
+import io.github.cfraz89.slipstream.launcher.DashHint
+import io.github.cfraz89.slipstream.launcher.DashKey
+import io.github.cfraz89.slipstream.launcher.DashMode
+import io.github.cfraz89.slipstream.launcher.DashPad
+import io.github.cfraz89.slipstream.launcher.PadPress
+import io.github.cfraz89.slipstream.launcher.Section
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class DashHintTest {
+    private val dial = setOf(DashKey.UP, DashKey.DOWN, DashKey.IN, DashKey.NEXT_MENU)
+
+    private fun press(key: DashKey) = PadPress(key.name, null)
+
+    private fun hints(
+        keys: Set<DashKey>, section: Section = Section.SHORTCUTS, last: Boolean = false, covered: Boolean = true, opener: PadPress? = null,
+    ): List<DashHint> {
+        val mode = DashMode("m", "Mode", emptyMap(), emptyList(), emptySet(), opener)
+        val pad = DashPad(Illustration.DPad, listOf(mode), 0, keys.associateWith(::press))
+        return DashHint.of(pad, section, last, covered).map { it.second }
+    }
+
+    @Test
+    fun onlyWhatTheButtonsDo() {
+        assertEquals(listOf(DashHint.NEXT, DashHint.PREVIOUS, DashHint.SELECT, DashHint.NEXT_MENU), hints(dial))
+        assertEquals(
+            listOf(
+                DashHint.NEXT, DashHint.PREVIOUS, DashHint.SELECT, DashHint.NEXT_MENU, DashHint.PREVIOUS_MENU,
+                DashHint.CLOSE,
+            ),
+            hints(DashKey.entries.toSet()),
+        )
+    }
+
+    @Test
+    fun closingIsOfferedOnlyOverAnApp() {
+        assertEquals(DashHint.CLOSE, hints(dial, last = true).last())
+        assertEquals(DashHint.NEXT_MENU, hints(dial, last = true, covered = false).last())
+        assertEquals(emptyList<DashHint>(), hints(setOf(DashKey.OUT), covered = false))
+    }
+
+    @Test
+    fun mediaPlaysAndPauses() {
+        assertEquals(listOf(DashHint.PLAY), hints(setOf(DashKey.IN), Section.MEDIA))
+    }
+
+    @Test
+    fun whatOpensItSaysWhatElseItDoesButNotThatItCloses() {
+        assertEquals(listOf(DashHint.HOME, DashHint.NEXT_MENU), hints(setOf(DashKey.NEXT_MENU), opener = press(DashKey.NEXT_MENU)))
+        assertEquals(listOf(DashHint.HOME), hints(setOf(DashKey.OUT), opener = press(DashKey.OUT)))
+    }
+}

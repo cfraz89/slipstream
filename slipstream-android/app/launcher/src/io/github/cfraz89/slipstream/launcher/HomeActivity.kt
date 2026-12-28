@@ -53,7 +53,7 @@ import java.util.function.Consumer
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** The wallpaper under the device's apps, and the windows over them: the bars, the overlay and the mode pill. */
+/** The wallpaper under the device's apps, and the windows over them: the bars, the dash and the mode pill. */
 class HomeActivity : ComponentActivity() {
 
     private companion object {
@@ -63,7 +63,7 @@ class HomeActivity : ComponentActivity() {
         const val FLATTEN_MS = 250
         const val MODE_MS = 1_800L
         const val MODE_OUT_MS = 400L
-        /** The overlay's shade over an app, over one the system can't blur, and over the wallpaper. */
+        /** The dash's shade over an app, over one the system can't blur, and over the wallpaper. */
         const val SHADE = 0.75f
         const val SHADE_UNBLURRED = 0.88f
         const val SHADE_HOME = 0.4f
@@ -86,7 +86,7 @@ class HomeActivity : ComponentActivity() {
     private var shownWallpaper by mutableStateOf<Drawable?>(null)
     /** Whether the window's opening animation has finished. */
     private var entered by mutableStateOf(false)
-    private var overlayDrawn by mutableStateOf(false)
+    private var dashDrawn by mutableStateOf(false)
     private var wallpaperSize = IntSize.Zero
     private var loadedWallpaper: String? = null
     private var wallpaperGeneration = 0
@@ -100,9 +100,9 @@ class HomeActivity : ComponentActivity() {
         }
         window.setDecorFitsSystemWindows(false)
         nowPlaying = NowPlaying(this)
-        HomeOverlay.host = this
-        HomeOverlay.nowPlaying = nowPlaying
-        HomeOverlay.openNotification = ::open
+        HomeDash.host = this
+        HomeDash.nowPlaying = nowPlaying
+        HomeDash.openNotification = ::open
         // On the phone, back behaves normally.
         if (!SystemBars.onPhone(this)) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
@@ -132,10 +132,10 @@ class HomeActivity : ComponentActivity() {
         onBackInvokedDispatcher.unregisterOnBackInvokedCallback(leavePreview)
         nowPlaying.stop()
         // The next one may be up already.
-        if (HomeOverlay.host === this) {
-            HomeOverlay.host = null
-            HomeOverlay.nowPlaying = null
-            HomeOverlay.openNotification = {}
+        if (HomeDash.host === this) {
+            HomeDash.host = null
+            HomeDash.nowPlaying = null
+            HomeDash.openNotification = {}
         }
         super.onDestroy()
     }
@@ -181,7 +181,7 @@ class HomeActivity : ComponentActivity() {
     private fun loadApps() {
         Thread({
             val all = Loadable.of { AppRepository.launchableApps(this) }
-            runOnUiThread { if (!isDestroyed) HomeOverlay.allApps = HomeOverlay.allApps.updatedBy(all) }
+            runOnUiThread { if (!isDestroyed) HomeDash.allApps = HomeDash.allApps.updatedBy(all) }
         }, "slipstream-apps").start()
     }
 
@@ -200,8 +200,8 @@ class HomeActivity : ComponentActivity() {
     @Composable
     private fun Home() {
         val bars = HomeBars.current?.takeIf { it.displayId == display.displayId }
-        LaunchedEffect(shownWallpaper, entered, overlayDrawn) {
-            if (shownWallpaper == null || !entered || !overlayDrawn) return@LaunchedEffect
+        LaunchedEffect(shownWallpaper, entered, dashDrawn) {
+            if (shownWallpaper == null || !entered || !dashDrawn) return@LaunchedEffect
             // The frame after next has the wallpaper on screen.
             withFrameNanos {}
             withFrameNanos {}
@@ -214,8 +214,8 @@ class HomeActivity : ComponentActivity() {
                 // Home isn't laid out for a new device while an app covers it.
                 val screen = Rect(0, 0, bars.view.width(), bars.view.height())
                 val radius = resources.getDimensionPixelSize(R.dimen.blur_radius)
-                // Windows stack in the order they're shown: the status bar stays over the overlay.
-                val windows = listOf(overlay(bars, screen, radius)) + bars.panels.map { floating(it, radius) } + modePill(bars, screen)
+                // Windows stack in the order they're shown: the status bar stays over the dash.
+                val windows = listOf(dash(bars, screen, radius)) + bars.panels.map { floating(it, radius) } + modePill(bars, screen)
                 onDispose { windows.forEach { close -> close() } }
             }
         }
@@ -247,34 +247,34 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    /** Over everything on the display while [HomeOverlay.isOpen]. Returns what closes its window. */
-    private fun overlay(bars: HomeBars.Bars, screen: Rect, blur: Int): () -> Unit {
+    /** Over everything on the display while [HomeDash.isOpen]. Returns what closes its window. */
+    private fun dash(bars: HomeBars.Bars, screen: Rect, blur: Int): () -> Unit {
         val background = GradientDrawable()
         val shade = getColor(R.color.background)
         val dialog = panelDialog(background)
-        val top = (bars.overlayTop / resources.displayMetrics.density).dp
+        val top = (bars.dashTop / resources.displayMetrics.density).dp
         dialog.setContentView(
             ComposeView(dialog.context).apply {
                 setContent {
                     LauncherTheme {
                         val entry = remember { Animatable(0f) }
-                        val open = HomeOverlay.isOpen
+                        val open = HomeDash.isOpen
                         LaunchedEffect(open) {
                             if (open) {
                                 nowPlaying.start()
                                 loadApps()
                                 dialog.showIfDisplayed()
                                 if (LauncherPreview.profile != null) entry.snapTo(1f)
-                                entry.animateTo(1f, overlayMotion.defaultSpatialSpec())
-                                overlayDrawn = true
+                                entry.animateTo(1f, dashMotion.defaultSpatialSpec())
+                                dashDrawn = true
                             } else {
-                                entry.animateTo(0f, overlayMotion.defaultEffectsSpec())
+                                entry.animateTo(0f, dashMotion.defaultEffectsSpec())
                                 dialog.hide()
                                 nowPlaying.stop()
                             }
                         }
                         LaunchedEffect(Unit) {
-                            snapshotFlow { entry.value.coerceIn(0f, 1f) to HomeOverlay.covered }.collect { (shown, covered) ->
+                            snapshotFlow { entry.value.coerceIn(0f, 1f) to HomeDash.covered }.collect { (shown, covered) ->
                                 val dim = when {
                                     !covered -> SHADE_HOME
                                     windowManager.isCrossWindowBlurEnabled -> SHADE
@@ -284,7 +284,7 @@ class HomeActivity : ComponentActivity() {
                                 dialog.window?.setBackgroundBlurRadius((blur * shown).roundToInt())
                             }
                         }
-                        OverlayPanel(bars.dock, top, remember { Entry({ entry.value }, { entry.isRunning }) })
+                        DashPanel(bars.dock, top, remember { Entry({ entry.value }, { entry.isRunning }) })
                     }
                 }
             },
@@ -295,7 +295,7 @@ class HomeActivity : ComponentActivity() {
         return dialog::dismiss
     }
 
-    /** Names [HomeOverlay.mode] for a moment. Returns what closes its window. */
+    /** Names [HomeDash.mode] for a moment. Returns what closes its window. */
     private fun modePill(bars: HomeBars.Bars, screen: Rect): () -> Unit {
         val dialog = panelDialog(GradientDrawable())
         val density = resources.displayMetrics.density
@@ -306,7 +306,7 @@ class HomeActivity : ComponentActivity() {
             ComposeView(dialog.context).apply {
                 setContent {
                     LauncherTheme {
-                        val mode = HomeOverlay.mode
+                        val mode = HomeDash.mode
                         LaunchedEffect(mode) {
                             if (mode == null) {
                                 // Gone once faded out, as it takes the touches under it.
@@ -316,7 +316,7 @@ class HomeActivity : ComponentActivity() {
                             }
                             dialog.showIfDisplayed()
                             delay(MODE_MS)
-                            if (HomeOverlay.mode === mode) HomeOverlay.mode = null
+                            if (HomeDash.mode === mode) HomeDash.mode = null
                         }
                         ModePill(mode)
                     }
@@ -363,7 +363,7 @@ class HomeActivity : ComponentActivity() {
             val fade = remember { Animatable(presence) }
             LaunchedEffect(hidden) {
                 if (!hidden) dialog.showIfDisplayed()
-                val spec = overlayMotion.run { if (hidden) fastEffectsSpec<Float>() else defaultEffectsSpec() }
+                val spec = dashMotion.run { if (hidden) fastEffectsSpec<Float>() else defaultEffectsSpec() }
                 fade.animateTo(if (hidden) 0f else 1f, spec) {
                     presence = value.coerceIn(0f, 1f)
                     place()

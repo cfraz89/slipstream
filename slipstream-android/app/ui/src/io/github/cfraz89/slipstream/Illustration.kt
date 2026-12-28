@@ -44,6 +44,14 @@ sealed interface Mark {
     data class Turn(val out: Float, val clockwise: Boolean) : Mark
 
     data object Voice : Mark
+
+    /** An arrow turning back. */
+    data object Back : Mark
+
+    data object Home : Mark
+
+    /** To the next track, or the previous. */
+    data class Skip(val forward: Boolean) : Mark
 }
 
 /** How a press shows. */

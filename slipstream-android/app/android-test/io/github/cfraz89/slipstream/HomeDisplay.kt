@@ -17,7 +17,7 @@ import androidx.test.runner.lifecycle.Stage
 import io.github.cfraz89.slipstream.launcher.AppRepository
 import io.github.cfraz89.slipstream.launcher.HomeActivity
 import io.github.cfraz89.slipstream.launcher.HomeBars
-import io.github.cfraz89.slipstream.launcher.HomeOverlay
+import io.github.cfraz89.slipstream.launcher.HomeDash
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import org.junit.Assert.assertNotNull
 import org.junit.Assume.assumeTrue
@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Home on a display opened as a session opens it, from the shell server's display service in this
- * process, [APP] the first favourite. Each test starts on the overlay with no app under it.
+ * process, [APP] the first favourite. Each test starts on the dash with no app under it.
  */
 class HomeDisplay : ExternalResource() {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
@@ -42,7 +42,7 @@ class HomeDisplay : ExternalResource() {
         val end = SystemClock.uptimeMillis() + timeoutMs
         while (!check()) {
             if (SystemClock.uptimeMillis() > end) {
-                throw AssertionError("Timed out waiting for $what\n${HomeOverlay.state} ${Overlay.seen}\n${sh("am stack list")}")
+                throw AssertionError("Timed out waiting for $what\n${HomeDash.state} ${Dash.seen}\n${sh("am stack list")}")
             }
             Thread.sleep(100)
         }
@@ -84,9 +84,9 @@ class HomeDisplay : ExternalResource() {
     /** Home to the front, over any app. */
     fun clear() {
         DeviceDisplay.launchHome()
-        waitFor("home") { !Overlay.seen.covered && HomeOverlay.hosted && HomeBars.current != null }
-        HomeOverlay.close()
-        HomeOverlay.open()
+        waitFor("home") { !Dash.seen.covered && HomeDash.hosted && HomeBars.current != null }
+        HomeDash.close()
+        HomeDash.open()
     }
 
     private fun closing(): Boolean {

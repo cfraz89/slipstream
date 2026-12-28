@@ -32,8 +32,8 @@
     <string name="pause">Pause</string>
 
     <string name="mode_in_use">In use</string>
-    <!-- E.g. "Hold middle for the overlay". -->
-    <string name="mode_opener">%1$s for the overlay</string>
+    <!-- E.g. "Hold middle for the dash". -->
+    <string name="mode_opener">%1$s for the dash</string>
 
     <!-- Each beside a picture of its button. -->
     <string name="hint_next">Next</string>

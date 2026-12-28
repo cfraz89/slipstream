@@ -45,47 +45,47 @@ can enable its reader. Android supplies the pairing dialog and performs the pair
 opens the classic ADB port before instrumentation because restarting adbd interrupts the test.
 The process restart check does not exercise a phone reboot.
 
-## Overlay
+## Dash
 
 - [x] It shows with no app on the display, and can't be closed then. An app left on the display
-  carries on in the next session. [OverlayTest], [OverlayNavigationTest]
-- [x] Where Android ended that app between the sessions, the overlay is open over it, as it may come
+  carries on in the next session. [DashTest], [DashNavigationTest]
+- [x] Where Android ended that app between the sessions, the dash is open over it, as it may come
   back blank. [DeviceChangeTest]
 - [x] Where a crash took home off the display, the next session starts it again. [DeviceChangeTest]
 - [x] It fills the display but for the status bar. The navbar fades out under it and is back as it
-  closes. [NavbarLookTest], [OverlayTest]
+  closes. [NavbarLookTest], [DashTest]
 - [x] Its menu bar goes along the navbar's edge, or where Auto puts it with the navbar off. Its
   background reaches the display's edges. [HomeLayoutTest]
 - [x] The menus' labels are under their icons, or beside them down the side of a display of compact
   height or along one of expanded width. [DeviceChangeTest]
 - [x] Until its type is chosen, a device with up and down but not left and right is taken for a
   dial, unless its maker's pad fits. [SwitchgearTypeTest]
-- [x] Pressing a dial with no Back or Home button twice opens the overlay, then goes to the next
+- [x] Pressing a dial with no Back or Home button twice opens the dash, then goes to the next
   menu. A dial comes with only Navigation, as it can't go left or right. [MappingsTest]
 - [x] Its menus are Shortcuts, Apps, Notifications, Media and, for a device with buttons,
   Buttons. It always opens on Shortcuts. The next menu after the last closes it over an app, else
-  they go round. [OverlayNavigationTest], [OverlayTest]
+  they go round. [DashNavigationTest], [DashTest]
 - [x] At the bottom, or the top with the menu bar at the bottom, is what each of the device's buttons
-  does, with which opens the overlay, as Home, in a row above. A press on the pad is shown over a
-  separate button, which a device may declare without having. [OverlayHintTest], [MappingsTest]
+  does, with which opens the dash, as Home, in a row above. A press on the pad is shown over a
+  separate button, which a device may declare without having. [DashHintTest], [MappingsTest]
 - [x] Its buttons follow the mode. In Navigation the middle goes to the next menu, right selects and
   left closes it. As a D-pad left and right change menu, the middle selects, and what opened it
   closes it. Without left and right, what opens it goes to the next menu. [MappingsTest]
 - [x] Up and down go through the menu's list, and wrap. Held, they repeat, faster after a second.
-  [OverlayNavigationTest], [OverlayTest]
+  [DashNavigationTest], [DashTest]
 - [x] Shortcuts starts on the last app used of those listed but the one in front, else the first
-  other, so opening the overlay then selecting swaps apps. [OverlayNavigationTest], [OverlayTest]
+  other, so opening the dash then selecting swaps apps. [DashNavigationTest], [DashTest]
 - [x] Beside the shortcuts is how the highlighted app last looked on the display, or its icon where
-  it isn't open there or forbids screenshots. [OverlayTest]
-- [x] The highlight follows its item as lists change. [OverlayNavigationTest]
+  it isn't open there or forbids screenshots. [DashTest]
+- [x] The highlight follows its item as lists change. [DashNavigationTest]
 - [x] Media is a player: up is the previous track, select plays or pauses and down is the next
   track, with no highlight. With nothing playing, play asks Android for the last player.
-  [OverlayNavigationTest]
+  [DashNavigationTest]
 - [x] Notifications are grouped as on the phone, each conversation on its own. One saying a single
   thing opens; others expand to their messages, Open, and Mark as read or Dismiss.
   [NotificationGroupTest]
 - [x] Buttons shows each mode with what every button does in it, starting on one not in use.
-  Choosing one goes back to the app and names the mode. [OverlayNavigationTest], [OverlayTest]
+  Choosing one goes back to the app and names the mode. [DashNavigationTest], [DashTest]
 - [ ] **Device** Open, mark as read and dismiss a real conversation, and Clear all. Play, pause and
   skip in a real player, and resume it once Android has dropped it.
 - [ ] **Device** With the navbar on each edge and off, check the taskbar's icons fly to their rows
@@ -100,28 +100,29 @@ The process restart check does not exercise a phone reboot.
   likeliest is used, and the settings ask which it is. The user's choice wins while it fits.
   [SwitchgearTypeTest], [MappingsTest]
 - [x] In the drawing, each label's line starts on its button, and a tap picks the button under it, else
-  the nearest. [IllustrationTest]
+  the nearest. Buttons off the pad are drawn as keys under it, in pairs, with the track keys together.
+  An arrow the device can't send is faint, with no label. [IllustrationTest]
 - [x] The CFMoto starts in Navigation, its factory mapping: up and down step, left is Back, right is
-  Select and the middle opens the overlay at once. In D-pad, arrows are arrows, the middle selects,
-  and held for 0.6 s opens the overlay. [MappingsTest], [PressesTest]
-- [x] The mode changes in the overlay's Buttons menu or with the bar's Button mode module. Apps
+  Select and the middle opens the dash at once. In D-pad, arrows are arrows, the middle selects,
+  and held for 0.6 s opens the dash. [MappingsTest], [PressesTest]
+- [x] The mode changes in the dash's Buttons menu or with the bar's Button mode module. Apps
   start in the first mode and keep the last one used, and coming to one with another mode names it.
   Android Auto always uses the first. [MappingsTest]
-- [x] Built-in mappings can't be changed, renamed or removed, only copied. A new mapping starts with
-  nothing on its buttons. Custom ones are shared by devices with the same type of switchgear, and
+- [x] Built-in mappings can't be changed, renamed or removed, only copied. Adding a mapping asks
+  which to start from, or blank, with nothing on its buttons. Custom ones are shared by devices with the same type of switchgear, and
   each device keeps its order of them. A mapping chosen before modes comes first. [MappingsTest]
 - [x] A custom mapping's buttons can also send media, volume, call, keyboard, function and controller
-  keys, and app keys, which Android gives no meaning. In the overlay, buttons off the pad keep their
+  keys, and app keys, which Android gives no meaning. In the dash, buttons off the pad keep their
   media and volume keys. In Android Auto mode the phone takes the media and volume keys that Android
   Auto doesn't, and other keys it doesn't take do nothing. Volume keeps stepping while its button is
-  held. [MappingsTest], [OverlayTest]
+  held. [MappingsTest], [DashTest]
 - [ ] **Device** Map the headset button, and answer and end a call. Bind an app key in an app with key
   settings.
-- [x] Buttons for the next and previous track skip tracks, in the overlay too, unless a mode maps
+- [x] Buttons for the next and previous track skip tracks, in the dash too, unless a mode maps
   them to something else. [MappingsTest]
 - [x] A release follows the mapping its press had. [PressesTest]
 - [ ] **Switchgear** On the bike, press and hold each button in both modes, in an app and in the
-  overlay. Check that no key stays down, the mode shows when it changes, and the settings
+  dash. Check that no key stays down, the mode shows when it changes, and the settings
   drawing lights as buttons are pressed, and a dial's turns. Tap a button or its label in a custom
   mapping to change it.
 - [x] Leaving the app and returning, by its icon, its notification or a session starting, finds the
@@ -134,10 +135,10 @@ The process restart check does not exercise a phone reboot.
   slot for the latest open app. [TaskbarTest]
 - [x] An entry identifies the app to open. An existing task is raised. A launch less than 5 s old
   is left to start. [TaskbarTest], [OpeningTest]
-- [x] The launcher stays out of the list of recent apps used by the taskbar. [OverlayTest]
+- [x] The launcher stays out of the list of recent apps used by the taskbar. [DashTest]
 - [x] Auto places the bar at the bottom in portrait and left in landscape. Bottom, Left,
   Right and Top stay fixed. Turning the bar off removes its strip. [HomeLayoutTest]
-- [x] The bars float over home, the status bar over the overlay too, and are flat over an app.
+- [x] The bars float over home, the status bar over the dash too, and are flat over an app.
   [NavbarLookTest]
 - [ ] **Device** Over an app the bars at the top and bottom show it blurred, and turn solid with
   battery saver on, which stops the blur. Check their text still reads at a glance over a light map.
@@ -145,7 +146,7 @@ The process restart check does not exercise a phone reboot.
 - [x] Apps run full screen, with system bar insets where the bars are. Before Android 14 the bars
   are drawn beside the display, and never hide. [AppInsetsTest], [NavbarTouchTest]
 - [x] The status bar spans the top, above the navbar on any edge and above apps. Each bar has
-  its size. [HomeLayoutTest], [OverlayTest]
+  its size. [HomeLayoutTest], [DashTest]
 - [x] Only one bar shows a module, spacers aside. Turning a bar off frees its modules. Turning
   the status bar back on drops the ones the navbar has. [BarModulesTest]
 - [ ] **Device** Check the status bar's black corners meet the screen's edges, and its text
@@ -158,7 +159,7 @@ The process restart check does not exercise a phone reboot.
 
 ## Immersive
 
-- [x] An immersive app collapses the unrevealed bars, and the open overlay brings the status bar
+- [x] An immersive app collapses the unrevealed bars, and the open dash brings the status bar
   back. [NavbarLookTest]
 - [x] The status bar hides with the navbar and leaves no grip. A swipe from the navbar's grip or
   down from the top shows both. [NavbarTouchTest]
@@ -170,7 +171,7 @@ The process restart check does not exercise a phone reboot.
 
 ## Home
 
-- [x] A session on a differently shaped device lays home, the overlay and the bars out afresh, over
+- [x] A session on a differently shaped device lays home, the dash and the bars out afresh, over
   an app left open too. [DeviceChangeTest]
 - [x] The launcher is excluded from the phone's recents. [HomeLayoutTest]
 - [ ] **Phone and device** Check Auto uses the last connected device's orientation. Start a
@@ -196,7 +197,7 @@ The process restart check does not exercise a phone reboot.
 - [x] Updates report download progress, ignore duplicate requests and return to idle after
   failure or installation. [UpdatesInstallTest]
 - [ ] **Phone and device** Check system navigation stops growing at its maximum size and
-  its second button opens the overlay. Check a round d-pad and a cross in button mode.
+  its second button opens the dash. Check a round d-pad and a cross in button mode.
   Verify each mapped key produces one down and up on the virtual keyboard, including cancellation.
   Check Apps is first with several favourites and confirm Disconnect ends the session.
 - [ ] **Phone** Delay updates, weather and drawer loading. Each shows progress until the result
@@ -267,9 +268,9 @@ The process restart check does not exercise a phone reboot.
 [IllustrationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/IllustrationTest.kt
 [NotificationGroupTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NotificationGroupTest.kt
 [MappingsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/MappingsTest.kt
-[OverlayHintTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/OverlayHintTest.kt
-[OverlayNavigationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/OverlayNavigationTest.kt
-[OverlayTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/OverlayTest.kt
+[DashHintTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DashHintTest.kt
+[DashNavigationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DashNavigationTest.kt
+[DashTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DashTest.kt
 [OpeningTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/OpeningTest.kt
 [AppInsetsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/AppInsetsTest.kt
 [EncoderTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/EncoderTest.kt

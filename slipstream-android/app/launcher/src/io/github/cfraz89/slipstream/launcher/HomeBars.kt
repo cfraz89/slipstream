@@ -37,7 +37,7 @@ object HomeBars {
         val content: @Composable (showGrip: Boolean) -> Unit,
     )
 
-    /** Where the overlay's menus go: along [side], growing out of [navbar] where there is one. */
+    /** Where the dash's menus go: along [side], growing out of [navbar] where there is one. */
     class Dock(val side: Side, val tint: Int, val navbar: Panel? = null)
 
     /** In px: [insets] keep clear of [panels], if any. */
@@ -48,12 +48,12 @@ object HomeBars {
         val dock: Dock,
         /** Home's place on the display, which the rects are relative to. */
         val view: Rect,
-        /** The status bar's thickness, the one bar that stays over the overlay. */
-        val overlayTop: Int = 0,
+        /** The status bar's thickness, the one bar that stays over the dash. */
+        val dashTop: Int = 0,
     )
 
     var current by shared { mutableStateOf<Bars?>(null) }
 
-    /** The taskbar's icons by [OverlayApp.entry], as last laid out, placed as [Bars]' rects are. */
+    /** The taskbar's icons by [DashApp.entry], as last laid out, placed as [Bars]' rects are. */
     val taskbar = HashMap<String, Bounds>()
 }

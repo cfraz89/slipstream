@@ -2,8 +2,8 @@ package io.github.cfraz89.slipstream
 
 import android.app.Application
 import io.github.cfraz89.slipstream.launcher.Gesture
-import io.github.cfraz89.slipstream.launcher.HomeOverlay
-import io.github.cfraz89.slipstream.launcher.OverlayKey
+import io.github.cfraz89.slipstream.launcher.HomeDash
+import io.github.cfraz89.slipstream.launcher.DashKey
 import io.github.cfraz89.slipstream.launcher.PadPress
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -33,7 +33,7 @@ class MappingsTest {
         val controls = Mappings.controls(context, cfmoto("00:00:00:00:01:01"))
         val (navigation, dpad) = controls.modes
         assertEquals(listOf("Navigation", "D-pad"), controls.modes.map { it.name })
-        assertEquals(listOf(Action.PREVIOUS, Action.SELECT, Action.NEXT, Action.BACK, Action.OVERLAY), controls.does(navigation))
+        assertEquals(listOf(Action.PREVIOUS, Action.SELECT, Action.NEXT, Action.BACK, Action.DASH), controls.does(navigation))
         assertEquals(listOf(Action.UP, Action.RIGHT, Action.DOWN, Action.LEFT, Action.SELECT), controls.does(dpad))
         assertEquals(dpad, controls.after(navigation))
         assertEquals(navigation, controls.after(dpad))
@@ -41,14 +41,14 @@ class MappingsTest {
         assertEquals(PadPress("Hold middle", PadPlace.MIDDLE, Gesture.HOLD), controls.opener(dpad))
         assertEquals(setOf(PadPlace.UP, PadPlace.DOWN), controls.moves(navigation))
         assertEquals(PadPlace.entries.toSet() - PadPlace.MIDDLE, controls.moves(dpad))
-        assertEquals(PadLabel("Select", listOf("Hold: Overlay")), controls.labels(dpad)[PadPlace.MIDDLE])
+        assertEquals(PadLabel("Select", listOf("Hold: Dash")), controls.labels(dpad)[PadPlace.MIDDLE])
     }
 
     @Test
-    fun theOverlaysButtonsFollowTheMode() {
+    fun theDashsButtonsFollowTheMode() {
         val controls = Mappings.controls(context, cfmoto("00:00:00:00:01:02"))
-        val (navigation, dpad) = controls.modes.map(controls::overlay)
-        assertEquals(listOf(Action.UP, Action.SELECT, Action.DOWN, Action.BACK, Action.OVERLAY), controls.does(navigation))
+        val (navigation, dpad) = controls.modes.map(controls::dash)
+        assertEquals(listOf(Action.UP, Action.SELECT, Action.DOWN, Action.BACK, Action.DASH), controls.does(navigation))
         assertEquals(emptyMap<Input, Action>(), navigation.longPress)
         assertEquals(listOf(Action.UP, Action.RIGHT, Action.DOWN, Action.LEFT, Action.SELECT), controls.does(dpad))
         // What opened it closes it.
@@ -56,17 +56,17 @@ class MappingsTest {
     }
 
     @Test
-    fun theOverlayKnowsThePressForEachOfItsKeys() {
+    fun theDashKnowsThePressForEachOfItsKeys() {
         val controls = Mappings.controls(context, cfmoto("00:00:00:00:01:09"))
-        fun titles(mode: Mapping) = Overlay.pad(context, controls, mode)!!.keys.mapValues { it.value.title }
+        fun titles(mode: Mapping) = Dash.pad(context, controls, mode)!!.keys.mapValues { it.value.title }
         assertEquals(
-            mapOf(OverlayKey.UP to "Up", OverlayKey.DOWN to "Down", OverlayKey.IN to "Right", OverlayKey.OUT to "Left", OverlayKey.NEXT_MENU to "Middle"),
+            mapOf(DashKey.UP to "Up", DashKey.DOWN to "Down", DashKey.IN to "Right", DashKey.OUT to "Left", DashKey.NEXT_MENU to "Middle"),
             titles(controls.modes[0]),
         )
         assertEquals(
             mapOf(
-                OverlayKey.UP to "Up", OverlayKey.DOWN to "Down", OverlayKey.PREVIOUS_MENU to "Left", OverlayKey.NEXT_MENU to "Right",
-                OverlayKey.IN to "Middle", OverlayKey.OUT to "Hold middle",
+                DashKey.UP to "Up", DashKey.DOWN to "Down", DashKey.PREVIOUS_MENU to "Left", DashKey.NEXT_MENU to "Right",
+                DashKey.IN to "Middle", DashKey.OUT to "Hold middle",
             ),
             titles(controls.modes[1]),
         )
@@ -79,30 +79,30 @@ class MappingsTest {
         val controls = Mappings.controls(context, address)
         assertEquals("knob", controls.type.id)
         assertEquals(PadPlace.MIDDLE, controls.opener(controls.modes.first())?.place)
-        val overlay = controls.overlay(controls.modes.first())
-        assertEquals(Action.SELECT, overlay.action(Input.SELECT))
-        assertEquals(Action.OVERLAY, overlay.longPress[Input.SELECT])
-        assertEquals(Action.OVERLAY, overlay.action(Input.HOME))
+        val dash = controls.dash(controls.modes.first())
+        assertEquals(Action.SELECT, dash.action(Input.SELECT))
+        assertEquals(Action.DASH, dash.longPress[Input.SELECT])
+        assertEquals(Action.DASH, dash.action(Input.HOME))
     }
 
     @Test
-    fun pressingADialTwiceOpensTheOverlayThenGoesRoundTheMenus() {
+    fun pressingADialTwiceOpensTheDashThenGoesRoundTheMenus() {
         val address = "00:00:00:00:01:0C"
         Mappings.declared(context, address, intArrayOf(23, 19, 20, 79, 6, 87, 88))
         val controls = Mappings.controls(context, address)
         val mode = controls.modes.single()
         assertEquals("Navigation", mode.name)
         assertEquals(PadPress("Press twice", PadPlace.MIDDLE, Gesture.TWICE), controls.opener(mode))
-        assertEquals(PadLabel("Select", listOf("Twice: Overlay")), controls.labels(mode)[PadPlace.MIDDLE])
-        val overlay = controls.overlay(mode)
-        assertEquals(Action.SELECT, overlay.action(Input.SELECT))
-        assertEquals(Action.OVERLAY, overlay.doublePress[Input.SELECT])
+        assertEquals(PadLabel("Select", listOf("Twice: Dash")), controls.labels(mode)[PadPlace.MIDDLE])
+        val dash = controls.dash(mode)
+        assertEquals(Action.SELECT, dash.action(Input.SELECT))
+        assertEquals(Action.DASH, dash.doublePress[Input.SELECT])
         assertEquals(
             mapOf(
-                OverlayKey.UP to PadPress("Turn left", PadPlace.LEFT), OverlayKey.DOWN to PadPress("Turn right", PadPlace.RIGHT),
-                OverlayKey.IN to PadPress("Press", PadPlace.MIDDLE), OverlayKey.NEXT_MENU to PadPress("Press twice", PadPlace.MIDDLE, Gesture.TWICE),
+                DashKey.UP to PadPress("Turn left", PadPlace.LEFT), DashKey.DOWN to PadPress("Turn right", PadPlace.RIGHT),
+                DashKey.IN to PadPress("Press", PadPlace.MIDDLE), DashKey.NEXT_MENU to PadPress("Press twice", PadPlace.MIDDLE, Gesture.TWICE),
             ),
-            Overlay.pad(context, controls, mode)!!.keys,
+            Dash.pad(context, controls, mode)!!.keys,
         )
     }
 
@@ -114,7 +114,7 @@ class MappingsTest {
         val mode = controls.modes.single()
         assertEquals(listOf(Input.VOICE, Input.PREVIOUS_TRACK, Input.NEXT_TRACK), controls.layout.beside)
         assertEquals(Action.NEXT_TRACK, mode.action(Input.NEXT_TRACK))
-        assertEquals(Action.NEXT_TRACK, controls.overlay(mode).action(Input.NEXT_TRACK))
+        assertEquals(Action.NEXT_TRACK, controls.dash(mode).action(Input.NEXT_TRACK))
         val changed = Mappings.add(context, address, mode).with(Input.NEXT_TRACK, Gesture.PRESS, Action.NONE)
         Mappings.save(context, changed)
         assertEquals(changed, Mappings.controls(context, address).modes.last())
@@ -164,7 +164,7 @@ class MappingsTest {
     }
 
     @Test
-    fun aCustomMappingSendsAnyKeyAndSoundWorksInTheOverlay() {
+    fun aCustomMappingSendsAnyKeyAndSoundWorksInTheDash() {
         val address = "00:00:00:00:01:0E"
         Mappings.declared(context, address, intArrayOf(23, 19, 20, 21, 22, 87, 88))
         val mapping = Mappings.add(context, address)
@@ -175,8 +175,8 @@ class MappingsTest {
         val controls = Mappings.controls(context, address)
         assertEquals(mapping, controls.modes.last())
         assertEquals(Action.F5, mapping.action(Input.UP, Gesture.HOLD))
-        assertEquals(Action.VOLUME_UP, controls.overlay(mapping).action(Input.NEXT_TRACK))
-        assertEquals(Action.PREVIOUS_TRACK, controls.overlay(mapping).action(Input.PREVIOUS_TRACK))
+        assertEquals(Action.VOLUME_UP, controls.dash(mapping).action(Input.NEXT_TRACK))
+        assertEquals(Action.PREVIOUS_TRACK, controls.dash(mapping).action(Input.PREVIOUS_TRACK))
     }
 
     @Test
@@ -210,8 +210,8 @@ class MappingsTest {
     }
 
     @Test
-    fun homeSavedInACustomMappingOpensTheOverlay() {
-        assertEquals(Action.OVERLAY, Action.saved("HOME"))
+    fun homeSavedInACustomMappingOpensTheDash() {
+        assertEquals(Action.DASH, Action.saved("HOME"))
         assertEquals(Action.BACK, Action.saved("BACK"))
         assertNull(Action.saved("NAVBAR"))
     }
@@ -224,14 +224,14 @@ class MappingsTest {
         assertEquals("Navigation", mode("maps"))
         Modes.next(context, "maps")
         assertEquals("D-pad", mode("maps"))
-        assertEquals("D-pad", HomeOverlay.mode?.name)
+        assertEquals("D-pad", HomeDash.mode?.name)
         assertEquals("Navigation", mode("music"))
-        HomeOverlay.mode = null
+        HomeDash.mode = null
         // Told only when the mode differs from the last one.
         Modes.entered(context, "maps")
-        assertNull(HomeOverlay.mode)
+        assertNull(HomeDash.mode)
         Modes.entered(context, "music")
-        assertEquals("Navigation", HomeOverlay.mode?.name)
+        assertEquals("Navigation", HomeDash.mode?.name)
         Modes.choose(context, "maps", controls.modes[0].id)
         assertEquals("Navigation", mode("maps"))
     }

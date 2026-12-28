@@ -70,8 +70,8 @@ private const val TICK_MS = 500L
 
 /** What's playing, its controls stacked as the buttons that work them are. */
 @Composable
-internal fun Player(items: List<OverlayItem>, modifier: Modifier) {
-    val player = HomeOverlay.nowPlaying ?: return
+internal fun Player(items: List<DashItem>, modifier: Modifier) {
+    val player = HomeDash.nowPlaying ?: return
     Loaded(
         player.track, modifier, color = Palette.accent,
         failed = { Notice(UiR.drawable.ic_sl_warning, stringResource(R.string.playing_failed), stringResource(R.string.playing_no_access), modifier) },
@@ -81,7 +81,7 @@ internal fun Player(items: List<OverlayItem>, modifier: Modifier) {
 }
 
 @Composable
-private fun Idle(items: List<OverlayItem>, modifier: Modifier) {
+private fun Idle(items: List<DashItem>, modifier: Modifier) {
     Column(modifier, Arrangement.Center, Alignment.CenterHorizontally) {
         Column(Modifier.size(CONTROL_MAX)) { for (item in items) Control(item, playing = false) }
         Spacer(Modifier.height(24.dp))
@@ -90,7 +90,7 @@ private fun Idle(items: List<OverlayItem>, modifier: Modifier) {
 }
 
 @Composable
-private fun Playing(track: NowPlaying.Track, items: List<OverlayItem>, modifier: Modifier) {
+private fun Playing(track: NowPlaying.Track, items: List<DashItem>, modifier: Modifier) {
     BoxWithConstraints(modifier.padding(vertical = GAP), contentAlignment = Alignment.Center) {
         val control = (maxWidth * CONTROL).coerceIn(CONTROL_MIN, CONTROL_MAX)
         val controls = @Composable { height: Dp ->
@@ -118,7 +118,7 @@ private fun Playing(track: NowPlaying.Track, items: List<OverlayItem>, modifier:
 
 @Composable
 private fun Art(track: NowPlaying.Track, size: Dp) {
-    Crossfade(track.art, Modifier.size(size).clip(RoundedCornerShape(CORNER)).background(Palette.card), overlayMotion.defaultEffectsSpec(), "art") { art ->
+    Crossfade(track.art, Modifier.size(size).clip(RoundedCornerShape(CORNER)).background(Palette.card), dashMotion.defaultEffectsSpec(), "art") { art ->
         if (art != null) {
             val image = remember(art) { art.asImageBitmap() }
             Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -167,10 +167,10 @@ private fun Progress(progress: NowPlaying.Progress, playing: Boolean) {
 
 /** Dips as the device's buttons work it. */
 @Composable
-private fun ColumnScope.Control(item: OverlayItem, playing: Boolean) {
+private fun ColumnScope.Control(item: DashItem, playing: Boolean) {
     val control = (item.look as ItemLook.Media).control
     val toggle = control == MediaKeys.TOGGLE
-    val worked = HomeOverlay.worked
+    val worked = HomeDash.worked
     val first = remember { worked }
     var dipped by remember { mutableStateOf(false) }
     LaunchedEffect(worked) {
@@ -179,8 +179,8 @@ private fun ColumnScope.Control(item: OverlayItem, playing: Boolean) {
         delay(WORKED_MS)
         dipped = false
     }
-    val scale by animateFloatAsState(if (dipped) WORKED_SCALE else 1f, overlayMotion.fastSpatialSpec(), label = "worked")
-    val round by animateFloatAsState(if (toggle && !playing) 1f else 0f, overlayMotion.defaultSpatialSpec(), label = "round")
+    val scale by animateFloatAsState(if (dipped) WORKED_SCALE else 1f, dashMotion.fastSpatialSpec(), label = "worked")
+    val round by animateFloatAsState(if (toggle && !playing) 1f else 0f, dashMotion.defaultSpatialSpec(), label = "round")
     val lit = toggle || dipped
     val (icon, title) = when (control) {
         MediaKeys.PREVIOUS -> R.drawable.ic_skip_previous to R.string.playing_previous
@@ -192,7 +192,7 @@ private fun ColumnScope.Control(item: OverlayItem, playing: Boolean) {
     ) {
         val corner = CORNER + (minOf(maxWidth, maxHeight) / 2 - CORNER) * round
         Box(
-            Modifier.fillMaxSize().tappable(RoundedCornerShape(corner.coerceAtLeast(0.dp))) { HomeOverlay.touch(Section.MEDIA, item) }
+            Modifier.fillMaxSize().tappable(RoundedCornerShape(corner.coerceAtLeast(0.dp))) { HomeDash.touch(Section.MEDIA, item) }
                 .background(if (lit) Palette.accent else Palette.card),
             contentAlignment = Alignment.Center,
         ) {

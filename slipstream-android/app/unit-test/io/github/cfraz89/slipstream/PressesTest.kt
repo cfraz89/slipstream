@@ -31,15 +31,15 @@ class PressesTest {
     private fun tap(action: Action) = listOf(action to true, action to false)
 
     @Test
-    fun theCfmotoMiddleOpensTheOverlayAtOnceInNavigation() {
+    fun theCfmotoMiddleOpensTheDashAtOnceInNavigation() {
         presses.press(navigation, Input.VOICE, true)
-        assertEquals(listOf(Action.OVERLAY to true), performed)
+        assertEquals(listOf(Action.DASH to true), performed)
         presses.press(navigation, Input.VOICE, false)
-        assertEquals(tap(Action.OVERLAY), performed)
+        assertEquals(tap(Action.DASH), performed)
     }
 
     @Test
-    fun theCfmotoMiddleSelectsOrIsHeldForTheOverlayAsADpad() {
+    fun theCfmotoMiddleSelectsOrIsHeldForTheDashAsADpad() {
         presses.press(dpad, Input.VOICE, true)
         after(100)
         assertEquals(emptyList<Pair<Action, Boolean>>(), performed)
@@ -50,7 +50,7 @@ class PressesTest {
         after(LONG_MS)
         presses.press(dpad, Input.VOICE, false)
         after(1_000)
-        assertEquals(tap(Action.OVERLAY), performed)
+        assertEquals(tap(Action.DASH), performed)
     }
 
     @Test
@@ -106,7 +106,7 @@ class PressesTest {
     fun anotherInputFlushesAPendingSingle() {
         val mapping = Mapping.Custom(
             "m", "m", mapOf(Input.SELECT to Action.SELECT, Input.UP to Action.UP),
-            doublePress = mapOf(Input.SELECT to Action.BACK, Input.UP to Action.OVERLAY),
+            doublePress = mapOf(Input.SELECT to Action.BACK, Input.UP to Action.DASH),
         )
         presses.press(mapping, Input.SELECT, true)
         presses.press(mapping, Input.SELECT, false)

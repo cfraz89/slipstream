@@ -88,8 +88,45 @@ private val VOICE_WAVES by lazy {
     }
 }
 
+private val BACK_ARROW by lazy {
+    Path().apply {
+        moveTo(-0.06f, -0.17f)
+        lineTo(-0.16f, -0.07f)
+        lineTo(-0.06f, 0.03f)
+        moveTo(-0.16f, -0.07f)
+        lineTo(0.06f, -0.07f)
+        cubicTo(0.2f, -0.07f, 0.2f, 0.14f, 0.06f, 0.14f)
+        lineTo(-0.07f, 0.14f)
+    }
+}
+private val HOUSE by lazy {
+    Path().apply {
+        moveTo(-0.17f, -0.01f)
+        lineTo(0f, -0.16f)
+        lineTo(0.17f, -0.01f)
+        moveTo(-0.115f, -0.04f)
+        lineTo(-0.115f, 0.14f)
+        lineTo(0.115f, 0.14f)
+        lineTo(0.115f, -0.04f)
+    }
+}
+private val SKIP by lazy {
+    Path().apply {
+        for (x in listOf(-0.17f, -0.01f)) {
+            moveTo(x, -0.1f)
+            lineTo(x + 0.15f, 0f)
+            lineTo(x, 0.1f)
+            close()
+        }
+        addRect(Rect(0.15f, -0.1f, 0.185f, 0.1f))
+    }
+}
+
 /** [ink] is what's printed on it; a [lit] button's is [onLit]. */
 data class PadColors(val body: Color, val middle: Color, val ink: Color, val lit: Color, val onLit: Color)
+
+/** How faint the mark is on a button the device can't send. */
+private const val ABSENT = 0.35f
 
 /** An [illustration] with those of its [places] that are [lit] shown pressed. Too small for its marks, it isn't [marked]. */
 @Composable
@@ -131,7 +168,10 @@ fun PadPicture(
             }
         }
         if (marked) withTransform({ rotate(turned) }) {
-            for ((place, part) in parts) part.mark?.let { mark(it, radius, looks.getValue(place).second, measurer) }
+            for ((place, part) in illustration.parts) {
+                val ink = looks[place]?.second ?: colors.ink.copy(alpha = ABSENT)
+                part.mark?.let { mark(it, radius, ink, measurer) }
+            }
         }
     }
 }
@@ -158,7 +198,12 @@ private fun DrawScope.turn(arrow: Path, clockwise: Boolean, radius: Float, color
     scale(if (clockwise) radius else -radius, radius, Offset.Zero)
 }) { drawPath(arrow, color, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
 
-private fun DrawScope.mark(mark: Mark, radius: Float, color: Color, measurer: TextMeasurer) {
+internal fun DrawScope.mark(mark: Mark, radius: Float, color: Color, measurer: TextMeasurer) {
+    fun middle(scale: Float = 1f, draw: DrawScope.() -> Unit) = withTransform({
+        translate(center.x, center.y)
+        scale(radius * scale, radius, Offset.Zero)
+    }, draw)
+    val line = Stroke(0.045f, cap = StrokeCap.Round, join = StrokeJoin.Round)
     when (mark) {
         is Mark.Words -> {
             val style = TextStyle(color, (radius * 0.14f).toSp(), FontWeight.Bold)
@@ -180,12 +225,12 @@ private fun DrawScope.mark(mark: Mark, radius: Float, color: Color, measurer: Te
             }
             if (mark.solid) drawPath(arrow, color) else drawPath(arrow, color, style = Stroke(0.045f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
-        Mark.Voice -> withTransform({
-            translate(center.x, center.y)
-            scale(radius, radius, Offset.Zero)
-        }) {
+        Mark.Voice -> middle {
             drawPath(VOICE_FACE, color)
             drawPath(VOICE_WAVES, color, style = Stroke(0.032f, cap = StrokeCap.Round))
         }
+        Mark.Back -> middle { drawPath(BACK_ARROW, color, style = line) }
+        Mark.Home -> middle { drawPath(HOUSE, color, style = line) }
+        is Mark.Skip -> middle(if (mark.forward) 1f else -1f) { drawPath(SKIP, color) }
     }
 }

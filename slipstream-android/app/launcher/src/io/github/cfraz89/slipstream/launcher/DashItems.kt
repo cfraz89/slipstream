@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import io.github.cfraz89.slipstream.CalloutLook
 import io.github.cfraz89.slipstream.DrawableImage
+import io.github.cfraz89.slipstream.KeyPicture
 import io.github.cfraz89.slipstream.PadCallouts
 import io.github.cfraz89.slipstream.PadColors
 import io.github.cfraz89.slipstream.ui.R as UiR
@@ -83,12 +84,12 @@ private class Highlight(val fill: Color, val content: Color)
 
 @Composable
 private fun highlight(on: Boolean, plain: Color = Palette.card): Highlight {
-    val fill by animateColorAsState(if (on) Palette.accent else plain, overlayMotion.fastEffectsSpec(), label = "fill")
-    val content by animateColorAsState(if (on) Palette.onAccent else Palette.text, overlayMotion.fastEffectsSpec(), label = "content")
+    val fill by animateColorAsState(if (on) Palette.accent else plain, dashMotion.fastEffectsSpec(), label = "fill")
+    val content by animateColorAsState(if (on) Palette.onAccent else Palette.text, dashMotion.fastEffectsSpec(), label = "content")
     return Highlight(fill, content)
 }
 
-/** Grows out from its start as the overlay opens. */
+/** Grows out from its start as the dash opens. */
 private fun Modifier.enters(entry: Entry) = graphicsLayer {
     alpha = entry.alpha
     scaleX = lerp(0.6f, 1f, entry.progress())
@@ -97,7 +98,7 @@ private fun Modifier.enters(entry: Entry) = graphicsLayer {
 
 /** [item], highlighted while [on]; an app's icon is left out while it [flies]. */
 @Composable
-internal fun ItemView(item: OverlayItem, on: Boolean, row: Dp, entry: Entry, flies: () -> Boolean, onClick: () -> Unit) {
+internal fun ItemView(item: DashItem, on: Boolean, row: Dp, entry: Entry, flies: () -> Boolean, onClick: () -> Unit) {
     val modifier = Modifier.semantics { selected = on }
     when (val look = item.look) {
         is ItemLook.App -> AppRow(look, on, row, modifier.enters(entry), flies, onClick)
@@ -135,7 +136,7 @@ private fun AppRow(app: ItemLook.App, on: Boolean, row: Dp, modifier: Modifier, 
 private fun GroupCard(look: ItemLook.Group, on: Boolean, row: Dp, modifier: Modifier, onClick: () -> Unit) {
     val group = look.group
     val expanded = look.expanded
-    val end by animateDpAsState(if (expanded) SEGMENT_CORNER else ITEM_CORNER, overlayMotion.fastSpatialSpec(), label = "corner")
+    val end by animateDpAsState(if (expanded) SEGMENT_CORNER else ITEM_CORNER, dashMotion.fastSpatialSpec(), label = "corner")
     val bottom = end.coerceAtLeast(0.dp)
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(ITEM_CORNER, ITEM_CORNER, bottom, bottom)).background(Palette.card)) {
         val header = highlight(on, Color.Transparent)
@@ -265,7 +266,7 @@ internal fun padColors(body: Color = Palette.background) = PadColors(body, Palet
 
 @Composable
 private fun ModeCard(look: ItemLook.Mode, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val pad = HomeOverlay.pad ?: return
+    val pad = HomeDash.pad ?: return
     val colors = highlight(on)
     val line = if (on) Palette.onAccent else Palette.accent
     val dot = if (on) Palette.text else Palette.accent
@@ -273,10 +274,11 @@ private fun ModeCard(look: ItemLook.Mode, on: Boolean, modifier: Modifier, onCli
         modifier.fillMaxWidth().tappable(RoundedCornerShape(ITEM_CORNER), onClick = onClick).background(colors.fill)
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
+        val padColors = padColors(if (on) Palette.onAccent else Palette.background)
         PadCallouts(
             pad.illustration, look.mode.labels, emptySet(),
             CalloutLook(
-                padColors(if (on) Palette.onAccent else Palette.background), line.copy(alpha = 0.75f), dot, dot,
+                padColors, line.copy(alpha = 0.75f), dot, dot,
                 flatText(20.sp, FontWeight.SemiBold, colors.content), flatText(17.sp, color = colors.content.copy(alpha = 0.85f)),
             ),
             Modifier.fillMaxWidth().height(PAD_HEIGHT), scale = 0.6f,
@@ -295,22 +297,20 @@ private fun ModeCard(look: ItemLook.Mode, on: Boolean, modifier: Modifier, onCli
             }
         }
         if (look.mode.beside.isNotEmpty()) {
-            FlowRow(Modifier.padding(top = 8.dp), Arrangement.spacedBy(16.dp), Arrangement.spacedBy(2.dp), maxLines = 2) {
-                for (button in look.mode.beside) Beside(button, colors.content.copy(alpha = 0.85f))
+            FlowRow(Modifier.padding(top = 8.dp), Arrangement.spacedBy(16.dp), Arrangement.spacedBy(4.dp), maxLines = 2) {
+                for (button in look.mode.beside) Beside(button, padColors, colors.content.copy(alpha = 0.85f))
             }
         }
     }
 }
 
 @Composable
-private fun Beside(button: OverlayButton, color: Color) {
-    val style = flatText(16.sp, color = color)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (button.icon != null) {
-            Icon(painterResource(button.icon), button.title, Modifier.size(20.dp), tint = color)
-        } else {
-            Text(button.title, style = flatText(16.sp, FontWeight.Bold, color), maxLines = 1)
-        }
-        Text((listOf(button.label.text) + button.label.more).joinToString(" · "), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun Beside(button: DashButton, key: PadColors, color: Color) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        KeyPicture(button.mark, false, key, Modifier.size(36.dp, 26.dp).semantics { contentDescription = button.title })
+        Text(
+            (listOf(button.label.text) + button.label.more).joinToString(" · "),
+            style = flatText(16.sp, color = color), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }

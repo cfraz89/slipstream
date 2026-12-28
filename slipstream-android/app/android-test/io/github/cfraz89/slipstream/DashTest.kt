@@ -14,7 +14,7 @@ import io.github.cfraz89.slipstream.HomeDisplay.Companion.HEIGHT
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.WIDTH
 import io.github.cfraz89.slipstream.launcher.Gesture
 import io.github.cfraz89.slipstream.launcher.HomeBars
-import io.github.cfraz89.slipstream.launcher.HomeOverlay
+import io.github.cfraz89.slipstream.launcher.HomeDash
 import io.github.cfraz89.slipstream.launcher.Place
 import io.github.cfraz89.slipstream.launcher.Section
 import org.junit.Assert.assertEquals
@@ -25,9 +25,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The overlay by the phone remote's d-pad, whose home key is the bike's middle button. */
+/** The dash by the phone remote's d-pad, whose home key is the bike's middle button. */
 @RunWith(AndroidJUnit4::class)
-class OverlayTest {
+class DashTest {
     @get:Rule val home = HomeDisplay()
     private val whole = Rect(0, 0, WIDTH, HEIGHT)
 
@@ -38,11 +38,11 @@ class OverlayTest {
         key(code, false)
     }
 
-    private fun awaitPlace(what: String, check: (Place?) -> Boolean) = home.waitFor(what, 5_000) { check(HomeOverlay.place) }
+    private fun awaitPlace(what: String, check: (Place?) -> Boolean) = home.waitFor(what, 5_000) { check(HomeDash.place) }
 
-    /** [app] over home, the overlay closed. */
+    /** [app] over home, the dash closed. */
     private fun awaitApp(app: String) = home.waitFor("$app in front") {
-        Overlay.front == app && home.bounds(app) != null && !HomeOverlay.isOpen
+        Dash.front == app && home.bounds(app) != null && !HomeDash.isOpen
     }
 
     private fun openFirstFavourite() {
@@ -50,11 +50,11 @@ class OverlayTest {
         var from: Place? = null
         awaitPlace("the first favourite") {
             if (it is Place.OnItem && it.section == Section.SHORTCUTS && it.index == 0) return@awaitPlace true
-            if (it != from && HomeOverlay.apps.isNotEmpty()) {
+            if (it != from && HomeDash.apps.isNotEmpty()) {
                 from = it
                 press(KEYCODE_DPAD_DOWN)
             }
-            HomeOverlay.apps.size == 1
+            HomeDash.apps.size == 1
         }
         press(KEYCODE_DPAD_CENTER)
         awaitApp(APP)
@@ -62,19 +62,19 @@ class OverlayTest {
 
     @Test
     fun itShowsOverTheWholeDisplayWithNoApp() {
-        home.waitFor("the overlay's window") { home.showsAt(whole) }
-        assertEquals(Place.Start(Section.SHORTCUTS), HomeOverlay.place)
+        home.waitFor("the dash's window") { home.showsAt(whole) }
+        assertEquals(Place.Start(Section.SHORTCUTS), HomeDash.place)
         press(KEYCODE_HOME)
         press(KEYCODE_BACK)
         Thread.sleep(SETTLE_MS)
-        assertTrue("it closed with no app behind", HomeOverlay.isOpen)
+        assertTrue("it closed with no app behind", HomeDash.isOpen)
     }
 
     @Test
     fun selectOpensAFavouriteFullScreen() {
         openFirstFavourite()
         home.waitFor("$APP filling the display") { home.bounds(APP) == whole }
-        home.waitFor("the overlay's window to go") { !home.showsAt(whole) }
+        home.waitFor("the dash's window to go") { !home.showsAt(whole) }
         val recent = Shell.recentApps()
         assertTrue(APP in recent)
         assertFalse(APP_ID in recent)
@@ -85,8 +85,8 @@ class OverlayTest {
         openFirstFavourite()
         for (close in listOf(KEYCODE_HOME, KEYCODE_BACK)) {
             press(KEYCODE_HOME)
-            awaitPlace("the overlay") { it == Place.Start(Section.SHORTCUTS) }
-            home.waitFor("the overlay's window") { home.showsAt(whole) }
+            awaitPlace("the dash") { it == Place.Start(Section.SHORTCUTS) }
+            home.waitFor("the dash's window") { home.showsAt(whole) }
             assertTrue("$APP left", Shell.coversHome())
             press(close)
             awaitApp(APP)
@@ -116,7 +116,7 @@ class OverlayTest {
         DeviceDisplay.switchTo(home.context, other)
         fun swap(from: String, to: String) {
             awaitApp(from)
-            home.waitFor("$to as the previous app") { HomeOverlay.previous?.let(Taskbar::appOf) == to }
+            home.waitFor("$to as the previous app") { HomeDash.previous?.let(Taskbar::appOf) == to }
             press(KEYCODE_HOME)
             press(KEYCODE_DPAD_CENTER)
         }
@@ -129,7 +129,7 @@ class OverlayTest {
     fun itReturnsWhenTheAppCloses() {
         openFirstFavourite()
         for (app in Shell.recentApps()) home.sh("am force-stop $app")
-        home.waitFor("the overlay") { HomeOverlay.isOpen }
+        home.waitFor("the dash") { HomeDash.isOpen }
     }
 
     @Test
@@ -147,36 +147,36 @@ class OverlayTest {
     fun anAppLeftHasASnapshot() {
         openFirstFavourite()
         home.clear()
-        home.waitFor("a snapshot of $APP", 5_000) { HomeOverlay.snapshot(APP) != null }
-        assertNull(HomeOverlay.snapshot("no.such.app"))
+        home.waitFor("a snapshot of $APP", 5_000) { HomeDash.snapshot(APP) != null }
+        assertNull(HomeDash.snapshot("no.such.app"))
     }
 
     @Test
     fun goingPastTheLastMenuReturnsToTheApp() {
         openFirstFavourite()
         press(KEYCODE_HOME)
-        awaitPlace("the overlay") { it == Place.Start(Section.SHORTCUTS) }
-        repeat(HomeOverlay.sections.size) { press(KEYCODE_DPAD_RIGHT) }
+        awaitPlace("the dash") { it == Place.Start(Section.SHORTCUTS) }
+        repeat(HomeDash.sections.size) { press(KEYCODE_DPAD_RIGHT) }
         awaitApp(APP)
     }
 
     @Test
     fun choosingAModeReturnsToTheApp() {
         openFirstFavourite()
-        assertEquals("D-pad", HomeOverlay.pad?.current?.name)
+        assertEquals("D-pad", HomeDash.pad?.current?.name)
         press(KEYCODE_HOME)
         press(KEYCODE_DPAD_LEFT)
         awaitPlace("the modes") { it == Place.Start(Section.BUTTONS) }
         press(KEYCODE_DPAD_CENTER)
         awaitApp(APP)
-        home.waitFor("Navigation mode") { HomeOverlay.pad?.current?.name == "Navigation" }
+        home.waitFor("Navigation mode") { HomeDash.pad?.current?.name == "Navigation" }
         Modes.next(home.context, APP)
-        assertEquals("D-pad", HomeOverlay.pad?.current?.name)
+        assertEquals("D-pad", HomeDash.pad?.current?.name)
     }
 
     /** By the switchgear, a button beside the pad. */
     @Test
-    fun aMappedVolumeButtonWorksInAnAppAndTheOverlayAndRepeats() {
+    fun aMappedVolumeButtonWorksInAnAppAndTheDashAndRepeats() {
         // Android 14 withholds focus from an app opened during home's animation.
         Thread.sleep(SETTLE_MS)
         openFirstFavourite()
@@ -207,11 +207,11 @@ class OverlayTest {
             awaitVolume("steps up while held") { it >= 5 }
             switchgear(false)
             press(KEYCODE_HOME)
-            awaitPlace("the overlay") { it != null }
+            awaitPlace("the dash") { it != null }
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, 1, 0)
             awaitVolume("quiet") { it == 1 }
             tapTwice()
-            awaitVolume("a step up in the overlay") { it >= 2 }
+            awaitVolume("a step up in the dash") { it >= 2 }
         } finally {
             switchgear(false)
             Mappings.delete(context, mapping)
@@ -226,14 +226,14 @@ class OverlayTest {
         key(KEYCODE_DPAD_DOWN, true)
         val seen = mutableSetOf<Place>()
         home.waitFor("a few apps", 5_000) {
-            HomeOverlay.place?.let(seen::add)
+            HomeDash.place?.let(seen::add)
             seen.size > 2
         }
         key(KEYCODE_DPAD_DOWN, false)
         Thread.sleep(SETTLE_MS)
-        val rested = HomeOverlay.place
+        val rested = HomeDash.place
         Thread.sleep(SETTLE_MS)
-        assertEquals("still moving", rested, HomeOverlay.place)
+        assertEquals("still moving", rested, HomeDash.place)
     }
 
     @Test
@@ -242,7 +242,7 @@ class OverlayTest {
         home.reconnect()
         awaitApp(APP)
         Thread.sleep(SETTLE_MS)
-        assertFalse("the overlay opened over it", HomeOverlay.isOpen)
+        assertFalse("the dash opened over it", HomeDash.isOpen)
     }
 
     private companion object {

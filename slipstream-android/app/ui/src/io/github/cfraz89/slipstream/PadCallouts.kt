@@ -39,7 +39,7 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** What a button does, and [more] for its other presses, e.g. "Hold: Overlay". */
+/** What a button does, and [more] for its other presses, e.g. "Hold: Dash". */
 data class PadLabel(val text: String, val more: List<String> = emptyList())
 
 /** [line] joins a button to its label, and [overPad] is that line where it crosses the pad. */
@@ -176,12 +176,12 @@ private fun DrawScope.leader(plan: CalloutPlan, callout: Callout, color: Color) 
     drawLine(color, bend, Offset(plan.end(callout), bend.y), LINE.toPx(), StrokeCap.Round)
 }
 
-private fun DrawScope.dot(at: Offset, look: CalloutLook) {
+internal fun DrawScope.dot(at: Offset, look: CalloutLook) {
     drawCircle(look.pad.body, DOT.toPx() + LINE.toPx(), at)
     drawCircle(look.dot, DOT.toPx(), at)
 }
 
-private val LINE = 1.5.dp
+internal val LINE = 1.5.dp
 private val DOT = 4.dp
 
 @Composable
@@ -203,7 +203,7 @@ private fun CalloutLabel(place: PadPlace, part: Part, label: PadLabel, lit: Bool
 }
 
 @Composable
-private fun More(side: Callout.Side, label: PadLabel, look: CalloutLook) {
+internal fun More(side: Callout.Side, label: PadLabel, look: CalloutLook) {
     // Read out with the label.
     Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = if (side == Callout.Side.RIGHT) Alignment.End else Alignment.Start) {
         for (text in label.more) Text(text, style = look.more, maxLines = 1, overflow = TextOverflow.Ellipsis)

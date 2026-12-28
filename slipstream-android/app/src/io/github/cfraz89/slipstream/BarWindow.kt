@@ -78,8 +78,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import io.github.cfraz89.slipstream.launcher.HomeActivity
 import io.github.cfraz89.slipstream.launcher.HomeBars
-import io.github.cfraz89.slipstream.launcher.HomeOverlay
-import io.github.cfraz89.slipstream.launcher.OverlayPad
+import io.github.cfraz89.slipstream.launcher.HomeDash
+import io.github.cfraz89.slipstream.launcher.DashPad
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -97,7 +97,7 @@ object BarWindow {
     /** Along the bar, per button. */
     private const val BUTTON = 1.3f
     private const val GLYPH = 0.65f
-    /** The overlay's button, as large as the taskbar's icons. */
+    /** The dash's button, as large as the taskbar's icons. */
     private const val MARK = 0.92f
     /** Behind a button whose panel is open. */
     private const val ON = 0xff3a3f4a
@@ -161,7 +161,7 @@ object BarWindow {
             ) { collapsed -> shown.Panel(it, collapsed) }
         }
         val dock = HomeBars.Dock(Navbar.side(context, layout), tint, panels[Navbar.Kind.NAVBAR])
-        val bars = HomeBars.Bars(id, insets, panels.values.toList(), dock, view, overlayTop = layout.status?.thickness ?: 0)
+        val bars = HomeBars.Bars(id, insets, panels.values.toList(), dock, view, dashTop = layout.status?.thickness ?: 0)
         main.post { HomeBars.current = bars }
         Shell.setApps(apps, ComponentName(context, HomeActivity::class.java), yields = collapses)
         val swipe = if (!collapses) null else {
@@ -267,8 +267,8 @@ object BarWindow {
         private val grip = GripReveal(scope)
         private val looks = Navbar.Kind.entries.associateWith { kind ->
             derivedStateOf {
-                val seen = Overlay.seen
-                NavbarLook.of(kind, !preview && seen.covered, seen.immersive, grips, grip.visible, Overlay.isOpen)
+                val seen = Dash.seen
+                NavbarLook.of(kind, !preview && seen.covered, seen.immersive, grips, grip.visible, Dash.isOpen)
             }
         }
 
@@ -280,7 +280,7 @@ object BarWindow {
         init {
             scope.launch { refreshStatus() }
             if (!preview) scope.launch {
-                snapshotFlow { Triple(Overlay.favourites, Overlay.seen.recent, state.capacity) }.collect { (favourites, recent, capacity) ->
+                snapshotFlow { Triple(Dash.favourites, Dash.seen.recent, state.capacity) }.collect { (favourites, recent, capacity) ->
                     state.apps = Taskbar.arrange(state.apps, favourites, recent, capacity)
                 }
             }
@@ -369,7 +369,7 @@ object BarWindow {
             if (preview) return
             thread(name = "slipstream-bar") {
                 action()
-                Overlay.refreshSoon(settings)
+                Dash.refreshSoon(settings)
             }
             // Use of a revealed bar keeps it up.
             if (grip.visible) reveal()
@@ -419,10 +419,10 @@ object BarWindow {
 
         val temperature get() = state.status?.temperature
 
-        private val previewPad: OverlayPad? by lazy { Mappings.active(settings).let { Overlay.pad(settings, it, it.modes.first()) } }
+        private val previewPad: DashPad? by lazy { Mappings.active(settings).let { Dash.pad(settings, it, it.modes.first()) } }
 
         /** The device's, if it has a choice of modes. */
-        val pad: OverlayPad? get() = (if (preview) previewPad else HomeOverlay.pad)?.takeIf { it.modes.size > 1 }
+        val pad: DashPad? get() = (if (preview) previewPad else HomeDash.pad)?.takeIf { it.modes.size > 1 }
 
         /** One module as the bar draws it; a flexible one fills [modifier]. */
         @Composable
@@ -435,15 +435,15 @@ object BarWindow {
             when (part) {
                 Navbar.Part.BUTTONS -> {
                     val buttons: @Composable () -> Unit = {
-                        Button(bar, h, { Overlay.back(settings) }) { Glyph(h, R.drawable.ic_sl_nav_back, "Back") }
-                        Button(bar, h, { Overlay.toggle(settings) }, on = !preview && Overlay.isOpen) {
-                            Icon(painterResource(R.drawable.ic_sl_app), "Overlay", Modifier.size((h * MARK).dp()), tint = Color.Unspecified)
+                        Button(bar, h, { Dash.back(settings) }) { Glyph(h, R.drawable.ic_sl_nav_back, "Back") }
+                        Button(bar, h, { Dash.toggle(settings) }, on = !preview && Dash.isOpen) {
+                            Icon(painterResource(R.drawable.ic_sl_app), "Dash", Modifier.size((h * MARK).dp()), tint = Color.Unspecified)
                         }
                     }
                     if (stacked) Column(modifier) { buttons() } else Row(modifier.fillMaxHeight()) { buttons() }
                 }
                 Navbar.Part.MODE -> pad?.let { pad ->
-                    Button(bar, h, { Modes.next(settings, Overlay.front) }, modifier) {
+                    Button(bar, h, { Modes.next(settings, Dash.front) }, modifier) {
                         val ink = Color(Navbar.FOREGROUND)
                         PadPicture(
                             pad.illustration, pad.current.labels.keys, pad.current.moves,
@@ -555,7 +555,7 @@ object BarWindow {
                     .background(Color(Taskbar.PILL), RoundedCornerShape(50))
                 val cells: @Composable () -> Unit = {
                     for (entry in apps) {
-                        Cell(bar, pitch, across, !preview && Taskbar.appOf(entry) == Overlay.front, { DeviceDisplay.switchTo(settings, entry) }) { size ->
+                        Cell(bar, pitch, across, !preview && Taskbar.appOf(entry) == Dash.front, { DeviceDisplay.switchTo(settings, entry) }) { size ->
                             DrawableImage(Taskbar.icon(settings, entry), Modifier.size(size).placed(bar, entry))
                         }
                     }

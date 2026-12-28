@@ -37,6 +37,18 @@ class IllustrationTest {
     }
 
     @Test
+    fun keysGoInPairsWithTheTrackKeysTogether() {
+        fun rows(vararg inputs: Input) =
+            keyRows(inputs.map { SideKey(it.title, it.mark, PadLabel(""), false, null) }).map { row -> row.map { it.title } }
+        assertEquals(
+            listOf(listOf("Back", "Home"), listOf("Voice"), listOf("Previous track", "Next track")),
+            rows(Input.BACK, Input.HOME, Input.VOICE, Input.PREVIOUS_TRACK, Input.NEXT_TRACK),
+        )
+        assertEquals(listOf(listOf("Back"), listOf("Next track")), rows(Input.BACK, Input.NEXT_TRACK))
+        assertEquals(emptyList<List<String>>(), rows())
+    }
+
+    @Test
     fun aDialTurnsTheWayItsPlaceSays() {
         val (right, left) = listOf(PadPlace.RIGHT, PadPlace.LEFT).map { Illustration.Dial.parts.getValue(it).effect as PressEffect.Turn }
         assertTrue(right.degrees > 0)

@@ -2,7 +2,7 @@ package io.github.cfraz89.slipstream.launcher
 
 import io.github.cfraz89.slipstream.ui.R as UiR
 
-/** The overlay's menus, in order, and round again. */
+/** The dash's menus, in order, and round again. */
 enum class Section(val title: Int, val icon: Int) {
     SHORTCUTS(R.string.shortcuts, UiR.drawable.ic_sl_shortcuts),
     ALL_APPS(R.string.all_apps, UiR.drawable.ic_sl_apps),
@@ -12,8 +12,8 @@ enum class Section(val title: Int, val icon: Int) {
     BUTTONS(R.string.buttons, UiR.drawable.ic_sl_remote),
 }
 
-/** What a press on the device does in the overlay. */
-enum class OverlayKey { UP, DOWN, IN, OUT, NEXT_MENU, PREVIOUS_MENU }
+/** What a press on the device does in the dash. */
+enum class DashKey { UP, DOWN, IN, OUT, NEXT_MENU, PREVIOUS_MENU }
 
 /** The player's controls, stacked as the keys that work them are. */
 object MediaKeys {
@@ -21,11 +21,11 @@ object MediaKeys {
     const val TOGGLE = ":toggle"
     const val NEXT = ":next"
 
-    fun of(key: OverlayKey) = when (key) {
-        OverlayKey.UP -> PREVIOUS
-        OverlayKey.IN -> TOGGLE
-        OverlayKey.DOWN -> NEXT
-        OverlayKey.OUT, OverlayKey.NEXT_MENU, OverlayKey.PREVIOUS_MENU -> null
+    fun of(key: DashKey) = when (key) {
+        DashKey.UP -> PREVIOUS
+        DashKey.IN -> TOGGLE
+        DashKey.DOWN -> NEXT
+        DashKey.OUT, DashKey.NEXT_MENU, DashKey.PREVIOUS_MENU -> null
     }
 }
 
@@ -33,28 +33,28 @@ object MediaKeys {
 sealed interface Place {
     val section: Section
 
-    /** Where [section] starts, until moved from: see [OverlayKeys.indexOf]. */
+    /** Where [section] starts, until moved from: see [DashKeys.indexOf]. */
     data class Start(override val section: Section) : Place
 
     /** [index] stands in once [key] has gone. */
     data class OnItem(override val section: Section, val key: String, val index: Int) : Place
 }
 
-sealed interface OverlayState {
+sealed interface DashState {
     /** [since] in uptime ms. */
-    data class Closed(val since: Long) : OverlayState
+    data class Closed(val since: Long) : DashState
 
-    data class Open(val place: Place = Place.Start(Section.entries.first())) : OverlayState
+    data class Open(val place: Place = Place.Start(Section.entries.first())) : DashState
 }
 
-/** [closes]: running it closes the overlay; else the highlight goes to the item named [then]. */
+/** [closes]: running it closes the dash; else the highlight goes to the item named [then]. */
 data class ItemKey(val name: String, val closes: Boolean = true, val then: String = name)
 
 /** Runs [key] of [section]. */
-data class OverlayChoice(val section: Section, val key: String)
+data class DashChoice(val section: Section, val key: String)
 
 /** The keys each section shows; [starts] has the one it starts on, if not its first. */
-class OverlayKeys(private val items: Map<Section, List<ItemKey>>, private val starts: Map<Section, String> = emptyMap()) {
+class DashKeys(private val items: Map<Section, List<ItemKey>>, private val starts: Map<Section, String> = emptyMap()) {
     fun of(section: Section) = items[section].orEmpty()
 
     /** The section [by] places after [section]. */
@@ -77,32 +77,32 @@ class OverlayKeys(private val items: Map<Section, List<ItemKey>>, private val st
     }
 }
 
-data class OverlayOutcome(val state: OverlayState, val choice: OverlayChoice? = null)
+data class DashOutcome(val state: DashState, val choice: DashChoice? = null)
 
-/** The overlay's keys, as a pure function of what it shows. */
-object OverlayNavigation {
+/** The dash's keys, as a pure function of what it shows. */
+object DashNavigation {
     /** For an app being opened to come up. */
     const val SETTLE_MS = 4_000L
 
-    /** [covered]: an app is behind the overlay, so it can close. */
-    fun press(open: OverlayState.Open, key: OverlayKey, keys: OverlayKeys, covered: Boolean, now: Long): OverlayOutcome {
+    /** [covered]: an app is behind the dash, so it can close. */
+    fun press(open: DashState.Open, key: DashKey, keys: DashKeys, covered: Boolean, now: Long): DashOutcome {
         val section = open.place.section
         val all = keys.of(section)
         if (section == Section.MEDIA) MediaKeys.of(key)?.let { control ->
-            return OverlayOutcome(open, OverlayChoice(section, control).takeIf { all.any { it.name == control } })
+            return DashOutcome(open, DashChoice(section, control).takeIf { all.any { it.name == control } })
         }
         val index = keys.indexOf(open.place)
-        fun item(at: Int) = OverlayState.Open(Place.OnItem(section, all[at].name, at))
-        fun menu(by: Int) = OverlayOutcome(OverlayState.Open(Place.Start(keys.after(section, by))))
+        fun item(at: Int) = DashState.Open(Place.OnItem(section, all[at].name, at))
+        fun menu(by: Int) = DashOutcome(DashState.Open(Place.Start(keys.after(section, by))))
         return when (key) {
-            OverlayKey.NEXT_MENU -> if (covered && keys.isLast(section)) OverlayOutcome(OverlayState.Closed(now)) else menu(1)
-            OverlayKey.PREVIOUS_MENU -> menu(-1)
-            OverlayKey.OUT -> OverlayOutcome(if (covered) OverlayState.Closed(now) else open)
-            OverlayKey.UP -> OverlayOutcome(if (index == null) open else item((index - 1).mod(all.size)))
-            OverlayKey.DOWN -> OverlayOutcome(if (index == null) open else item((index + 1).mod(all.size)))
-            OverlayKey.IN -> if (index == null) OverlayOutcome(open) else OverlayOutcome(
-                if (all[index].closes) OverlayState.Closed(now) else OverlayState.Open(after(section, all, index)),
-                OverlayChoice(section, all[index].name),
+            DashKey.NEXT_MENU -> if (covered && keys.isLast(section)) DashOutcome(DashState.Closed(now)) else menu(1)
+            DashKey.PREVIOUS_MENU -> menu(-1)
+            DashKey.OUT -> DashOutcome(if (covered) DashState.Closed(now) else open)
+            DashKey.UP -> DashOutcome(if (index == null) open else item((index - 1).mod(all.size)))
+            DashKey.DOWN -> DashOutcome(if (index == null) open else item((index + 1).mod(all.size)))
+            DashKey.IN -> if (index == null) DashOutcome(open) else DashOutcome(
+                if (all[index].closes) DashState.Closed(now) else DashState.Open(after(section, all, index)),
+                DashChoice(section, all[index].name),
             )
         }
     }
@@ -113,10 +113,10 @@ object OverlayNavigation {
         return Place.OnItem(section, then, all.indexOfFirst { it.name == then }.takeIf { it >= 0 } ?: index)
     }
 
-    /** As an app comes up ([covered], and [was] not) the overlay gives way; with none, it returns. */
-    fun settle(state: OverlayState, was: Boolean, covered: Boolean, now: Long): OverlayState = when (state) {
-        is OverlayState.Open -> if (covered && !was) OverlayState.Closed(now) else state
-        is OverlayState.Closed -> if (!covered && now - state.since >= SETTLE_MS) OverlayState.Open() else state
+    /** As an app comes up ([covered], and [was] not) the dash gives way; with none, it returns. */
+    fun settle(state: DashState, was: Boolean, covered: Boolean, now: Long): DashState = when (state) {
+        is DashState.Open -> if (covered && !was) DashState.Closed(now) else state
+        is DashState.Closed -> if (!covered && now - state.since >= SETTLE_MS) DashState.Open() else state
     }
 }
 
