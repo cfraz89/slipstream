@@ -39,9 +39,15 @@ interface IDisplayService {
 
     /**
      * Switch the phone's WiFi over to {@code ssid}, with switching away locked while connected;
-     * a PrimaryJoin's name.
+     * a PrimaryJoin's name. {@code token} names this join to the calls below. Blocks.
      */
-    String joinPrimary(String ssid, String passphrase) = 10;
+    String joinPrimary(String ssid, String passphrase, long token) = 63;
+
+    /** Asks Android for the network again, unless it was only just asked. */
+    void hurryPrimary(long token) = 64;
+
+    /** Ends the join and switches the phone back. */
+    void abandonPrimary(long token) = 65;
 
     /** Forget {@code ssid} (if not null) and unlock switching, so the phone goes back. */
     void leavePrimary(String ssid) = 11;

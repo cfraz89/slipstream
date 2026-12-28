@@ -191,6 +191,15 @@ The process restart check does not exercise a phone reboot.
 - [x] The phone's Wi-Fi switches over to the device's. Where Android won't let the shell do that, as
   on 13 and 14, Slipstream joins alongside the phone's network and Android asks to approve it.
   [PrimaryJoinTest], [AccessoryWifiTest]
+- [x] A device's Wi-Fi details are saved once the phone has switched over to it, out of backups, logs
+  and reports. Disabling the device or failing to join forgets them. [SavedWifiTest]
+- [x] The phone switches to a device's saved Wi-Fi as soon as Bluetooth links, and the session carries
+  on with that if the device sends the same details. If they differ, it joins what the device sent.
+  It never turns Wi-Fi on for this, nor asks to approve it. [AccessoryWifiTest]
+- [ ] **Link without a session** If no session starts within 20 s of linking, or 6 s of unlinking, the
+  phone goes back to its Wi-Fi, and that device isn't joined early again until it has streamed.
+- [ ] **Bluetooth beside the early join** The device dials in, or takes our dial, no later than without
+  saved details.
 - [ ] **Android 13 or 14 phone and device** The approval shows on the first connection only, and
   video holds up with both networks connected.
 - [x] Available emulator encoders produce frames and exercise format fallback. [EncoderTest]
@@ -241,6 +250,7 @@ The process restart check does not exercise a phone reboot.
 [PairingTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PairingTest.kt
 [PhoneRemoteTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PhoneRemoteTest.kt
 [AccessoryWifiTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/AccessoryWifiTest.kt
+[SavedWifiTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SavedWifiTest.kt
 [PrimaryJoinTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PrimaryJoinTest.kt
 [PressesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PressesTest.kt
 [RefreshedTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/RefreshedTest.kt
