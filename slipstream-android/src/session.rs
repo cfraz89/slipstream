@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -89,7 +89,7 @@ struct FrameSink {
     tx: mpsc::Sender<EncodedFrame>,
     codec: VideoCodec,
     /// Set by a keyframe request: the next keyframe carries the parameter sets.
-    answer_with_config: Arc<AtomicBool>,
+    answer_with_config: watch::Sender<bool>,
     /// The encoder's last parameter sets, for a keyframe that arrives without its own.
     parameter_sets: Vec<u8>,
 }
@@ -244,7 +244,7 @@ impl SessionCtl {
             }
             let config = (keyframe
                 && !sink.parameter_sets.is_empty()
-                && sink.answer_with_config.swap(false, Ordering::Relaxed))
+                && sink.answer_with_config.send_if_modified(std::mem::take))
             .then(|| AvccConfig {
                 nal_size_len: NAL_SIZE_LEN,
                 sps_pps: sink.parameter_sets.clone(),
@@ -268,9 +268,8 @@ impl SessionCtl {
 const AIRPLAY_CONNECT_ATTEMPTS: usize = 4;
 const AIRPLAY_CONNECT_DELAY: Duration = Duration::from_millis(500);
 
-/// How long a keyframe request waits for its answer before the next is passed on: up to 1 s.
-const KEYFRAME_ANSWER_POLL: Duration = Duration::from_millis(10);
-const KEYFRAME_ANSWER_POLLS: usize = 100;
+/// How long a keyframe request waits for its answer before the next is passed on.
+const KEYFRAME_ANSWER_WAIT: Duration = Duration::from_secs(1);
 
 /// How long to wait for the accessory's invite before giving up on it.
 const INVITE_WAIT: Duration = Duration::from_secs(15);
@@ -469,7 +468,7 @@ pub async fn run(
     let (keyframe_tx, mut keyframe_rx) = mpsc::channel::<()>(1);
     let (touch_tx, mut touch_rx) = mpsc::channel::<TouchEvent>(64);
     let (key_tx, mut key_rx) = mpsc::channel::<libslipstream::hid::KeyEvent>(64);
-    let answer_with_config = Arc::new(AtomicBool::new(true));
+    let answer_with_config = watch::Sender::new(true);
     *ctl.video.lock().unwrap() = Some(FrameSink {
         tx: video_tx,
         codec,
@@ -482,16 +481,13 @@ pub async fn run(
         let platform = platform.clone();
         async move {
             while keyframe_rx.recv().await.is_some() {
-                answer_with_config.store(true, Ordering::Relaxed);
+                answer_with_config.send_replace(true);
                 platform.request_keyframe();
                 // MediaCodec folds requests close together into one keyframe, and a device that
                 // asked twice waits for two; so the next request waits for this one's answer.
-                for _ in 0..KEYFRAME_ANSWER_POLLS {
-                    if !answer_with_config.load(Ordering::Relaxed) {
-                        break;
-                    }
-                    tokio::time::sleep(KEYFRAME_ANSWER_POLL).await;
-                }
+                let mut wanted = answer_with_config.subscribe();
+                let answered = wanted.wait_for(|wanted| !wanted);
+                let _ = tokio::time::timeout(KEYFRAME_ANSWER_WAIT, answered).await;
             }
         }
     }));
@@ -556,9 +552,9 @@ mod tests {
     ];
     const BARE_KEYFRAME: &[u8] = &[0, 0, 0, 1, 0x26, 0x01, 0xaf];
 
-    fn ctl_with_sink() -> (SessionCtl, mpsc::Receiver<EncodedFrame>, Arc<AtomicBool>) {
+    fn ctl_with_sink() -> (SessionCtl, mpsc::Receiver<EncodedFrame>, watch::Sender<bool>) {
         let (tx, rx) = mpsc::channel(8);
-        let answer = Arc::new(AtomicBool::new(true));
+        let answer = watch::Sender::new(true);
         let ctl = SessionCtl::default();
         *ctl.video.lock().unwrap() = Some(FrameSink {
             tx,
@@ -628,8 +624,10 @@ mod tests {
         assert!(rx.try_recv().unwrap().config.is_some());
         ctl.push_frame(KEYFRAME, true, false);
         assert!(rx.try_recv().unwrap().config.is_none());
-        answer.store(true, Ordering::Relaxed);
+        answer.send_replace(true);
+        let answered = answer.subscribe();
         ctl.push_frame(KEYFRAME, true, false);
         assert!(rx.try_recv().unwrap().config.is_some());
+        assert!(answered.has_changed().unwrap(), "the next request waits on this");
     }
 }

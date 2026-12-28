@@ -28,6 +28,9 @@ a disposable Google APIs image and reinstall Slipstream.
 - [x] Home, the notification and the tile only say Ready to connect while both Bluetooth services
   are up. Until then they say it's starting, or list the setup issue in the way.
   [HomeStateTest], [NoticeTest]
+- [x] Setup is checked as Bluetooth, permissions, developer settings, the network, the server or
+  Android Auto change. With nothing to set up there are no other checks; a fix Android doesn't
+  announce is looked for every few seconds while it's needed. [SetupWatchTest], [SetupIssueTest]
 - [x] Failing to start, stopping by itself or failing to register with Bluetooth for 10 s is an
   error, not a setup issue: a card on home with the reason, Retry and Report issue, an alerting
   notification, and Error on the tile. A failed connection uses the same card. [ListeningTest],
@@ -144,6 +147,8 @@ The process restart check does not exercise a phone reboot.
   it awake. [PhoneRemoteTest]
 - [x] Loading, failure and a loaded value are distinct. A pending setup check shows as loading.
   Stale results cannot overwrite a newer request. [HomeStateTest], [LoadableTest], [RefreshedTest]
+- [x] A keyboard still up from the app before doesn't move or squeeze the remote. [RemoteScreenTest]
+- [x] The remote and a preview follow which app is on the device's display. [TopAppTest]
 - [x] Updates report download progress, ignore duplicate requests and return to idle after
   failure or installation. [UpdatesInstallTest]
 - [ ] **Phone and device** Check system navigation stops growing at its maximum size and
@@ -157,6 +162,7 @@ The process restart check does not exercise a phone reboot.
 
 - [x] The waiting card offers every nearby disabled or unpaired device. Disabled devices have
   distinct notification identities and connect actions. [NearbyDevicesTest], [DeviceNoticeTest]
+- [x] Slipstream scans only while its screen is open. [ListeningServiceTest]
 - [x] A scan only asks for services of nearby devices that could be a CarPlay device, by class and
   name. Phones, computers, toys and nameless unclassified devices are left alone. [ServiceProbeTest]
 - [x] Block wireless Android Auto is off by default. With it on, Android Auto can't use Bluetooth while
@@ -292,6 +298,9 @@ The process restart check does not exercise a phone reboot.
 [RemoteScreenTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/RemoteScreenTest.kt
 [ServerTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ServerTest.kt
 [SetupTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupTest.kt
+[SetupIssueTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SetupIssueTest.kt
+[SetupWatchTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupWatchTest.kt
+[TopAppTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/TopAppTest.kt
 [TaskbarTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/TaskbarTest.kt
 [DeviceNoticeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeviceNoticeTest.kt
 [UpdatesInstallTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/UpdatesInstallTest.kt

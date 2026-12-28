@@ -22,13 +22,16 @@ import android.os.Parcelable
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.cfraz89.slipstream.aa.AndroidAuto
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /** iAP listeners, CarPlay device discovery and dialling. */
 class Bluetooth(
@@ -37,6 +40,8 @@ class Bluetooth(
     /** The device opened an iAP channel. */
     private val onOpened: (BluetoothSocket) -> Unit,
     private val onSpoken: (IapChannel) -> Unit,
+    /** Links, bonds, services, the adapter or Android Auto changed. */
+    private val onChanged: () -> Unit,
 ) {
     companion object {
         private const val TAG = "slipstream"
@@ -54,7 +59,6 @@ class Bluetooth(
 
         /** The last device to link, kept across restarts. */
         fun lastDevice(context: Context): String? = Profiles.global(context).getString(LAST_DEVICE, null)
-        private const val RELISTEN_OFF_MS = 100L
         const val DISCOVERY_INTERVAL_MS = 15000L
         private const val PROBE_WAIT_MS = 10000L
         private const val PROBE_RETRY_MS = 60000L
@@ -66,11 +70,12 @@ class Bluetooth(
          * Scans only while a screen offers pairing; scanning costs battery and interrupts BT audio.
          * Counted, as a recreated remote starts before the old one stops.
          */
-        private val remotesShown = AtomicInteger()
-        val scanWanted get() = remotesShown.get() > 0
+        private var remotesShown by shared { mutableIntStateOf(0) }
+        val scanWanted get() = remotesShown > 0
 
+        @Synchronized
         fun remoteShown(shown: Boolean) {
-            if (shown) remotesShown.incrementAndGet() else remotesShown.updateAndGet { maxOf(0, it - 1) }
+            remotesShown = if (shown) remotesShown + 1 else maxOf(0, remotesShown - 1)
         }
 
         /** A linked disabled Android Auto device, left to Android Auto with our CarPlay records withdrawn. */
@@ -96,6 +101,10 @@ class Bluetooth(
 
         private val CAR_CONNECTION = Uri.parse("content://androidx.car.app.connection")
         private const val CAR_CONNECTION_PROJECTION = 2
+        /** The Car App Library's, for [CAR_CONNECTION]. */
+        private const val CAR_CONNECTION_UPDATED = "androidx.car.app.connection.action.CAR_CONNECTION_UPDATED"
+        /** Without a change in themselves. */
+        private val PASSING = setOf(BluetoothDevice.ACTION_FOUND, BluetoothDevice.ACTION_PAIRING_REQUEST)
 
         fun hostsIap(uuids: Array<out Parcelable>?): Boolean =
             uuids?.any { it is ParcelUuid && it.uuid == IAP_ACCESSORY } == true
@@ -148,7 +157,14 @@ class Bluetooth(
     private val links = ConcurrentHashMap.newKeySet<String>()
     /** When a scan last found a CarPlay device that isn't disabled. */
     @Volatile private var sightedAt = 0L
+    private val listenLock = ReentrantLock()
+    /** Signalled as [running], [recordUp] or the adapter's state changes. */
+    private val listenChanged = listenLock.newCondition()
     @Volatile private var recordUp = true
+        set(value) {
+            field = value
+            wakeListeners()
+        }
     /** The hold survives restarts. */
     private val holds = HoldStore(context.getSharedPreferences("pause", Context.MODE_PRIVATE))
     /** The paused device that last unlinked. */
@@ -170,11 +186,17 @@ class Bluetooth(
         Listening.set(context, Listening.of(listening.values))
     }
 
-    /** Only while no other device, linked or found, isn't disabled. */
-    private fun pauseFor(): BluetoothDevice? {
-        if (SystemClock.elapsedRealtime() - sightedAt < SIGHTING_MS) return null
-        val now = System.currentTimeMillis()
-        held?.let { val next = it.next(now, projecting, HOLD_MS); if (next != it) hold(next) }
+    private fun sightingLeft() = sightedAt + SIGHTING_MS - SystemClock.elapsedRealtime()
+
+    /** How long until [refreshRecord] is due with nothing else changing. */
+    fun refreshIn(): Long? =
+        sightingLeft().takeIf { it > 0 } ?: held?.takeUnless { projecting }?.let { it.until - System.currentTimeMillis() }
+
+    /** Only while no other device, linked or found, isn't disabled. [projected] until now. */
+    private fun pauseFor(projected: Boolean): BluetoothDevice? {
+        if (projected) held?.let { hold(it.next(System.currentTimeMillis(), true, HOLD_MS)) }
+        if (sightingLeft() > 0) return null
+        held?.let { val next = it.next(System.currentTimeMillis(), projecting, HOLD_MS); if (next != it) hold(next) }
         if (BlockAndroidAutoSwitch.blocking(context)) return null
         val candidates = pausable(links.toList(), held?.address) { Devices.disabled(context, it) }
         return candidates.map(adapter::getRemoteDevice).firstOrNull {
@@ -208,9 +230,10 @@ class Bluetooth(
     fun refreshRecord() {
         val now = nativeAndroidAuto()
         if (now != projecting) Log.i(TAG, "Android Auto ${if (now) "projecting" else "stopped"}; linked $links")
+        val projected = projecting && !now
         projecting = now
         if (projecting) links.forEach { Devices.sawAndroidAuto(context, it, "projected") }
-        val device = pauseFor()
+        val device = pauseFor(projected)
         if (device?.address != pausedFor?.address) pausedFor = device
         val onAndroidAuto = device != null && projecting
         if (onAndroidAuto != pausedOnAndroidAuto) pausedOnAndroidAuto = onAndroidAuto
@@ -232,6 +255,8 @@ class Bluetooth(
         running = true
         setLinked(null)
         val filter = IntentFilter().apply {
+            addAction(CAR_CONNECTION_UPDATED)
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             addAction(BluetoothDevice.ACTION_PAIRING_REQUEST)
             addAction(BluetoothDevice.ACTION_FOUND)
             addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
@@ -244,7 +269,7 @@ class Bluetooth(
         context.registerReceiver(receiver, filter, null, handler, Context.RECEIVER_EXPORTED)
         // Listening means both are up.
         listOf(IAP_NAME, CARPLAY_NAME).forEach { listening(it, Loadable.Loading) }
-        // Listeners retry until the adapter is on.
+        // Listeners wait until the adapter is on.
         listen(IAP_DEVICE, IAP_NAME, onOpened)
         listen(CARPLAY_DEVICE, CARPLAY_NAME, ::closeQuietly)
         findConnectedDevice(BluetoothProfile.HEADSET)
@@ -269,7 +294,7 @@ class Bluetooth(
                             setLinked(device)
                         }
                     }
-                    refreshRecord()
+                    onChanged()
                 } catch (e: SecurityException) {
                     Log.w(TAG, "Can't list connected devices: ${e.message}")
                 }
@@ -318,6 +343,7 @@ class Bluetooth(
             }
         }
         servers.clear()
+        wakeListeners()
     }
 
     fun name(): String? = adapter.name
@@ -325,7 +351,20 @@ class Bluetooth(
     /** What apps get for the phone's address. */
     fun placeholderAddress(): String? = adapter.address
 
-    /** Re-registers whenever the adapter comes back. */
+    private val canListen get() = recordUp && adapter.isEnabled
+
+    private fun wakeListeners() = listenLock.withLock { listenChanged.signalAll() }
+
+    /** Waits until there's a record to register; false once stopped. */
+    private fun awaitListen(): Boolean = listenLock.withLock {
+        while (running && !canListen) listenChanged.await()
+        running
+    }
+
+    /**
+     * Re-registers as soon as the adapter comes back: the device relinks within a second, and won't
+     * dial in without our SDP record.
+     */
     private fun listen(uuid: UUID, name: String, onAccept: (BluetoothSocket) -> Unit) {
         val thread = Thread({
             /** Since when registering has failed with Bluetooth on. */
@@ -333,18 +372,15 @@ class Bluetooth(
             fun ended(e: Exception) {
                 if (recordUp) Log.w(TAG, "$name listener ended: ${e.message}")
                 val now = SystemClock.elapsedRealtime()
-                failingSince = if (recordUp && adapter.isEnabled) failingSince ?: now else null
+                failingSince = if (canListen) failingSince ?: now else null
                 listening(name, Listening.down(failingSince?.let { now - it }, e))
             }
-            while (running) {
-                if (!recordUp) {
-                    try {
-                        Thread.sleep(RELISTEN_OFF_MS)
-                    } catch (e: InterruptedException) {
-                        return@Thread
-                    }
-                    continue
+            while (true) {
+                if (!canListen) {
+                    failingSince = null
+                    listening(name, Loadable.Loading)
                 }
+                if (!awaitListen()) break
                 try {
                     adapter.listenUsingRfcommWithServiceRecord(name, uuid).use { server ->
                         servers.add(server)
@@ -362,13 +398,9 @@ class Bluetooth(
                 } catch (e: SecurityException) {
                     ended(e)
                 }
-                if (!recordUp) continue
-                try {
-                    // After a Bluetooth cycle the device relinks within a second and won't dial in
-                    // if our SDP record isn't back yet.
-                    Thread.sleep(if (adapter.isEnabled) RELISTEN_DELAY_MS else RELISTEN_OFF_MS)
-                } catch (e: InterruptedException) {
-                    return@Thread
+                // Nothing announces why registering failed with Bluetooth on.
+                listenLock.withLock {
+                    if (running && canListen) listenChanged.await(RELISTEN_DELAY_MS, TimeUnit.MILLISECONDS)
                 }
             }
         }, "slipstream-$name")
@@ -493,6 +525,7 @@ class Bluetooth(
         if (!Devices.disabled(context, device.address)) {
             sightedAt = SystemClock.elapsedRealtime()
             refreshRecord()
+            onChanged()
         }
         Log.i(TAG, "Found device ${device.address} (${device.name}); offering to pair")
         nearby(device, NearbyDevice.State.UNPAIRED)
@@ -627,6 +660,7 @@ class Bluetooth(
                 // Samsung's stack can reject a device it just reported.
                 Log.w(TAG, "Bluetooth ${intent.action} failed", e)
             }
+            if (intent.action !in PASSING) onChanged()
         }
 
         private fun handle(intent: Intent) {
@@ -655,6 +689,7 @@ class Bluetooth(
                     setLinked(device)
                     onDeviceLinked(device)
                 }
+                BluetoothAdapter.ACTION_STATE_CHANGED -> wakeListeners()
                 // Bonded on a link that came up while pairing.
                 BluetoothDevice.ACTION_BOND_STATE_CHANGED -> if (device != null &&
                     intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1) ==

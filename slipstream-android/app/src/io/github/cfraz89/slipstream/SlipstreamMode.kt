@@ -18,6 +18,7 @@ object SlipstreamMode {
         Log.i("slipstream", "Mode: ${if (on) "Slipstream" else "Android Auto"}, from $from")
         Profiles.prefs(context).edit().putString(PREF, if (on) SLIPSTREAM else ANDROID_AUTO).commit()
         BlockAndroidAutoSwitch.refresh(context)
+        SetupNews.changed()
         Session.current?.layoutChanged()
     }
 
