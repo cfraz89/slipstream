@@ -1488,3 +1488,8 @@ Not aimed at the deauth; all three are things that were making iteration harder.
   already-connected errors. **Power-cycle the head unit**; don't debug slipstream for this.
 - On the primary dev machine, `iwlwifi` needs `disable_11ax=1` (via `/etc/modprobe.d/`) or
   association with the accessory's AP is flaky. Check that first on any new dev machine.
+- An Android app can't listen on RFCOMM channel 1, where the Subaru (CAR-25b0) knocks as it links
+  (`PORT_ParNegInd: ... port not found, dlci=2`). AOSP keeps it for HFP and HSP: `BTA_TryAllocateSCN`
+  refuses channel 1 even when asked for by number, and `BTA_AllocateSCN` starts at 2 (`BTM_*` in
+  Android 13; read in 13, 15, 16 and main). So `listenUsingRfcommOn(1)` fails, for the shell too, and
+  that car has to be dialled. Whether it wants iAP there is unproven.
