@@ -440,7 +440,6 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             if (polls.isShutdown) return
             polls.execute {
                 val startedAt = SystemClock.uptimeMillis()
-                val on = SlipstreamMode.isListening(this@PhoneRemoteActivity)
                 val found = SetupActions.steps(this@PhoneRemoteActivity)
                 // The first list isn't settled until an automatic start has had its say.
                 val settled = !ServerStarter.starting
@@ -454,7 +453,8 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 val newer = if (preview) Loadable.Loaded(null) else Updates.available(this@PhoneRemoteActivity)
                 Log.d("slipstream", "Setup poll: ${found.map { steps -> steps.map { it.issue } }} in ${SystemClock.uptimeMillis() - startedAt}ms")
                 main.post {
-                    listening = on
+                    // The switch may flip during the poll.
+                    listening = SlipstreamMode.isListening(this@PhoneRemoteActivity)
                     setup = if (!settled && setup is Loadable.Loading) Loadable.Loading else setup.updatedBy(found)
                     update = update.updatedBy(newer)
                     listenedFor = devices
