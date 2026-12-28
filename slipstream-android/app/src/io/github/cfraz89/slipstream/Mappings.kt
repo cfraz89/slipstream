@@ -2,6 +2,7 @@ package io.github.cfraz89.slipstream
 
 import android.content.Context
 import android.util.Log
+import io.github.cfraz89.slipstream.launcher.Gesture
 import io.github.cfraz89.slipstream.launcher.PadPress
 import org.json.JSONArray
 import org.json.JSONObject
@@ -68,15 +69,16 @@ data class Controls(val layout: SwitchgearLayout, val modes: List<Mapping>) {
     /** The overlay's while in [mode], by place on the pad. */
     fun overlay(mode: Mapping): Mapping {
         val opensFromMiddle = layout.places[PadPlace.MIDDLE]?.let(mode::action) == Action.OVERLAY
+        val turns = layout.shape == PadShape.KNOB
         // What opens it goes round the menus; else left and right do, and it closes.
-        val cycles = opensFromMiddle || PadPlace.LEFT !in layout.places || PadPlace.RIGHT !in layout.places
+        val cycles = opensFromMiddle || turns || PadPlace.LEFT !in layout.places || PadPlace.RIGHT !in layout.places
         val opener = if (cycles) Action.OVERLAY else Action.BACK
         val places = layout.places.entries.associate { (place, input) ->
             input to when (place) {
                 PadPlace.UP -> Action.UP
                 PadPlace.DOWN -> Action.DOWN
-                PadPlace.LEFT -> if (cycles) Action.BACK else Action.LEFT
-                PadPlace.RIGHT -> if (cycles) Action.SELECT else Action.RIGHT
+                PadPlace.LEFT -> if (turns) Action.UP else if (cycles) Action.BACK else Action.LEFT
+                PadPlace.RIGHT -> if (turns) Action.DOWN else if (cycles) Action.SELECT else Action.RIGHT
                 PadPlace.MIDDLE -> if (opensFromMiddle) Action.OVERLAY else Action.SELECT
             }
         }
@@ -87,10 +89,19 @@ data class Controls(val layout: SwitchgearLayout, val modes: List<Mapping>) {
 
     /** What does [action] in [mapping], by a press, else a double press, else a hold; null if nothing does. */
     fun press(mapping: Mapping, action: Action): PadPress? {
-        fun of(inputs: Map<Input, Action>, title: (String) -> String) = layout.inputs.firstOrNull { inputs[it] == action }?.let { input ->
-            PadPress(title(layout.title(input)), layout.places.entries.firstOrNull { it.value == input }?.key)
+        fun of(inputs: Map<Input, Action>, gesture: Gesture) =
+            layout.inputs.firstOrNull { inputs[it] == action }?.let { PadPress(title(it, gesture), layout.place(it), gesture) }
+        return of(mapping.actions, Gesture.PRESS) ?: of(mapping.doublePress, Gesture.TWICE) ?: of(mapping.longPress, Gesture.HOLD)
+    }
+
+    private fun title(input: Input, gesture: Gesture): String {
+        val name = layout.title(input)
+        return when {
+            gesture == Gesture.PRESS -> name
+            gesture == Gesture.TWICE -> "$name twice"
+            layout.shape == PadShape.KNOB && layout.place(input) != null -> "$name and hold"
+            else -> "Hold ${name.lowercase()}"
         }
-        return of(mapping.actions) { it } ?: of(mapping.doublePress) { "$it twice" } ?: of(mapping.longPress) { "Hold ${it.lowercase()}" }
     }
 
     /** Those that move the selection in [mode]. */
@@ -233,7 +244,9 @@ object Mappings {
         val known = known(context, layout)
         val saved = readMap(context, PREF_MODES).optJSONArray(address.uppercase())
         val modes = saved?.let { ids -> (0 until ids.length()).mapNotNull { i -> known.firstOrNull { it.id == ids.optString(i) } } }
-        return Controls(layout, modes.orEmpty().distinctBy { it.id }.ifEmpty { layout.modes })
+        // Built-in ones alone may be another layout's.
+        val fits = modes.orEmpty().any { !it.builtIn || it in layout.modes }
+        return Controls(layout, if (fits) modes.orEmpty().distinctBy { it.id } else layout.modes)
     }
 
     private fun layout(context: Context, address: String) = buttons(context, address).layout ?: Layouts.any

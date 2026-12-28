@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -127,9 +128,8 @@ private fun AppRow(app: ItemLook.App, on: Boolean, row: Dp, modifier: Modifier, 
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         if (app.current) {
-            Text(stringResource(R.string.open), style = flatText((row.value * 0.22f).sp, color = look.content.copy(alpha = 0.8f)))
-            Spacer(Modifier.width(8.dp))
-            Box(Modifier.size(10.dp).background(look.content, CircleShape))
+            val open = stringResource(R.string.open)
+            Box(Modifier.size(10.dp).background(look.content, CircleShape).semantics { contentDescription = open })
         }
     }
 }
@@ -287,7 +287,7 @@ private fun ModeCard(look: ItemLook.Mode, on: Boolean, modifier: Modifier, onCli
         ) {
             Column {
                 Text(look.mode.name, style = flatText(28.sp, FontWeight.Bold, colors.content), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (look.current) Text(stringResource(R.string.mode_in_use), style = flatText(16.sp, color = colors.content.copy(alpha = 0.8f)))
+                if (look.current && pad.modes.size > 1) Text(stringResource(R.string.mode_in_use), style = flatText(16.sp, color = colors.content.copy(alpha = 0.8f)))
             }
         }
         if (look.mode.beside.isNotEmpty()) {

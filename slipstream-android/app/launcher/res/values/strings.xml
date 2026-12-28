@@ -36,7 +36,18 @@
     <!-- E.g. "Hold middle for the overlay". -->
     <string name="mode_opener">%1$s for the overlay</string>
 
+    <!-- Each beside a picture of its button. -->
+    <string name="hint_next">Next</string>
+    <string name="hint_previous">Previous</string>
+    <string name="hint_select">Select</string>
+    <string name="hint_play">Play or pause</string>
+    <string name="hint_next_menu">Next menu</string>
+    <string name="hint_previous_menu">Previous menu</string>
+    <string name="hint_twice">×2</string>
+    <string name="hint_hold">Hold</string>
+
     <string name="guide_move">Up and down to move</string>
+    <string name="guide_move_dial">Turn to move</string>
     <!-- These start with a press, e.g. "Middle" or "Hold middle". -->
     <string name="guide_next_menu">%1$s for the next menu</string>
     <string name="guide_go_in">%1$s to open</string>

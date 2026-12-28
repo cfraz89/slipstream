@@ -1,7 +1,7 @@
 package io.github.cfraz89.slipstream
 
 /**
- * How a bar sits against what's beside it. [flat]: square and opaque against an app. [collapsed]:
+ * How a bar sits over what's under it. [flat]: square, along the whole edge, over an app. [collapsed]:
  * down to its grip. [hidden]: under the overlay.
  */
 data class NavbarLook(val flat: Boolean, val collapsed: Boolean, val hidden: Boolean) {

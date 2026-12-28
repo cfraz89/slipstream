@@ -56,6 +56,8 @@ enum class PadPlace(val title: String) {
 internal sealed interface PadMark {
     data object Triangle : PadMark
     data object Chevron : PadMark
+    /** The way a dial goes, round it. */
+    data object Turn : PadMark
     data class Words(val text: String) : PadMark
     data object Voice : PadMark
 }
@@ -83,8 +85,15 @@ enum class PadShape(
     /** Arrows round a button. */
     RING(0.46f, 0.4f, 0.73f, ARROWS),
 
-    /** A dial that's turned, and pressed. */
-    KNOB(0.62f, 0.55f, 0.8f, ARROWS);
+    /** A dial: its left and right are turns, and its middle a press. */
+    KNOB(0.62f, 0.55f, 0.8f, mapOf(PadPlace.LEFT to PadMark.Turn, PadPlace.RIGHT to PadMark.Turn));
+
+    /** What a rider would call [place]. */
+    fun title(place: PadPlace) = when {
+        this != KNOB -> place.title
+        place == PadPlace.MIDDLE -> "Press"
+        else -> "Turn ${place.title.lowercase()}"
+    }
 
     internal val outline: Path by lazy {
         when (this) {
@@ -147,6 +156,19 @@ private val KEY_RIGHT = listOf(
 )
 
 private fun List<Offset>.mirrored(x: Int, y: Int) = map { Offset(it.x * x, it.y * y) }
+
+/** Clockwise [out] from the centre, over [sweep] degrees [from] one. */
+private fun turnArrow(out: Float, from: Float, sweep: Float, head: Float) = Path().apply {
+    addArc(Rect(Offset.Zero, out), from, sweep)
+    val end = (from + sweep) * PI / 180
+    val across = Offset(cos(end).toFloat(), sin(end).toFloat())
+    val back = Offset(across.y, -across.x) * head
+    val tip = across * out
+    val barbs = listOf(tip + back + across * head, tip + back - across * head)
+    moveTo(barbs[0].x, barbs[0].y)
+    lineTo(tip.x, tip.y)
+    lineTo(barbs[1].x, barbs[1].y)
+}
 
 private fun circle(radius: Float) = Path().apply { addOval(Rect(Offset.Zero, radius)) }
 
@@ -228,6 +250,23 @@ fun PadPicture(
     }
 }
 
+/** [place] of a pad alone, for beside text: lit on the pad, or the way a dial turns. */
+@Composable
+fun PlacePicture(shape: PadShape, places: Set<PadPlace>, place: PadPlace, colors: PadColors, modifier: Modifier = Modifier) {
+    if (shape == PadShape.KNOB && place != PadPlace.MIDDLE) {
+        val arrow = remember { turnArrow(0.62f, from = -270f, sweep = 270f, head = 0.27f) }
+        Canvas(modifier) { turn(arrow, place, size.minDimension / 2, colors.lit, 0.17f) }
+    } else {
+        PadPicture(shape, places, setOf(place), colors, modifier, marked = false)
+    }
+}
+
+/** [arrow] goes right, so it's mirrored for the left. */
+private fun DrawScope.turn(arrow: Path, place: PadPlace, radius: Float, color: Color, width: Float) = withTransform({
+    translate(center.x, center.y)
+    scale(if (place == PadPlace.LEFT) -radius else radius, radius, Offset.Zero)
+}) { drawPath(arrow, color, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+
 private fun DrawScope.mark(mark: PadMark, place: PadPlace, out: Float, radius: Float, color: Color, measurer: TextMeasurer) {
     val at = center + when (place) {
         PadPlace.UP -> Offset(0f, -out)
@@ -242,6 +281,7 @@ private fun DrawScope.mark(mark: PadMark, place: PadPlace, out: Float, radius: F
             val words = measurer.measure(mark.text, style, softWrap = false)
             drawText(words, color, at - Offset(words.size.width / 2f, words.size.height / 2f))
         }
+        PadMark.Turn -> turn(turnArrow(out / radius, from = -22f, sweep = 42f, head = 0.09f), place, radius, color, 0.05f)
         PadMark.Triangle, PadMark.Chevron -> withTransform({
             translate(at.x, at.y)
             rotate(90f * place.ordinal, Offset.Zero)

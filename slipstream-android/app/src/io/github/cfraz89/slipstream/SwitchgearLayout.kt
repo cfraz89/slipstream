@@ -15,7 +15,9 @@ data class SwitchgearLayout(
     val inputs get() = places.values + buttons
 
     /** What a rider would call [input]. */
-    fun title(input: Input) = places.entries.firstOrNull { it.value == input }?.key?.title ?: input.title
+    fun title(input: Input) = place(input)?.let(shape::title) ?: input.title
+
+    fun place(input: Input) = places.entries.firstOrNull { it.value == input }?.key
 }
 
 /** What's known of a device's buttons. */
@@ -94,26 +96,30 @@ object Layouts {
 
     val any = ring(Input.entries.toSet())
 
-    private fun ring(inputs: Set<Input>) = generic("ring", "D-pad", PadShape.RING, inputs)
+    /** Arrows round select. */
+    private fun ring(inputs: Set<Input>) = generic(
+        "ring", "D-pad", PadShape.RING, inputs,
+        mapOf(
+            PadPlace.UP to Input.UP, PadPlace.RIGHT to Input.RIGHT, PadPlace.DOWN to Input.DOWN,
+            PadPlace.LEFT to Input.LEFT, PadPlace.MIDDLE to Input.SELECT,
+        ),
+        listOf(Mappings.direct, Mappings.step),
+    )
 
     /** Some report a hold as a tap, so with no other button for the overlay, pressing twice opens it too. */
     private fun knob(inputs: Set<Input>): SwitchgearLayout {
-        val knob = generic("knob", "Dial", PadShape.KNOB, inputs)
-        if (Input.BACK in inputs || Input.HOME in inputs) return knob
-        return knob.copy(modes = knob.modes.map { it.copy(doublePress = mapOf(Input.SELECT to Action.OVERLAY)) })
+        val alone = Input.BACK !in inputs && Input.HOME !in inputs
+        return generic(
+            "knob", "Dial", PadShape.KNOB, inputs,
+            mapOf(PadPlace.LEFT to Input.UP, PadPlace.RIGHT to Input.DOWN, PadPlace.MIDDLE to Input.SELECT),
+            listOf(if (alone) Mappings.step.copy(doublePress = mapOf(Input.SELECT to Action.OVERLAY)) else Mappings.step),
+        )
     }
 
-    /** Arrows round select, the rest beside them. */
-    private fun generic(id: String, name: String, shape: PadShape, inputs: Set<Input>): SwitchgearLayout {
-        val pad = mapOf(
-            PadPlace.UP to Input.UP, PadPlace.RIGHT to Input.RIGHT, PadPlace.DOWN to Input.DOWN,
-            PadPlace.LEFT to Input.LEFT, PadPlace.MIDDLE to Input.SELECT,
-        )
-        return SwitchgearLayout(
-            id, name, shape, pad.filterValues { it in inputs }, inputs.filter { it !in pad.values }.sorted(),
-            listOf(Mappings.direct, Mappings.step),
-        )
-    }
+    /** Those of [inputs] not on its [pad] are beside it. */
+    private fun generic(
+        id: String, name: String, shape: PadShape, inputs: Set<Input>, pad: Map<PadPlace, Input>, modes: List<Mapping>,
+    ) = SwitchgearLayout(id, name, shape, pad.filterValues { it in inputs }, inputs.filter { it !in pad.values }.sorted(), modes)
 
     /** Which [device] has, given the inputs it [declared], null until it has, and the id of any the user has [chosen]. */
     fun of(device: DeviceIdentity?, declared: Set<Input>?, chosen: String?): DeviceButtons {

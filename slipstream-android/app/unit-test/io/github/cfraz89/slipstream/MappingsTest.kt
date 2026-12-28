@@ -1,6 +1,7 @@
 package io.github.cfraz89.slipstream
 
 import android.app.Application
+import io.github.cfraz89.slipstream.launcher.Gesture
 import io.github.cfraz89.slipstream.launcher.HomeOverlay
 import io.github.cfraz89.slipstream.launcher.OverlayKey
 import io.github.cfraz89.slipstream.launcher.PadPress
@@ -38,7 +39,7 @@ class MappingsTest {
         assertEquals(dpad, controls.after(standard))
         assertEquals(standard, controls.after(dpad))
         assertEquals(PadPress("Middle", PadPlace.MIDDLE), controls.opener(standard))
-        assertEquals(PadPress("Hold middle", PadPlace.MIDDLE), controls.opener(dpad))
+        assertEquals(PadPress("Hold middle", PadPlace.MIDDLE, Gesture.HOLD), controls.opener(dpad))
         assertEquals(setOf(PadPlace.UP, PadPlace.DOWN), controls.moves(standard))
         assertEquals(PadPlace.entries.toSet() - PadPlace.MIDDLE, controls.moves(dpad))
         assertEquals(PadLabel("Select", listOf("Hold: Overlay")), controls.labels(dpad)[PadPlace.MIDDLE])
@@ -89,12 +90,19 @@ class MappingsTest {
         val address = "00:00:00:00:01:0C"
         Mappings.declared(context, address, intArrayOf(23, 19, 20, 79, 6, 87, 88))
         val controls = Mappings.controls(context, address)
-        for (mode in controls.modes) {
-            assertEquals(PadPress("Middle twice", PadPlace.MIDDLE), controls.opener(mode))
-            val overlay = controls.overlay(mode)
-            assertEquals(Action.SELECT, overlay.action(Input.SELECT))
-            assertEquals(Action.OVERLAY, overlay.doublePress[Input.SELECT])
-        }
+        val mode = controls.modes.single()
+        assertEquals("Standard", mode.name)
+        assertEquals(PadPress("Press twice", PadPlace.MIDDLE, Gesture.TWICE), controls.opener(mode))
+        val overlay = controls.overlay(mode)
+        assertEquals(Action.SELECT, overlay.action(Input.SELECT))
+        assertEquals(Action.OVERLAY, overlay.doublePress[Input.SELECT])
+        assertEquals(
+            mapOf(
+                OverlayKey.UP to PadPress("Turn left", PadPlace.LEFT), OverlayKey.DOWN to PadPress("Turn right", PadPlace.RIGHT),
+                OverlayKey.IN to PadPress("Press", PadPlace.MIDDLE), OverlayKey.NEXT_MENU to PadPress("Press twice", PadPlace.MIDDLE, Gesture.TWICE),
+            ),
+            Overlay.pad(context, controls, mode)!!.keys,
+        )
     }
 
     @Test

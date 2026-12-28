@@ -112,7 +112,7 @@ fun PadCallouts(
                     },
                 )
             },
-            { for ((place, label) in labels) CalloutLabel(place, label, place in lit, look, onPick) },
+            { for ((place, label) in labels) CalloutLabel(place, shape.title(place), label, place in lit, look, onPick) },
             { for ((place, label) in labels) More(place, label, look) },
         ),
         modifier = modifier.drawBehind {
@@ -168,11 +168,11 @@ private val LINE = 1.5.dp
 private val DOT = 4.dp
 
 @Composable
-private fun CalloutLabel(place: PadPlace, label: PadLabel, lit: Boolean, look: CalloutLook, onPick: ((PadPlace) -> Unit)?) {
+private fun CalloutLabel(place: PadPlace, title: String, label: PadLabel, lit: Boolean, look: CalloutLook, onPick: ((PadPlace) -> Unit)?) {
     val color by animateColorAsState(
         if (lit) look.dot else look.text.color, MaterialTheme.motionScheme.fastEffectsSpec(), label = "label",
     )
-    val described = Modifier.semantics { contentDescription = (listOf("${place.title}: ${label.text}") + label.more).joinToString() }
+    val described = Modifier.semantics { contentDescription = (listOf("$title: ${label.text}") + label.more).joinToString() }
     Box(
         if (onPick == null) described else described.clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)).clickable { onPick(place) }.heightIn(min = TOUCH),
         contentAlignment = if (place.side > 0) Alignment.BottomEnd else Alignment.BottomStart,

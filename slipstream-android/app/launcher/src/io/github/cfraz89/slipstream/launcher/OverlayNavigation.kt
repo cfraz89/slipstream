@@ -63,6 +63,8 @@ class OverlayKeys(private val items: Map<Section, List<ItemKey>>, private val st
         return if (shown.isEmpty()) section else shown[(shown.indexOf(section) + by).mod(shown.size)]
     }
 
+    fun isLast(section: Section) = section == Section.entries.lastOrNull { it in items }
+
     /** Where [place] is now; null if its section is empty. */
     fun indexOf(place: Place): Int? {
         val all = of(place.section)
@@ -93,7 +95,7 @@ object OverlayNavigation {
         fun item(at: Int) = OverlayState.Open(Place.OnItem(section, all[at].name, at))
         fun menu(by: Int) = OverlayOutcome(OverlayState.Open(Place.Start(keys.after(section, by))))
         return when (key) {
-            OverlayKey.NEXT_MENU -> menu(1)
+            OverlayKey.NEXT_MENU -> if (covered && keys.isLast(section)) OverlayOutcome(OverlayState.Closed(now)) else menu(1)
             OverlayKey.PREVIOUS_MENU -> menu(-1)
             OverlayKey.OUT -> OverlayOutcome(if (covered) OverlayState.Closed(now) else open)
             OverlayKey.UP -> OverlayOutcome(if (index == null) open else item((index - 1).mod(all.size)))

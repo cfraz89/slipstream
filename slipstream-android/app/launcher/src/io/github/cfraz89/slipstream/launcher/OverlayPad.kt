@@ -4,8 +4,10 @@ import io.github.cfraz89.slipstream.PadLabel
 import io.github.cfraz89.slipstream.PadPlace
 import io.github.cfraz89.slipstream.PadShape
 
+enum class Gesture { PRESS, TWICE, HOLD }
+
 /** A way to press something, e.g. "Hold middle"; [place] is null off the pad. */
-data class PadPress(val title: String, val place: PadPlace?)
+data class PadPress(val title: String, val place: PadPlace?, val gesture: Gesture = Gesture.PRESS)
 
 /** What the buttons do in a mode: [labels] on the pad, and [beside] it. */
 data class OverlayMode(

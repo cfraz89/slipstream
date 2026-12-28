@@ -49,6 +49,7 @@ import io.github.cfraz89.slipstream.Loadable
 import io.github.cfraz89.slipstream.updatedBy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.function.Consumer
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -62,7 +63,7 @@ class HomeActivity : ComponentActivity() {
         const val FLATTEN_MS = 250
         const val MODE_MS = 1_800L
         const val MODE_OUT_MS = 400L
-        /** The overlay's shade over an app, over one the system can't blur, and over the wallpaper. */
+        /** The overlay's shade over an app, as the bars', over one the system can't blur, and over the wallpaper. */
         const val SHADE = 0.75f
         const val SHADE_UNBLURRED = 0.88f
         const val SHADE_HOME = 0.4f
@@ -338,15 +339,16 @@ class HomeActivity : ComponentActivity() {
         var shape = if (panel.flattened.value) 1f else 0f
         var collapse = if (panel.collapsed.value) 1f else 0f
         var presence = if (panel.hidden.value) 0f else 1f
+        var blurs = windowManager.isCrossWindowBlurEnabled
         fun place() {
             val expanded = if (flat == null) panel.rect else interpolate(panel.rect, flat, shape)
             background.cornerRadius = panel.corner * (1 - shape) * (1 - collapse)
-            // The app shows around the grip.
-            val alpha = lerp(0, lerp(lerp(tintAlpha, 255, shape), 0, collapse), presence)
+            // An app shows through only blurred, and around the grip.
+            val overApp = if (blurs) (SHADE * 255).roundToInt() else 255
+            val alpha = lerp(0, lerp(lerp(tintAlpha, overApp, shape), 0, collapse), presence)
             background.setColor((panel.tint and 0xffffff) or (alpha shl 24))
             frame.alpha = abs(2f * collapse - 1f) * presence
-            // The system blurs under opaque windows too.
-            dialog.window?.setBackgroundBlurRadius(if (shape == 1f || collapse > 0) 0 else lerp(0, blur, presence))
+            dialog.window?.setBackgroundBlurRadius(if (collapse > 0) 0 else lerp(0, blur, presence))
             val inset = 1f - collapse
             frame.setPadding(
                 ((panel.rect.left - expanded.left) * inset).roundToInt(), ((panel.rect.top - expanded.top) * inset).roundToInt(),
@@ -386,6 +388,12 @@ class HomeActivity : ComponentActivity() {
         }
         place()
         dialog.showIfDisplayed()
+        // Battery saver turns it off.
+        val blurChanged = Consumer<Boolean> {
+            blurs = it
+            place()
+        }
+        windowManager.addCrossWindowBlurEnabledListener(mainExecutor, blurChanged)
         var animator: ValueAnimator? = null
         val job = lifecycleScope.launch {
             if (flat != null) snapshotFlow { panel.flattened.value }.collect { flattened ->
@@ -403,6 +411,7 @@ class HomeActivity : ComponentActivity() {
         }
         return {
             job.cancel()
+            windowManager.removeCrossWindowBlurEnabledListener(blurChanged)
             animator?.cancel()
             dialog.dismiss()
         }

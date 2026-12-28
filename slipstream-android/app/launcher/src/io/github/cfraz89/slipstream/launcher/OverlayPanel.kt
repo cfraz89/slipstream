@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -73,6 +74,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -95,6 +97,8 @@ import io.github.cfraz89.slipstream.Loadable
 import io.github.cfraz89.slipstream.Loaded
 import io.github.cfraz89.slipstream.PadPicture
 import io.github.cfraz89.slipstream.PadPlace
+import io.github.cfraz89.slipstream.PadShape
+import io.github.cfraz89.slipstream.PlacePicture
 import io.github.cfraz89.slipstream.ui.R as UiR
 import kotlin.math.abs
 
@@ -108,6 +112,8 @@ private const val ROWS = 7
 /** With the gap after it, of a row. */
 private const val PITCH = 1.1f
 private val CARD_MIN = 190.dp
+/** Fits the mode's name above the left turn's label. */
+private val CARD_MIN_DIAL = 230.dp
 private val CARD_MAX = 270.dp
 private val LIST_MAX = 720.dp
 /** Past the list's first and last rows. */
@@ -126,6 +132,8 @@ private val TAB_PILL_WIDTH = 64.dp
 private val TAB_PILL_HEIGHT = 34.dp
 private val TAB_LABEL_HEIGHT = 22.dp
 private const val LABEL_MIN = 11f
+private val HINT_ICON = 22.dp
+private val HINT_TEXT = 15.sp
 
 /** Where the menus' labels go. */
 private enum class TabLook(val beside: Boolean, val size: Float, val gap: Dp, val inset: Dp) {
@@ -190,6 +198,7 @@ internal fun OverlayPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
                 Sections(place, dock.side, row, flight)
             }
             GuideCard(Modifier.widthIn(max = LIST_MAX).graphicsLayer { alpha = entry.alpha })
+            HomeOverlay.pad?.let { Hints(it, place.section, closable, Modifier.graphicsLayer { alpha = entry.alpha }) }
         }
         val edge = when (dock.side) {
             Side.LEFT -> AbsoluteAlignment.CenterLeft
@@ -203,6 +212,36 @@ internal fun OverlayPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
     }
 }
 
+/** What [pad]'s buttons do in [section]. */
+@Composable
+private fun Hints(pad: OverlayPad, section: Section, closable: Boolean, modifier: Modifier) {
+    val style = flatText(HINT_TEXT, color = Palette.textSecondary)
+    FlowRow(
+        modifier.padding(vertical = 6.dp), Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(4.dp),
+    ) {
+        for ((key, hint) in OverlayHint.of(pad.keys.keys, section, HomeOverlay.sections.last() == section, closable)) {
+            val press = pad.keys.getValue(key)
+            Row(
+                Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(5.dp), Alignment.CenterVertically,
+            ) {
+                PressPicture(pad, press)
+                Text(stringResource(hint.title), style = style, maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
+/** [press] as a picture of its button, or its name off the pad. */
+@Composable
+private fun PressPicture(pad: OverlayPad, press: PadPress) {
+    val style = flatText(HINT_TEXT, FontWeight.Bold)
+    val place = press.place ?: return Text(press.title, style = style, maxLines = 1, softWrap = false)
+    if (press.gesture == Gesture.HOLD) Text(stringResource(R.string.hint_hold), style = style, maxLines = 1)
+    val colors = padColors(Palette.textSecondary.copy(alpha = 0.35f)).copy(middle = Color.Transparent, lit = Palette.text)
+    PlacePicture(pad.shape, pad.current.labels.keys, place, colors, Modifier.size(HINT_ICON).semantics { contentDescription = press.title })
+    if (press.gesture == Gesture.TWICE) Text(stringResource(R.string.hint_twice), style = style, maxLines = 1)
+}
+
 /** Where the menu bar at [bar] grows from: the navbar, else past its edge. */
 private fun HomeBars.Dock.origin(bar: Rect): Rect = navbar?.let { (if (it.flattened.value) it.flat else null) ?: it.rect }?.toComposeRect()
     ?: when (side) {
@@ -213,7 +252,7 @@ private fun HomeBars.Dock.origin(bar: Rect): Rect = navbar?.let { (if (it.flatte
     }
 
 @Composable
-private fun MenuBar(dock: HomeBars.Dock, look: TabLook,section: Section, closable: Boolean, entry: Entry, modifier: Modifier) {
+private fun MenuBar(dock: HomeBars.Dock, look: TabLook, section: Section, closable: Boolean, entry: Entry, modifier: Modifier) {
     var bar by remember { mutableStateOf(Rect.Zero) }
     Box(
         modifier.onPlaced { bar = Rect(it.positionInRoot(), it.size.toSize()) }
@@ -411,7 +450,9 @@ private fun SectionItems(place: Place, items: List<OverlayItem>, row: Dp, flight
     val section = place.section
     val chosen = HomeOverlay.keys().indexOf(place) ?: 0
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val card = ((maxHeight - LIST_END * 2 - row / 10) / 2).coerceIn(CARD_MIN, CARD_MAX)
+        val share = items.size.coerceIn(1, 2)
+        val least = if (HomeOverlay.pad?.shape == PadShape.KNOB) CARD_MIN_DIAL else CARD_MIN
+        val card = ((maxHeight - LIST_END * 2 - row / 10 * (share - 1)) / share).coerceIn(least, CARD_MAX)
         val centre = with(LocalDensity.current) { ((maxHeight - row) / 2).roundToPx() }
         val list = rememberLazyListState(chosen, -centre)
         LaunchedEffect(chosen, items.getOrNull(chosen)?.look) { list.centre(chosen) }
@@ -510,7 +551,7 @@ private fun OverlayPad.pressed(step: GuideStep): Set<PadPlace> = when (step) {
 private fun guideText(step: GuideStep, pad: OverlayPad?): String {
     val press = pad?.keys?.get(step.key)?.title.orEmpty()
     return when (step) {
-        GuideStep.MOVE -> stringResource(R.string.guide_move)
+        GuideStep.MOVE -> stringResource(if (pad?.shape == PadShape.KNOB) R.string.guide_move_dial else R.string.guide_move)
         GuideStep.NEXT_MENU -> stringResource(R.string.guide_next_menu, press)
         GuideStep.GO_IN -> stringResource(R.string.guide_go_in, press)
         GuideStep.REOPEN -> stringResource(R.string.guide_reopen, pad?.current?.opener?.title.orEmpty(), pad?.keys?.get(OverlayKey.IN)?.title.orEmpty().lowercase())

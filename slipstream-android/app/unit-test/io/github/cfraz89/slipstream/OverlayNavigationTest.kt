@@ -50,18 +50,28 @@ class OverlayNavigationTest {
     }
 
     @Test
-    fun theMenusGoRoundBothWays() {
+    fun withNoAppBehindTheMenusGoRoundBothWays() {
         val order = Section.entries + Section.SHORTCUTS
-        assertEquals(order.map { Place.Start(it) }, order.indices.map { presses -> place(*Array(presses) { NEXT_MENU }) })
-        assertEquals(order.reversed().map { Place.Start(it) }, order.indices.map { presses -> place(*Array(presses) { PREVIOUS_MENU }) })
+        fun after(presses: Int, key: OverlayKey) = press(*Array(presses) { key }, covered = false).state
+        assertEquals(order.map { Open(Place.Start(it)) }, order.indices.map { after(it, NEXT_MENU) })
+        assertEquals(order.reversed().map { Open(Place.Start(it)) }, order.indices.map { after(it, PREVIOUS_MENU) })
         assertEquals(Place.Start(Section.ALL_APPS), place(DOWN, NEXT_MENU))
+    }
+
+    @Test
+    fun theNextMenuAfterTheLastClosesIt() {
+        val menus = Section.entries.size
+        assertEquals(Place.Start(Section.BUTTONS), place(*Array(menus - 1) { NEXT_MENU }))
+        assertEquals(OverlayOutcome(Closed(NOW)), press(*Array(menus) { NEXT_MENU }))
+        assertEquals(Place.Start(Section.BUTTONS), place(PREVIOUS_MENU))
     }
 
     @Test
     fun aMenuThatIsntShownIsSkipped() {
         val touchOnly = OverlayKeys(items - Section.BUTTONS, emptyMap())
         assertEquals(Open(Place.Start(Section.MEDIA)), press(PREVIOUS_MENU, keys = touchOnly).state)
-        assertEquals(Open(Place.Start(Section.SHORTCUTS)), press(NEXT_MENU, from = Section.MEDIA, keys = touchOnly).state)
+        assertEquals(Open(Place.Start(Section.SHORTCUTS)), press(NEXT_MENU, from = Section.MEDIA, covered = false, keys = touchOnly).state)
+        assertEquals(Closed(NOW), press(NEXT_MENU, from = Section.MEDIA, keys = touchOnly).state)
     }
 
     @Test

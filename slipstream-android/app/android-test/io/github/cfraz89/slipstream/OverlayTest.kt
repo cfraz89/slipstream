@@ -143,6 +143,15 @@ class OverlayTest {
     }
 
     @Test
+    fun goingPastTheLastMenuReturnsToTheApp() {
+        openFirstFavourite()
+        press(KEYCODE_HOME)
+        awaitPlace("the overlay") { it == Place.Start(Section.SHORTCUTS) }
+        repeat(HomeOverlay.sections.size) { press(KEYCODE_DPAD_RIGHT) }
+        awaitApp(APP)
+    }
+
+    @Test
     fun choosingAModeReturnsToTheApp() {
         openFirstFavourite()
         assertEquals("D-pad", HomeOverlay.pad?.current?.name)

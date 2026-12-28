@@ -59,10 +59,11 @@ The process restart check does not exercise a phone reboot.
 - [x] Until its layout is chosen, a device with up and down but not left and right is taken for a
   dial, unless its maker's pad fits. [LayoutsTest]
 - [x] Pressing a dial with no Back or Home button twice opens the overlay, then goes to the next
-  menu. [MappingsTest]
+  menu. A dial has only Standard, as it can't go left or right. [MappingsTest]
 - [x] Its menus are Shortcuts, All apps, Notifications, Media and, for a device with buttons,
-  Buttons. They go round, both ways. It always opens on Shortcuts. [OverlayNavigationTest],
-  [OverlayTest]
+  Buttons. It always opens on Shortcuts. The next menu after the last closes it over an app, else
+  they go round. [OverlayNavigationTest], [OverlayTest]
+- [x] Along its bottom is what each of the device's buttons does there. [OverlayHintTest]
 - [x] Its buttons follow the mode. In Standard the middle goes to the next menu, right selects and
   left closes it. As a D-pad left and right change menu, the middle selects, and what opened it
   closes it. Without left and right, what opens it goes to the next menu. [MappingsTest]
@@ -116,8 +117,10 @@ The process restart check does not exercise a phone reboot.
 - [x] The launcher stays out of the list of recent apps used by the taskbar. [OverlayTest]
 - [x] Auto places the bar at the bottom in portrait and left in landscape. Bottom, Left,
   Right and Top stay fixed. Turning the bar off removes its strip. [HomeLayoutTest]
-- [x] The bars float over home, the status bar over the overlay too, and are flat and solid beside
-  an app. [NavbarLookTest]
+- [x] The bars float over home, the status bar over the overlay too, and are flat over an app.
+  [NavbarLookTest]
+- [ ] **Device** Over an app the bars show it blurred, and turn solid with battery saver on, which
+  stops the blur. Check their text still reads at a glance over a light map.
 - [x] Apps run full screen, with system bar insets where the bars are. Before Android 14 the bars
   are drawn beside the display, and never hide. [AppInsetsTest], [NavbarTouchTest]
 - [x] The status bar spans the top, above the navbar on any edge and above apps. Each bar has
@@ -130,7 +133,7 @@ The process restart check does not exercise a phone reboot.
   top app. With the navbar off, verify the taskbar is absent.
 - [ ] **Device** Check the Button mode module lights the buttons that move the selection, tapping it
   changes mode, and it's gone for a device with no buttons or one mode.
-- [ ] **Device** Check solid bars span the full edge.
+- [ ] **Device** Check flat bars span the full edge.
 
 ## Immersive
 
@@ -243,6 +246,7 @@ The process restart check does not exercise a phone reboot.
 [LayoutsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/LayoutsTest.kt
 [NotificationGroupTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NotificationGroupTest.kt
 [MappingsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/MappingsTest.kt
+[OverlayHintTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/OverlayHintTest.kt
 [OverlayNavigationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/OverlayNavigationTest.kt
 [OverlayTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/OverlayTest.kt
 [OpeningTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/OpeningTest.kt
