@@ -6,6 +6,7 @@ pub mod carplay_init;
 pub mod carplay_peripheral;
 pub mod hid;
 pub mod iap2_tunnel;
+pub mod media_audio;
 pub mod sdp;
 pub mod usb_schema;
 pub mod uuid;

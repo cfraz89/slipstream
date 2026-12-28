@@ -284,6 +284,26 @@ object Shell {
         }
     }
 
+    /** The phone's audio output. Null without the server, or where it can't capture. Blocks. */
+    fun captureAudio(sampleRate: Int, channels: Int): ParcelFileDescriptor? = withService(null) { s ->
+        try {
+            s.captureAudio(sampleRate, channels)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't capture audio", e)
+            null
+        }
+    }
+
+    /** Ends [captureAudio] with what's playing moved to the phone. Blocks. */
+    fun releaseAudio() = withService(Unit) { s ->
+        try {
+            s.releaseAudio()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't release audio", e)
+            Unit
+        }
+    }
+
     fun setAppOp(pkg: String, op: String, allowed: Boolean): Boolean = withService(false) { s ->
         try {
             s.setAppOp(pkg, op, allowed)

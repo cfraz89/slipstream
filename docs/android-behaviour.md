@@ -205,12 +205,29 @@ The process restart check does not exercise a phone reboot.
   large for the keyboard. The device's settings warn, in Android Auto mode only.
 - [ ] **Preview after a mode change** Switch a profile to Android Auto as its settings open. Its
   preview doesn't show Slipstream's home.
+- [x] Media, games, navigation prompts and the assistant play on the device's speakers. Calls,
+  rings, alarms and notifications don't. [MediaPlaybackTest]
+- [ ] **Sound on demand** With the device's radio on, play music on the phone. It moves to the
+  device's speakers, with nothing heard from the phone. Skip a track, and it stays there. Pause, and
+  the radio is back within 10 s.
+- [x] Sound on the device ignores the phone's volume. Media volume at 0 is lifted to its lowest step
+  for the session, then put back. [ShellAudioTest]
+- [x] The phone's music pauses when the device disconnects or Slipstream dies, but plays on where the
+  device refuses sound. [ShellAudioTest]
+- [ ] **Start of a song** With nothing playing for 10 s, play a song from its start. The device plays
+  it from the first note.
+- [ ] **Sound at disconnect** Disconnect with the phone's music on the device. The music pauses, with
+  nothing heard from the phone. Repeat by updating Slipstream, and with a device that takes no
+  sound, where it plays on.
+- [ ] **Device takes the sound** With the phone's music on the device, switch to its radio. The
+  music pauses, and stays paused until played again. After a short interruption it resumes.
 - [ ] **Two devices** Check each nearby device has its own button and each disabled device
   has a separate notification. Act on one and check the other stays available.
 - [ ] **Phone and device** Connect, verify live video and input, disconnect and reconnect.
   Check the session display turns off between connections. Repeat after a phone reboot.
 
 [AndroidAutoBlockTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/AndroidAutoBlockTest.kt
+[ShellAudioTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ShellAudioTest.kt
 [ShellBlockTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ShellBlockTest.kt
 [AttemptsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/AttemptsTest.kt
 [BlockAndroidAutoTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/BlockAndroidAutoTest.kt
@@ -234,6 +251,7 @@ The process restart check does not exercise a phone reboot.
 [HomeStateTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeStateTest.kt
 [AaPictureTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/aa/AaPictureTest.kt
 [LoadableTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/LoadableTest.kt
+[MediaPlaybackTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/MediaPlaybackTest.kt
 [MacLookupTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/MacLookupTest.kt
 [NavbarLookTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NavbarLookTest.kt
 [NearbyDevicesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NearbyDevicesTest.kt
