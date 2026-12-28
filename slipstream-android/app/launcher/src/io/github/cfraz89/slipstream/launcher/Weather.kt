@@ -26,6 +26,7 @@ import kotlin.math.roundToInt
 object Weather {
     private const val TAG = "SlipstreamWeather"
     private const val FRESH_MS = 15 * 60 * 1000L
+    private const val RETRY_MS = 30_000L
     private const val LOCATION_STALE_MS = 2 * 60 * 60 * 1000L
     /** Still good enough for temperature if no fresh fix comes. */
     private const val LOCATION_OLD_MS = 24 * 60 * 60 * 1000L
@@ -61,6 +62,10 @@ object Weather {
         }
         return stale(error)
     }
+
+    /** Until the weather goes stale, or a retry. */
+    @Synchronized
+    fun refreshIn(): Long = maxOf(RETRY_MS, if (cached == null) 0 else fetchedAt + FRESH_MS - SystemClock.elapsedRealtime())
 
     private fun stale(error: Exception): Loadable<Now> {
         Log.w(TAG, "No weather: ${error.message}")

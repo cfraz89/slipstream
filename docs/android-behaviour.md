@@ -152,6 +152,9 @@ The process restart check does not exercise a phone reboot.
   its size. [HomeLayoutTest], [DashTest]
 - [x] Only one bar shows a module, spacers aside. Turning a bar off frees its modules. Turning
   the status bar back on drops the ones the navbar has. [BarModulesTest]
+- [x] The battery follows the phone's as it changes. [BarStatusTest]
+- [ ] **Device** Check signal and network follow the phone's as they change, and the temperature
+  is fetched again every 15 minutes, or every 30 s until there is one.
 - [ ] **Device** Check the status bar's black corners meet the screen's edges, and its text
   reads at a glance.
 - [ ] **Device** Open a favourite by touch, switch tasks and check the blue ring follows the
@@ -310,6 +313,7 @@ The process restart check does not exercise a phone reboot.
 [ShellBlockTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ShellBlockTest.kt
 [BlockAndroidAutoTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/BlockAndroidAutoTest.kt
 [BarModulesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/BarModulesTest.kt
+[BarStatusTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/BarStatusTest.kt
 [FrameRateTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/FrameRateTest.kt
 [NavbarTouchTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/NavbarTouchTest.kt
 [ServiceProbeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ServiceProbeTest.kt

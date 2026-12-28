@@ -81,12 +81,14 @@ import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.HomeDash
 import io.github.cfraz89.slipstream.launcher.DashPad
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
+import io.github.cfraz89.slipstream.launcher.Weather
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.thread
@@ -116,7 +118,6 @@ object BarWindow {
     /** The mode's pad, and how faint the buttons it doesn't light are. */
     private const val MODE_SIZE = 0.72f
     private const val MODE_BODY = 0.35f
-    private const val STATUS_REFRESH_MS = 10_000L
     /** The bar shows this long from a touch on its grip. */
     private const val REVEAL_MS = 5_000L
     /** The grip's pill, of the bar's thickness. */
@@ -226,8 +227,8 @@ object BarWindow {
         }
     }
 
-    private class State(modules: BarModules) {
-        var modules by mutableStateOf(modules)
+    private class State(settings: Context) {
+        val modules by PrefState(Profiles.prefs(settings)) { Navbar.modules(settings) }
         val parts get() = modules.shown()
         var status by mutableStateOf<Navbar.Status?>(null)
         /** As [Taskbar.arrange] gives them. */
@@ -263,7 +264,7 @@ object BarWindow {
         private val preview: Boolean = false,
     ) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-        private val state = State(Navbar.modules(settings))
+        private val state = State(settings)
         private val grip = GripReveal(scope)
         private val looks = Navbar.Kind.entries.associateWith { kind ->
             derivedStateOf {
@@ -278,7 +279,8 @@ object BarWindow {
         val swipeable get() = looks.values.all { it.value.collapsed }
 
         init {
-            scope.launch { refreshStatus() }
+            scope.launch { Navbar.statuses(settings).collect { state.status = it } }
+            scope.launch { refreshTemperature() }
             if (!preview) scope.launch {
                 snapshotFlow { Triple(Dash.favourites, Dash.seen.recent, state.capacity) }.collect { (favourites, recent, capacity) ->
                     state.apps = Taskbar.arrange(state.apps, favourites, recent, capacity)
@@ -352,18 +354,14 @@ object BarWindow {
 
         fun close() = scope.cancel()
 
-        private suspend fun refreshStatus() {
-            while (true) {
-                if (!preview) state.modules = Navbar.modules(settings)
-                state.status = Navbar.status(settings)
-                if (Navbar.Part.TEMPERATURE in state.parts) {
+        private suspend fun refreshTemperature() =
+            snapshotFlow { Navbar.Part.TEMPERATURE in state.parts }.collectLatest { shown ->
+                while (shown) {
                     // May wait on the network.
                     withContext(Dispatchers.IO) { Navbar.refreshTemperature(settings) }
-                    state.status = Navbar.status(settings)
+                    delay(Weather.refreshIn())
                 }
-                delay(STATUS_REFRESH_MS)
             }
-        }
 
         private fun tap(action: () -> Unit) {
             if (preview) return

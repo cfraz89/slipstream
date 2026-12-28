@@ -1,5 +1,6 @@
 package io.github.cfraz89.slipstream
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -10,13 +11,24 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.os.BatteryManager
+import android.telephony.ServiceState
 import android.telephony.SignalStrength
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyDisplayInfo
 import android.telephony.TelephonyManager
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import io.github.cfraz89.slipstream.launcher.Side
 import io.github.cfraz89.slipstream.launcher.Weather
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.roundToInt
 
 /** Back and home, the taskbar, signal, battery and temperature, on the navbar and status bar: their layout, settings and status. */
@@ -237,59 +249,74 @@ object Navbar {
     )
 
     /** Cached so drawing doesn't wait on the network. */
-    @Volatile private var temperature: Loadable<String> = Loadable.Loading
+    private var temperature by shared { mutableStateOf<Loadable<String>>(Loadable.Loading) }
 
-    @Volatile private var signal: Int? = null
-    /** NSA 5G, which reports as LTE. */
-    @Volatile private var nrOverride = false
-    private var listening = false
+    /** At first and at each change. */
+    fun statuses(context: Context): Flow<Status> =
+        combine(battery(context), cell(context), snapshotFlow { temperature }) { battery, cell, temperature ->
+            Status(battery.level, battery.charging, temperature.getOrNull(), cell.signal, cell.network)
+        }.distinctUntilChanged()
 
-    /** Cheap. */
-    fun status(context: Context): Status {
-        val intent: Intent? = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-        val charging = (intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
-        listen(context)
-        return Status(
-            if (level < 0) null else level * 100 / scale, charging, temperature.getOrNull(),
-            signal, network(context),
-        )
-    }
+    private data class Battery(val level: Int?, val charging: Boolean)
 
-    /** Registers once, for the process's life. */
-    @Synchronized
-    private fun listen(context: Context) {
-        if (listening) return
-        listening = true
-        val phone = context.getSystemService(TelephonyManager::class.java) ?: return
-        signal = phone.signalStrength?.level
-        val executor = context.mainExecutor
-        try {
-            phone.registerTelephonyCallback(executor, object : TelephonyCallback(), TelephonyCallback.SignalStrengthsListener {
+    private fun battery(context: Context) = callbackFlow {
+        fun send(intent: Intent?) {
+            val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+            val charging = (intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+            trySend(Battery(if (level < 0) null else level * 100 / scale, charging))
+        }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = send(intent)
+        }
+        send(context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED)))
+        awaitClose { context.unregisterReceiver(receiver) }
+    }.conflate()
+
+    private data class Cell(val signal: Int?, val network: String?)
+
+    private fun cell(context: Context) = callbackFlow {
+        val phone = context.getSystemService(TelephonyManager::class.java)
+        var signal = phone?.signalStrength?.level
+        // NSA 5G, which reports as LTE.
+        var nrOverride = false
+        fun send() {
+            trySend(Cell(signal, network(phone, nrOverride)))
+        }
+        // One each, as each needs its permission.
+        val callbacks = listOf(
+            object : TelephonyCallback(), TelephonyCallback.SignalStrengthsListener {
                 override fun onSignalStrengthsChanged(strength: SignalStrength) {
                     signal = strength.level
+                    send()
                 }
-            })
-        } catch (e: SecurityException) {
-            Log.w(TAG, "No signal strength: ${e.message}")
-        }
-        try {
-            phone.registerTelephonyCallback(executor, object : TelephonyCallback(), TelephonyCallback.DisplayInfoListener {
+            },
+            object : TelephonyCallback(), TelephonyCallback.DisplayInfoListener {
                 override fun onDisplayInfoChanged(info: TelephonyDisplayInfo) {
                     nrOverride = info.overrideNetworkType == TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA ||
                         info.overrideNetworkType == TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_ADVANCED
+                    send()
                 }
-            })
-        } catch (e: SecurityException) {
-            Log.w(TAG, "No 5G indication: ${e.message}")
+            },
+            object : TelephonyCallback(), TelephonyCallback.ServiceStateListener {
+                override fun onServiceStateChanged(state: ServiceState) = send()
+            },
+        )
+        send()
+        for (callback in callbacks) {
+            try {
+                phone?.registerTelephonyCallback(context.mainExecutor, callback)
+            } catch (e: SecurityException) {
+                Log.w(TAG, "Not told of the phone's network: ${e.message}")
+            }
         }
-    }
+        awaitClose { callbacks.forEach { phone?.unregisterTelephonyCallback(it) } }
+    }.conflate()
 
     /** Data network type, else voice. */
-    private fun network(context: Context): String? {
+    private fun network(phone: TelephonyManager?, nrOverride: Boolean): String? {
         val type = try {
-            val phone = context.getSystemService(TelephonyManager::class.java) ?: return null
+            if (phone == null) return null
             phone.dataNetworkType.takeIf { it != TelephonyManager.NETWORK_TYPE_UNKNOWN } ?: phone.voiceNetworkType
         } catch (_: SecurityException) {
             null
