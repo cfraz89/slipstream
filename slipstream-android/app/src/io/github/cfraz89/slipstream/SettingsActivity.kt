@@ -99,13 +99,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 
-/** Devices, profiles and help, as tabs; a device's or profile's page opens over them. */
+/** Devices, profiles and general settings, as tabs; a device's or profile's page opens over them. */
 class SettingsActivity : ComponentActivity(), ProfileEditor {
 
     private enum class SettingsTab(val title: String, val icon: Int) {
         DEVICES("Devices", R.drawable.ic_sl_bluetooth),
         PROFILES("Profiles", R.drawable.ic_sl_profiles),
-        HELP("Help", R.drawable.ic_sl_info),
+        GENERAL("General", R.drawable.ic_sl_settings),
     }
 
     /** A profile's submenus. */
@@ -385,16 +385,19 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                     TabNote("Devices that we have paired with. Pair a new device from the home screen.")
                     SegmentedList { DevicesList(devices) { openDevice(it) } }
                 }
-                if (AndroidAuto.installed(this@SettingsActivity)) {
-                    Spacer(Modifier.height(24.dp))
-                    SegmentedList { BlockAndroidAutoRow(this@SettingsActivity) }
-                }
             }
             SettingsTab.PROFILES -> {
                 TabNote("The settings used for assigned devices.")
                 SegmentedList { ProfilesList(this@SettingsActivity) { openProfile(it) } }
             }
-            SettingsTab.HELP -> SegmentedList { HelpRows() }
+            SettingsTab.GENERAL -> {
+                SegmentedList {
+                    if (AndroidAuto.installed(this@SettingsActivity)) BlockAndroidAutoRow(this@SettingsActivity)
+                    UpdatesRow()
+                }
+                Spacer(Modifier.height(24.dp))
+                SegmentedList { ReportingRows() }
+            }
         }
     }
 
@@ -684,7 +687,19 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     }
 
     @Composable
-    private fun HelpRows() {
+    private fun UpdatesRow() {
+        ListItem(
+            onClick = { nav?.navigate(UPDATES) },
+            leadingContent = { GlyphBadge(R.drawable.ic_sl_update) },
+            supportingContent = { Text("${Updates.channel(this).label} · ${Updates.label(this)}") },
+            trailingContent = { Chevron() },
+            shapes = ListItemDefaults.segmentShapes(),
+            colors = ListItemDefaults.segmentColors(),
+        ) { Text("Updates") }
+    }
+
+    @Composable
+    private fun ReportingRows() {
         val context = this
         ListItem(
             onClick = {
@@ -704,14 +719,6 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             shapes = ListItemDefaults.segmentShapes(),
             colors = ListItemDefaults.segmentColors(),
         ) { Text("Logging") }
-        ListItem(
-            onClick = { nav?.navigate(UPDATES) },
-            leadingContent = { GlyphBadge(R.drawable.ic_sl_update) },
-            supportingContent = { Text("${Updates.channel(context).label} · ${Updates.label(context)}") },
-            trailingContent = { Chevron() },
-            shapes = ListItemDefaults.segmentShapes(),
-            colors = ListItemDefaults.segmentColors(),
-        ) { Text("Updates") }
         if (Reports.configured(context)) {
             val reports = Profiles.global(context).getBoolean(Reports.PREF, true)
             ListItem(
