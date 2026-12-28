@@ -118,7 +118,7 @@ object SetupActions {
     private fun mayDisable(activity: Activity) = Ask(
         "Disable Android Auto?",
         "It's disabled while Slipstream waits for a device, over USB too. Slipstream enables it again " +
-            "for a car that uses it, or when Slipstream is off.",
+            "for a device that uses it, or when Slipstream is off.",
         "Disable", { AndroidAutoBlocker.setMayDisable(activity, true) },
         "Leave on", { AndroidAutoBlocker.setMayDisable(activity, false) },
     )

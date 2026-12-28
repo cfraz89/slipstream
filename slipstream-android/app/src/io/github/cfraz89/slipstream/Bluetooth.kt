@@ -156,7 +156,7 @@ class Bluetooth(
     private var dialSocket: BluetoothSocket? = null
     /** Closed to stop their threads. */
     private val servers = ConcurrentHashMap.newKeySet<BluetoothServerSocket>()
-    /** Car devices with a link up, paired or not. */
+    /** Devices with a link up, paired or not. */
     private val links = ConcurrentHashMap.newKeySet<String>()
     /** When a scan last found a CarPlay device that isn't disabled. */
     @Volatile private var sightedAt = 0L

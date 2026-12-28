@@ -13,9 +13,9 @@ class TurnTest {
     private fun device(name: String, enabled: Boolean?, vararg services: UUID, takes: Boolean? = null) =
         InRange(name, Standing.of(enabled, services.toList()), TakesAndroidAuto.of(takes, services.toList()))
 
-    private val bike = device("bike", true, Bluetooth.IAP_ACCESSORY, Bluetooth.ANDROID_AUTO)
-    private val car = device("car", false, Bluetooth.IAP_ACCESSORY, Bluetooth.ANDROID_AUTO)
-    private val silentCar = device("silent", false)
+    private val enabled = device("enabled", true, Bluetooth.IAP_ACCESSORY, Bluetooth.ANDROID_AUTO)
+    private val disabled = device("disabled", false, Bluetooth.IAP_ACCESSORY, Bluetooth.ANDROID_AUTO)
+    private val silent = device("silent", false)
     private val androidAutoOnly = device("aa", null, handsFree, Bluetooth.ANDROID_AUTO)
     private val intercom = device("intercom", null, handsFree)
 
@@ -51,22 +51,22 @@ class TurnTest {
 
     @Test
     fun aDisabledDeviceIsLeftToAndroidAuto() {
-        assertEquals(left(car), turn(car))
-        assertEquals(left(car, projecting = true), turn(car, projecting = true))
+        assertEquals(left(disabled), turn(disabled))
+        assertEquals(left(disabled, projecting = true), turn(disabled, projecting = true))
     }
 
     /** Blocked, it could never be seen to take Android Auto. */
     @Test
     fun soIsOneNotKnownToTakeItButUnsurely() {
-        assertEquals(left(silentCar), turn(silentCar))
-        assertEquals(left(car), turn(silentCar, car))
+        assertEquals(left(silent), turn(silent))
+        assertEquals(left(disabled), turn(silent, disabled))
     }
 
     @Test
     fun onlyASureOnePauses() {
         assertNull(Turn.Slipstream.paused)
-        assertNull(turn(silentCar).paused)
-        assertEquals(left(car), turn(car).paused)
+        assertNull(turn(silent).paused)
+        assertEquals(left(disabled), turn(disabled).paused)
     }
 
     @Test
@@ -74,35 +74,36 @@ class TurnTest {
         assertEquals(Turn.Slipstream, turn(device("dash", false, Bluetooth.IAP_ACCESSORY)))
 
     @Test
-    fun aCarWithOnlyAndroidAutoIsLeftToIt() = assertEquals(left(androidAutoOnly), turn(androidAutoOnly))
+    fun aDeviceWithOnlyAndroidAutoIsLeftToIt() = assertEquals(left(androidAutoOnly), turn(androidAutoOnly))
 
     @Test
     fun anIntercomChangesNothing() {
         assertEquals(Turn.Slipstream, turn(intercom))
-        assertEquals(left(car), turn(intercom, car))
+        assertEquals(left(disabled), turn(intercom, disabled))
     }
 
     @Test
     fun anEnabledDeviceWins() {
-        assertEquals(Turn.Slipstream, turn(bike, car))
-        assertEquals(Turn.Slipstream, turn(bike, held = car))
+        assertEquals(Turn.Slipstream, turn(enabled, disabled))
+        assertEquals(Turn.Slipstream, turn(enabled, held = disabled))
     }
 
     @Test
     fun soDoesOneThatMayBePairing() {
-        assertEquals(Turn.Slipstream, turn(device("new", null), car))
-        assertEquals(Turn.Slipstream, turn(device("new", null, Bluetooth.IAP_ACCESSORY, Bluetooth.ANDROID_AUTO), car))
+        assertEquals(Turn.Slipstream, turn(device("new", null), disabled))
+        assertEquals(Turn.Slipstream, turn(device("new", null, Bluetooth.IAP_ACCESSORY, Bluetooth.ANDROID_AUTO), disabled))
     }
 
     @Test
-    fun nothingIsHandedOverMidSession() = assertEquals(Turn.Slipstream, turn(car, busy = true))
+    fun nothingIsHandedOverMidSession() = assertEquals(Turn.Slipstream, turn(disabled, busy = true))
 
     /** Projecting, it's on WiFi with no link. */
     @Test
-    fun aHeldDeviceStaysLeft() = assertEquals(left(car, linked = false, projecting = true), turn(held = car, projecting = true))
+    fun aHeldDeviceStaysLeft() =
+        assertEquals(left(disabled, linked = false, projecting = true), turn(held = disabled, projecting = true))
 
     @Test
-    fun aHeldDeviceEnabledSinceDoesnt() = assertEquals(Turn.Slipstream, turn(held = bike))
+    fun aHeldDeviceEnabledSinceDoesnt() = assertEquals(Turn.Slipstream, turn(held = enabled))
 
     @Test
     fun blocksOnlyForAnEnabledDeviceThatMayTakeAndroidAuto() {
@@ -110,6 +111,6 @@ class TurnTest {
         assertFalse(Turn.blocks(Turn.Slipstream, listOf(TakesAndroidAuto.NO)))
         assertTrue(Turn.blocks(Turn.Slipstream, listOf(TakesAndroidAuto.NO, TakesAndroidAuto.YES)))
         assertTrue(Turn.blocks(Turn.Slipstream, listOf(TakesAndroidAuto.UNKNOWN)))
-        assertFalse(Turn.blocks(left(car), listOf(TakesAndroidAuto.YES)))
+        assertFalse(Turn.blocks(left(disabled), listOf(TakesAndroidAuto.YES)))
     }
 }

@@ -116,7 +116,7 @@ class HomeStateTest {
     }
 
     @Test
-    fun aCarWithoutCarPlayDoesnt() = assertNull(state(paused = true).action)
+    fun aDeviceWithoutCarPlayDoesnt() = assertNull(state(paused = true).action)
 
     @Test
     fun notListeningYetIsStarting() {

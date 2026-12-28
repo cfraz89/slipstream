@@ -172,7 +172,7 @@ The process restart check does not exercise a phone reboot.
   block lifts, Android Auto restarts and projects to it within about 20 s, and home says so. With Android
   Auto running over USB, it isn't restarted. The block returns a minute after the device has gone.
 - [ ] **Use Slipstream** On a device left to Android Auto, it enables the device, ends Android Auto's
-  session and connects. A car without CarPlay doesn't offer it.
+  session and connects. A device without CarPlay doesn't offer it.
 - [x] Slipstream withdraws its CarPlay records only for a device sure to take Android Auto. It stays
   left to it until its hold expires. Projection renews the hold and the stored hold survives an app
   restart. [TurnTest], [HoldTest], [HoldStoreTest]

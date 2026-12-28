@@ -28,7 +28,7 @@ enum class Standing {
     /** Unlisted, and may be pairing for CarPlay. */
     NEW,
 
-    /** Without CarPlay, as an intercom or a car with only Android Auto. */
+    /** Without CarPlay, as an intercom or a device with only Android Auto. */
     OTHER,
     ;
 

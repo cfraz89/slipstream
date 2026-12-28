@@ -116,7 +116,7 @@ object SetupHelp {
     val blockDisables = Help(
         "Keep Android Auto off the device",
         "Android Auto can take the device before CarPlay connects. This phone won't let Slipstream block " +
-            "only wireless Android Auto, but it can disable Android Auto until another car needs it.",
+            "only wireless Android Auto, but it can disable Android Auto until another device needs it.",
         listOf(
             "Tap Choose to disable Android Auto, or leave it on.",
             "Settings has the same choice, under General.",
