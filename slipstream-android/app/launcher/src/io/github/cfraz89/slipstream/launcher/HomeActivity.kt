@@ -337,7 +337,6 @@ class HomeActivity : ComponentActivity() {
         val frame = FrameLayout(dialog.context).apply { addView(content) }
         dialog.setContentView(frame)
         val flat = panel.flat
-        val blurOverApp = resources.getDimensionPixelSize(R.dimen.bar_blur_radius)
         val tintAlpha = android.graphics.Color.alpha(panel.tint)
         var shape = if (panel.flattened.value) 1f else 0f
         var collapse = if (panel.collapsed.value) 1f else 0f
@@ -351,7 +350,7 @@ class HomeActivity : ComponentActivity() {
             val alpha = lerp(0, lerp(lerp(tintAlpha, overApp, shape), 0, collapse), presence)
             background.setColor((panel.tint and 0xffffff) or (alpha shl 24))
             frame.alpha = abs(2f * collapse - 1f) * presence
-            dialog.window?.setBackgroundBlurRadius(if (collapse > 0) 0 else lerp(0, lerp(blur, blurOverApp, shape), presence))
+            dialog.window?.setBackgroundBlurRadius(if (collapse > 0) 0 else lerp(0, blur, presence))
             val inset = 1f - collapse
             frame.setPadding(
                 ((panel.rect.left - expanded.left) * inset).roundToInt(), ((panel.rect.top - expanded.top) * inset).roundToInt(),

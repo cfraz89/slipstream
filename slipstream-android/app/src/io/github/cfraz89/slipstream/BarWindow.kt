@@ -98,7 +98,7 @@ object BarWindow {
     private const val BUTTON = 1.3f
     private const val GLYPH = 0.65f
     /** The overlay's button, as large as the taskbar's icons. */
-    private const val MARK = 0.9f
+    private const val MARK = 0.92f
     /** Behind a button whose panel is open. */
     private const val ON = 0xff3a3f4a
     /** A held app icon's size. */
@@ -437,7 +437,7 @@ object BarWindow {
                     val buttons: @Composable () -> Unit = {
                         Button(bar, h, { Overlay.back(settings) }) { Glyph(h, R.drawable.ic_sl_nav_back, "Back") }
                         Button(bar, h, { Overlay.toggle(settings) }, on = !preview && Overlay.isOpen) {
-                            Icon(painterResource(R.drawable.ic_sl_slipstream_colour), "Overlay", Modifier.size((h * MARK).dp()), tint = Color.Unspecified)
+                            Icon(painterResource(R.drawable.ic_sl_app), "Overlay", Modifier.size((h * MARK).dp()), tint = Color.Unspecified)
                         }
                     }
                     if (stacked) Column(modifier) { buttons() } else Row(modifier.fillMaxHeight()) { buttons() }

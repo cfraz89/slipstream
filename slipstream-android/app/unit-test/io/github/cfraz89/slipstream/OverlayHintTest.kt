@@ -15,12 +15,11 @@ class OverlayHintTest {
     private fun press(key: OverlayKey) = PadPress(key.name, null)
 
     private fun hints(
-        keys: Set<OverlayKey>, section: Section = Section.SHORTCUTS, lastApp: Boolean = false, last: Boolean = false, covered: Boolean = true,
-        opener: PadPress? = null,
+        keys: Set<OverlayKey>, section: Section = Section.SHORTCUTS, last: Boolean = false, covered: Boolean = true, opener: PadPress? = null,
     ): List<OverlayHint> {
         val mode = OverlayMode("m", "Mode", emptyMap(), emptyList(), emptySet(), opener)
         val pad = OverlayPad(PadShape.RING, listOf(mode), 0, keys.associateWith(::press))
-        return OverlayHint.of(pad, section, lastApp, last, covered).map { it.second }
+        return OverlayHint.of(pad, section, last, covered).map { it.second }
     }
 
     @Test
@@ -45,14 +44,6 @@ class OverlayHintTest {
     @Test
     fun mediaPlaysAndPauses() {
         assertEquals(listOf(OverlayHint.PLAY), hints(setOf(OverlayKey.IN), Section.MEDIA))
-    }
-
-    @Test
-    fun gettingBetweenAppsIsARowApart() {
-        val opener = PadPress("Hold middle", PadPlace.MIDDLE)
-        fun quick(lastApp: Boolean) = hints(dial, lastApp = lastApp, opener = opener).filter { it.quick }
-        assertEquals(listOf(OverlayHint.HOME, OverlayHint.LAST_APP), quick(lastApp = true))
-        assertEquals(listOf(OverlayHint.HOME), quick(lastApp = false))
     }
 
     @Test

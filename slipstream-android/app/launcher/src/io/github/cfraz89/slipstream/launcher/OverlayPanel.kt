@@ -119,14 +119,15 @@ private val BAR_HEIGHT = 76.dp
 private val BAR_WIDTH = 112.dp
 /** With labels beside the icons, where they fit. */
 private val BAR_HEIGHT_WIDE = 64.dp
-private val CLOSE = 56.dp
+private val CLOSE = 48.dp
+private val CLOSE_INSET = 4.dp
+private val CLOSE_LOGO = 38.dp
 private val TAB_ICON = 26.dp
 private val TAB_PILL_WIDTH = 64.dp
 private val TAB_PILL_HEIGHT = 34.dp
 private val TAB_LABEL_HEIGHT = 22.dp
 private const val LABEL_MIN = 11f
 private val HINT_ICON = 22.dp
-private val HINT_APP_MAX = 120.dp
 private val HINT_TEXT = 15.sp
 private val HINT_GAP = 20.dp
 private val HINT_ROW_GAP = 12.dp
@@ -199,7 +200,7 @@ internal fun OverlayPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
             horizontalAlignment = if (dock.side.vertical) Alignment.Start else Alignment.CenterHorizontally,
         ) {
             val hints = @Composable {
-                HomeOverlay.pad?.let { Hints(it, place, closable, dock.side, Modifier.graphicsLayer { alpha = entry.alpha }) }
+                HomeOverlay.pad?.let { Hints(it, place.section, closable, dock.side, Modifier.graphicsLayer { alpha = entry.alpha }) }
             }
             // Away from the menus, which the items go next to.
             if (dock.side == Side.BOTTOM) hints()
@@ -215,33 +216,26 @@ internal fun OverlayPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
     }
 }
 
-/** What [pad]'s buttons do at [place], those for getting between apps first. */
+/** What [pad]'s buttons do in [section], with what opens the overlay in a row above. */
 @Composable
-private fun Hints(pad: OverlayPad, place: Place, closable: Boolean, side: Side, modifier: Modifier) {
-    val lastApp = HomeOverlay.lastApp(place)
-    val rows = OverlayHint.of(pad, place.section, lastApp != null, HomeOverlay.sections.last() == place.section, closable)
-        .partition { it.second.quick }.toList().filter { it.isNotEmpty() }
+private fun Hints(pad: OverlayPad, section: Section, closable: Boolean, side: Side, modifier: Modifier) {
+    val rows = OverlayHint.of(pad, section, HomeOverlay.sections.last() == section, closable)
+        .partition { it.second == OverlayHint.HOME }.toList().filter { it.isNotEmpty() }
     val align = if (side.vertical) Alignment.Start else Alignment.CenterHorizontally
     Column(modifier.padding(vertical = HINT_ROW_GAP), Arrangement.spacedBy(HINT_ROW_GAP), align) {
         for (row in rows) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(HINT_GAP, align), verticalArrangement = Arrangement.spacedBy(HINT_ROW_GAP)) {
-                for ((press, hint) in row) Hint(pad, press, hint, lastApp)
+                for ((press, hint) in row) Hint(pad, press, hint)
             }
         }
     }
 }
 
 @Composable
-private fun Hint(pad: OverlayPad, press: PadPress, hint: OverlayHint, lastApp: OverlayApp?) {
-    val style = flatText(HINT_TEXT, color = Palette.textSecondary)
+private fun Hint(pad: OverlayPad, press: PadPress, hint: OverlayHint) {
     Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         PressPicture(pad, press)
-        if (hint == OverlayHint.LAST_APP && lastApp != null) {
-            DrawableImage(lastApp.icon, Modifier.size(HINT_ICON))
-            Text(lastApp.label, Modifier.widthIn(max = HINT_APP_MAX), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        } else {
-            Text(stringResource(hint.title), style = style, maxLines = 1, softWrap = false)
-        }
+        Text(stringResource(hint.title), style = flatText(HINT_TEXT, color = Palette.textSecondary), maxLines = 1, softWrap = false)
     }
 }
 
@@ -299,7 +293,7 @@ private fun MenuBar(dock: HomeBars.Dock, look: TabLook, section: Section, closab
     }
 }
 
-/** For touch; the device's buttons close it by going out. */
+/** The navbar's overlay button, held in. For touch; the device's buttons close it by going out. */
 @Composable
 private fun Close(on: Boolean) {
     AnimatedVisibility(
@@ -309,8 +303,11 @@ private fun Close(on: Boolean) {
         exit = shrinkOut(overlayMotion.fastSpatialSpec()) + fadeOut(overlayMotion.fastEffectsSpec()) +
             scaleOut(overlayMotion.fastSpatialSpec(), 0.6f),
     ) {
-        Box(Modifier.size(CLOSE).tappable(CircleShape) { HomeOverlay.close() }, contentAlignment = Alignment.Center) {
-            Icon(painterResource(UiR.drawable.ic_sl_close), stringResource(R.string.close), Modifier.size(TAB_ICON), tint = Palette.text)
+        Box(
+            Modifier.padding(CLOSE_INSET).size(CLOSE).tappable(CircleShape) { HomeOverlay.close() }.background(Palette.tonal),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(UiR.drawable.ic_sl_app), stringResource(R.string.close), Modifier.size(CLOSE_LOGO), tint = Color.Unspecified)
         }
     }
 }

@@ -1093,7 +1093,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             )
             val paused by animateFloatAsState(if (mode == HomeMode.PAUSED) 1f else 0f, tween(PULSE_EASE_MS), label = "paused")
             Image(
-                painterResource(R.drawable.ic_sl_app), null,
+                painterResource(UiR.drawable.ic_sl_app), null,
                 Modifier.shared(shared, LOGO).size(PULSE_LOGO)
                     .alpha((1f - loading) * (0.5f + 0.5f * active) * (1f - 0.6f * paused)),
                 colorFilter = if (active < 1f) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(active) }) else null,

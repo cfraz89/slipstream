@@ -169,7 +169,7 @@ fun RemoteHeader(
         },
         // The bar insets navigation icons for a 48 dp button's padding, which the logo lacks.
         navigationIcon = {
-            Box(Modifier.padding(start = 12.dp)) { Image(painterResource(R.drawable.ic_sl_app), null, logo.size(44.dp)) }
+            Box(Modifier.padding(start = 12.dp)) { Image(painterResource(UiR.drawable.ic_sl_app), null, logo.size(44.dp)) }
         },
     ) {
         HeaderButton(tones, device.res, "Device settings", onDevice)

@@ -112,12 +112,6 @@ object HomeOverlay {
         item.run()
     }
 
-    /** The last app, while it's the one chosen at [place]. */
-    internal fun lastApp(place: Place): OverlayApp? {
-        if (place.section != Section.SHORTCUTS) return null
-        return keys().indexOf(place)?.let(apps::getOrNull)?.takeIf { it.entry == previous }
-    }
-
     internal fun keys() = OverlayKeys(
         sections.associateWith { section -> items(section).map { it.key } },
         listOfNotNull(previous?.let { Section.SHORTCUTS to it }, pad?.let { Section.BUTTONS to it.other.id }).toMap(),

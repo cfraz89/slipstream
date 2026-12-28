@@ -64,9 +64,8 @@ The process restart check does not exercise a phone reboot.
   Buttons. It always opens on Shortcuts. The next menu after the last closes it over an app, else
   they go round. [OverlayNavigationTest], [OverlayTest]
 - [x] At the bottom, or the top with the menu bar at the bottom, is what each of the device's buttons
-  does. The first row is which opens the overlay, as Home, and Select with the last app, while that's
-  the one highlighted. A press on the pad is shown over a separate button, which a device may declare
-  without having. [OverlayHintTest], [MappingsTest]
+  does, with which opens the overlay, as Home, in a row above. A press on the pad is shown over a
+  separate button, which a device may declare without having. [OverlayHintTest], [MappingsTest]
 - [x] Its buttons follow the mode. In Standard the middle goes to the next menu, right selects and
   left closes it. As a D-pad left and right change menu, the middle selects, and what opened it
   closes it. Without left and right, what opens it goes to the next menu. [MappingsTest]
@@ -89,7 +88,7 @@ The process restart check does not exercise a phone reboot.
   skip in a real player, and resume it once Android has dropped it.
 - [ ] **Device** With the navbar on each edge and off, check the taskbar's icons fly to their rows
   and back, the navbar grows into the menu bar, and the app shows through, blurred. The highlight,
-  menus and rows spring as they move. Touch a menu, an item, outside them and the close button,
+  menus and rows spring as they move. Touch a menu, an item, outside them and the lit logo,
   which shows only over an app.
 
 ## Switchgear
