@@ -22,6 +22,7 @@ import android.os.Parcelable
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.cfraz89.slipstream.aa.AndroidAuto
@@ -29,7 +30,6 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -37,7 +37,11 @@ import kotlin.concurrent.withLock
 class Bluetooth(
     private val context: Context,
     private val handler: Handler,
-    private val onIap: (BluetoothSocket) -> Unit,
+    /** The device opened an iAP channel. */
+    private val onOpened: (BluetoothSocket) -> Unit,
+    private val onSpoken: (IapChannel) -> Unit,
+    /** Links, bonds, services, the adapter or Android Auto changed. */
+    private val onChanged: () -> Unit,
 ) {
     companion object {
         private const val TAG = "slipstream"
@@ -59,16 +63,19 @@ class Bluetooth(
         private const val PROBE_WAIT_MS = 10000L
         private const val PROBE_RETRY_MS = 60000L
         private const val LE_SCAN_MS = 12000L
+        /** Devices that use a channel we dialled speak within half a second. */
+        private const val SPEAK_MS = 3_000L
 
         /**
          * Scans only while a screen offers pairing; scanning costs battery and interrupts BT audio.
          * Counted, as a recreated remote starts before the old one stops.
          */
-        private val remotesShown = AtomicInteger()
-        val scanWanted get() = remotesShown.get() > 0
+        private var remotesShown by shared { mutableIntStateOf(0) }
+        val scanWanted get() = remotesShown > 0
 
+        @Synchronized
         fun remoteShown(shown: Boolean) {
-            if (shown) remotesShown.incrementAndGet() else remotesShown.updateAndGet { maxOf(0, it - 1) }
+            remotesShown = if (shown) remotesShown + 1 else maxOf(0, remotesShown - 1)
         }
 
         /** A linked disabled Android Auto device, left to Android Auto with our CarPlay records withdrawn. */
@@ -94,6 +101,10 @@ class Bluetooth(
 
         private val CAR_CONNECTION = Uri.parse("content://androidx.car.app.connection")
         private const val CAR_CONNECTION_PROJECTION = 2
+        /** The Car App Library's, for [CAR_CONNECTION]. */
+        private const val CAR_CONNECTION_UPDATED = "androidx.car.app.connection.action.CAR_CONNECTION_UPDATED"
+        /** Without a change in themselves. */
+        private val PASSING = setOf(BluetoothDevice.ACTION_FOUND, BluetoothDevice.ACTION_PAIRING_REQUEST)
 
         fun hostsIap(uuids: Array<out Parcelable>?): Boolean =
             uuids?.any { it is ParcelUuid && it.uuid == IAP_ACCESSORY } == true
@@ -129,11 +140,17 @@ class Bluetooth(
         probeNext()
     }
     @Volatile private var running = false
-    private val dialled = ConcurrentHashMap.newKeySet<BluetoothSocket>()
-    /** One dial at a time; [stop] closes its socket to abandon it. */
-    private val dialLock = Any()
-    private var dialling = false
-    private var dialSocket: BluetoothSocket? = null
+    private enum class Opener { DEVICE, PHONE }
+
+    /** For [running], [dialling] and adding to [channels]. */
+    private val channelLock = Any()
+    /** One at a time. Scans and probes wait for it, as they'd hold up its page. */
+    @Volatile private var dialling = false
+    /**
+     * iAP channels open or being dialled. A spare one is left open, as the CFMOTO seems to drop its
+     * channel when the other closes.
+     */
+    private val channels = ConcurrentHashMap<BluetoothSocket, Opener>()
     /** Closed to stop their threads. */
     private val servers = ConcurrentHashMap.newKeySet<BluetoothServerSocket>()
     /** Car devices with a link up, paired or not. */
@@ -169,11 +186,17 @@ class Bluetooth(
         Listening.set(context, Listening.of(listening.values))
     }
 
-    /** Only while no other device, linked or found, isn't disabled. */
-    private fun pauseFor(): BluetoothDevice? {
-        if (SystemClock.elapsedRealtime() - sightedAt < SIGHTING_MS) return null
-        val now = System.currentTimeMillis()
-        held?.let { val next = it.next(now, projecting, HOLD_MS); if (next != it) hold(next) }
+    private fun sightingLeft() = sightedAt + SIGHTING_MS - SystemClock.elapsedRealtime()
+
+    /** How long until [refreshRecord] is due with nothing else changing. */
+    fun refreshIn(): Long? =
+        sightingLeft().takeIf { it > 0 } ?: held?.takeUnless { projecting }?.let { it.until - System.currentTimeMillis() }
+
+    /** Only while no other device, linked or found, isn't disabled. [projected] until now. */
+    private fun pauseFor(projected: Boolean): BluetoothDevice? {
+        if (projected) held?.let { hold(it.next(System.currentTimeMillis(), true, HOLD_MS)) }
+        if (sightingLeft() > 0) return null
+        held?.let { val next = it.next(System.currentTimeMillis(), projecting, HOLD_MS); if (next != it) hold(next) }
         if (BlockAndroidAutoSwitch.blocking(context)) return null
         val candidates = pausable(links.toList(), held?.address) { Devices.disabled(context, it) }
         return candidates.map(adapter::getRemoteDevice).firstOrNull {
@@ -207,9 +230,10 @@ class Bluetooth(
     fun refreshRecord() {
         val now = nativeAndroidAuto()
         if (now != projecting) Log.i(TAG, "Android Auto ${if (now) "projecting" else "stopped"}; linked $links")
+        val projected = projecting && !now
         projecting = now
         if (projecting) links.forEach { Devices.sawAndroidAuto(context, it, "projected") }
-        val device = pauseFor()
+        val device = pauseFor(projected)
         if (device?.address != pausedFor?.address) pausedFor = device
         val onAndroidAuto = device != null && projecting
         if (onAndroidAuto != pausedOnAndroidAuto) pausedOnAndroidAuto = onAndroidAuto
@@ -231,6 +255,7 @@ class Bluetooth(
         running = true
         setLinked(null)
         val filter = IntentFilter().apply {
+            addAction(CAR_CONNECTION_UPDATED)
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             addAction(BluetoothDevice.ACTION_PAIRING_REQUEST)
             addAction(BluetoothDevice.ACTION_FOUND)
@@ -245,16 +270,13 @@ class Bluetooth(
         // Listening means both are up.
         listOf(IAP_NAME, CARPLAY_NAME).forEach { listening(it, Loadable.Loading) }
         // Listeners wait until the adapter is on.
-        listen(IAP_DEVICE, IAP_NAME, onIap)
+        listen(IAP_DEVICE, IAP_NAME, onOpened)
         listen(CARPLAY_DEVICE, CARPLAY_NAME, ::closeQuietly)
         findConnectedDevice(BluetoothProfile.HEADSET)
         findConnectedDevice(BluetoothProfile.A2DP)
         @Suppress("DEPRECATION")
         if (!adapter.isEnabled) adapter.enable()
     }
-
-    /** Whether the phone opened this channel. */
-    fun wasDialled(socket: BluetoothSocket) = dialled.remove(socket)
 
     /** A device already connected at startup gives no ACL broadcast. */
     private fun findConnectedDevice(profile: Int) {
@@ -272,7 +294,7 @@ class Bluetooth(
                             setLinked(device)
                         }
                     }
-                    refreshRecord()
+                    onChanged()
                 } catch (e: SecurityException) {
                     Log.w(TAG, "Can't list connected devices: ${e.message}")
                 }
@@ -304,9 +326,9 @@ class Bluetooth(
     fun linked(): BluetoothDevice? = lastLinked
 
     fun stop() {
-        synchronized(dialLock) {
+        synchronized(channelLock) {
             running = false
-            dialSocket?.let(::closeQuietly)
+            closeChannels()
         }
         pausedFor = null
         pausedOnAndroidAuto = false
@@ -407,7 +429,7 @@ class Bluetooth(
 
     /** For unbonded devices. */
     fun discover() {
-        if (adapter.isEnabled && !adapter.isDiscovering && probing == null && toProbe.isEmpty() &&
+        if (adapter.isEnabled && !dialling && !adapter.isDiscovering && probing == null && toProbe.isEmpty() &&
             SystemClock.elapsedRealtime() >= probeUntil
         ) {
             Log.i(TAG, "Scanning for devices")
@@ -487,7 +509,7 @@ class Bluetooth(
     }
 
     private fun probeNext() {
-        if (probing != null || adapter.isDiscovering) return
+        if (!running || dialling || probing != null || adapter.isDiscovering) return
         val device = toProbe.removeFirstOrNull() ?: return
         val now = SystemClock.elapsedRealtime()
         probed[device.address] = now
@@ -503,6 +525,7 @@ class Bluetooth(
         if (!Devices.disabled(context, device.address)) {
             sightedAt = SystemClock.elapsedRealtime()
             refreshRecord()
+            onChanged()
         }
         Log.i(TAG, "Found device ${device.address} (${device.name}); offering to pair")
         nearby(device, NearbyDevice.State.UNPAIRED)
@@ -527,47 +550,93 @@ class Bluetooth(
         }, "slipstream-renew").start()
     }
 
-    /** For devices that won't dial in, as apps can't page them. */
-    fun dial(device: BluetoothDevice) {
-        synchronized(dialLock) {
+    /**
+     * For devices that don't dial in. If the device doesn't speak on the channel, [onSilent] runs on
+     * the handler and the channel stays open.
+     */
+    fun dial(device: BluetoothDevice, onSilent: () -> Unit = {}) {
+        synchronized(channelLock) {
             if (!running || dialling) return
             dialling = true
+        }
+        val dialled = {
+            dialling = false
+            probeNext()
+        }
+        val silent = Runnable {
+            Log.i(TAG, "${device.address} didn't use the channel we dialled")
+            dialled()
+            onSilent()
         }
         val thread = Thread({
             Log.i(TAG, "Dialling ${device.address}'s iAP service")
             var socket: BluetoothSocket? = null
-            var handed = false
             try {
                 adapter.cancelDiscovery()
                 val created = device.createRfcommSocketToServiceRecord(IAP_ACCESSORY)
                 socket = created
-                synchronized(dialLock) {
-                    if (!running) return@Thread
-                    dialSocket = created
-                }
-                created.connect()
-                synchronized(dialLock) {
-                    if (!running) return@Thread
+                if (track(created, Opener.PHONE)) {
+                    created.connect()
                     Log.i(TAG, "iAP channel dialled to ${device.address}")
-                    dialled.add(created)
-                    onIap(created)
-                    handed = true
+                    handler.postDelayed(silent, SPEAK_MS)
+                    val dropped = hear(created)
+                    handler.post {
+                        if (!handler.hasCallbacks(silent)) return@post
+                        handler.removeCallbacks(silent)
+                        if (dropped) silent.run() else dialled()
+                    }
+                    return@Thread
                 }
             } catch (e: IOException) {
                 Log.w(TAG, "Dialling ${device.address} failed: ${e.message}")
             } catch (e: SecurityException) {
                 Log.w(TAG, "Dialling ${device.address} failed: ${e.message}")
-            } finally {
-                // A failed socket holds the channel until collected.
-                if (!handed) socket?.let(::closeQuietly)
-                synchronized(dialLock) {
-                    dialSocket = null
-                    dialling = false
-                }
             }
+            // A failed socket holds the channel until collected.
+            socket?.let(::close)
+            handler.post(dialled)
         }, "slipstream-dial")
         thread.isDaemon = true
         thread.start()
+    }
+
+    /** Hands on a channel the device opened, once it speaks. */
+    fun listenTo(socket: BluetoothSocket) {
+        if (!track(socket, Opener.DEVICE)) return
+        val thread = Thread({ hear(socket) }, "slipstream-iap-hear")
+        thread.isDaemon = true
+        thread.start()
+    }
+
+    /** Whether [device] has a channel open that it opened. */
+    fun dialledIn(device: BluetoothDevice) =
+        channels.any { (socket, opener) -> opener == Opener.DEVICE && socket.remoteDevice == device }
+
+    fun close(socket: BluetoothSocket) {
+        channels.remove(socket)
+        closeQuietly(socket)
+    }
+
+    fun closeChannels() = channels.keys.toList().forEach(::close)
+
+    private fun track(socket: BluetoothSocket, opener: Opener): Boolean = synchronized(channelLock) {
+        if (running) channels[socket] = opener else closeQuietly(socket)
+        running
+    }
+
+    /** Blocks until the device speaks or the channel closes; true if we weren't the one to close it. */
+    private fun hear(socket: BluetoothSocket): Boolean {
+        val input = try {
+            spokenOn(socket.inputStream)
+        } catch (ignored: IOException) {
+            null
+        }
+        if (input != null) {
+            onSpoken(IapChannel(socket, input))
+            return false
+        }
+        closeQuietly(socket)
+        return channels.remove(socket) != null
     }
 
     private fun setLinked(device: BluetoothDevice?) {
@@ -591,6 +660,7 @@ class Bluetooth(
                 // Samsung's stack can reject a device it just reported.
                 Log.w(TAG, "Bluetooth ${intent.action} failed", e)
             }
+            if (intent.action !in PASSING) onChanged()
         }
 
         private fun handle(intent: Intent) {

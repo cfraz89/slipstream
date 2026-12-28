@@ -161,6 +161,7 @@ The process restart check does not exercise a phone reboot.
 
 - [x] The waiting card offers every nearby disabled or unpaired device. Disabled devices have
   distinct notification identities and connect actions. [NearbyDevicesTest], [DeviceNoticeTest]
+- [x] Slipstream scans only while its screen is open. [ListeningServiceTest]
 - [x] A scan only asks for services of nearby devices that could be a CarPlay device, by class and
   name. Phones, computers, toys and nameless unclassified devices are left alone. [ServiceProbeTest]
 - [x] Block wireless Android Auto is off by default. With it on, Android Auto can't use Bluetooth while
@@ -180,6 +181,14 @@ The process restart check does not exercise a phone reboot.
   left to it, and Slipstream pauses.
 - [x] A paused device stays eligible until its hold expires. Projection renews the hold and
   the stored hold survives an app restart. [HoldTest], [HoldStoreTest]
+- [x] An iAP channel only starts a session once the device speaks on it, whoever opened it.
+  [IapChannelTest]
+- [ ] **Device that dials in** It has 4 s from linking before Slipstream dials it, or 8 s after
+  Slipstream reset the link.
+- [ ] **Device that dials in as Slipstream dials it** The session uses the channel the device speaks on
+  first, and the other stays open until the session ends.
+- [ ] **Device that calls RFCOMM channel 1** Android refuses its call, and it takes ours before it
+  hangs up, connecting on its first link.
 - [x] Session notices offer Disconnect. Failures offer retry and stop. [NoticeTest]
 - [ ] **Device that can't sign** A device that answers the authentication challenge with an empty
   signature still connects if it sends its Wi-Fi details. After 10 s without them, or if it drops
@@ -195,6 +204,21 @@ The process restart check does not exercise a phone reboot.
 - [x] The phone's Wi-Fi switches over to the device's. Where Android won't let the shell do that, as
   on 13 and 14, Slipstream joins alongside the phone's network and Android asks to approve it.
   [PrimaryJoinTest], [AccessoryWifiTest]
+- [x] A device's Wi-Fi details are saved once the phone has switched over to it, out of backups, logs
+  and reports. Disabling the device or failing to join forgets them. [SavedWifiTest]
+- [x] The phone switches to a device's saved Wi-Fi as soon as Bluetooth links, and the session carries
+  on with that if the device sends the same details. If they differ, it joins what the device sent.
+  It never turns Wi-Fi on for this, nor asks to approve it. [AccessoryWifiTest]
+- [x] Each Bluetooth link joins the saved Wi-Fi afresh, and a session still waiting on it gets the full
+  30 s. [AccessoryWifiTest]
+- [ ] **Bike switched off** Slipstream doesn't link to it again as it shuts down, and the phone stays on
+  its Wi-Fi. A device that ends the stream with Bluetooth already down gets 12 s to go or link by
+  itself; after any other end, Slipstream reconnects at once.
+- [ ] **Bike switched off and straight back on** The stream starts on the first try.
+- [ ] **Link without a session** If no session starts within 20 s of linking, or 6 s of unlinking, the
+  phone goes back to its Wi-Fi, and that device isn't joined early again until it has streamed.
+- [ ] **Bluetooth beside the early join** The device dials in, or takes our dial, no later than without
+  saved details.
 - [ ] **Android 13 or 14 phone and device** The approval shows on the first connection only, and
   video holds up with both networks connected.
 - [x] Available emulator encoders produce frames and exercise format fallback. [EncoderTest]
@@ -246,6 +270,7 @@ The process restart check does not exercise a phone reboot.
 [EncoderTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/EncoderTest.kt
 [ErrorCardTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ErrorCardTest.kt
 [ListeningServiceTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ListeningServiceTest.kt
+[IapChannelTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/IapChannelTest.kt
 [ListeningTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ListeningTest.kt
 [HoldStoreTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldStoreTest.kt
 [HoldTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldTest.kt
@@ -263,6 +288,7 @@ The process restart check does not exercise a phone reboot.
 [PairingTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PairingTest.kt
 [PhoneRemoteTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PhoneRemoteTest.kt
 [AccessoryWifiTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/AccessoryWifiTest.kt
+[SavedWifiTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SavedWifiTest.kt
 [PrimaryJoinTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PrimaryJoinTest.kt
 [PressesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PressesTest.kt
 [RefreshedTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/RefreshedTest.kt
