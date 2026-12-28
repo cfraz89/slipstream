@@ -43,7 +43,7 @@ class BlockAndroidAutoTest : Scenario() {
         connectedServer()
         openApp()
         waitFor("Slipstream to listen") { "isForeground=true" in sh("dumpsys activity services $PKG/.SlipstreamService") }
-        // The service blocks as it starts, and every 2 s after.
+        // The service blocks as it starts.
         Thread.sleep(5_000)
         assertFalse("blocked", blocked())
     }

@@ -90,6 +90,8 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
 
         const val PRIMARY_JOIN_MS = 30_000L
         const val PRIMARY_RETRY_MS = 8_000L
+        /** Longer than a join takes where the AP is up. */
+        const val PRIMARY_HURRY_MS = 5_000L
         /** Above the 50 where Android counts a network bad and looks elsewhere. */
         const val CONNECTED_SCORE = 60
         const val PRIMARY_POLL_MS = 500L
@@ -177,6 +179,11 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     }
 
     private val displayId get() = display?.display?.displayId
+
+    override fun captureAudio(sampleRate: Int, channels: Int): ParcelFileDescriptor? =
+        context?.let { ShellAudio.capture(it, sampleRate, channels) }
+
+    override fun releaseAudio() = ShellAudio.release()
 
     override fun systemLog(part: Int): ParcelFileDescriptor? {
         val suffix = SYSTEM_LOG_SUFFIXES.getOrNull(part) ?: return null
@@ -674,12 +681,21 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         val id = displayId ?: return null
         return try {
             ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(id)
-                .filter { it.isVisible }
+                // No task event follows the drawing.
+                .filter { it.visible }
                 .firstNotNullOfOrNull { it.topActivity?.packageName }
         } catch (e: RuntimeException) {
             Log.w(TAG, "No top app for display $id", e)
             null
         }
+    }
+
+    private var topWatch: TopWatch? = null
+
+    @Synchronized
+    override fun watchTop(listener: ITopListener?) {
+        topWatch?.stop()
+        topWatch = listener?.let { TopWatch(repeater, ::topPackage, it) }?.also { it.start() }
     }
 
     /** Moves the app's tasks over first, or the launch would resume it on the phone. */
@@ -965,11 +981,26 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
 
     /**
      * Joins the device's AP as the primary network, with network switching locked and autojoin
-     * off so it's never joined outside a session.
+     * off so Android never joins it itself.
      */
-    override fun joinPrimary(ssid: String, passphrase: String?): String = switchOver(ssid, passphrase).name
+    override fun joinPrimary(ssid: String, passphrase: String?, token: Long): String =
+        switchOver(ssid, passphrase, token).name
 
-    private fun switchOver(ssid: String, passphrase: String?): PrimaryJoin {
+    private class Hurry(val token: Long, val at: Long)
+
+    @Volatile private var hurried: Hurry? = null
+    /** Token of the join last abandoned. */
+    @Volatile private var abandoned: Long? = null
+
+    override fun hurryPrimary(token: Long) {
+        hurried = Hurry(token, SystemClock.uptimeMillis())
+    }
+
+    override fun abandonPrimary(token: Long) {
+        abandoned = token
+    }
+
+    private fun switchOver(ssid: String, passphrase: String?, token: Long): PrimaryJoin {
         // Apps targeting Q+ can't enable WiFi.
         if ("Wifi is disabled" in run("cmd", "wifi", "status")) {
             Log.i(TAG, "Turning WiFi on")
@@ -996,15 +1027,22 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         }
         if ("Connection failed" in asked) Log.w(TAG, "Android couldn't start connecting to $ssid")
         val connected = "Wifi is connected to \"$ssid\""
-        val deadline = SystemClock.uptimeMillis() + PRIMARY_JOIN_MS
-        var askedAt = SystemClock.uptimeMillis()
-        while (SystemClock.uptimeMillis() < deadline) {
+        val started = SystemClock.uptimeMillis()
+        fun hurriedAt() = hurried?.takeIf { it.token == token }?.at ?: started
+        var askedAt = started
+        while (SystemClock.uptimeMillis() < hurriedAt() + PRIMARY_JOIN_MS) {
+            if (abandoned == token) {
+                Log.i(TAG, "No longer joining $ssid")
+                leavePrimary(ssid)
+                return PrimaryJoin.ABANDONED
+            }
             if (connected in run("cmd", "wifi", "status")) {
                 run("cmd", "wifi", "set-connected-score", CONNECTED_SCORE.toString())
                 return PrimaryJoin.JOINED
             }
             // A rejected association gets the AP blocklisted; asking again clears that.
-            if (SystemClock.uptimeMillis() - askedAt >= PRIMARY_RETRY_MS) {
+            val retryMs = if (hurriedAt() > askedAt) PRIMARY_HURRY_MS else PRIMARY_RETRY_MS
+            if (SystemClock.uptimeMillis() - askedAt >= retryMs) {
                 Log.i(TAG, "Not on $ssid yet; asking again")
                 connect()
                 askedAt = SystemClock.uptimeMillis()

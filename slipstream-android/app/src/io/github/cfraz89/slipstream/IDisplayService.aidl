@@ -2,6 +2,7 @@ package io.github.cfraz89.slipstream;
 
 import android.os.ParcelFileDescriptor;
 import android.view.Surface;
+import io.github.cfraz89.slipstream.ITopListener;
 
 /** {@link DisplayService}, run by Shizuku with the shell user's privileges. */
 interface IDisplayService {
@@ -39,9 +40,15 @@ interface IDisplayService {
 
     /**
      * Switch the phone's WiFi over to {@code ssid}, with switching away locked while connected;
-     * a PrimaryJoin's name.
+     * a PrimaryJoin's name. {@code token} names this join to the calls below. Blocks.
      */
-    String joinPrimary(String ssid, String passphrase) = 10;
+    String joinPrimary(String ssid, String passphrase, long token) = 63;
+
+    /** Asks Android for the network again, unless it was only just asked. */
+    void hurryPrimary(long token) = 64;
+
+    /** Ends the join and switches the phone back. */
+    void abandonPrimary(long token) = 65;
 
     /** Forget {@code ssid} (if not null) and unlock switching, so the phone goes back. */
     void leavePrimary(String ssid) = 11;
@@ -157,6 +164,18 @@ interface IDisplayService {
 
     /** What keeping the display took since the last call, for the log. */
     String workload() = 52;
+
+    /**
+     * The phone's audio output as PCM16; null if it can't be captured. Closing it pauses what's
+     * playing, unless after {@link #releaseAudio}.
+     */
+    ParcelFileDescriptor captureAudio(int sampleRate, int channels) = 58;
+
+    /** The phone plays its sound itself again. */
+    void releaseAudio() = 59;
+
+    /** Tells {@code listener} the display's top app, at first and as it changes; null stops. */
+    void watchTop(ITopListener listener) = 67;
 
     /** Shizuku's teardown call. */
     void destroy() = 16777114;

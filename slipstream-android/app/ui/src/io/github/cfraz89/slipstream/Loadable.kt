@@ -34,9 +34,14 @@ fun <T> Loadable<T>.updatedBy(next: Loadable<T>): Loadable<T> = if (next is Load
 
 /**
  * The last asked-for [K]'s value, loaded on its own thread, one load at a time, and again once
- * older than [staleMs]. Reads never block. Only the latest load's result is kept.
+ * older than [staleMs]. Reads never block. Only the latest load's result is kept, then [loaded] called.
  */
-class Refreshed<K, T>(private val name: String, private val staleMs: Long, private val load: (K) -> T) {
+class Refreshed<K, T>(
+    private val name: String,
+    private val staleMs: Long,
+    private val loaded: () -> Unit = {},
+    private val load: (K) -> T,
+) {
     /** [running]: the id of the load whose result this entry takes, if one is under way. */
     private data class Entry<K, T>(val key: K, val value: Loadable<T>, val at: Long, val running: Long?)
 
@@ -54,9 +59,10 @@ class Refreshed<K, T>(private val name: String, private val staleMs: Long, priva
         if (started != null) {
             Thread({
                 val value = Loadable.of { load(key) }
-                synchronized(this) {
-                    if (entry?.running == started) entry = Entry(key, value, System.currentTimeMillis(), null)
+                val latest = synchronized(this) {
+                    (entry?.running == started).also { if (it) entry = Entry(key, value, System.currentTimeMillis(), null) }
                 }
+                if (latest) loaded()
             }, name).start()
         }
         return last.value

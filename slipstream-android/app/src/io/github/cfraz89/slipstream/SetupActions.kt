@@ -154,7 +154,10 @@ object SetupActions {
                 activity.packageName, SettingsActivity.PERMISSIONS + OPTIONAL_PERMISSIONS,
                 if (listener) media.flattenToString() else null,
             )
-            if (grant) grantTried = true
+            if (grant) {
+                grantTried = true
+                SetupNews.changed()
+            }
             activity.runOnUiThread {
                 settingUp = false
                 done()

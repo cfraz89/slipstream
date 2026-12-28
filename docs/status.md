@@ -1,8 +1,32 @@
 # Where things stand
 
-**Last updated: 2026-11-17.** This is the living document - if it disagrees with
+**Last updated: 2026-12-27.** This is the living document - if it disagrees with
 [investigation-log.md](investigation-log.md), this one wins. Durable facts about how the code
 works belong in `CLAUDE.md`, not here.
+
+## Media audio plays through the head unit (2026-12-27)
+
+Heard on a CFMOTO unit (`FA85`): the shell server records the phone's media through an
+`AudioPolicy` loopback mix, which also silences it on the phone, and it goes to the unit as AAC-LC
+on `MainHighAudio`.
+
+- Recording `REMOTE_SUBMIX` without a mix follows the phone's media volume.
+  `DEVICE_VOLUME_BEHAVIOR_FULL` on it changes nothing (Android 17).
+- The audio stream is set up **after** `RECORD`. Set up before it, the unit accepted `SETUP` and
+  took RTP, but its feedback stayed at `sample_time: 0` and nothing was heard.
+- The mix is held for the session, so nothing reaches the phone's speaker before the stream opens.
+  It takes media from a Bluetooth headset too.
+- Up to 0.64 s of sound is kept while there's no stream, and opens the next one. Android Auto does
+  the same.
+- Android mutes players at media volume 0, whatever the mix. On Android 17 `setStreamVolume` from the
+  shell is ignored, but `cmd audio set-volume` works.
+- The controller takes `mainAudio`, which this unit otherwise owns, only while something plays on
+  the phone, and hands it back 5 s after. If the unit takes or borrows it, the phone is paused.
+  Neither has been tried on a unit.
+- The RTP payload type is the stream type (102). `SET_PARAMETER volume` is refused.
+
+Not handled yet: a separate stream for navigation prompts, calls, and capture on the platform and
+Linux builds.
 
 ## A VirtualDevice's display stays awake and unlocked with the phone locked (2026-11-17)
 
@@ -1488,3 +1512,8 @@ Not aimed at the deauth; all three are things that were making iteration harder.
   already-connected errors. **Power-cycle the head unit**; don't debug slipstream for this.
 - On the primary dev machine, `iwlwifi` needs `disable_11ax=1` (via `/etc/modprobe.d/`) or
   association with the accessory's AP is flaky. Check that first on any new dev machine.
+- An Android app can't listen on RFCOMM channel 1, where the Subaru (CAR-25b0) knocks as it links
+  (`PORT_ParNegInd: ... port not found, dlci=2`). AOSP keeps it for HFP and HSP: `BTA_TryAllocateSCN`
+  refuses channel 1 even when asked for by number, and `BTA_AllocateSCN` starts at 2 (`BTM_*` in
+  Android 13; read in 13, 15, 16 and main). So `listenUsingRfcommOn(1)` fails, for the shell too, and
+  that car has to be dialled. Whether it wants iAP there is unproven.

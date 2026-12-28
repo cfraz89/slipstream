@@ -10,6 +10,8 @@ import io.github.cfraz89.slipstream.aa.proto.Input
 import io.github.cfraz89.slipstream.aa.proto.Media
 import io.github.cfraz89.slipstream.aa.proto.Sensors
 import io.github.cfraz89.slipstream.aa.proto.Control.Service.MediaSinkService.VideoConfiguration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** The coded frame requested from Android Auto; the picture is its centre inside the margins. */
 class AaGeometry(
@@ -45,8 +47,13 @@ class AaSession(
     @Volatile var handshook = false
         private set
 
-    /** Started and not yet ended, but short of a handshake. */
-    val handshaking get() = running && !handshook
+    /** Open until the handshake completes or the session ends. */
+    private val handshake = CountDownLatch(1)
+
+    fun awaitHandshake(timeoutMs: Long) {
+        handshake.await(timeoutMs, TimeUnit.MILLISECONDS)
+    }
+
     /** In press order, with last positions. */
     private val pointers = LinkedHashMap<Int, Pair<Int, Int>>()
 
@@ -59,6 +66,7 @@ class AaSession(
                 val since = SystemClock.elapsedRealtime()
                 if (link.handshake { running && onSilent(SystemClock.elapsedRealtime() - since) }) {
                     handshook = true
+                    handshake.countDown()
                     link.onQuiet = { running && link.sendEncrypted(ping()) }
                     while (running) {
                         val message = link.read() ?: break
@@ -88,6 +96,7 @@ class AaSession(
     private fun end() {
         if (!running) return
         running = false
+        handshake.countDown()
         link.close()
         decoder.stop()
         AaLog.i("Session ended")

@@ -55,6 +55,7 @@ object Devices {
     fun setEnabled(context: Context, address: String, name: String, enabled: Boolean) {
         Log.i(TAG, "$name ${if (enabled) "enabled" else "disabled"}")
         edit(context, address, name) { it.copy(enabled = enabled) }
+        if (!enabled) SavedWifi(context).forget(address)
     }
 
     /** Lists it, disabled if new; refreshes its name. */
