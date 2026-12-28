@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class Bluetooth(
     private val context: Context,
     private val handler: Handler,
-    private val onIap: (BluetoothSocket) -> Unit,
+    private val onIap: (IapChannel) -> Unit,
 ) {
     companion object {
         private const val TAG = "slipstream"
@@ -61,6 +61,8 @@ class Bluetooth(
         )
         private const val PROBE_RETRY_MS = 60000L
         private const val LE_SCAN_MS = 12000L
+        /** Devices that use a channel we dialled speak within half a second. */
+        private const val SPEAK_MS = 3_000L
 
         /**
          * Scans only while a screen offers pairing; scanning costs battery and interrupts BT audio.
@@ -131,10 +133,10 @@ class Bluetooth(
         probeNext()
     }
     @Volatile private var running = false
-    private val dialled = ConcurrentHashMap.newKeySet<BluetoothSocket>()
-    /** One dial at a time; [stop] closes its socket to abandon it. */
+    /** One dial at a time; closing its socket abandons it. */
     private val dialLock = Any()
-    private var dialling = false
+    /** Scans and probes wait for it, as they'd hold up its page. */
+    @Volatile private var dialling = false
     private var dialSocket: BluetoothSocket? = null
     /** Closed to stop their threads. */
     private val servers = ConcurrentHashMap.newKeySet<BluetoothServerSocket>()
@@ -239,16 +241,13 @@ class Bluetooth(
         // Listening means both are up.
         listOf(IAP_NAME, CARPLAY_NAME).forEach { listening(it, Loadable.Loading) }
         // Listeners retry until the adapter is on.
-        listen(IAP_DEVICE, IAP_NAME, onIap)
+        listen(IAP_DEVICE, IAP_NAME) { onIap(IapChannel(it, it.inputStream, opened = true)) }
         listen(CARPLAY_DEVICE, CARPLAY_NAME, ::closeQuietly)
         findConnectedDevice(BluetoothProfile.HEADSET)
         findConnectedDevice(BluetoothProfile.A2DP)
         @Suppress("DEPRECATION")
         if (!adapter.isEnabled) adapter.enable()
     }
-
-    /** Whether the phone opened this channel. */
-    fun wasDialled(socket: BluetoothSocket) = dialled.remove(socket)
 
     /** A device already connected at startup gives no ACL broadcast. */
     private fun findConnectedDevice(profile: Int) {
@@ -394,7 +393,7 @@ class Bluetooth(
 
     /** For unbonded devices. */
     fun discover() {
-        if (adapter.isEnabled && !adapter.isDiscovering && probing == null && toProbe.isEmpty() &&
+        if (adapter.isEnabled && !dialling && !adapter.isDiscovering && probing == null && toProbe.isEmpty() &&
             SystemClock.elapsedRealtime() >= probeUntil
         ) {
             Log.i(TAG, "Scanning for devices")
@@ -475,7 +474,7 @@ class Bluetooth(
     }
 
     private fun probeNext() {
-        if (probing != null || adapter.isDiscovering) return
+        if (!running || dialling || probing != null || adapter.isDiscovering) return
         val device = toProbe.removeFirstOrNull() ?: return
         val now = SystemClock.elapsedRealtime()
         probed[device.address] = now
@@ -515,8 +514,11 @@ class Bluetooth(
         }, "slipstream-renew").start()
     }
 
-    /** For devices that won't dial in, as apps can't page them. */
-    fun dial(device: BluetoothDevice) {
+    /**
+     * For devices that don't dial in. Some take the channel but only use one they opened, so it's
+     * handed on once the device speaks; if it doesn't, [onSilent] runs on the handler.
+     */
+    fun dial(device: BluetoothDevice, onSilent: () -> Unit = {}) {
         synchronized(dialLock) {
             if (!running || dialling) return
             dialling = true
@@ -534,11 +536,19 @@ class Bluetooth(
                     dialSocket = created
                 }
                 created.connect()
+                Log.i(TAG, "iAP channel dialled to ${device.address}")
+                val giveUp = Runnable { closeQuietly(created) }
+                handler.postDelayed(giveUp, SPEAK_MS)
+                val input = spokenOn(created.inputStream)
+                handler.removeCallbacks(giveUp)
                 synchronized(dialLock) {
-                    if (!running) return@Thread
-                    Log.i(TAG, "iAP channel dialled to ${device.address}")
-                    dialled.add(created)
-                    onIap(created)
+                    if (!running || dialSocket == null) return@Thread
+                    if (input == null) {
+                        Log.i(TAG, "${device.address} didn't use the channel we dialled")
+                        handler.post(onSilent)
+                        return@Thread
+                    }
+                    onIap(IapChannel(created, input, opened = false))
                     handed = true
                 }
             } catch (e: IOException) {
@@ -552,10 +562,17 @@ class Bluetooth(
                     dialSocket = null
                     dialling = false
                 }
+                handler.post(::probeNext)
             }
         }, "slipstream-dial")
         thread.isDaemon = true
         thread.start()
+    }
+
+    /** Abandons a dial that hasn't been handed on. */
+    fun dropDial() = synchronized(dialLock) {
+        dialSocket?.let(::closeQuietly)
+        dialSocket = null
     }
 
     private fun setLinked(device: BluetoothDevice?) {

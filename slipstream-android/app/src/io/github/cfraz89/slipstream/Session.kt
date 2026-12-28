@@ -1,6 +1,5 @@
 package io.github.cfraz89.slipstream
 
-import android.bluetooth.BluetoothSocket
 import android.graphics.Rect
 import android.content.Context
 import android.os.Handler
@@ -18,7 +17,7 @@ import kotlin.math.roundToInt
 class Session(
     private val context: Context,
     private val handler: Handler,
-    private val socket: BluetoothSocket,
+    private val channel: IapChannel,
     private val wifi: AccessoryWifi,
     private val status: (String) -> Unit,
     private val streaming: (Boolean) -> Unit,
@@ -43,6 +42,7 @@ class Session(
         val viewWidth: Int, val viewHeight: Int, val hevc: Boolean, val dpi: Float,
     )
 
+    private val socket get() = channel.socket
     @Volatile private var handle = 0L
     private var video: Video? = null
     /** [video] as the stream was opened, after [VideoInsets]. */
@@ -68,7 +68,7 @@ class Session(
     fun start(name: String?, address: String?, codec: Int) {
         val pair = ParcelFileDescriptor.createSocketPair()
         val ours = pair[0]
-        pump("slipstream-iap-rx", socket.inputStream, FileOutputStream(ours.fileDescriptor), ours)
+        pump("slipstream-iap-rx", channel.input, FileOutputStream(ours.fileDescriptor), ours)
         pump("slipstream-iap-tx", FileInputStream(ours.fileDescriptor), socket.outputStream, ours)
         handle = Native.startSession(this, pair[1].detachFd(), name, address, codec)
     }

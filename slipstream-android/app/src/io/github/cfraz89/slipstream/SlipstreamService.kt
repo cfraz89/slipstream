@@ -7,7 +7,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.bluetooth.BluetoothDevice
-import android.bluetooth.BluetoothSocket
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -49,8 +48,8 @@ class SlipstreamService : Service() {
         /** Wait before renewing a linked device's link. */
         private const val OFFER_WAIT_MS = 20_000L
         private const val OFFER_WAIT_MAX_MS = 60_000L
-        /** How long a linked device gets to dial iAP before we dial it. */
-        private const val DEVICE_DIAL_GRACE_MS = 8_000L
+        /** How long a linked device gets to dial iAP or use our channel before we redial. */
+        private const val REDIAL_MS = 8_000L
         /** A session on a channel we dialled yields to the device's own channel within this. */
         private const val DIALLED_SETUP_MS = 6_000L
         /** How long a device disconnected by hand stays unlinked before it may connect again. */
@@ -96,7 +95,7 @@ class SlipstreamService : Service() {
     private var sessionDialled = false
     private var sessionStarted = 0L
     /** A device linked at startup gets only the dial grace. */
-    private var offerWait = DEVICE_DIAL_GRACE_MS
+    private var offerWait = REDIAL_MS
     private var waitingSince = 0L
     /** 0 when not scanning. */
     private var lastScan = 0L
@@ -115,6 +114,7 @@ class SlipstreamService : Service() {
     /** Relink times within [RELINK_WINDOW_MS], oldest first. */
     private val relinks = ArrayDeque<Long>()
     private var pendingRelink: Runnable? = null
+    private var redial: Runnable? = null
     private lateinit var stopAction: Notification.Action
     private lateinit var retryAction: Notification.Action
     private lateinit var disconnectAction: Notification.Action
@@ -163,8 +163,8 @@ class SlipstreamService : Service() {
         handler = Handler(thread.looper)
         wifi = AccessoryWifi(this, handler)
         AccessoryWifi.reset()
-        bluetooth = Bluetooth(this, handler) { socket -> handler.post { accept(socket) } }
-        // Devices dial iAP only on a fresh link; give it a moment before dialling it ourselves.
+        bluetooth = Bluetooth(this, handler) { channel -> handler.post { accept(channel) } }
+        // Devices dial iAP only on a fresh link, if at all, and some drop one left unused.
         bluetooth.setOnDeviceLinked { device ->
             if (!Profiles.accepts(this, device.address)) {
                 offer(device)
@@ -178,15 +178,13 @@ class SlipstreamService : Service() {
             waitingSince = now()
             offerWait = OFFER_WAIT_MS
             if (session == null) status("${shown(device)} connected")
-            handler.postDelayed({
-                if (session == null && !holdsOff(device) && !blocked(device)) {
-                    status("Connecting to ${shown(device)}")
-                    bluetooth.dial(device)
-                }
-            }, DEVICE_DIAL_GRACE_MS)
+            dialLinked(device) {}
+            cancelRedial()
+            redial = Runnable { dialLinked(device) { unused(device) } }.also { handler.postDelayed(it, REDIAL_MS) }
         }
         bluetooth.setOnDisabledFound { device -> handler.post { offer(device) } }
         bluetooth.setOnDeviceUnlinked { device ->
+            cancelRedial()
             val address = device.address.uppercase()
             if (holdsOff(device)) disconnected(disconnected?.next(now(), true, GONE_MS))
             if (offered.remove(address)) {
@@ -486,7 +484,7 @@ class SlipstreamService : Service() {
         offerWait = minOf(offerWait * 2, OFFER_WAIT_MAX_MS)
         val dial = {
             status("Connecting to ${shown(device)}")
-            bluetooth.dial(device)
+            bluetooth.dial(device) { unused(device) }
         }
         if (cyclesLeft == 0 || bluetooth.renewing) return dial()
         status("Resetting connection to ${shown(device)}")
@@ -498,8 +496,29 @@ class SlipstreamService : Service() {
         }
     }
 
-    private fun accept(socket: BluetoothSocket) {
-        val dialled = bluetooth.wasDialled(socket)
+    private fun dialLinked(device: BluetoothDevice, onSilent: () -> Unit) {
+        if (session != null || holdsOff(device) || blocked(device)) return
+        status("Connecting to ${shown(device)}")
+        bluetooth.dial(device, onSilent)
+    }
+
+    private fun cancelRedial() {
+        redial?.let(handler::removeCallbacks)
+        redial = null
+    }
+
+    /** [device] neither dialled in nor used the channel we dialled. */
+    private fun unused(device: BluetoothDevice) {
+        if (session != null || holdsOff(device)) return
+        PhoneRemoteActivity.failed("Couldn't connect to ${shown(device)}")
+        waitingSince = now()
+        holdScanning()
+        if (!failed(device) && Profiles.accepts(this, device.address)) relinkAfterSession(device)
+    }
+
+    private fun accept(channel: IapChannel) {
+        val socket = channel.socket
+        val dialled = !channel.opened
         if (!Profiles.accepts(this, socket.remoteDevice.address)) {
             Log.i(TAG, "${socket.remoteDevice} is disabled; refusing it")
             Bluetooth.closeQuietly(socket)
@@ -515,6 +534,7 @@ class SlipstreamService : Service() {
             Bluetooth.closeQuietly(socket)
             return
         }
+        if (channel.opened) bluetooth.dropDial()
         session?.let { current ->
             // A device prefers the channel it opened to one we dialled.
             if (sessionDialled && !dialled && now() - sessionStarted < DIALLED_SETUP_MS) {
@@ -536,7 +556,7 @@ class SlipstreamService : Service() {
         Profiles.connecting(this, device.address, name(device))
         val address = BluetoothAddress.read(this)
         Reports.log("Phone's Bluetooth address: ${address.summary()}")
-        val started = Session(this, handler, socket, wifi, { status(it) }, ::promote) { ended ->
+        val started = Session(this, handler, channel, wifi, { status(it) }, ::promote) { ended ->
             if (session !== ended) return@Session
             val unauthenticated = when {
                 !ended.unauthenticated -> null
@@ -633,6 +653,7 @@ class SlipstreamService : Service() {
         Listening.set(this, Loadable.Loading)
         handler.removeCallbacks(watch)
         handler.removeCallbacks(checkSetup)
+        cancelRedial()
         pendingRelink?.let(handler::removeCallbacks)
         handler.post {
             disconnected(null)
