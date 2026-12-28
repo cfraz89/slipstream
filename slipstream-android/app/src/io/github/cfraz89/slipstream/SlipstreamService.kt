@@ -49,10 +49,10 @@ class SlipstreamService : Service() {
         /** Wait before renewing a linked device's link. */
         private const val OFFER_WAIT_MS = 20_000L
         private const val OFFER_WAIT_MAX_MS = 60_000L
-        /** How long a linked device gets to dial iAP before we dial it. */
-        private const val DEVICE_DIAL_GRACE_MS = 8_000L
-        /** A session on a channel we dialled yields to the device's own channel within this. */
-        private const val DIALLED_SETUP_MS = 6_000L
+        /** A linked device's time to dial iAP before we do: 4 s, less Android's delay reporting links. */
+        private const val DIAL_IN_MS = 3_500L
+        /** As above on a link we reset, where the CFMOTO has taken 5.4 s. */
+        private const val DIAL_IN_RESET_MS = 8_000L
         /** How long a device disconnected by hand stays unlinked before it may connect again. */
         private const val GONE_MS = 30_000L
         private const val MAX_CYCLES = 2
@@ -60,13 +60,19 @@ class SlipstreamService : Service() {
         private const val MAX_RELINKS = 3
         private const val RELINK_WINDOW_MS = 30_000L
         private const val RELINK_SETTLE_MS = 15_000L
+        /** The CFMOTO takes links for 10–11 s after it's switched off. */
+        private const val SWITCH_OFF_MS = 12_000L
         /** Per [FAILURE_WINDOW_MS]: about half the rate a device whose WiFi won't come up fails at. */
         private const val MAX_FAILURES = 3
         private const val FAILURE_WINDOW_MS = 120_000L
         private const val HOLD_MS = 5 * 60_000L
         private const val SCAN_QUIET_MS = 30_000L
-        private const val SETUP_CHECK_MS = 5_000L
+        private const val SETUP_RECHECK_MS = 5_000L
         private const val EXIT_GRACE_MS = 1_500L
+        /** From linking until a session has to want the early WiFi: our dial and its silence. */
+        private const val EARLY_WIFI_MS = 20_000L
+        /** As above once unlinked: some devices drop their first link and are back in 4 s. */
+        private const val EARLY_WIFI_UNLINKED_MS = 6_000L
 
         fun createChannel(context: Context) {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
@@ -93,10 +99,12 @@ class SlipstreamService : Service() {
     private lateinit var bluetooth: Bluetooth
     private lateinit var wifi: AccessoryWifi
     private var session: Session? = null
-    private var sessionDialled = false
-    private var sessionStarted = 0L
+        set(value) {
+            field = value
+            changed()
+        }
     /** A device linked at startup gets only the dial grace. */
-    private var offerWait = DEVICE_DIAL_GRACE_MS
+    private var offerWait = DIAL_IN_RESET_MS
     private var waitingSince = 0L
     /** 0 when not scanning. */
     private var lastScan = 0L
@@ -112,9 +120,16 @@ class SlipstreamService : Service() {
     /** Bluetooth cycles left before only dialling; refilled by a session that streams. */
     private var cyclesLeft = MAX_CYCLES
     private var gaveUpOn: BluetoothDevice? = null
+        set(value) {
+            field = value
+            changed()
+        }
     /** Relink times within [RELINK_WINDOW_MS], oldest first. */
     private val relinks = ArrayDeque<Long>()
     private var pendingRelink: Runnable? = null
+    private var pendingDial: Runnable? = null
+    /** Address of a device whose link we reset, until it links again. */
+    private var resetting: String? = null
     private lateinit var stopAction: Notification.Action
     private lateinit var retryAction: Notification.Action
     private lateinit var disconnectAction: Notification.Action
@@ -125,9 +140,42 @@ class SlipstreamService : Service() {
     private val offered = HashSet<String>()
     private var disconnected: Disconnected? = null
 
+    /** A linked device's WiFi being joined before its session; [giveUp] is due if none starts. */
+    private class EarlyWifi(val address: String, val giveUp: Runnable)
+
+    private var earlyWifi: EarlyWifi? = null
+    /** Addresses whose last link came to nothing: not joined early until they stream. */
+    private val noEarlyWifi = HashSet<String>()
+
+    private fun joinEarly(device: BluetoothDevice) {
+        val address = device.address
+        if (session != null || address in noEarlyWifi || blocker() != null) return
+        val details = SavedWifi(this).of(address) ?: return
+        endEarlyWifi()
+        earlyWifi = EarlyWifi(address) {
+            Log.i(TAG, "${name(device)} started no session; leaving its WiFi")
+            giveUpEarly(address)
+        }.also { handler.postDelayed(it.giveUp, EARLY_WIFI_MS) }
+        wifi.joinEarly(details)
+    }
+
+    /** Leaves the WiFi to the session, or to [AccessoryWifi.leaveUnclaimed]. */
+    private fun endEarlyWifi() {
+        earlyWifi?.let { handler.removeCallbacks(it.giveUp) }
+        earlyWifi = null
+    }
+
+    private fun giveUpEarly(address: String) {
+        noEarlyWifi.add(address)
+        if (earlyWifi?.address != address) return
+        endEarlyWifi()
+        wifi.leaveUnclaimed()
+    }
+
     private fun disconnected(next: Disconnected?) {
         val before = disconnected
         disconnected = next
+        if (before != next) changed()
         if (before == null || before.address == next?.address) return
         Log.i(TAG, "No longer holding off ${before.address}")
         NearbyDevices.remove(before.address, NearbyDevice.State.DISCONNECTED)
@@ -155,7 +203,6 @@ class SlipstreamService : Service() {
             .setActions(stopAction)
         startForeground(NOTIFICATION_ID, notification.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         running = true
-        BlockAndroidAutoSwitch.refresh(this)
         storeStatus(WAITING, false)
 
         Native.init(File(filesDir, "homekit.bin").path, Reports.CORE)
@@ -163,32 +210,42 @@ class SlipstreamService : Service() {
         handler = Handler(thread.looper)
         wifi = AccessoryWifi(this, handler)
         AccessoryWifi.reset()
-        bluetooth = Bluetooth(this, handler) { socket -> handler.post { accept(socket) } }
-        // Devices dial iAP only on a fresh link; give it a moment before dialling it ourselves.
+        bluetooth = Bluetooth(
+            this, handler,
+            onOpened = { socket -> handler.post { opened(socket) } },
+            onSpoken = { channel -> handler.post { accept(channel) } },
+            onChanged = ::changed,
+        )
+        // Devices dial iAP only on a fresh link, if at all, and some drop one left unused.
         bluetooth.setOnDeviceLinked { device ->
             if (!Profiles.accepts(this, device.address)) {
                 offer(device)
                 return@setOnDeviceLinked
             }
             if (held()) return@setOnDeviceLinked
-            // The watch doesn't run while the phone sleeps, so this may be the first check since it left.
+            // Handlers don't run while the phone sleeps, so this may be the first check since it left.
             if (holdsOff(device)) disconnected(disconnected?.next(now(), false, GONE_MS))
             if (holdsOff(device)) return@setOnDeviceLinked
             gaveUpOn = null
             waitingSince = now()
             offerWait = OFFER_WAIT_MS
             if (session == null) status("${shown(device)} connected")
-            handler.postDelayed({
-                if (session == null && !holdsOff(device) && !blocked(device)) {
-                    status("Connecting to ${shown(device)}")
-                    bluetooth.dial(device)
-                }
-            }, DEVICE_DIAL_GRACE_MS)
+            joinEarly(device)
+            cancelRelink()
+            cancelDial()
+            val dialIn = if (resetting == device.address) DIAL_IN_RESET_MS else DIAL_IN_MS
+            resetting = null
+            pendingDial = Runnable { dialLinked(device) }.also { handler.postDelayed(it, dialIn) }
         }
         bluetooth.setOnDisabledFound { device -> handler.post { offer(device) } }
         bluetooth.setOnDeviceUnlinked { device ->
+            cancelDial()
+            earlyWifi?.takeIf { it.address == device.address }?.let {
+                handler.removeCallbacks(it.giveUp)
+                handler.postDelayed(it.giveUp, EARLY_WIFI_UNLINKED_MS)
+            }
             val address = device.address.uppercase()
-            if (holdsOff(device)) disconnected(disconnected?.next(now(), true, GONE_MS))
+            if (holdsOff(device)) disconnected(disconnected?.next(now(), false, GONE_MS))
             if (offered.remove(address)) {
                 NearbyDevices.remove(address, NearbyDevice.State.DISABLED)
                 getSystemService(NotificationManager::class.java).cancel(address, OFFER_ID)
@@ -198,8 +255,12 @@ class SlipstreamService : Service() {
         handler.post {
             bluetooth.start()
             waitingSince = now()
-            handler.post(watch)
-            handler.post(checkSetup)
+            setupWatch.start()
+            sharedWatch = SharedWatch(
+                handler,
+                { listOf(Bluetooth.scanWanted, Bluetooth.pausedFor, NearbyDevices.all, Listening.current) },
+                ::changed,
+            )
         }
     }
 
@@ -273,10 +334,11 @@ class SlipstreamService : Service() {
         Profiles.disconnected(this)
         if (device != null) {
             Log.i(TAG, "${name(device)} disconnected; holding off until it's been gone ${GONE_MS / 1000} s")
-            disconnected(Disconnected(device.address, now()))
+            disconnected(Disconnected(device.address))
             NearbyDevices.put(NearbyDevice(device.address, shown(device), NearbyDevice.State.DISCONNECTED))
         }
         stopping.stop()
+        wifi.leaveUnclaimed()
         waitingSince = now()
         status(WAITING)
     }
@@ -336,15 +398,15 @@ class SlipstreamService : Service() {
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification.build())
     }
 
-    private val checkSetup = object : Runnable {
-        override fun run() {
-            handler.postDelayed(this, SETUP_CHECK_MS)
-            val found = setupIssues.updatedBy(SetupIssue.of(this@SlipstreamService).map(SetupIssue::blocking))
-            if (found != setupIssues) {
-                setupIssues = found
-                show()
-            }
-        }
+    /** Also covers which devices are enabled. */
+    private val setupWatch by lazy { SetupWatch(this, handler, ::checkSetup) }
+    private var sharedWatch: SharedWatch<*>? = null
+
+    private fun checkSetup() {
+        changed()
+        val issues = SetupIssue.of(this)
+        setupWatch.recheckIn(SETUP_RECHECK_MS.takeIf { SetupIssue.recheck(issues) })
+        setupIssues = setupIssues.updatedBy(issues.map(SetupIssue::blocking))
     }
 
     /** Failed session times within [FAILURE_WINDOW_MS], oldest first. */
@@ -424,14 +486,14 @@ class SlipstreamService : Service() {
         }
         status("Trying ${shown(device)} again")
         waitingSince = now()
-        pendingRelink?.let(handler::removeCallbacks)
+        cancelRelink()
         holdScanning()
         relink(device)
     }
 
     /** Back to waiting if [device] hasn't come back, as it may be off or out of range. */
     private fun relink(device: BluetoothDevice) {
-        bluetooth.renew(device) {}
+        reset(device) {}
         handler.postDelayed({
             if (session == null && pendingRelink == null && !bluetooth.renewing && !bluetooth.isLinked(device)) {
                 status(WAITING)
@@ -439,39 +501,59 @@ class SlipstreamService : Service() {
         }, RELINK_SETTLE_MS)
     }
 
-    private val watch = object : Runnable {
-        override fun run() {
-            handler.postDelayed(this, 2000)
-            // Picks up devices enabled or disabled since.
-            bluetooth.refreshRecord()
-            // The phone remote hides the offer while paused.
-            if (bluetooth.paused) offered.forEach { getSystemService(NotificationManager::class.java).cancel(it, OFFER_ID) }
-            show()
-            val device = bluetooth.candidate()
-            BlockAndroidAutoSwitch.refresh(this@SlipstreamService)
-            if (session != null) return
-            disconnected?.let { disconnected(it.next(now(), bluetooth.hasLink(it.address), GONE_MS)) }
-            // Linked before the service started, or before it was disabled.
-            bluetooth.linked()?.takeUnless { Profiles.accepts(this@SlipstreamService, it.address) }?.let { offer(it) }
-            // Wait for the device to link. One given up on waits for a relink or Retry.
-            val linked = device != null && bluetooth.isLinked(device)
-            if (linked && gaveUpOn == null && !holdsOff(device!!)) renewLink(device)
-            if (!linked && !bluetooth.paused && Bluetooth.scanWanted && now() >= scanQuietUntil) {
-                if (now() - lastScan >= Bluetooth.DISCOVERY_INTERVAL_MS) {
-                    bluetooth.discover()
-                    lastScan = now()
-                }
-            } else {
-                if (Bluetooth.scanWanted && now() - lastSkipLogged >= Bluetooth.DISCOVERY_INTERVAL_MS) {
-                    Log.i(TAG, "Not scanning: linked $linked, paused ${bluetooth.paused}, quiet ${scanQuietUntil - now()} ms")
-                    lastSkipLogged = now()
-                }
-                if (lastScan != 0L) {
-                    bluetooth.stopDiscovery()
-                    lastScan = 0
-                }
+    /** Catches up with a change; on any thread. */
+    private fun changed() {
+        handler.removeCallbacks(update)
+        handler.post(update)
+    }
+
+    /** Runs on each change, and when the first of the waits it leaves is over. */
+    private val update: Runnable = Runnable {
+        if (!running) return@Runnable
+        handler.removeCallbacks(update)
+        bluetooth.refreshRecord()
+        BlockAndroidAutoSwitch.refresh(this)
+        // The phone remote hides the offer while paused.
+        if (bluetooth.paused) offered.forEach { getSystemService(NotificationManager::class.java).cancel(it, OFFER_ID) }
+        show()
+        val waits = if (session == null) awaitDevice() else emptyList()
+        (waits + bluetooth.refreshIn()).filterNotNull().minOrNull()?.let { handler.postDelayed(update, maxOf(it, 0L)) }
+    }
+
+    /** What's due while there's no session; returns how long until more is. */
+    private fun awaitDevice(): List<Long?> {
+        disconnected?.let { disconnected(it.next(now(), bluetooth.hasLink(it.address), GONE_MS)) }
+        // Linked before the service started, or before it was disabled.
+        bluetooth.linked()?.takeUnless { Profiles.accepts(this, it.address) }?.let { offer(it) }
+        val linked = bluetooth.candidate()?.takeIf(bluetooth::isLinked)
+        return listOf(disconnected?.endsIn(now(), GONE_MS), linked?.let(::renewWhenDue), scanWhenDue(linked != null))
+    }
+
+    /** One given up on waits for a relink or Retry. */
+    private fun renewWhenDue(device: BluetoothDevice): Long? {
+        if (now() - waitingSince >= offerWait && gaveUpOn == null && !holdsOff(device)) renewLink(device)
+        return if (gaveUpOn == null && !holdsOff(device)) waitingSince + offerWait - now() else null
+    }
+
+    private fun scanWhenDue(linked: Boolean): Long? {
+        val wanted = Bluetooth.scanWanted && !linked && !bluetooth.paused
+        val quiet = scanQuietUntil - now()
+        if (wanted && quiet <= 0) {
+            if (now() - lastScan >= Bluetooth.DISCOVERY_INTERVAL_MS) {
+                bluetooth.discover()
+                lastScan = now()
             }
+            return lastScan + Bluetooth.DISCOVERY_INTERVAL_MS - now()
         }
+        if (Bluetooth.scanWanted && now() - lastSkipLogged >= Bluetooth.DISCOVERY_INTERVAL_MS) {
+            Log.i(TAG, "Not scanning: linked $linked, paused ${bluetooth.paused}, quiet $quiet ms")
+            lastSkipLogged = now()
+        }
+        if (lastScan != 0L) {
+            bluetooth.stopDiscovery()
+            lastScan = 0
+        }
+        return quiet.takeIf { wanted }
     }
 
     /**
@@ -479,56 +561,82 @@ class SlipstreamService : Service() {
      * non-CarPlay device can't keep it renewing, then only dials.
      */
     private fun renewLink(device: BluetoothDevice) {
-        if (now() - waitingSince < offerWait) return
         waitingSince = now()
         if (blocked(device)) return
         holdScanning()
         offerWait = minOf(offerWait * 2, OFFER_WAIT_MAX_MS)
         val dial = {
             status("Connecting to ${shown(device)}")
-            bluetooth.dial(device)
+            bluetooth.dial(device) { unused(device) }
         }
         if (cyclesLeft == 0 || bluetooth.renewing) return dial()
         status("Resetting connection to ${shown(device)}")
-        bluetooth.renew(device) { renewed ->
-            if (session != null) return@renew
-            if (!renewed) return@renew dial()
+        reset(device) { renewed ->
+            if (session != null) return@reset
+            if (!renewed) return@reset dial()
             cyclesLeft--
             status("Connecting to ${shown(device)}")
         }
     }
 
-    private fun accept(socket: BluetoothSocket) {
-        val dialled = bluetooth.wasDialled(socket)
-        if (!Profiles.accepts(this, socket.remoteDevice.address)) {
-            Log.i(TAG, "${socket.remoteDevice} is disabled; refusing it")
-            Bluetooth.closeQuietly(socket)
-            offer(socket.remoteDevice)
+    private fun reset(device: BluetoothDevice, done: (Boolean) -> Unit) {
+        resetting = device.address
+        bluetooth.renew(device) { renewed ->
+            if (!renewed) resetting = null
+            done(renewed)
+        }
+    }
+
+    private fun dialLinked(device: BluetoothDevice) {
+        if (session != null || holdsOff(device) || bluetooth.dialledIn(device) || blocked(device)) return
+        status("Connecting to ${shown(device)}")
+        bluetooth.dial(device) { unused(device) }
+    }
+
+    private fun cancelDial() {
+        pendingDial?.let(handler::removeCallbacks)
+        pendingDial = null
+    }
+
+    /** [device] neither dialled in nor used the channel we dialled. */
+    private fun unused(device: BluetoothDevice) {
+        if (session != null || holdsOff(device) || bluetooth.dialledIn(device)) return
+        bluetooth.closeChannels()
+        giveUpEarly(device.address)
+        PhoneRemoteActivity.failed("Couldn't connect to ${shown(device)}")
+        waitingSince = now()
+        holdScanning()
+        if (!failed(device) && Profiles.accepts(this, device.address)) relinkAfterSession(device)
+    }
+
+    private fun refused(device: BluetoothDevice): Boolean {
+        if (!Profiles.accepts(this, device.address)) {
+            Log.i(TAG, "$device is disabled; refusing it")
+            offer(device)
+            return true
+        }
+        if (holdsOff(device)) {
+            Log.i(TAG, "$device was disconnected; refusing it")
+            return true
+        }
+        val current = session ?: return blocked(device)
+        if (device == sessionDevice && !current.streamed) return false
+        Log.w(TAG, "Already in a session; refusing $device")
+        return true
+    }
+
+    private fun opened(socket: BluetoothSocket) {
+        if (refused(socket.remoteDevice)) Bluetooth.closeQuietly(socket) else bluetooth.listenTo(socket)
+    }
+
+    private fun accept(channel: IapChannel) {
+        val socket = channel.socket
+        if (session != null && socket.remoteDevice == sessionDevice) {
+            Log.w(TAG, "${socket.remoteDevice} spoke on a second iAP channel; ignoring it")
             return
         }
-        if (holdsOff(socket.remoteDevice)) {
-            Log.i(TAG, "${socket.remoteDevice} was disconnected; refusing it")
-            Bluetooth.closeQuietly(socket)
-            return
-        }
-        if (session == null && blocked(socket.remoteDevice)) {
-            Bluetooth.closeQuietly(socket)
-            return
-        }
-        session?.let { current ->
-            // A device prefers the channel it opened to one we dialled.
-            if (sessionDialled && !dialled && now() - sessionStarted < DIALLED_SETUP_MS) {
-                Log.i(TAG, "The device dialled in; dropping the channel we dialled")
-                session = null
-                current.stop()
-            } else {
-                Log.w(TAG, "Already in a session; refusing ${socket.remoteDevice}")
-                Bluetooth.closeQuietly(socket)
-                return
-            }
-        }
-        sessionDialled = dialled
-        sessionStarted = now()
+        if (refused(socket.remoteDevice)) return bluetooth.close(socket)
+        endEarlyWifi()
         offerWait = OFFER_WAIT_MS
         val device = socket.remoteDevice
         holdScanning()
@@ -536,7 +644,9 @@ class SlipstreamService : Service() {
         Profiles.connecting(this, device.address, name(device))
         val address = BluetoothAddress.read(this)
         Reports.log("Phone's Bluetooth address: ${address.summary()}")
-        val started = Session(this, handler, socket, wifi, { status(it) }, ::promote) { ended ->
+        val started = Session(this, handler, channel, wifi, { status(it) }, ::promote) { ended ->
+            // Null once disconnected by hand.
+            if (session == null || session === ended) bluetooth.closeChannels()
             if (session !== ended) return@Session
             val unauthenticated = when {
                 !ended.unauthenticated -> null
@@ -548,12 +658,14 @@ class SlipstreamService : Service() {
             }
             session = null
             sessionDevice = null
+            wifi.leaveUnclaimed()
+            if (ended.streamed) noEarlyWifi.remove(device.address) else noEarlyWifi.add(device.address)
             Profiles.disconnected(this)
             show()
             waitingSince = now()
             holdScanning()
             if (unauthenticated != null) {
-                disconnected(Disconnected(device.address, now()))
+                disconnected(Disconnected(device.address))
                 gaveUpOn = device
                 status(unauthenticated, true)
                 return@Session
@@ -564,8 +676,9 @@ class SlipstreamService : Service() {
             } else if (ended.error != STOPPED && failed(device)) {
                 return@Session
             }
-            // The device stays linked after a session and only dials iAP on a fresh link.
-            if (Profiles.accepts(this, device.address)) relinkAfterSession(device)
+            // A device that stays linked after a session only dials iAP on a fresh link.
+            val switchingOff = ended.closedByDevice && !bluetooth.hasLink(device.address)
+            if (Profiles.accepts(this, device.address)) relinkAfterSession(device, if (switchingOff) SWITCH_OFF_MS else 0L)
         }
         session = started
         sessionDevice = device
@@ -575,19 +688,22 @@ class SlipstreamService : Service() {
         } catch (e: IOException) {
             Log.e(TAG, "Could not start a session", e)
             PhoneRemoteActivity.failed("Couldn't connect to ${shown(device)}")
-            Bluetooth.closeQuietly(socket)
+            bluetooth.closeChannels()
             session = null
             sessionDevice = null
+            wifi.leaveUnclaimed()
             Profiles.disconnected(this)
             show()
         }
     }
 
-    /** Rate-limited so fast-failing sessions can't cycle the link nonstop. */
-    private fun relinkAfterSession(device: BluetoothDevice) {
+    /** After [wait] ms at least, and rate-limited so fast-failing sessions can't cycle the link nonstop. */
+    private fun relinkAfterSession(device: BluetoothDevice, wait: Long = 0L) {
         while (relinks.isNotEmpty() && now() - relinks.first() >= RELINK_WINDOW_MS) relinks.removeFirst()
-        val delay = if (relinks.size < MAX_RELINKS) 0L else relinks.first() + RELINK_WINDOW_MS - now()
-        if (delay > 0) status("Trying ${shown(device)} again in ${(delay + 999) / 1000} s")
+        val limit = if (relinks.size < MAX_RELINKS) 0L else relinks.first() + RELINK_WINDOW_MS - now()
+        val delay = maxOf(limit, wait)
+        if (limit > wait) status("Trying ${shown(device)} again in ${(limit + 999) / 1000} s") else if (wait > 0) status(WAITING)
+        cancelRelink()
         val relink = Runnable {
             pendingRelink = null
             if (session != null) return@Runnable
@@ -597,6 +713,11 @@ class SlipstreamService : Service() {
         }
         pendingRelink = relink
         handler.postDelayed(relink, delay)
+    }
+
+    private fun cancelRelink() {
+        pendingRelink?.let(handler::removeCallbacks)
+        pendingRelink = null
     }
 
     private fun codec() = when (Profiles.setting(this, "codec", "auto")) {
@@ -620,8 +741,7 @@ class SlipstreamService : Service() {
             ACTION_ENABLE -> intent.getStringExtra(EXTRA_ADDRESS)?.let { address -> handler.post { enable(address) } }
             ACTION_RESUME -> handler.post {
                 Bluetooth.unpause()
-                bluetooth.refreshRecord()
-                show()
+                changed()
             }
         }
         // Listens until turned off.
@@ -631,11 +751,14 @@ class SlipstreamService : Service() {
     override fun onDestroy() {
         running = false
         Listening.set(this, Loadable.Loading)
-        handler.removeCallbacks(watch)
-        handler.removeCallbacks(checkSetup)
-        pendingRelink?.let(handler::removeCallbacks)
+        handler.removeCallbacks(update)
+        cancelDial()
+        cancelRelink()
         handler.post {
+            sharedWatch?.stop()
+            setupWatch.stop()
             disconnected(null)
+            endEarlyWifi()
             // Cleared first so the session's end callback doesn't relink.
             val stopping = session
             session = null

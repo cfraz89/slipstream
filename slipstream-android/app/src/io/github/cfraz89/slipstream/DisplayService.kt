@@ -18,6 +18,7 @@ import android.hardware.HardwareBuffer
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.view.Display
+import io.github.cfraz89.slipstream.hidden.ACTIVITY_TYPE_STANDARD
 import io.github.cfraz89.slipstream.hidden.ActivityManager
 import io.github.cfraz89.slipstream.hidden.ActivityTaskManager
 import io.github.cfraz89.slipstream.hidden.ActivityThread
@@ -96,18 +97,18 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
 
         const val PRIMARY_JOIN_MS = 30_000L
         const val PRIMARY_RETRY_MS = 8_000L
+        /** Longer than a join takes where the AP is up. */
+        const val PRIMARY_HURRY_MS = 5_000L
         /** Above the 50 where Android counts a network bad and looks elsewhere. */
         const val CONNECTED_SCORE = 60
         const val PRIMARY_POLL_MS = 500L
         const val WIFI_ON_MS = 5_000L
         const val ASSISTANT_WAIT_MS = 3_000L
-        const val INSET_MS = 250L
         /** So an app that won't stay open isn't started over and over. */
         const val REOPEN_MS = 5_000L
         const val IMMERSIVE_MS = 1_000L
         /** "Window{hash u0 pkg/activity}". */
         val WINDOW_PACKAGE = Regex("""Window\{\w+ u\d+ ([\w.]+)/""")
-        const val ACTIVITY_TYPE_STANDARD = 1
         const val DEVICE_DROP_MS = 10_000L
         /** Lets the device reconnect first, as it would on its own. */
         const val DEVICE_SETTLE_MS = 2_000L
@@ -181,6 +182,11 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     }
 
     private val displayId get() = display?.display?.displayId
+
+    override fun captureAudio(sampleRate: Int, channels: Int): ParcelFileDescriptor? =
+        context?.let { ShellAudio.capture(it, sampleRate, channels) }
+
+    override fun releaseAudio() = ShellAudio.release()
 
     override fun systemLog(part: Int): ParcelFileDescriptor? {
         val suffix = SYSTEM_LOG_SUFFIXES.getOrNull(part) ?: return null
@@ -416,7 +422,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     private class Bars(val home: String, val frames: Map<Int, Rect>, val yields: Boolean)
 
     @Volatile private var bars: Bars? = null
-    private var insetting: ScheduledFuture<*>? = null
     /** Packages whose windows hide the system bars. */
     @Volatile private var immersive: Set<String> = emptySet()
     private var immersiveAt = 0L
@@ -435,19 +440,14 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         bars = Bars(home, AppInsets.frames(whole, Rect(left, top, right, bottom)), yields)
         // Desktop windowing may make it freeform.
         run("cmd", "window", "set-display-windowing-mode", "-d", id.toString(), "1")
-        insetting?.cancel(false)
-        insetting = repeater.scheduleWithFixedDelay(::insetTasks, 0, INSET_MS, TimeUnit.MILLISECONDS)
+        seenWatch?.look()
     }
 
     /** Keeps apps clear of our bars, including tasks they open. */
-    private fun insetTasks() {
-        val id = displayId ?: return
-        val bars = bars ?: return
+    private fun insetTasks(atm: IActivityTaskManager, bars: Bars, tasks: List<RootTaskInfo>) {
         val from = SystemClock.uptimeMillis()
         try {
-            val atm = ActivityTaskManager.getService()
-            val tasks = atm.getAllRootTaskInfosOnDisplay(id)
-            refreshImmersive(bars, tasks.firstOrNull { it.isVisible }, tasks.mapNotNull { it.baseActivity?.packageName }.toSet())
+            refreshImmersive(bars, tasks.firstOrNull { it.visible }, tasks.mapNotNull { it.baseActivity?.packageName }.toSet())
             insets.keys.retainAll(tasks.map { it.taskId }.toSet())
             for (task in tasks) {
                 val app = task.baseActivity ?: continue
@@ -455,7 +455,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
                 inset(atm, task, if (app.packageName in immersive) emptyMap() else bars.frames)
             }
         } catch (e: RuntimeException) {
-            Log.w(TAG, "Couldn't inset tasks on display $id", e)
+            Log.w(TAG, "Couldn't inset the display's tasks", e)
         } finally {
             stats.checked(SystemClock.uptimeMillis() - from)
         }
@@ -498,21 +498,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         return false
     }
 
-    override fun immersiveApps(): Array<String> = immersive.toTypedArray()
-
-    override fun recentApps(): Array<String> {
-        val id = displayId ?: return emptyArray()
-        return try {
-            ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(id)
-                .filter { it.topActivityType == ACTIVITY_TYPE_STANDARD }
-                .mapNotNull { it.baseActivity?.packageName }
-                .filter { it != APP_ID }.distinct().toTypedArray()
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "No tasks for display $id", e)
-            emptyArray()
-        }
-    }
-
     private fun start(component: String, vararg extras: String) {
         val id = displayId ?: return
         val target = resolve(component) ?: return
@@ -525,7 +510,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         }
         val out = run("am", "start", "--display", id.toString(), "-n", target, *extras)
         if ("Error" in out || "Warning" in out) Log.w(TAG, "Launching $target: ${out.trim()}")
-        repeater.execute(::insetTasks)
     }
 
     /** "pkg/class", resolving a bare package to its first launcher activity; null if it has none. */
@@ -599,19 +583,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         true
     }
 
-    override fun coversHome(): Boolean {
-        val id = displayId ?: return false
-        return try {
-            // By order alone, as none is visible while the display wakes.
-            val top = ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(id)
-                .firstOrNull { it.topActivityType == ACTIVITY_TYPE_STANDARD } ?: return false
-            top.baseActivity?.packageName.let { it != null && it != APP_ID }
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "No top app for display $id", e)
-            false
-        }
-    }
-
     override fun hasTask(component: String): Boolean {
         val id = displayId ?: return false
         val wanted = ComponentName.unflattenFromString(component)
@@ -655,24 +626,37 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         }
     }
 
-    override fun topPackage(): String? {
-        val id = displayId ?: return null
-        return try {
-            ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(id)
-                .filter { it.isVisible }
-                .firstNotNullOfOrNull { it.topActivity?.packageName }
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "No top app for display $id", e)
+    @Volatile private var seenWatch: SeenWatch? = null
+    /** On [repeater]. */
+    private var nextLook: ScheduledFuture<*>? = null
+
+    @Synchronized
+    override fun watchSeen(listener: ISeenListener?) {
+        seenWatch?.stop()
+        seenWatch = listener?.let { SeenWatch(repeater, ::look, it) }?.also { it.start() }
+    }
+
+    /** What's on the display, with its apps kept clear of our bars. */
+    private fun look(): Seen {
+        val id = displayId ?: return Seen()
+        val atm = ActivityTaskManager.getService()
+        val tasks = atm.getAllRootTaskInfosOnDisplay(id)
+        val bars = bars
+        if (bars != null) insetTasks(atm, bars, tasks)
+        val seen = Seen.of(tasks, immersive)
+        nextLook?.cancel(false)
+        // Nothing announces an app hiding the system bars.
+        nextLook = if (bars?.yields == true && seen.covered) {
+            repeater.schedule({ seenWatch?.look() }, IMMERSIVE_MS, TimeUnit.MILLISECONDS)
+        } else {
             null
         }
+        return seen
     }
 
     /** Moves the app's tasks over first, or the launch would resume it on the phone. */
     @Synchronized
-    override fun bringOver(component: String) {
-        open(component)
-        repeater.execute(::insetTasks)
-    }
+    override fun bringOver(component: String) = open(component)
 
     private fun task(id: Int, match: (RootTaskInfo) -> Boolean): RootTaskInfo? = try {
         ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(id).firstOrNull(match)
@@ -935,11 +919,26 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
 
     /**
      * Joins the device's AP as the primary network, with network switching locked and autojoin
-     * off so it's never joined outside a session.
+     * off so Android never joins it itself.
      */
-    override fun joinPrimary(ssid: String, passphrase: String?): String = switchOver(ssid, passphrase).name
+    override fun joinPrimary(ssid: String, passphrase: String?, token: Long): String =
+        switchOver(ssid, passphrase, token).name
 
-    private fun switchOver(ssid: String, passphrase: String?): PrimaryJoin {
+    private class Hurry(val token: Long, val at: Long)
+
+    @Volatile private var hurried: Hurry? = null
+    /** Token of the join last abandoned. */
+    @Volatile private var abandoned: Long? = null
+
+    override fun hurryPrimary(token: Long) {
+        hurried = Hurry(token, SystemClock.uptimeMillis())
+    }
+
+    override fun abandonPrimary(token: Long) {
+        abandoned = token
+    }
+
+    private fun switchOver(ssid: String, passphrase: String?, token: Long): PrimaryJoin {
         // Apps targeting Q+ can't enable WiFi.
         if ("Wifi is disabled" in run("cmd", "wifi", "status")) {
             Log.i(TAG, "Turning WiFi on")
@@ -966,15 +965,22 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         }
         if ("Connection failed" in asked) Log.w(TAG, "Android couldn't start connecting to $ssid")
         val connected = "Wifi is connected to \"$ssid\""
-        val deadline = SystemClock.uptimeMillis() + PRIMARY_JOIN_MS
-        var askedAt = SystemClock.uptimeMillis()
-        while (SystemClock.uptimeMillis() < deadline) {
+        val started = SystemClock.uptimeMillis()
+        fun hurriedAt() = hurried?.takeIf { it.token == token }?.at ?: started
+        var askedAt = started
+        while (SystemClock.uptimeMillis() < hurriedAt() + PRIMARY_JOIN_MS) {
+            if (abandoned == token) {
+                Log.i(TAG, "No longer joining $ssid")
+                leavePrimary(ssid)
+                return PrimaryJoin.ABANDONED
+            }
             if (connected in run("cmd", "wifi", "status")) {
                 run("cmd", "wifi", "set-connected-score", CONNECTED_SCORE.toString())
                 return PrimaryJoin.JOINED
             }
             // A rejected association gets the AP blocklisted; asking again clears that.
-            if (SystemClock.uptimeMillis() - askedAt >= PRIMARY_RETRY_MS) {
+            val retryMs = if (hurriedAt() > askedAt) PRIMARY_HURRY_MS else PRIMARY_RETRY_MS
+            if (SystemClock.uptimeMillis() - askedAt >= retryMs) {
                 Log.i(TAG, "Not on $ssid yet; asking again")
                 connect()
                 askedAt = SystemClock.uptimeMillis()
@@ -1022,8 +1028,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
 
     @Synchronized
     override fun release() {
-        insetting?.cancel(false)
-        insetting = null
         bars = null
         left = null
         launched.clear()

@@ -11,6 +11,9 @@ import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 import android.util.Log
 import android.view.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import java.io.IOException
 
 /** Client for [DisplayService], served as shell by [ShellServer]. */
@@ -24,6 +27,32 @@ object Shell {
     @Volatile var displayId: Int? = null
         private set
 
+    /** On the display. Null without one, or before the server has said. */
+    var seen by shared { mutableStateOf<Seen?>(null) }
+        private set
+
+    @Volatile private var seenListener: SeenListener? = null
+
+    private class SeenListener : ISeenListener.Stub() {
+        override fun seen(top: String?, covered: Boolean, immersive: Boolean, recent: Array<String>) {
+            // A call may be on its way as the display closes.
+            synchronized(Shell) { if (seenListener === this) seen = Seen(top, covered, immersive, recent.toList()) }
+        }
+    }
+
+    private fun watchSeen(service: IDisplayService, on: Boolean) {
+        val listener = if (on) SeenListener() else null
+        synchronized(this) {
+            seenListener = listener
+            seen = null
+        }
+        try {
+            service.watchSeen(listener)
+        } catch (e: RemoteException) {
+            Log.i(TAG, "No server to say what's on the display: ${e.message}")
+        }
+    }
+
     /**
      * Blocks. Apps lay out within [apps], relative to the display, null for all of it. With
      * [yields], those hiding the system bars fill it.
@@ -34,12 +63,6 @@ object Shell {
             active?.setApps(within, home.flattenToString(), yields)
         } catch (ignored: RemoteException) {
         }
-    }
-
-    fun immersiveApps(): Set<String> = try {
-        active?.immersiveApps()?.toSet().orEmpty()
-    } catch (e: RemoteException) {
-        emptySet()
     }
 
     /** The server's part of a stream's log line; null without a display. */
@@ -89,9 +112,11 @@ object Shell {
             }
             displayId = id
             active = s
+            watchSeen(s, true)
             Runnable {
                 active = null
                 displayId = null
+                watchSeen(s, false)
                 try {
                     s.detach()
                 } catch (ignored: RemoteException) {
@@ -112,9 +137,11 @@ object Shell {
             s.launchExitingOnBack(app)
             displayId = id
             active = s
+            watchSeen(s, true)
             Runnable {
                 active = null
                 displayId = null
+                watchSeen(s, false)
                 try {
                     s.release()
                 } catch (ignored: RemoteException) {
@@ -124,18 +151,6 @@ object Shell {
             Log.w(TAG, "Display service failed", e)
             null
         }
-    }
-
-    fun topPackage(): String? = try {
-        active?.topPackage()
-    } catch (e: RemoteException) {
-        null
-    }
-
-    fun coversHome(): Boolean = try {
-        active?.coversHome() == true
-    } catch (e: RemoteException) {
-        false
     }
 
     fun appEnded(): Boolean = try {
@@ -149,13 +164,6 @@ object Shell {
             active?.launch(component)
         } catch (ignored: RemoteException) {
         }
-    }
-
-    /** Blocks. */
-    fun recentApps(): List<String> = try {
-        active?.recentApps()?.toList().orEmpty()
-    } catch (e: RemoteException) {
-        emptyList()
     }
 
     /** How [pkg] last looked on the display, if it's there and allows it. Blocks. */
@@ -218,9 +226,19 @@ object Shell {
     /** Null too where the primary WiFi isn't [ssid], if given. */
     fun wifiMac(ssid: String?): String? = withService(null) { it.wifiMac(ssid) }
 
-    /** Blocks up to ~30 s. */
-    fun joinPrimary(ssid: String, passphrase: String?): PrimaryJoin =
-        withService(PrimaryJoin.UNAVAILABLE) { PrimaryJoin.valueOf(it.joinPrimary(ssid, passphrase)) }
+    /** Blocks up to ~30 s from the last [hurryPrimary], or until [abandonPrimary], with the same [token]. */
+    fun joinPrimary(details: WifiDetails, token: Long): PrimaryJoin = withService(PrimaryJoin.UNAVAILABLE) {
+        PrimaryJoin.valueOf(it.joinPrimary(details.ssid, details.passphrase, token))
+    }
+
+    /** Restarts the join's time limit, and has it ask Android again if it's been waiting a while. */
+    fun hurryPrimary(token: Long) {
+        withService(Unit) { it.hurryPrimary(token) }
+    }
+
+    fun abandonPrimary(token: Long) {
+        withService(Unit) { it.abandonPrimary(token) }
+    }
 
     fun leavePrimary(ssid: String?) {
         withService(Unit) { it.leavePrimary(ssid) }
@@ -281,6 +299,26 @@ object Shell {
             s.inputBlocked()
         } catch (e: RuntimeException) {
             false
+        }
+    }
+
+    /** The phone's audio output. Null without the server, or where it can't capture. Blocks. */
+    fun captureAudio(sampleRate: Int, channels: Int): ParcelFileDescriptor? = withService(null) { s ->
+        try {
+            s.captureAudio(sampleRate, channels)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't capture audio", e)
+            null
+        }
+    }
+
+    /** Ends [captureAudio] with what's playing moved to the phone. Blocks. */
+    fun releaseAudio() = withService(Unit) { s ->
+        try {
+            s.releaseAudio()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't release audio", e)
+            Unit
         }
     }
 

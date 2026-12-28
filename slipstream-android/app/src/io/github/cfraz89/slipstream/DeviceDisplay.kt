@@ -174,7 +174,6 @@ object DeviceDisplay {
             ?: context.packageManager.getLaunchIntentForPackage(app)?.component
         component?.let { Shell.bringOver(it) }
         HomeDash.close()
-        Dash.refreshSoon(context)
     }
 
     /** The wallpaper to the front, its activity started if it's gone. */

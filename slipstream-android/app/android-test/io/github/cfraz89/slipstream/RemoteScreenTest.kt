@@ -3,7 +3,9 @@ package io.github.cfraz89.slipstream
 import android.app.Activity
 import android.app.ActivityOptions
 import android.content.Intent
+import android.graphics.Insets
 import android.view.Display
+import android.view.WindowInsets
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
@@ -22,6 +24,8 @@ import org.junit.runner.RunWith
 class RemoteScreenTest {
     @get:Rule val screen = createEmptyComposeRule()
 
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+
     @Test
     fun disconnectAsksFirst() = onRemote { remote ->
         assertEquals(Display.DEFAULT_DISPLAY, remote.display?.displayId)
@@ -33,6 +37,22 @@ class RemoteScreenTest {
         screen.onNodeWithText("Cancel").performClick()
         screen.onNodeWithText("Disconnect?").assertDoesNotExist()
         assertTrue(PhoneRemoteActivity.connected)
+    }
+
+    /** Opened from an app being typed in. */
+    @Test
+    fun keyboardLeavesItAsItIs() = onRemote { remote ->
+        val back = screen.onAllNodesWithContentDescription("Back").onFirst()
+        val before = back.fetchSemanticsNode().boundsInRoot
+        instrumentation.runOnMainSync {
+            val root = remote.window.decorView
+            val keyboard = Insets.of(0, 0, 0, root.height * 2 / 5)
+            root.dispatchApplyWindowInsets(
+                WindowInsets.Builder(root.rootWindowInsets)
+                    .setInsets(WindowInsets.Type.ime(), keyboard).setVisible(WindowInsets.Type.ime(), true).build(),
+            )
+        }
+        assertEquals(before, back.fetchSemanticsNode().boundsInRoot)
     }
 }
 

@@ -28,6 +28,9 @@ a disposable Google APIs image and reinstall Slipstream.
 - [x] Home, the notification and the tile only say Ready to connect while both Bluetooth services
   are up. Until then they say it's starting, or list the setup issue in the way.
   [HomeStateTest], [NoticeTest]
+- [x] Setup is checked as Bluetooth, permissions, developer settings, the network, the server or
+  Android Auto change. With nothing to set up there are no other checks; a fix Android doesn't
+  announce is looked for every few seconds while it's needed. [SetupWatchTest], [SetupIssueTest]
 - [x] Failing to start, stopping by itself or failing to register with Bluetooth for 10 s is an
   error, not a setup issue: a card on home with the reason, Retry and Report issue, an alerting
   notification, and Error on the tile. A failed connection uses the same card. [ListeningTest],
@@ -149,6 +152,9 @@ The process restart check does not exercise a phone reboot.
   its size. [HomeLayoutTest], [DashTest]
 - [x] Only one bar shows a module, spacers aside. Turning a bar off frees its modules. Turning
   the status bar back on drops the ones the navbar has. [BarModulesTest]
+- [x] The battery follows the phone's as it changes. [BarStatusTest]
+- [ ] **Device** Check signal and network follow the phone's as they change, and the temperature
+  is fetched again every 15 minutes, or every 30 s until there is one.
 - [ ] **Device** Check the status bar's black corners meet the screen's edges, and its text
   reads at a glance.
 - [ ] **Device** Open a favourite by touch, switch tasks and check the blue ring follows the
@@ -196,6 +202,9 @@ The process restart check does not exercise a phone reboot.
   it awake. [PhoneRemoteTest]
 - [x] Loading, failure and a loaded value are distinct. A pending setup check shows as loading.
   Stale results cannot overwrite a newer request. [HomeStateTest], [LoadableTest], [RefreshedTest]
+- [x] The dash, bars and a preview follow the apps on the device's display as they open, close
+  and hide the bars. Closed with no app behind, the dash returns. [SeenWatchTest], [SeenTest]
+- [x] A keyboard still up from the app before doesn't move or squeeze the remote. [RemoteScreenTest]
 - [x] Updates report download progress, ignore duplicate requests and return to idle after
   failure or installation. [UpdatesInstallTest]
 - [ ] **Phone and device** Check system navigation stops growing at its maximum size and
@@ -209,6 +218,9 @@ The process restart check does not exercise a phone reboot.
 
 - [x] The waiting card offers every nearby disabled or unpaired device. Disabled devices have
   distinct notification identities and connect actions. [NearbyDevicesTest], [DeviceNoticeTest]
+- [x] Slipstream scans only while its screen is open. [ListeningServiceTest]
+- [x] A scan only asks for services of nearby devices that could be a CarPlay device, by class and
+  name. Phones, computers, toys and nameless unclassified devices are left alone. [ServiceProbeTest]
 - [x] Block wireless Android Auto is off by default. With it on, Android Auto can't use Bluetooth while
   Slipstream listens in Slipstream mode, linked or not, even after Android resets its permissions. It
   can again as soon as Slipstream is disabled, or a minute after it dies or is uninstalled.
@@ -226,6 +238,14 @@ The process restart check does not exercise a phone reboot.
   left to it, and Slipstream pauses.
 - [x] A paused device stays eligible until its hold expires. Projection renews the hold and
   the stored hold survives an app restart. [HoldTest], [HoldStoreTest]
+- [x] An iAP channel only starts a session once the device speaks on it, whoever opened it.
+  [IapChannelTest]
+- [ ] **Device that dials in** It has 4 s from linking before Slipstream dials it, or 8 s after
+  Slipstream reset the link.
+- [ ] **Device that dials in as Slipstream dials it** The session uses the channel the device speaks on
+  first, and the other stays open until the session ends.
+- [ ] **Device that calls RFCOMM channel 1** Android refuses its call, and it takes ours before it
+  hangs up, connecting on its first link.
 - [x] Session notices offer Disconnect. Failures offer retry and stop. [NoticeTest]
 - [ ] **Device that can't sign** A device that answers the authentication challenge with an empty
   signature still connects if it sends its Wi-Fi details. After 10 s without them, or if it drops
@@ -233,12 +253,29 @@ The process restart check does not exercise a phone reboot.
 - [x] The device is told the phone's real Bluetooth address, from the Bluetooth service, the
   settings or the last one read, whichever has it. A placeholder counts as not having it.
   [PhoneAddressTest]
+- [ ] **Real device** Once streaming, the device is asked to drop the phone's Bluetooth, and the
+  session carries on over Wi-Fi without it. After the session it reconnects as before.
 - [ ] Without a real address, a failed authentication says the address couldn't be read.
 - [x] The device is told the phone's real Wi-Fi address on its network, from the first source that
   has it. A placeholder counts as not having it. [MacLookupTest]
 - [x] The phone's Wi-Fi switches over to the device's. Where Android won't let the shell do that, as
   on 13 and 14, Slipstream joins alongside the phone's network and Android asks to approve it.
   [PrimaryJoinTest], [AccessoryWifiTest]
+- [x] A device's Wi-Fi details are saved once the phone has switched over to it, out of backups, logs
+  and reports. Disabling the device or failing to join forgets them. [SavedWifiTest]
+- [x] The phone switches to a device's saved Wi-Fi as soon as Bluetooth links, and the session carries
+  on with that if the device sends the same details. If they differ, it joins what the device sent.
+  It never turns Wi-Fi on for this, nor asks to approve it. [AccessoryWifiTest]
+- [x] Each Bluetooth link joins the saved Wi-Fi afresh, and a session still waiting on it gets the full
+  30 s. [AccessoryWifiTest]
+- [ ] **Bike switched off** Slipstream doesn't link to it again as it shuts down, and the phone stays on
+  its Wi-Fi. A device that ends the stream with Bluetooth already down gets 12 s to go or link by
+  itself; after any other end, Slipstream reconnects at once.
+- [ ] **Bike switched off and straight back on** The stream starts on the first try.
+- [ ] **Link without a session** If no session starts within 20 s of linking, or 6 s of unlinking, the
+  phone goes back to its Wi-Fi, and that device isn't joined early again until it has streamed.
+- [ ] **Bluetooth beside the early join** The device dials in, or takes our dial, no later than without
+  saved details.
 - [ ] **Android 13 or 14 phone and device** The approval shows on the first connection only, and
   video holds up with both networks connected.
 - [x] Available emulator encoders produce frames and exercise format fallback. [EncoderTest]
@@ -252,17 +289,36 @@ The process restart check does not exercise a phone reboot.
   large for the keyboard. The device's settings warn, in Android Auto mode only.
 - [ ] **Preview after a mode change** Switch a profile to Android Auto as its settings open. Its
   preview doesn't show Slipstream's home.
+- [x] Media, games, navigation prompts and the assistant play on the device's speakers. Calls,
+  rings, alarms and notifications don't. [MediaPlaybackTest]
+- [ ] **Sound on demand** With the device's radio on, play music on the phone. It moves to the
+  device's speakers, with nothing heard from the phone. Skip a track, and it stays there. Pause, and
+  the radio is back within 10 s.
+- [x] Sound on the device ignores the phone's volume. Media volume at 0 is lifted to its lowest step
+  for the session, then put back. [ShellAudioTest]
+- [x] The phone's music pauses when the device disconnects or Slipstream dies, but plays on where the
+  device refuses sound. [ShellAudioTest]
+- [ ] **Start of a song** With nothing playing for 10 s, play a song from its start. The device plays
+  it from the first note.
+- [ ] **Sound at disconnect** Disconnect with the phone's music on the device. The music pauses, with
+  nothing heard from the phone. Repeat by updating Slipstream, and with a device that takes no
+  sound, where it plays on.
+- [ ] **Device takes the sound** With the phone's music on the device, switch to its radio. The
+  music pauses, and stays paused until played again. After a short interruption it resumes.
 - [ ] **Two devices** Check each nearby device has its own button and each disabled device
   has a separate notification. Act on one and check the other stays available.
 - [ ] **Phone and device** Connect, verify live video and input, disconnect and reconnect.
   Check the session display turns off between connections. Repeat after a phone reboot.
 
 [AndroidAutoBlockTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/AndroidAutoBlockTest.kt
+[ShellAudioTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ShellAudioTest.kt
 [ShellBlockTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ShellBlockTest.kt
 [BlockAndroidAutoTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/BlockAndroidAutoTest.kt
 [BarModulesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/BarModulesTest.kt
+[BarStatusTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/BarStatusTest.kt
 [FrameRateTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/FrameRateTest.kt
 [NavbarTouchTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/NavbarTouchTest.kt
+[ServiceProbeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ServiceProbeTest.kt
 [ServerStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ServerStatsTest.kt
 [StreamStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/StreamStatsTest.kt
 [DeviceChangeTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DeviceChangeTest.kt
@@ -278,6 +334,7 @@ The process restart check does not exercise a phone reboot.
 [EncoderTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/EncoderTest.kt
 [ErrorCardTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ErrorCardTest.kt
 [ListeningServiceTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ListeningServiceTest.kt
+[IapChannelTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/IapChannelTest.kt
 [ListeningTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ListeningTest.kt
 [HoldStoreTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldStoreTest.kt
 [HoldTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldTest.kt
@@ -285,6 +342,7 @@ The process restart check does not exercise a phone reboot.
 [HomeStateTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeStateTest.kt
 [AaPictureTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/aa/AaPictureTest.kt
 [LoadableTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/LoadableTest.kt
+[MediaPlaybackTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/MediaPlaybackTest.kt
 [MacLookupTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/MacLookupTest.kt
 [NavbarLookTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NavbarLookTest.kt
 [NearbyDevicesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NearbyDevicesTest.kt
@@ -292,6 +350,7 @@ The process restart check does not exercise a phone reboot.
 [PairingTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PairingTest.kt
 [PhoneRemoteTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PhoneRemoteTest.kt
 [AccessoryWifiTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/AccessoryWifiTest.kt
+[SavedWifiTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SavedWifiTest.kt
 [PrimaryJoinTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PrimaryJoinTest.kt
 [PressesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PressesTest.kt
 [RefreshedTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/RefreshedTest.kt
@@ -302,6 +361,10 @@ The process restart check does not exercise a phone reboot.
 [ServerTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ServerTest.kt
 [ReturnTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ReturnTest.kt
 [SetupTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupTest.kt
+[SetupIssueTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SetupIssueTest.kt
+[SetupWatchTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupWatchTest.kt
+[SeenTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SeenTest.kt
+[SeenWatchTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/SeenWatchTest.kt
 [TaskbarTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/TaskbarTest.kt
 [DeviceNoticeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeviceNoticeTest.kt
 [UpdatesInstallTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/UpdatesInstallTest.kt

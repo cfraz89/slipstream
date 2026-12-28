@@ -75,7 +75,7 @@ class DashTest {
         openFirstFavourite()
         home.waitFor("$APP filling the display") { home.bounds(APP) == whole }
         home.waitFor("the dash's window to go") { !home.showsAt(whole) }
-        val recent = Shell.recentApps()
+        val recent = Dash.seen.recent
         assertTrue(APP in recent)
         assertFalse(APP_ID in recent)
     }
@@ -87,7 +87,7 @@ class DashTest {
             press(KEYCODE_HOME)
             awaitPlace("the dash") { it == Place.Start(Section.SHORTCUTS) }
             home.waitFor("the dash's window") { home.showsAt(whole) }
-            assertTrue("$APP left", Shell.coversHome())
+            assertTrue("$APP left", Dash.seen.covered)
             press(close)
             awaitApp(APP)
         }
@@ -128,7 +128,7 @@ class DashTest {
     @Test
     fun itReturnsWhenTheAppCloses() {
         openFirstFavourite()
-        for (app in Shell.recentApps()) home.sh("am force-stop $app")
+        for (app in Dash.seen.recent) home.sh("am force-stop $app")
         home.waitFor("the dash") { HomeDash.isOpen }
     }
 

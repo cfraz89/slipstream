@@ -18,6 +18,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
@@ -39,6 +40,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.launch
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.cfraz89.slipstream.launcher.LauncherPreview
@@ -51,7 +56,8 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
             ?: intent.getStringExtra(EXTRA_PROFILE_NAME)?.let { name -> Profiles.all(this).firstOrNull { it.name == name }?.id }
 
     companion object {
-        private const val WATCH_MS = 500L
+        /** Nothing's on top for a moment as one app gives way to another. */
+        private const val GONE_MS = 500L
         /** Also for screenshots: `am start --ei width 1080 --ei height 600`. */
         private const val EXTRA_WIDTH = "width"
         private const val EXTRA_HEIGHT = "height"
@@ -76,8 +82,7 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
     private val main = Handler(Looper.getMainLooper())
     private var output: Surface? = null
     @Volatile private var opened: PreviewDisplay.Open? = null
-    /** Distinguishes the app exiting from it not having started. */
-    private var seenApp = false
+    private var appWatch: Job? = null
     private val snackbars = SnackbarHostState()
     private lateinit var zoom: PreviewZoom
     /** The display has drawn, or failed to open: no need of the thumbnail over it. */
@@ -155,7 +160,7 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
                     return@execute
                 }
                 opened = open
-                main.postDelayed(watchApp, WATCH_MS)
+                main.post { if (output === out) watchApp() }
             }
         }
 
@@ -171,23 +176,14 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    /** The launcher reports its own exit sooner. */
-    private val watchApp = object : Runnable {
-        override fun run() {
-            // A check in flight may return after the preview closed.
-            if (isDestroyed) return
-            PreviewDisplay.worker.execute {
-                val top = Shell.topPackage()
-                main.post {
-                    if (isDestroyed) return@post
-                    if (top != null) {
-                        seenApp = true
-                    } else if (seenApp) {
-                        finish()
-                        return@post
-                    }
-                    if (opened != null) main.postDelayed(this, WATCH_MS)
-                }
+    /** Closes once the app has come and gone. The launcher reports its own exit sooner. */
+    private fun watchApp() {
+        appWatch?.cancel()
+        appWatch = lifecycleScope.launch {
+            snapshotFlow { Shell.seen?.top }.dropWhile { it == null }.collectLatest { top ->
+                if (top != null) return@collectLatest
+                delay(GONE_MS)
+                finish()
             }
         }
     }
@@ -223,7 +219,7 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
     /** Not waited on: the relay may be blocked on a frame only this thread delivers. */
     private fun closeDisplay() {
         keepStill()
-        main.removeCallbacks(watchApp)
+        appWatch?.cancel()
         // Queued after the open, so a display still opening gets closed too.
         PreviewDisplay.worker.execute {
             opened?.close?.run()
@@ -241,7 +237,6 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
 
     override fun onDestroy() {
         LauncherPreview.onExit = null
-        main.removeCallbacks(watchApp)
         super.onDestroy()
     }
 }

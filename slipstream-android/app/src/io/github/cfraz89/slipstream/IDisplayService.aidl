@@ -3,6 +3,7 @@ package io.github.cfraz89.slipstream;
 import android.hardware.HardwareBuffer;
 import android.os.ParcelFileDescriptor;
 import android.view.Surface;
+import io.github.cfraz89.slipstream.ISeenListener;
 
 /** {@link DisplayService}, run by Shizuku with the shell user's privileges. */
 interface IDisplayService {
@@ -40,9 +41,15 @@ interface IDisplayService {
 
     /**
      * Switch the phone's WiFi over to {@code ssid}, with switching away locked while connected;
-     * a PrimaryJoin's name.
+     * a PrimaryJoin's name. {@code token} names this join to the calls below. Blocks.
      */
-    String joinPrimary(String ssid, String passphrase) = 10;
+    String joinPrimary(String ssid, String passphrase, long token) = 63;
+
+    /** Asks Android for the network again, unless it was only just asked. */
+    void hurryPrimary(long token) = 64;
+
+    /** Ends the join and switches the phone back. */
+    void abandonPrimary(long token) = 65;
 
     /** Forget {@code ssid} (if not null) and unlock switching, so the phone goes back. */
     void leavePrimary(String ssid) = 11;
@@ -67,9 +74,6 @@ interface IDisplayService {
 
     /** The phone's voice assistant, opened on the display rather than over the phone's screen. */
     void voice() = 21;
-
-    /** The package of the app showing on the display, or null. */
-    String topPackage() = 22;
 
     /** Starts an activity ("pkg/class") on the phone's own screen. */
     void launchOnPhone(String component) = 24;
@@ -134,21 +138,12 @@ interface IDisplayService {
     /** The system log's bytes. */
     long systemLogSize() = 50;
 
-    /** Packages of the display's app tasks, top first; Slipstream's own are left out. */
-    String[] recentApps() = 41;
-
     /**
      * Apps fill the display, with system bar insets outside {@code apps} (left, top, right, bottom);
      * empty for none. {@code home} ("pkg/class") gets none, nor, with {@code yields}, do apps
      * hiding the system bars.
      */
     void setApps(in int[] apps, String home, boolean yields) = 60;
-
-    /** Packages hiding the system bars. */
-    String[] immersiveApps() = 44;
-
-    /** Whether an app is over home. */
-    boolean coversHome() = 43;
 
     /**
      * Whether the app in front at {@link #detach} has ended since, so that {@link #resume} starts
@@ -164,6 +159,18 @@ interface IDisplayService {
 
     /** What keeping the display took since the last call, for the log. */
     String workload() = 52;
+
+    /**
+     * The phone's audio output as PCM16; null if it can't be captured. Closing it pauses what's
+     * playing, unless after {@link #releaseAudio}.
+     */
+    ParcelFileDescriptor captureAudio(int sampleRate, int channels) = 58;
+
+    /** The phone plays its sound itself again. */
+    void releaseAudio() = 59;
+
+    /** Tells {@code listener} what's on the display, at first and as it changes; null stops. */
+    void watchSeen(ISeenListener listener) = 67;
 
     /** Shizuku's teardown call. */
     void destroy() = 16777114;

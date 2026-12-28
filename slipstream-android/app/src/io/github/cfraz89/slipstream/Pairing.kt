@@ -149,9 +149,8 @@ object Pairing {
         ServerStarter.setPaired(context, true)
         show(context, "Paired", "Starting Slipstream's service", false)
         // While the reader is bound, which lets the app start activities from the background.
-        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-            context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
+        // Android's settings are above the app in its task.
+        context.startActivity(PhoneRemoteActivity.openIntent(context).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
         PairingReader.disable()
         val started = ServerStarter.start(context)
         on(Event.STARTED)
