@@ -16,6 +16,9 @@ side effects, in any language:
 - Put decisions in pure functions over plain data; keep I/O, platform calls and mutation in a thin
   shell around them. This also makes the logic testable without the platform.
 - Don't merge facts that are genuinely independent just to have fewer variables.
+- React to changes, don't poll for them: observable state, listeners, callbacks, broadcasts, observers
+  or channels, whichever the platform or the code offers. Where nothing announces a change, look
+  again only while it's awaited, and say why there.
 - A value that's still being found is its own state, never a stand-in like `false`, `null`, an
   empty list or a default. Wrap it in a loading type: loading, loaded with the value, or failed
   with the error. In Kotlin that's `Loadable`; map over it rather than unwrapping early, and decide

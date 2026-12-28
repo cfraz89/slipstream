@@ -687,6 +687,14 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         }
     }
 
+    private var topWatch: TopWatch? = null
+
+    @Synchronized
+    override fun watchTop(listener: ITopListener?) {
+        topWatch?.stop()
+        topWatch = listener?.let { TopWatch(repeater, ::topPackage, it) }?.also { it.start() }
+    }
+
     /** Moves the app's tasks over first, or the launch would resume it on the phone. */
     @Synchronized
     override fun bringOver(component: String) {

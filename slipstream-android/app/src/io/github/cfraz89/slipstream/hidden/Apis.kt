@@ -33,6 +33,10 @@ interface IActivityTaskManager {
     fun moveRootTaskToDisplay(taskId: Int, displayId: Int)
     fun resizeTask(taskId: Int, bounds: Rect, resizeMode: Int)
     fun getWindowOrganizerController(): IWindowOrganizerController
+
+    /** Takes an ITaskStackListener, as does [unregisterTaskStackListener]. */
+    fun registerTaskStackListener(listener: Any)
+    fun unregisterTaskStackListener(listener: Any)
 }
 
 interface IWindowOrganizerController {
