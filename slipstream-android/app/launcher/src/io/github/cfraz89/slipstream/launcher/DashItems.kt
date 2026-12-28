@@ -80,12 +80,12 @@ internal fun ItemLook.gap(row: Dp) = when (this) {
 }
 
 /** The highlight, for whatever it's on. */
-private class Highlight(val fill: Color, val content: Color)
+internal class Highlight(val fill: Color, val content: Color)
 
 @Composable
-private fun highlight(on: Boolean, plain: Color = Palette.card): Highlight {
+internal fun highlight(on: Boolean, plain: Color = Palette.card, plainContent: Color = Palette.text): Highlight {
     val fill by animateColorAsState(if (on) Palette.accent else plain, dashMotion.fastEffectsSpec(), label = "fill")
-    val content by animateColorAsState(if (on) Palette.onAccent else Palette.text, dashMotion.fastEffectsSpec(), label = "content")
+    val content by animateColorAsState(if (on) Palette.onAccent else plainContent, dashMotion.fastEffectsSpec(), label = "content")
     return Highlight(fill, content)
 }
 
@@ -289,9 +289,11 @@ private fun ModeCard(look: ItemLook.Mode, on: Boolean, modifier: Modifier, onCli
                     style = flatText(24.sp, FontWeight.Bold, colors.content), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 if (look.current && pad.modes.size > 1) {
+                    val tag = if (on) colors.content else Palette.accent
+                    Icon(painterResource(UiR.drawable.ic_sl_tick), null, Modifier.size(20.dp).align(Alignment.CenterVertically), tint = tag)
                     Text(
                         stringResource(R.string.mode_in_use), Modifier.alignByBaseline(),
-                        style = flatText(16.sp, color = colors.content.copy(alpha = 0.8f)), maxLines = 1,
+                        style = flatText(17.sp, FontWeight.SemiBold, tag), maxLines = 1,
                     )
                 }
             }

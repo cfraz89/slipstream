@@ -45,8 +45,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import io.github.cfraz89.slipstream.DrawableImage
-import io.github.cfraz89.slipstream.Loadable
-import io.github.cfraz89.slipstream.updatedBy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.function.Consumer
@@ -178,13 +176,6 @@ class HomeActivity : ComponentActivity() {
         runOnUiThread { if (!isDestroyed) loadWallpaper() }
     }
 
-    private fun loadApps() {
-        Thread({
-            val all = Loadable.of { AppRepository.launchableApps(this) }
-            runOnUiThread { if (!isDestroyed) HomeDash.allApps = HomeDash.allApps.updatedBy(all) }
-        }, "slipstream-apps").start()
-    }
-
     /** On the display home is on. */
     private fun open(note: Note) {
         val intent = note.open ?: return
@@ -262,7 +253,7 @@ class HomeActivity : ComponentActivity() {
                         LaunchedEffect(open) {
                             if (open) {
                                 nowPlaying.start()
-                                loadApps()
+                                HomeDash.loadApps(this@HomeActivity)
                                 dialog.showIfDisplayed()
                                 if (LauncherPreview.profile != null) entry.snapTo(1f)
                                 entry.animateTo(1f, dashMotion.defaultSpatialSpec())

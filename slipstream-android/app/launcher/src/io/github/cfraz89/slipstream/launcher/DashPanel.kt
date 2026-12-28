@@ -1,8 +1,10 @@
 package io.github.cfraz89.slipstream.launcher
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandIn
 import androidx.compose.animation.fadeIn
@@ -46,6 +48,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -65,10 +69,12 @@ import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toComposeRect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -157,24 +163,56 @@ internal class Entry(val progress: () -> Float, val moving: () -> Boolean) {
     val alpha get() = progress().coerceIn(0f, 1f)
 }
 
-/** [entry]'s apps fly between the taskbar and [rows], where the list has their icons. */
-private class Flight(val entry: Entry) {
+/** [entry]'s apps fly between the [taskbar] and [rows], where the list has their icons. */
+private class Flight(val entry: Entry, val taskbar: Map<String, Rect>) {
     val rows = HashMap<String, Rect>()
 
-    fun flies(app: String) = entry.moving() && app in HomeBars.taskbar
+    fun flies(app: String) = entry.moving() && app in taskbar
+}
+
+/** [PhoneDash] while it's open, over the phone remote. */
+@Composable
+fun PhoneDashPanel(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val entry = remember { Animatable(0f) }
+    val open = PhoneDash.isOpen
+    LaunchedEffect(open) {
+        entry.animateTo(if (open) 1f else 0f, if (open) dashMotion.defaultSpatialSpec() else dashMotion.defaultEffectsSpec())
+    }
+    val showing by remember { derivedStateOf { PhoneDash.isOpen || entry.value > 0f } }
+    if (!showing) return
+    DisposableEffect(Unit) {
+        val player = NowPlaying(context)
+        PhoneDash.nowPlaying = player
+        player.start()
+        HomeDash.loadApps(context)
+        onDispose {
+            player.stop()
+            if (PhoneDash.nowPlaying === player) PhoneDash.nowPlaying = null
+        }
+    }
+    BackHandler(open) { PhoneDash.close() }
+    val background = Palette.background
+    CompositionLocalProvider(LocalDash provides PhoneDash) {
+        BoxWithConstraints(Modifier.fillMaxSize().drawBehind { drawRect(background, alpha = entry.value.coerceIn(0f, 1f)) }.then(modifier)) {
+            val side = if (maxWidth > maxHeight) Side.LEFT else Side.BOTTOM
+            DashPanel(HomeBars.Dock(side, Color.Transparent.toArgb()), 0.dp, remember { Entry({ entry.value }, { entry.isRunning }) })
+        }
+    }
 }
 
 /** A section and the menu bar, below the status bar's [top]. */
 @Composable
 internal fun DashPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
+    val dash = LocalDash.current
     // Kept as it was while it closes.
-    var place by remember { mutableStateOf(HomeDash.place ?: DashState.Open().place) }
-    HomeDash.place?.let { place = it }
-    var closable by remember { mutableStateOf(HomeDash.covered) }
-    if (HomeDash.isOpen) closable = HomeDash.covered
-    val flight = remember(entry) { Flight(entry) }
+    var place by remember { mutableStateOf(dash.place ?: DashState.Open().place) }
+    dash.place?.let { place = it }
+    var closable by remember { mutableStateOf(dash.covered) }
+    if (dash.isOpen) closable = dash.covered
+    val flight = remember(entry, dash) { Flight(entry, if (dash == HomeDash) HomeBars.taskbar else emptyMap()) }
     BoxWithConstraints(
-        Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { if (HomeDash.covered) HomeDash.close() },
+        Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { if (dash.covered) dash.close() },
     ) {
         val look = TabLook.of(dock.side, WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(maxWidth.value, maxHeight.value))
         val thickness = when {
@@ -200,9 +238,10 @@ internal fun DashPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
             horizontalAlignment = if (dock.side.vertical) Alignment.Start else Alignment.CenterHorizontally,
         ) {
             val hints = @Composable {
-                HomeDash.pad?.let { Hints(it, place.section, closable, dock.side, Modifier.graphicsLayer { alpha = entry.alpha }) }
+                HomeDash.pad?.takeIf { dash.keyed }
+                    ?.let { Hints(it, place, closable, dock.side, Modifier.graphicsLayer { alpha = entry.alpha }) }
             }
-            // Away from the menus, which the items go next to.
+            // Away from the menus.
             if (dock.side == Side.BOTTOM) hints()
             BoxWithConstraints(Modifier.weight(1f).widthIn(max = if (place.section == Section.SHORTCUTS) SPLIT_MAX else LIST_MAX)) {
                 val row = (maxHeight / ROWS / PITCH).coerceIn(ROW_MIN, ROW_MAX)
@@ -211,15 +250,15 @@ internal fun DashPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
             if (dock.side != Side.BOTTOM) hints()
         }
         val along = if (dock.side.vertical) Modifier.fillMaxHeight().width(thickness) else Modifier.fillMaxWidth().height(thickness)
-        MenuBar(dock, look, place.section, closable, entry, Modifier.align(edge).padding(top = top).then(along))
+        MenuBar(dock, look, place, closable, entry, Modifier.align(edge).padding(top = top).then(along))
         if (place.section == Section.SHORTCUTS) FlyingIcons(flight)
     }
 }
 
-/** What [pad]'s buttons do in [section], with what opens the dash in a row above. */
+/** What [pad]'s buttons do at [place], with what opens the dash in a row above. */
 @Composable
-private fun Hints(pad: DashPad, section: Section, closable: Boolean, side: Side, modifier: Modifier) {
-    val rows = DashHint.of(pad, section, HomeDash.sections.last() == section, closable)
+private fun Hints(pad: DashPad, place: Place, closable: Boolean, side: Side, modifier: Modifier) {
+    val rows = DashHint.of(pad, place, LocalDash.current.sections.last() == place.section, closable)
         .partition { it.second == DashHint.HOME }.toList().filter { it.isNotEmpty() }
     val align = if (side.vertical) Alignment.Start else Alignment.CenterHorizontally
     Column(modifier.padding(vertical = HINT_ROW_GAP), Arrangement.spacedBy(HINT_ROW_GAP), align) {
@@ -261,7 +300,7 @@ private fun HomeBars.Dock.origin(bar: Rect): Rect = navbar?.let { (if (it.flatte
 
 /** Its background reaches the display's edges. */
 @Composable
-private fun MenuBar(dock: HomeBars.Dock, look: TabLook, section: Section, closable: Boolean, entry: Entry, modifier: Modifier) {
+private fun MenuBar(dock: HomeBars.Dock, look: TabLook, place: Place, closable: Boolean, entry: Entry, modifier: Modifier) {
     var bar by remember { mutableStateOf(Rect.Zero) }
     Box(
         modifier.onPlaced { bar = Rect(it.positionInRoot(), it.size.toSize()) }
@@ -282,12 +321,12 @@ private fun MenuBar(dock: HomeBars.Dock, look: TabLook, section: Section, closab
         if (dock.side.vertical) {
             Column(Modifier.fillMaxSize().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Close(closable)
-                Tabs(section, vertical = true, look, Modifier.weight(1f))
+                Tabs(place, vertical = true,look, Modifier.weight(1f))
             }
         } else {
             Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Close(closable)
-                Tabs(section, vertical = false, look, Modifier.weight(1f))
+                Tabs(place, vertical = false,look, Modifier.weight(1f))
             }
         }
     }
@@ -296,6 +335,7 @@ private fun MenuBar(dock: HomeBars.Dock, look: TabLook, section: Section, closab
 /** The navbar's dash button, held in. For touch; the device's buttons close it by going out. */
 @Composable
 private fun Close(on: Boolean) {
+    val dash = LocalDash.current
     AnimatedVisibility(
         on,
         enter = expandIn(dashMotion.defaultSpatialSpec()) + fadeIn(dashMotion.defaultEffectsSpec()) +
@@ -304,7 +344,7 @@ private fun Close(on: Boolean) {
             scaleOut(dashMotion.fastSpatialSpec(), 0.6f),
     ) {
         Box(
-            Modifier.padding(CLOSE_INSET).size(CLOSE).tappable(CircleShape) { HomeDash.close() }.background(Palette.tonal),
+            Modifier.padding(CLOSE_INSET).size(CLOSE).tappable(CircleShape) { dash.close() }.background(Palette.tonal),
             contentAlignment = Alignment.Center,
         ) {
             Icon(painterResource(UiR.drawable.ic_sl_app), stringResource(R.string.close), Modifier.size(CLOSE_LOGO), tint = Color.Unspecified)
@@ -312,10 +352,12 @@ private fun Close(on: Boolean) {
     }
 }
 
-/** The menus, one pill sliding between them. */
+/** The menus, one pill sliding between them, highlighted while the device's buttons move it. */
 @Composable
-private fun Tabs(section: Section, vertical: Boolean, look: TabLook, modifier: Modifier) {
-    val menus = HomeDash.sections
+private fun Tabs(place: Place, vertical: Boolean, look: TabLook, modifier: Modifier) {
+    val menus = LocalDash.current.sections
+    val section = place.section
+    val pill = highlight(place is Place.OnMenu, Palette.tonal, Palette.onTonal)
     val at by animateFloatAsState(menus.indexOf(section).coerceAtLeast(0).toFloat(), dashMotion.defaultSpatialSpec(), label = "menu")
     BoxWithConstraints(modifier.fillMaxSize()) {
         val width = if (vertical) maxWidth else maxWidth / menus.size
@@ -326,11 +368,11 @@ private fun Tabs(section: Section, vertical: Boolean, look: TabLook, modifier: M
             (if (vertical) Modifier.fillMaxHeight(share) else Modifier.fillMaxWidth(share)).graphicsLayer {
                 if (vertical) translationY = size.height * at else translationX = size.width * at
             },
-        ) { Box(Modifier.fillMaxSize().background(Palette.tonal, CircleShape)) }
+        ) { Box(Modifier.fillMaxSize().background(pill.fill, CircleShape)) }
         if (vertical) {
-            Column { for (menu in menus) Tab(menu, menu == section, look, label, Modifier.weight(1f)) }
+            Column { for (menu in menus) Tab(menu, menu == section, look, pill.content, label, Modifier.weight(1f)) }
         } else {
-            Row { for (menu in menus) Tab(menu, menu == section, look, label, Modifier.weight(1f)) }
+            Row { for (menu in menus) Tab(menu, menu == section, look, pill.content, label, Modifier.weight(1f)) }
         }
     }
 }
@@ -358,10 +400,13 @@ private fun labelSize(menus: List<Section>, size: Float, room: Dp): TextUnit {
     return (size * fits.coerceAtMost(1f)).coerceAtLeast(LABEL_MIN).sp
 }
 
+/** [onPill]: its colour on the pill, which is behind a label only beside its icon. */
 @Composable
-private fun Tab(menu: Section, on: Boolean, look: TabLook, labelSize: TextUnit, modifier: Modifier) {
+private fun Tab(menu: Section, on: Boolean, look: TabLook, onPill: Color, labelSize: TextUnit, modifier: Modifier) {
+    val dash = LocalDash.current
     val title = stringResource(menu.title)
-    val tint by animateColorAsState(if (on) Palette.onTonal else Palette.textSecondary, dashMotion.defaultEffectsSpec(), label = "tint")
+    val tint by animateColorAsState(if (on) onPill else Palette.textSecondary, dashMotion.defaultEffectsSpec(), label = "tint")
+    val labelTint = if (on && !look.beside) Palette.onTonal else tint
     val scale by animateFloatAsState(if (on) 1.12f else 1f, dashMotion.fastSpatialSpec(), label = "icon")
     val waiting = menu == Section.NOTIFICATIONS && Notifications.groups.isNotEmpty()
     val pad = HomeDash.pad.takeIf { menu == Section.BUTTONS }
@@ -374,14 +419,14 @@ private fun Tab(menu: Section, on: Boolean, look: TabLook, labelSize: TextUnit, 
             } else {
                 Icon(painterResource(menu.icon), null, shape, tint = tint)
             }
-            if (waiting) Box(Modifier.align(Alignment.TopEnd).size(10.dp).background(Palette.accent, CircleShape))
+            if (waiting) Box(Modifier.align(Alignment.TopEnd).size(10.dp).background(if (on) tint else Palette.accent, CircleShape))
         }
     }
     val label = @Composable {
-        Text(title, style = flatText(labelSize, FontWeight.SemiBold, tint), maxLines = 1, softWrap = false)
+        Text(title, style = flatText(labelSize, FontWeight.SemiBold, labelTint), maxLines = 1, softWrap = false)
     }
     Box(
-        modifier.semantics { selected = on; role = Role.Tab }.tappable(CircleShape) { HomeDash.touch(menu) },
+        modifier.semantics { selected = on; role = Role.Tab }.tappable(CircleShape) { dash.touch(menu) },
     ) {
         TabFrame(look, Modifier, label) {
             if (look.beside) {
@@ -405,7 +450,7 @@ private fun FlyingIcons(flight: Flight) {
             Modifier.size(ROW_MAX * ROW_ICON).graphicsLayer {
                 // Read first to run each frame: neither place is observed.
                 val progress = flight.entry.progress()
-                val from = HomeBars.taskbar[app.entry]
+                val from = flight.taskbar[app.entry]
                 val to = flight.rows[app.entry]
                 if (from == null || to == null || !flight.flies(app.entry)) {
                     alpha = 0f
@@ -425,12 +470,13 @@ private fun FlyingIcons(flight: Flight) {
 /** [place]'s section, sliding the way the menu bar's pill goes. */
 @Composable
 private fun Sections(place: Place, side: Side, row: Dp, ratio: Float, flight: Flight) {
+    val dash = LocalDash.current
     AnimatedContent(
         place.section,
         Modifier.fillMaxSize(),
         transitionSpec = {
             // Wrapping round carries on the same way.
-            val menus = HomeDash.sections
+            val menus = dash.sections
             val step = menus.indexOf(targetState) - menus.indexOf(initialState)
             val on = if (menus.size > 2 && abs(step) == menus.lastIndex) step < 0 else step > 0
             val way = if (on) 1 else -1
@@ -441,7 +487,7 @@ private fun Sections(place: Place, side: Side, row: Dp, ratio: Float, flight: Fl
         label = "section",
     ) { section ->
         val apps = HomeDash.allApps
-        val items by remember(section) { derivedStateOf { HomeDash.items(section) } }
+        val items by remember(section) { derivedStateOf { dash.items(section) } }
         val whole = Modifier.fillMaxSize().graphicsLayer { alpha = flight.entry.alpha }
         when {
             section == Section.MEDIA -> Player(items, whole)
@@ -454,14 +500,13 @@ private fun Sections(place: Place, side: Side, row: Dp, ratio: Float, flight: Fl
             )
             else -> {
                 val at = if (place.section == section) place else Place.Start(section)
-                val chosen = HomeDash.keys().indexOf(at) ?: 0
-                val app = items.getOrNull(chosen).takeIf { section == Section.SHORTCUTS }
-                val bottom = side == Side.BOTTOM
+                val chosen = if (dash.keyed) dash.keys().indexOf(at) ?: 0 else null
+                val app = chosen?.let(items::getOrNull).takeIf { section == Section.SHORTCUTS }
                 Row(Modifier.fillMaxSize(), Arrangement.spacedBy(MARGIN), Alignment.CenterVertically) {
-                    SectionItems(section, chosen, items, row, flight, if (bottom) Arrangement.Bottom else Arrangement.Top, Modifier.weight(1f))
+                    SectionItems(section, chosen, at !is Place.OnMenu, items, row, flight, Modifier.weight(1f))
                     if (app != null) {
                         val shown = Modifier.weight(PREVIEW).fillMaxHeight().padding(vertical = LIST_END).graphicsLayer { alpha = flight.entry.alpha }
-                        AppPreview(app, ratio, if (bottom) Alignment.BottomCenter else Alignment.TopCenter, shown) { HomeDash.touch(section, app) }
+                        AppPreview(app, ratio, shown) { dash.touch(section, app) }
                     }
                 }
             }
@@ -469,18 +514,20 @@ private fun Sections(place: Place, side: Side, row: Dp, ratio: Float, flight: Fl
     }
 }
 
+/** [chosen], if any, is kept in view, and highlighted while [focused]. */
 @Composable
 private fun SectionItems(
-    section: Section, chosen: Int, items: List<DashItem>, row: Dp, flight: Flight, arrangement: Arrangement.Vertical, modifier: Modifier,
+    section: Section, chosen: Int?, focused: Boolean, items: List<DashItem>, row: Dp, flight: Flight, modifier: Modifier,
 ) {
+    val dash = LocalDash.current
     BoxWithConstraints(modifier.fillMaxHeight()) {
         val centre = with(LocalDensity.current) { ((maxHeight - row) / 2).roundToPx() }
-        val list = rememberLazyListState(chosen, -centre)
-        LaunchedEffect(chosen, items.getOrNull(chosen)?.look) { list.centre(chosen) }
+        val list = if (chosen == null) rememberLazyListState() else rememberLazyListState(chosen, -centre)
+        if (chosen != null) LaunchedEffect(chosen, items.getOrNull(chosen)?.look) { list.centre(chosen) }
         LazyColumn(
             Modifier.fillMaxSize(), list,
             contentPadding = PaddingValues(vertical = LIST_END),
-            verticalArrangement = arrangement,
+            verticalArrangement = Arrangement.Center,
         ) {
             itemsIndexed(items, key = { _, item -> item.key.name }) { index, item ->
                 val flies = section == Section.SHORTCUTS
@@ -488,8 +535,8 @@ private fun SectionItems(
                     Modifier.animateItem().padding(top = if (index == 0) 0.dp else item.look.gap(row))
                         .then(if (flies) Modifier.iconPlaced(row) { flight.rows[item.key.name] = it } else Modifier),
                 ) {
-                    ItemView(item, index == chosen, row, flight.entry, { flies && flight.flies(item.key.name) }) {
-                        HomeDash.touch(section, item)
+                    ItemView(item, focused && index == chosen, row, flight.entry, { flies && flight.flies(item.key.name) }) {
+                        dash.touch(section, item)
                     }
                 }
             }

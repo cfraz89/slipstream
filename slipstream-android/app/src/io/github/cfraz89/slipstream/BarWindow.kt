@@ -86,6 +86,7 @@ import io.github.cfraz89.slipstream.launcher.HomeActivity
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.HomeDash
 import io.github.cfraz89.slipstream.launcher.DashPad
+import io.github.cfraz89.slipstream.launcher.PhoneDash
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import io.github.cfraz89.slipstream.launcher.Weather
 import kotlin.math.roundToInt
@@ -443,7 +444,7 @@ object BarWindow {
                 Navbar.Part.BUTTONS -> {
                     val buttons: @Composable () -> Unit = {
                         Button(bar, h, { Dash.back(settings) }) { Glyph(h, R.drawable.ic_sl_nav_back, "Back") }
-                        Button(bar, h, { Dash.toggle(settings) }, on = !preview && Dash.isOpen) {
+                        Button(bar, h, { if (place is Place.Phone) PhoneDash.open() else Dash.toggle(settings) }, on = device != null && Dash.isOpen) {
                             Icon(painterResource(R.drawable.ic_sl_app), "Dash", Modifier.size((h * MARK).dp()), tint = Color.Unspecified)
                         }
                     }

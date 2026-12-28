@@ -77,11 +77,12 @@ fun RemoteEditor(preview: (List<List<RemoteControl>>?) -> Unit, onChanged: () ->
     var dragging by remember { mutableStateOf<RemoteControl?>(null) }
     var layoutOpen by remember { mutableStateOf(false) }
     // Functions of state, as the drag handlers outlive the composition they were made in.
-    // Without Slipstream mode, the navbar stays where it is but out of sight.
-    fun visible() = rows.map { row -> row.filter { slipstream ||it != RemoteControl.NAVBAR } }.filter { it.isNotEmpty() }
+    // Without Slipstream mode, its tiles stay where they are but out of sight.
+    fun offered(control: RemoteControl) = slipstream || !control.slipstreamOnly
+    fun visible() = rows.map { row -> row.filter(::offered) }.filter { it.isNotEmpty() }
     fun base() = dragging.let { d -> visible().map { row -> row.filter { it != d } }.filter { it.isNotEmpty() } }
     val visible = visible()
-    val hidden = RemoteControl.entries.filter { c -> (slipstream || c != RemoteControl.NAVBAR) && visible.none { c in it } }
+    val hidden = RemoteControl.entries.filter { c -> offered(c) && visible.none { c in it } }
 
     var pointer by remember { mutableStateOf(Offset.Zero) }
     var grab by remember { mutableStateOf(Offset.Zero) }
@@ -126,10 +127,8 @@ fun RemoteEditor(preview: (List<List<RemoteControl>>?) -> Unit, onChanged: () ->
     }
 
     fun save(next: List<List<RemoteControl>>) {
-        var saved = next
-        if (!slipstream) rows.indexOfFirst { RemoteControl.NAVBAR in it }.takeIf { it >= 0 }?.let { i ->
-            saved = saved.toMutableList().apply { add(minOf(i, size), listOf(RemoteControl.NAVBAR)) }
-        }
+        val saved = next.toMutableList()
+        rows.forEachIndexed { i, row -> if (row.none(::offered)) saved.add(minOf(i, saved.size), row) }
         rows = saved
         RemoteControl.setRows(context, saved)
         onChanged()
@@ -162,7 +161,7 @@ fun RemoteEditor(preview: (List<List<RemoteControl>>?) -> Unit, onChanged: () ->
             onDragStart = { start ->
                 val at = origin + start
                 val control = RemoteControl.entries.firstOrNull { c ->
-                    (slipstream || c != RemoteControl.NAVBAR) && tileBounds[c]?.contains(at) == true
+                    offered(c) && tileBounds[c]?.contains(at) == true
                 } ?: return@detectDragGesturesAfterLongPress
                 val tile = tileBounds.getValue(control)
                 // Its space opens where it was, which the rows without it can't place.

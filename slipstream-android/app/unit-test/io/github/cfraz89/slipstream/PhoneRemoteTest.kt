@@ -64,6 +64,27 @@ class PhoneRemoteTest {
     }
 
     @Test
+    fun theSwitchgearIsTheDevicesInItsMode() {
+        val address = "AA:BB:CC:00:00:10"
+        Mappings.identified(context, DeviceIdentity(null, null, "FA85", null, address = address))
+        assertEquals(RemoteScene.MappedControls(Mappings.active(context), SwitchgearType.CfmotoPad.mappings[0]), RemoteScene.switchgear(context))
+        Modes.next(context, null)
+        assertEquals(SwitchgearType.CfmotoPad.mappings[1], RemoteScene.switchgear(context)?.mode)
+        Profiles.prefs(context).edit().putString("mode", "android_auto").commit()
+        assertNull(RemoteScene.switchgear(context))
+    }
+
+    @Test
+    fun aTouchscreenAloneHasNoSwitchgear() {
+        val address = "AA:BB:CC:00:00:11"
+        Mappings.identified(context, DeviceIdentity(null, null, null, null, address = address))
+        Mappings.declared(context, address, intArrayOf())
+        assertNull(RemoteScene.switchgear(context))
+        val rows = listOf(listOf(RemoteControl.SWITCHGEAR), listOf(NAV))
+        assertEquals(listOf(listOf(NAV)), RemoteScene(context, RemoteTones(context), rows, RemoteLayout(emptyList()), emptyList(), null).rows)
+    }
+
+    @Test
     fun spareHeightIncludesTheOuterGaps() {
         fun positions(height: Int) = IntArray(3).also {
             with(EvenGaps(32.dp)) { Density(1f).arrange(height, intArrayOf(40, 60, 80), it) }

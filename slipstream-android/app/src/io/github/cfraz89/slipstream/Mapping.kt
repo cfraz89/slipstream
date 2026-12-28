@@ -115,6 +115,9 @@ enum class Action(val title: String, val group: ActionGroup?, val key: Int? = nu
     BUTTON_START("Start", ActionGroup.GAMEPAD, KeyEvent.KEYCODE_BUTTON_START),
     BUTTON_SELECT("Select button", ActionGroup.GAMEPAD, KeyEvent.KEYCODE_BUTTON_SELECT),
 
+    /** Only in [Controls.dash]. */
+    CLOSE_DASH("Close dash", null),
+
     NONE("Nothing", null);
 
     companion object {
@@ -138,6 +141,8 @@ sealed interface Mapping {
         Gesture.TWICE -> doublePress[input] ?: Action.NONE
         Gesture.HOLD -> longPress[input] ?: Action.NONE
     }
+
+    fun opensDash(input: Input) = Gesture.entries.any { action(input, it) == Action.DASH }
 
     /** One a [SwitchgearType] comes with. */
     data class BuiltIn(

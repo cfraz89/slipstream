@@ -14,12 +14,12 @@ data class Controls(val type: SwitchgearType, val modes: List<Mapping>) {
     /** The dash's while in [mode], by place on the pad. */
     fun dash(mode: Mapping): Mapping {
         val opensFromMiddle = layout.pad[PadPlace.MIDDLE]?.let(mode::action) == Action.DASH
-        // What opens it goes round the menus; else left and right do, and it closes.
+        // What opens it goes round the menus, and held closes it; else left and right do, and it closes.
         val cycles = opensFromMiddle || when (layout) {
             is SwitchgearLayout.Dial -> true
             is SwitchgearLayout.FourWay -> PadPlace.LEFT !in layout.pad || PadPlace.RIGHT !in layout.pad
         }
-        val opener = if (cycles) Action.DASH else Action.BACK
+        val opener = if (cycles) Action.DASH else Action.CLOSE_DASH
         val (left, right) = when (layout) {
             is SwitchgearLayout.Dial -> Action.UP to Action.DOWN
             is SwitchgearLayout.FourWay -> if (cycles) Action.BACK to Action.SELECT else Action.LEFT to Action.RIGHT
@@ -41,8 +41,12 @@ data class Controls(val type: SwitchgearType, val modes: List<Mapping>) {
                 else -> Mapping.DPAD.action(it)
             }
         }
-        fun Map<Input, Action>.opening() = filterValues { it == Action.DASH }.mapValues { opener }
-        return Mapping.BuiltIn("dash", "Dash", pad + beside, mode.doublePress.opening(), mode.longPress.opening())
+        fun Map<Input, Action>.dash() = filterValues { it == Action.DASH }
+        val presses = pad + beside
+        val twice = mode.doublePress.dash().mapValues { opener }
+        val otherMenus = !cycles || Action.BACK in presses.values || Action.DASH in presses.values + twice.values
+        val held = (mode.longPress.dash() + presses.dash()).mapValues { if (otherMenus) Action.CLOSE_DASH else Action.DASH }
+        return Mapping.BuiltIn("dash", "Dash", presses, twice, held)
     }
 
     /**

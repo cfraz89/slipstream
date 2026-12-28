@@ -7,7 +7,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.APP
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.HomeDash
+import io.github.cfraz89.slipstream.launcher.PhoneDash
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,12 +38,17 @@ class RemoteNavbarTest {
                 tap(context.packageManager.run { getApplicationLabel(getApplicationInfo(APP, 0)).toString() })
                 home.waitFor("the favourite in front") { Dash.front == APP && !HomeDash.isOpen }
                 tap("Dash")
-                home.waitFor("the dash") { HomeDash.isOpen }
+                home.waitFor("the dash on the phone") { PhoneDash.isOpen }
+                assertFalse("the device's opened too", HomeDash.isOpen)
+                PhoneDash.close()
+                Dash.open(context)
+                screen.waitForIdle()
                 tap("Back")
                 home.waitFor("the app again") { !HomeDash.isOpen }
                 assertEquals(APP, Dash.front)
             }
         } finally {
+            PhoneDash.close()
             RemoteControl.setRows(context, rows)
             Navbar.setModules(context, modules)
             home.reconnect()

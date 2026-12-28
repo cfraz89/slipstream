@@ -20,7 +20,7 @@ import io.github.cfraz89.slipstream.launcher.DashMode
 import io.github.cfraz89.slipstream.launcher.DashNavigation
 import io.github.cfraz89.slipstream.launcher.DashPad
 import io.github.cfraz89.slipstream.launcher.DashState
-import io.github.cfraz89.slipstream.launcher.Section
+import io.github.cfraz89.slipstream.launcher.Place
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -180,8 +180,8 @@ object Dash {
     /** From a touch; it can't close with no app behind it. */
     fun toggle(context: Context) = if (isOpen && seen.covered) HomeDash.close() else open(context)
 
-    /** The navbar's: out of the dash, else the app's. */
-    fun back(context: Context) = if (isOpen) HomeDash.press(DashKey.OUT) else DeviceDisplay.key(context, Navbar.KEYCODE_BACK)
+    /** The navbar's: closes the dash, else the app's. */
+    fun back(context: Context) = if (isOpen) HomeDash.press(DashKey.CLOSE) else DeviceDisplay.key(context, Navbar.KEYCODE_BACK)
 
     /** Whether the dash took [action]: everything it can use while open, and what opens it. */
     @Synchronized
@@ -198,8 +198,8 @@ object Dash {
             return true
         }
         HomeDash.press(key)
-        // Media skips a track a press.
-        if ((key == DashKey.UP || key == DashKey.DOWN) && HomeDash.place?.section != Section.MEDIA) startRepeating(key)
+        // A press is one menu, or one track in Media.
+        if ((key == DashKey.UP || key == DashKey.DOWN) && HomeDash.place is Place.OnItem) startRepeating(key)
         return true
     }
 
@@ -210,6 +210,7 @@ object Dash {
         Action.RIGHT, Action.DASH -> DashKey.NEXT_MENU
         Action.SELECT -> DashKey.IN
         Action.BACK -> DashKey.OUT
+        Action.CLOSE_DASH -> DashKey.CLOSE
         else -> null
     }
 

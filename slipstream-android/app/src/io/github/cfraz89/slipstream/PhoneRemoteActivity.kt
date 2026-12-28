@@ -122,8 +122,11 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.cfraz89.slipstream.launcher.HomeDash
 import io.github.cfraz89.slipstream.launcher.Hud
 import io.github.cfraz89.slipstream.launcher.LauncherTheme
+import io.github.cfraz89.slipstream.launcher.PhoneDash
+import io.github.cfraz89.slipstream.launcher.PhoneDashPanel
 import io.github.cfraz89.slipstream.launcher.hudCaption
 import io.github.cfraz89.slipstream.launcher.hudText
 import io.github.cfraz89.slipstream.launcher.tappable
@@ -202,6 +205,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private var rows by mutableStateOf(emptyList<List<RemoteControl>>())
     private var layout by mutableStateOf(RemoteLayout(emptyList()))
     private var navbar by mutableStateOf(emptyList<Navbar.Part>())
+    private var switchgear by mutableStateOf<RemoteScene.MappedControls?>(null)
     private var profile by mutableStateOf<Profile?>(null)
     private var deviceName by mutableStateOf<String?>(null)
     private var device by mutableStateOf<KnownDevice?>(null)
@@ -280,6 +284,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         rows = RemoteControl.rows(this)
         layout = RemoteLayout.load(this)
         navbar = RemoteScene.navbar(this)
+        switchgear = RemoteScene.switchgear(this)
     }
 
     override fun onPause() {
@@ -319,6 +324,8 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         if (preview) return
         background.execute { DeviceDisplay.remote(this, code, down) }
     }
+
+    private fun sendSwitchgear(code: Int, down: Boolean) = Switchgear.copied(this, code, down)
 
     private fun press(code: Int) {
         send(code, true)
@@ -395,10 +402,10 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             run {
                 LaunchedEffect(connected) {
-                    if (connected) shownRemote = true
+                    if (connected) shownRemote = true else PhoneDash.close()
                 }
-                // Taps must not take focus from the device.
-                val unfocusable = connected && !preview
+                // Taps must not take focus from the device, but back needs it.
+                val unfocusable = connected && !preview && !PhoneDash.isOpen
                 LaunchedEffect(unfocusable) {
                     if (unfocusable) {
                         window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
@@ -473,10 +480,14 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
     @Composable
     private fun Controls(shared: Shared) {
-        val scene = RemoteScene(this, tones, rows, layout, navbar, press = if (preview) null else ::send)
+        val scene = RemoteScene(
+            this, tones, rows, layout, navbar, switchgear,
+            press = if (preview) null else ::send, pressSwitchgear = if (preview) null else ::sendSwitchgear,
+        )
         RemoteControls(scene, Modifier.fillMaxSize().background(surface).screenPadding()) {
             Header(shared, it)
         }
+        if (!preview) PhoneDashPanel(Modifier.screenPadding())
     }
 
     @Composable
@@ -525,7 +536,8 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             }
             Spacer(Modifier.height(12.dp))
         }
-        LaunchedEffect(connected) { refreshProfile() }
+        // The pad changes with the mode and the mappings.
+        LaunchedEffect(connected, HomeDash.pad) { refreshProfile() }
     }
 
     @Composable

@@ -31,7 +31,7 @@ private val ICON = 64.dp
 
 /** How the app highlighted last looked, or its icon; [ratio] is the display's. */
 @Composable
-internal fun AppPreview(item: DashItem, ratio: Float, alignment: Alignment, modifier: Modifier, onClick: () -> Unit) {
+internal fun AppPreview(item: DashItem, ratio: Float, modifier: Modifier, onClick: () -> Unit) {
     AnimatedContent(
         item,
         modifier,
@@ -46,7 +46,7 @@ internal fun AppPreview(item: DashItem, ratio: Float, alignment: Alignment, modi
         val shot by produceState<Loadable<Bitmap?>>(Loadable.Loading) {
             value = withContext(Dispatchers.IO) { Loadable.of { HomeDash.snapshot(shown.key.name) } }
         }
-        Box(Modifier.fillMaxSize(), alignment) {
+        Box(Modifier.fillMaxSize(), Alignment.Center) {
             Box(
                 Modifier.aspectRatio(ratio).tappable(RoundedCornerShape(ITEM_CORNER), onClick = onClick).background(Palette.tonal),
                 Alignment.Center,

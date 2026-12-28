@@ -25,13 +25,13 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The dash by the phone remote's d-pad, whose home key is the bike's middle button. */
+/** The dash by the device's switchgear, in D-pad mode. */
 @RunWith(AndroidJUnit4::class)
 class DashTest {
     @get:Rule val home = HomeDisplay()
     private val whole = Rect(0, 0, WIDTH, HEIGHT)
 
-    private fun key(code: Int, down: Boolean) = DeviceDisplay.remote(home.context, code, down)
+    private fun key(code: Int, down: Boolean) = Switchgear.key(home.context, code, down)
 
     private fun press(code: Int) {
         key(code, true)
@@ -60,6 +60,9 @@ class DashTest {
         awaitApp(APP)
     }
 
+    /** Until [APP] draws, Android has no snapshot of it. */
+    private fun awaitDrawn() = home.waitFor("$APP to draw") { HomeDash.snapshot(APP) != null }
+
     @Test
     fun itShowsOverTheWholeDisplayWithNoApp() {
         home.waitFor("the dash's window") { home.showsAt(whole) }
@@ -83,12 +86,13 @@ class DashTest {
     @Test
     fun homeOpensItOverTheAppAndHomeOrBackClosesIt() {
         openFirstFavourite()
-        for (close in listOf(KEYCODE_HOME, KEYCODE_BACK)) {
+        // Back goes by way of the menu bar.
+        for (close in listOf(listOf(KEYCODE_HOME), listOf(KEYCODE_BACK, KEYCODE_BACK))) {
             press(KEYCODE_HOME)
             awaitPlace("the dash") { it == Place.Start(Section.SHORTCUTS) }
             home.waitFor("the dash's window") { home.showsAt(whole) }
             assertTrue("$APP left", Dash.seen.covered)
-            press(close)
+            close.forEach(::press)
             awaitApp(APP)
         }
     }
@@ -146,6 +150,7 @@ class DashTest {
     @Test
     fun anAppLeftHasASnapshot() {
         openFirstFavourite()
+        awaitDrawn()
         home.clear()
         home.waitFor("a snapshot of $APP", 5_000) { HomeDash.snapshot(APP) != null }
         assertNull(HomeDash.snapshot("no.such.app"))
@@ -164,14 +169,21 @@ class DashTest {
     fun choosingAModeReturnsToTheApp() {
         openFirstFavourite()
         assertEquals("D-pad", HomeDash.pad?.current?.name)
-        press(KEYCODE_HOME)
-        press(KEYCODE_DPAD_LEFT)
-        awaitPlace("the modes") { it == Place.Start(Section.BUTTONS) }
-        press(KEYCODE_DPAD_CENTER)
-        awaitApp(APP)
+        fun choose(vararg keys: Int) {
+            press(KEYCODE_HOME)
+            press(KEYCODE_DPAD_LEFT)
+            awaitPlace("the modes") { it == Place.Start(Section.BUTTONS) }
+            keys.forEach(::press)
+            press(KEYCODE_DPAD_CENTER)
+            awaitApp(APP)
+        }
+        choose(KEYCODE_DPAD_DOWN)
         home.waitFor("Navigation mode") { HomeDash.pad?.current?.name == "Navigation" }
         Modes.next(home.context, APP)
         assertEquals("D-pad", HomeDash.pad?.current?.name)
+        choose()
+        Thread.sleep(SETTLE_MS)
+        assertEquals("it didn't start on the mode in use", "D-pad", HomeDash.pad?.current?.name)
     }
 
     /** By the switchgear, a button beside the pad. */
@@ -183,15 +195,16 @@ class DashTest {
         val context = home.context
         val button = Input.NEXT_TRACK
         fun switchgear(down: Boolean) = Switchgear.key(context, button.code, down)
-        /** In silence, Android's first volume press only shows the slider. */
-        fun tapTwice() = repeat(2) {
-            switchgear(true)
-            switchgear(false)
-            Thread.sleep(700)
-        }
         val audio = context.getSystemService(AudioManager::class.java)
         fun volume() = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
         fun awaitVolume(what: String, check: (Int) -> Boolean) = home.waitFor("$what, from ${volume()}", 5_000) { check(volume()) }
+        /** In silence, a first press only shows the slider, as do ones held until the app has focus. */
+        fun tapUntilLouder(where: String) = home.waitFor("a step up in $where") {
+            switchgear(true)
+            switchgear(false)
+            Thread.sleep(700)
+            volume() >= 2
+        }
         val before = volume()
         val address = "AA:BB:CC:00:00:01"
         Mappings.identified(context, DeviceIdentity("Bike", null, null, null, address = address))
@@ -201,17 +214,15 @@ class DashTest {
         try {
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, 1, 0)
             awaitVolume("quiet") { it == 1 }
-            tapTwice()
-            awaitVolume("a step up in the app") { it >= 2 }
+            tapUntilLouder("the app")
             switchgear(true)
             awaitVolume("steps up while held") { it >= 5 }
             switchgear(false)
-            press(KEYCODE_HOME)
+            Dash.open(context)
             awaitPlace("the dash") { it != null }
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, 1, 0)
             awaitVolume("quiet") { it == 1 }
-            tapTwice()
-            awaitVolume("a step up in the dash") { it >= 2 }
+            tapUntilLouder("the dash")
         } finally {
             switchgear(false)
             Mappings.delete(context, mapping)

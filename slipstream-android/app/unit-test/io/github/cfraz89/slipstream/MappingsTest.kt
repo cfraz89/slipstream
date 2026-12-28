@@ -49,10 +49,8 @@ class MappingsTest {
         val controls = Mappings.controls(context, cfmoto("00:00:00:00:01:02"))
         val (navigation, dpad) = controls.modes.map(controls::dash)
         assertEquals(listOf(Action.UP, Action.SELECT, Action.DOWN, Action.BACK, Action.DASH), controls.does(navigation))
-        assertEquals(emptyMap<Input, Action>(), navigation.longPress)
         assertEquals(listOf(Action.UP, Action.RIGHT, Action.DOWN, Action.LEFT, Action.SELECT), controls.does(dpad))
-        // What opened it closes it.
-        assertEquals(mapOf(Input.VOICE to Action.BACK), dpad.longPress)
+        for (mode in listOf(navigation, dpad)) assertEquals(mapOf(Input.VOICE to Action.CLOSE_DASH), mode.longPress)
     }
 
     @Test
@@ -60,13 +58,16 @@ class MappingsTest {
         val controls = Mappings.controls(context, cfmoto("00:00:00:00:01:09"))
         fun titles(mode: Mapping) = Dash.pad(context, controls, mode)!!.keys.mapValues { it.value.title }
         assertEquals(
-            mapOf(DashKey.UP to "Up", DashKey.DOWN to "Down", DashKey.IN to "Right", DashKey.OUT to "Left", DashKey.NEXT_MENU to "Middle"),
+            mapOf(
+                DashKey.UP to "Up", DashKey.DOWN to "Down", DashKey.IN to "Right", DashKey.OUT to "Left", DashKey.NEXT_MENU to "Middle",
+                DashKey.CLOSE to "Hold middle",
+            ),
             titles(controls.modes[0]),
         )
         assertEquals(
             mapOf(
                 DashKey.UP to "Up", DashKey.DOWN to "Down", DashKey.PREVIOUS_MENU to "Left", DashKey.NEXT_MENU to "Right",
-                DashKey.IN to "Middle", DashKey.OUT to "Hold middle",
+                DashKey.IN to "Middle", DashKey.CLOSE to "Hold middle",
             ),
             titles(controls.modes[1]),
         )
@@ -81,8 +82,8 @@ class MappingsTest {
         assertEquals(PadPlace.MIDDLE, controls.opener(controls.modes.first())?.place)
         val dash = controls.dash(controls.modes.first())
         assertEquals(Action.SELECT, dash.action(Input.SELECT))
-        assertEquals(Action.DASH, dash.longPress[Input.SELECT])
         assertEquals(Action.DASH, dash.action(Input.HOME))
+        assertEquals(mapOf(Input.SELECT to Action.CLOSE_DASH, Input.HOME to Action.CLOSE_DASH), dash.longPress)
     }
 
     @Test
@@ -104,6 +105,9 @@ class MappingsTest {
             ),
             Dash.pad(context, controls, mode)!!.keys,
         )
+        // Held, where that's the only way to the next menu.
+        val held = Mapping.Custom("held", "Held", longPress = mapOf(Input.SELECT to Action.DASH))
+        assertEquals(mapOf(Input.SELECT to Action.DASH), controls.dash(held).longPress)
     }
 
     @Test

@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.cfraz89.slipstream.launcher.PhoneDash
 
 /** Switchgear keys in Slipstream mode, through the device's mode. */
 object Switchgear {
@@ -24,7 +25,9 @@ object Switchgear {
     /** For [presses]; set before each press. */
     private var context: Context? = null
     private val presses = Presses(handler) { action, down -> context?.let { perform(it, action, down) } }
-    private val remotePresses = Presses(handler) { action, down -> context?.let { perform(it, action, down) } }
+    private val remotePresses = Presses(handler) { action, down ->
+        if (action != Action.DASH) context?.let { perform(it, action, down) } else if (down) PhoneDash.open()
+    }
 
     fun key(context: Context, code: Int, down: Boolean) {
         handler.post {
@@ -41,14 +44,28 @@ object Switchgear {
         }
     }
 
-    private val remoteDash by lazy { Controls(SwitchgearType.any, listOf(Mapping.DPAD)).dash(Mapping.DPAD) }
+    private val remoteControls by lazy { Controls(SwitchgearType.any, listOf(Mapping.DPAD)) }
 
     /** The phone remote's, always [Mapping.DPAD]. */
-    fun remote(context: Context, code: Int, down: Boolean) {
+    fun remote(context: Context, code: Int, down: Boolean) = fromPhone(context, code, down) { remoteControls to Mapping.DPAD }
+
+    /** The phone remote's copy of the device's, in the same mode. */
+    fun copied(context: Context, code: Int, down: Boolean) = fromPhone(context, code, down) {
+        val controls = Mappings.active(context)
+        controls to Modes.current(context, controls, Dash.front)
+    }
+
+    private fun fromPhone(context: Context, code: Int, down: Boolean, use: () -> Pair<Controls, Mapping>) {
         handler.post {
             this.context = context.applicationContext
             val input = Input.of(code)
-            if (input == null) DeviceDisplay.key(context, code, down) else remotePresses.press(if (Dash.isOpen) remoteDash else Mapping.DPAD, input, down)
+            if (input == null) {
+                DeviceDisplay.key(context, code, down)
+                return@post
+            }
+            val (controls, mode) = use()
+            // What opens the dash opens the phone's, with the device's open too.
+            remotePresses.press(if (Dash.isOpen && !mode.opensDash(input)) controls.dash(mode) else mode, input, down)
         }
     }
 

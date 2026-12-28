@@ -110,7 +110,7 @@ private fun padColors() = MaterialTheme.colorScheme.run {
 
 /** The input last pressed on the device, for a moment. */
 @Composable
-private fun litInput(): Input? {
+fun litInput(): Input? {
     var lit by remember { mutableStateOf<Input?>(null) }
     val pressed = Switchgear.pressed
     // One already there when the screen opens is old.
@@ -320,6 +320,7 @@ private fun ActionRow(title: String, icon: Int, onClick: () -> Unit) {
 private fun ButtonsMap(controls: Controls, mapping: Mapping, onPick: ((Input) -> Unit)?) {
     val layout = controls.layout
     val lit = litInput()
+    val touch = onPick?.let { ButtonTouch.Pick(it) }
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val look = CalloutLook(
@@ -335,16 +336,16 @@ private fun ButtonsMap(controls: Controls, mapping: Mapping, onPick: ((Input) ->
         } else {
             PadCallouts(
                 controls.type.illustration, controls.labels(mapping), layout.pad.filterValues { it == lit }.keys, look,
-                Modifier.fillMaxWidth().height(PAD_HEIGHT), onPick = onPick?.let { pick -> { pick(layout.pad.getValue(it)) } }, title = title,
+                Modifier.fillMaxWidth().height(PAD_HEIGHT), touch = touch?.named(layout.pad::getValue), title = title,
             )
         }
-        KeyCallouts(
-            layout.beside.map { input ->
-                SideKey(input.title, input.mark, controls.label(mapping, input), input == lit, onPick?.let { pick -> { pick(input) } })
-            },
-            look,
-        )
+        KeyCallouts(sideKeys(controls, mapping, setOfNotNull(lit), touch), look)
     }
+}
+
+/** The buttons off the pad. */
+fun sideKeys(controls: Controls, mapping: Mapping, lit: Set<Input>, touch: ButtonTouch<Input>?) = controls.layout.beside.map { input ->
+    SideKey(input.title, input.mark, controls.label(mapping, input), input in lit, touch?.named { input })
 }
 
 /** What [input] does in [mapping] on the device at [address], each choice saved as it's made. */

@@ -71,9 +71,13 @@ The process restart check does not exercise a phone reboot.
 - [x] At the bottom, or the top with the menu bar at the bottom, is what each of the device's buttons
   does, with which opens the dash, as Home, in a row above. A press on the pad is shown over a
   separate button, which a device may declare without having. [DashHintTest], [MappingsTest]
-- [x] Its buttons follow the mode. In Navigation the middle goes to the next menu, right selects and
-  left closes it. As a D-pad left and right change menu, the middle selects, and what opened it
-  closes it. Without left and right, what opens it goes to the next menu. [MappingsTest]
+- [x] Its buttons follow the mode. In Navigation the middle goes to the next menu, right selects,
+  left is Back, and holding the middle closes it. As a D-pad left and right change menu, the middle
+  selects, and what opened it closes it. Without left and right, what opens it goes to the next menu,
+  and held closes it. [MappingsTest]
+- [x] It has layers. Back goes from a menu's items to the menu bar, which is highlighted in their
+  place, and from there closes the dash over an app. In the menu bar up and down change menu, going
+  round, and select goes into one with items. [DashNavigationTest], [DashTest]
 - [x] Up and down go through the menu's list, and wrap. Held, they repeat, faster after a second.
   [DashNavigationTest], [DashTest]
 - [x] Shortcuts starts on the last app used of those listed but the one in front, else the first
@@ -87,13 +91,14 @@ The process restart check does not exercise a phone reboot.
 - [x] Notifications are grouped as on the phone, each conversation on its own. One saying a single
   thing opens; others expand to their messages, Open, and Mark as read or Dismiss.
   [NotificationGroupTest]
-- [x] Buttons shows each mode with what every button does in it, starting on one not in use.
+- [x] Buttons shows each mode with what every button does in it, starting on the one in use.
   Choosing one goes back to the app and names the mode. [DashNavigationTest], [DashTest]
 - [ ] **Device** Open, mark as read and dismiss a real conversation, and Clear all. Play, pause and
   skip in a real player, and resume it once Android has dropped it.
 - [ ] **Device** With the navbar on each edge and off, check the taskbar's icons fly to their rows
   and back, the navbar grows into the menu bar, and the app shows through, blurred. The highlight,
-  menus and rows spring as they move. Touch a menu, an item, outside them and the lit logo,
+  menus and rows spring as they move. A menu's items are in the middle, scrolling where they don't
+  fit. Touch a menu, an item, outside them and the lit logo,
   which shows only over an app.
 
 ## Switchgear
@@ -185,12 +190,23 @@ The process restart check does not exercise a phone reboot.
 
 ## Phone remote
 
-- [x] Rows hold at most two modules. Navigation and the navbar each occupy a separate row.
+- [x] Rows hold at most two modules. Navigation, the navbar and the switchgear each occupy a
+  separate row.
   Spare height is shared around and between rows. [PhoneRemoteTest]
 - [x] The navbar module is the device's navbar, with its modules in order, and works the device
   as that does. Its taskbar has every favourite and open app, scrolling where they don't fit. It
   shows with the device's navbar off too, but not in Android Auto. With the phone on its side
   it's upright, beside the other rows. [PhoneRemoteTest], [RemoteNavbarTest]
+- [x] Whatever opens the dash from the remote opens it on the phone and leaves the device's as it
+  is, open or not: the navbar's and system navigation's Dash buttons, and any button mapped to
+  it. It's worked by touch, so it has no highlight or button hints. Apps and notifications chosen
+  there open on the device. Back, the logo and disconnecting close it. [PhoneDashTest],
+  [RemoteNavbarTest]
+- [x] The switchgear module draws the connected device's buttons as its settings do, with what each
+  does in the mode in use. They work as the device's do, held and pressed twice too, and touching
+  a label presses its button. A press on the device lights its button. Without the height for
+  labels, the buttons off the pad are a bare row. It doesn't show in Android Auto or for a device
+  with only a touchscreen. [PhoneRemoteTest], [PhoneDashTest]
 - [x] The grid rejects overlap. Switching from d-pad to controller buttons allocates distinct
   mappings or refuses the change when full. Text, icons and colours survive saving.
   [PhoneRemoteTest]
@@ -208,7 +224,7 @@ The process restart check does not exercise a phone reboot.
 - [x] Updates report download progress, ignore duplicate requests and return to idle after
   failure or installation. [UpdatesInstallTest]
 - [ ] **Phone and device** Check system navigation stops growing at its maximum size and
-  its second button opens the dash. Check a round d-pad and a cross in button mode.
+  its second button opens the dash on the phone. Check a round d-pad and a cross in button mode.
   Verify each mapped key produces one down and up on the virtual keyboard, including cancellation.
   Confirm Disconnect ends the session.
 - [ ] **Phone** Delay updates and weather. Each shows progress until the result
@@ -348,6 +364,7 @@ The process restart check does not exercise a phone reboot.
 [NearbyDevicesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NearbyDevicesTest.kt
 [NoticeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NoticeTest.kt
 [PairingTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PairingTest.kt
+[PhoneDashTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/PhoneDashTest.kt
 [PhoneRemoteTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PhoneRemoteTest.kt
 [AccessoryWifiTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/AccessoryWifiTest.kt
 [SavedWifiTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SavedWifiTest.kt

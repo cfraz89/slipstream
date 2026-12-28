@@ -71,7 +71,7 @@ private const val TICK_MS = 500L
 /** What's playing, its controls stacked as the buttons that work them are. */
 @Composable
 internal fun Player(items: List<DashItem>, modifier: Modifier) {
-    val player = HomeDash.nowPlaying ?: return
+    val player = LocalDash.current.nowPlaying ?: return
     Loaded(
         player.track, modifier, color = Palette.accent,
         failed = { Notice(UiR.drawable.ic_sl_warning, stringResource(R.string.playing_failed), stringResource(R.string.playing_no_access), modifier) },
@@ -170,7 +170,8 @@ private fun Progress(progress: NowPlaying.Progress, playing: Boolean) {
 private fun ColumnScope.Control(item: DashItem, playing: Boolean) {
     val control = (item.look as ItemLook.Media).control
     val toggle = control == MediaKeys.TOGGLE
-    val worked = HomeDash.worked
+    val dash = LocalDash.current
+    val worked = dash.worked
     val first = remember { worked }
     var dipped by remember { mutableStateOf(false) }
     LaunchedEffect(worked) {
@@ -192,7 +193,7 @@ private fun ColumnScope.Control(item: DashItem, playing: Boolean) {
     ) {
         val corner = CORNER + (minOf(maxWidth, maxHeight) / 2 - CORNER) * round
         Box(
-            Modifier.fillMaxSize().tappable(RoundedCornerShape(corner.coerceAtLeast(0.dp))) { HomeDash.touch(Section.MEDIA, item) }
+            Modifier.fillMaxSize().tappable(RoundedCornerShape(corner.coerceAtLeast(0.dp))) { dash.touch(Section.MEDIA, item) }
                 .background(if (lit) Palette.accent else Palette.card),
             contentAlignment = Alignment.Center,
         ) {

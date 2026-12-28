@@ -28,7 +28,4 @@ data class DashMode(
 /** The device's buttons: in use is [modes]' [index], whose presses in the dash are [keys]. */
 data class DashPad(val illustration: Illustration, val modes: List<DashMode>, val index: Int, val keys: Map<DashKey, PadPress>) {
     val current get() = modes[index]
-
-    /** The one after [current]. */
-    val other get() = modes[(index + 1) % modes.size]
 }

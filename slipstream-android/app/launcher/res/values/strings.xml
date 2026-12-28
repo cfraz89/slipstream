@@ -42,6 +42,7 @@
     <string name="hint_play">Play or pause</string>
     <string name="hint_next_menu">Next menu</string>
     <string name="hint_previous_menu">Previous menu</string>
+    <string name="hint_menus">Menus</string>
     <string name="hint_home">Home</string>
     <string name="hint_twice">×2</string>
     <string name="hint_hold">Hold</string>

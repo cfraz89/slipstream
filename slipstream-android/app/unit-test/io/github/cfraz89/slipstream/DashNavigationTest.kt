@@ -5,6 +5,7 @@ import io.github.cfraz89.slipstream.launcher.ItemKey
 import io.github.cfraz89.slipstream.launcher.MediaKeys
 import io.github.cfraz89.slipstream.launcher.DashChoice
 import io.github.cfraz89.slipstream.launcher.DashKey
+import io.github.cfraz89.slipstream.launcher.DashKey.CLOSE
 import io.github.cfraz89.slipstream.launcher.DashKey.DOWN
 import io.github.cfraz89.slipstream.launcher.DashKey.IN
 import io.github.cfraz89.slipstream.launcher.DashKey.NEXT_MENU
@@ -84,13 +85,40 @@ class DashNavigationTest {
     }
 
     @Test
-    fun outClosesFromAnyMenu() {
-        for (menu in Section.entries) assertEquals(DashOutcome(Closed(NOW)), press(DOWN, OUT, from = menu))
+    fun outGoesToTheMenuBarThenCloses() {
+        for (menu in Section.entries) {
+            assertEquals(DashOutcome(Open(Place.OnMenu(menu))), press(DOWN, OUT, from = menu))
+            assertEquals(DashOutcome(Closed(NOW)), press(DOWN, OUT, OUT, from = menu))
+        }
+    }
+
+    @Test
+    fun theMenuBarGoesRoundTheMenusAndIntoOne() {
+        assertEquals(Place.OnMenu(Section.ALL_APPS), place(OUT, DOWN))
+        assertEquals(Place.OnMenu(Section.BUTTONS), place(OUT, UP))
+        assertEquals(Place.OnMenu(Section.SHORTCUTS), place(OUT, UP, DOWN))
+        assertEquals(Place.OnMenu(Section.BUTTONS), place(OUT, DOWN, from = Section.MEDIA))
+        assertEquals(Place.Start(Section.ALL_APPS), place(OUT, DOWN, IN))
+        assertEquals("nothing in it", Place.OnMenu(Section.NOTIFICATIONS), place(OUT, IN, from = Section.NOTIFICATIONS))
+    }
+
+    @Test
+    fun theNextMenuKeepsToTheMenuBar() {
+        assertEquals(Place.OnMenu(Section.ALL_APPS), place(OUT, NEXT_MENU))
+        assertEquals(Place.OnMenu(Section.BUTTONS), place(OUT, PREVIOUS_MENU))
+    }
+
+    @Test
+    fun closeClosesFromAnywhere() {
+        for (menu in Section.entries) for (presses in listOf(arrayOf(CLOSE), arrayOf(DOWN, CLOSE), arrayOf(OUT, CLOSE))) {
+            assertEquals(DashOutcome(Closed(NOW)), press(*presses, from = menu))
+        }
     }
 
     @Test
     fun withNoAppBehindItStaysOpen() {
-        assertEquals(DashOutcome(Open()), press(OUT, covered = false))
+        assertEquals(DashOutcome(Open(Place.OnMenu(Section.SHORTCUTS))), press(OUT, OUT, covered = false))
+        assertEquals(DashOutcome(Open()), press(CLOSE, covered = false))
     }
 
     @Test
@@ -105,7 +133,7 @@ class DashNavigationTest {
     }
 
     @Test
-    fun buttonsStartsOnTheOtherMode() {
+    fun buttonsStartsOnTheModeInUse() {
         assertEquals(DashOutcome(Closed(NOW), DashChoice(Section.BUTTONS, "dpad")), press(IN, from = Section.BUTTONS))
     }
 
@@ -124,7 +152,6 @@ class DashNavigationTest {
         val empty = Open(Place.Start(Section.NOTIFICATIONS))
         for (key in listOf(UP, DOWN, IN)) assertEquals(DashOutcome(empty), press(key, from = Section.NOTIFICATIONS))
         assertEquals(Place.Start(Section.MEDIA), place(NEXT_MENU, from = Section.NOTIFICATIONS))
-        assertEquals(Closed(NOW), press(OUT, from = Section.NOTIFICATIONS).state)
     }
 
     @Test

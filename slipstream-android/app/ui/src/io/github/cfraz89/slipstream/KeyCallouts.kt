@@ -3,7 +3,6 @@ package io.github.cfraz89.slipstream
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,7 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /** A key off the pad, printed with [mark], and what it does. */
-data class SideKey(val title: String, val mark: Mark, val label: PadLabel, val lit: Boolean, val onPick: (() -> Unit)?)
+data class SideKey(val title: String, val mark: Mark, val label: PadLabel, val lit: Boolean, val touch: ButtonTouch<Unit>?)
 
 /** In pairs, those that skip together; one left over has a row alone. */
 fun keyRows(keys: List<SideKey>): List<List<SideKey>> {
@@ -88,7 +87,7 @@ fun KeyCallouts(keys: List<SideKey>, look: CalloutLook, modifier: Modifier = Mod
 @Composable
 private fun Key(key: SideKey, side: Callout.Side, look: CalloutLook, wide: Boolean) {
     // Its label is what's read out.
-    val tap = key.onPick?.let { Modifier.clearAndSetSemantics {}.clickable(onClick = it) } ?: Modifier
+    val tap = if (key.touch == null) Modifier else Modifier.clearAndSetSemantics {}.touches(key.touch, Unit)
     KeyPicture(
         key.mark, key.lit, look.pad,
         Modifier.size(if (wide) KEY_WIDTH * 2 + KEY_GAP else KEY_WIDTH, KEY_HEIGHT).clip(RoundedCornerShape(KEY_HEIGHT * CORNER)).then(tap)
@@ -108,7 +107,7 @@ private fun RowScope.Label(key: SideKey, side: Callout.Side, look: CalloutLook) 
     val color by animateColorAsState(
         if (key.lit) look.dot else look.text.color, remember { MotionScheme.expressive() }.fastEffectsSpec(), label = "label",
     )
-    val tap = key.onPick?.let { Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = it) } ?: Modifier
+    val tap = if (key.touch == null) Modifier else Modifier.clip(RoundedCornerShape(12.dp)).touches(key.touch, Unit)
     Column(
         Modifier.weight(1f).fillMaxHeight()
             .semantics(mergeDescendants = true) { contentDescription = (listOf("${key.title}: ${key.label.text}") + key.label.more).joinToString() }

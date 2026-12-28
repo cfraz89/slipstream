@@ -13,7 +13,7 @@ enum class Section(val title: Int, val icon: Int) {
 }
 
 /** What a press on the device does in the dash. */
-enum class DashKey { UP, DOWN, IN, OUT, NEXT_MENU, PREVIOUS_MENU }
+enum class DashKey { UP, DOWN, IN, OUT, NEXT_MENU, PREVIOUS_MENU, CLOSE }
 
 /** The player's controls, stacked as the keys that work them are. */
 object MediaKeys {
@@ -25,13 +25,16 @@ object MediaKeys {
         DashKey.UP -> PREVIOUS
         DashKey.IN -> TOGGLE
         DashKey.DOWN -> NEXT
-        DashKey.OUT, DashKey.NEXT_MENU, DashKey.PREVIOUS_MENU -> null
+        DashKey.OUT, DashKey.NEXT_MENU, DashKey.PREVIOUS_MENU, DashKey.CLOSE -> null
     }
 }
 
-/** What's highlighted. */
+/** What's highlighted, outermost first: out goes up a layer, and from the first closes the dash. */
 sealed interface Place {
     val section: Section
+
+    /** [section] in the menu bar, its items shown with none highlighted. */
+    data class OnMenu(override val section: Section) : Place
 
     /** Where [section] starts, until moved from: see [DashKeys.indexOf]. */
     data class Start(override val section: Section) : Place
@@ -71,7 +74,7 @@ class DashKeys(private val items: Map<Section, List<ItemKey>>, private val start
         if (all.isEmpty()) return null
         fun at(key: String?) = all.indexOfFirst { it.name == key }.takeIf { it >= 0 }
         return when (place) {
-            is Place.Start -> at(starts[place.section]) ?: 0
+            is Place.OnMenu, is Place.Start -> at(starts[place.section]) ?: 0
             is Place.OnItem -> at(place.key) ?: place.index.coerceIn(all.indices)
         }
     }
@@ -86,25 +89,40 @@ object DashNavigation {
 
     /** [covered]: an app is behind the dash, so it can close. */
     fun press(open: DashState.Open, key: DashKey, keys: DashKeys, covered: Boolean, now: Long): DashOutcome {
-        val section = open.place.section
-        val all = keys.of(section)
-        if (section == Section.MEDIA) MediaKeys.of(key)?.let { control ->
-            return DashOutcome(open, DashChoice(section, control).takeIf { all.any { it.name == control } })
-        }
-        val index = keys.indexOf(open.place)
-        fun item(at: Int) = DashState.Open(Place.OnItem(section, all[at].name, at))
-        fun menu(by: Int) = DashOutcome(DashState.Open(Place.Start(keys.after(section, by))))
+        val place = open.place
+        val section = place.section
+        val closed = if (covered) DashState.Closed(now) else open
+        fun menu(by: Int) = keys.after(section, by).let { DashState.Open(if (place is Place.OnMenu) Place.OnMenu(it) else Place.Start(it)) }
         return when (key) {
-            DashKey.NEXT_MENU -> if (covered && keys.isLast(section)) DashOutcome(DashState.Closed(now)) else menu(1)
-            DashKey.PREVIOUS_MENU -> menu(-1)
-            DashKey.OUT -> DashOutcome(if (covered) DashState.Closed(now) else open)
-            DashKey.UP -> DashOutcome(if (index == null) open else item((index - 1).mod(all.size)))
-            DashKey.DOWN -> DashOutcome(if (index == null) open else item((index + 1).mod(all.size)))
-            DashKey.IN -> if (index == null) DashOutcome(open) else DashOutcome(
-                if (all[index].closes) DashState.Closed(now) else DashState.Open(after(section, all, index)),
-                DashChoice(section, all[index].name),
+            DashKey.CLOSE -> DashOutcome(closed)
+            DashKey.NEXT_MENU -> DashOutcome(if (covered && keys.isLast(section)) closed else menu(1))
+            DashKey.PREVIOUS_MENU -> DashOutcome(menu(-1))
+            DashKey.UP, DashKey.DOWN, DashKey.IN, DashKey.OUT -> if (place !is Place.OnMenu) pressIn(open, key, keys, now) else DashOutcome(
+                when (key) {
+                    DashKey.UP -> menu(-1)
+                    DashKey.DOWN -> menu(1)
+                    DashKey.IN -> if (keys.of(section).isEmpty()) open else DashState.Open(Place.Start(section))
+                    else -> closed
+                },
             )
         }
+    }
+
+    /** Among the items. */
+    private fun pressIn(open: DashState.Open, key: DashKey, keys: DashKeys, now: Long): DashOutcome {
+        val section = open.place.section
+        if (key == DashKey.OUT) return DashOutcome(DashState.Open(Place.OnMenu(section)))
+        val all = keys.of(section)
+        if (section == Section.MEDIA) {
+            return DashOutcome(open, MediaKeys.of(key)?.takeIf { control -> all.any { it.name == control } }?.let { DashChoice(section, it) })
+        }
+        val index = keys.indexOf(open.place) ?: return DashOutcome(open)
+        if (key == DashKey.IN) return DashOutcome(
+            if (all[index].closes) DashState.Closed(now) else DashState.Open(after(section, all, index)),
+            DashChoice(section, all[index].name),
+        )
+        val to = (index + if (key == DashKey.UP) -1 else 1).mod(all.size)
+        return DashOutcome(DashState.Open(Place.OnItem(section, all[to].name, to)))
     }
 
     /** The highlight once the item at [index] has run, and stays open. */

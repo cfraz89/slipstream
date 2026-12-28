@@ -90,14 +90,36 @@ class RemoteScene(
     val layout: RemoteLayout,
     /** What [RemoteControl.NAVBAR] holds. */
     val navbar: List<Navbar.Part>,
+    /** What [RemoteControl.SWITCHGEAR] shows; null with none. */
+    val switchgear: MappedControls?,
     val press: RemotePress? = null,
+    val pressSwitchgear: RemotePress? = null,
 ) {
-    val rows = rows.map { row -> row.filter { it != RemoteControl.NAVBAR || navbar.isNotEmpty() } }.filter { it.isNotEmpty() }
+    /** The device's buttons, as [mode] has them. */
+    data class MappedControls(val controls: Controls, val mode: Mapping)
+
+    val rows = rows.map { row -> row.filter(::has) }.filter { it.isNotEmpty() }
+
+    private fun has(control: RemoteControl) = when (control) {
+        RemoteControl.NAVBAR -> navbar.isNotEmpty()
+        RemoteControl.SWITCHGEAR -> switchgear != null
+        else -> true
+    }
 
     companion object {
         /** [context]'s profile, inert. */
-        fun load(context: Context, tones: RemoteTones) =
-            RemoteScene(context, tones, RemoteControl.rows(context), RemoteLayout.load(context), navbar(context))
+        fun load(context: Context, tones: RemoteTones) = RemoteScene(
+            context, tones, RemoteControl.rows(context), RemoteLayout.load(context), navbar(context), switchgear(context),
+        )
+
+        /** The device connected, or last connected; null in Android Auto, or with only a touchscreen. */
+        fun switchgear(context: Context): MappedControls? {
+            if (!SlipstreamMode.isOn(context)) return null
+            val address = Mappings.activeAddress(context)
+            if (address != null && Mappings.switchgear(context, address) is DeviceSwitchgear.None) return null
+            val controls = Mappings.active(context)
+            return MappedControls(controls, Modes.current(context, controls, Dash.front))
+        }
 
         /** The device's, also while it's off there; empty in Android Auto. */
         fun navbar(context: Context): List<Navbar.Part> =
@@ -210,8 +232,8 @@ fun HeaderButton(tones: RemoteTones, icon: Int, description: String, onTap: (() 
 private fun RemoteRows(scene: RemoteScene, rows: List<List<RemoteControl>>, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = EvenGaps(MODULE_GAP)) {
         for (row in rows) {
-            // The d-pad shrinks to the height that's left.
-            val flexible = RemoteControl.REMOTE in row
+            // The pads shrink to the height that's left.
+            val flexible = RemoteControl.REMOTE in row || RemoteControl.SWITCHGEAR in row
             Row(
                 (if (flexible) Modifier.weight(1f, fill = false) else Modifier).fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(MODULE_GAP),
@@ -271,6 +293,7 @@ private fun Tile(scene: RemoteScene, control: RemoteControl, width: Dp) {
             }
         }
         RemoteControl.REMOTE -> RemoteTile(scene, width)
+        RemoteControl.SWITCHGEAR -> scene.switchgear?.let { RemoteSwitchgear(it.controls, it.mode, tones, scene.pressSwitchgear) }
     }
 }
 

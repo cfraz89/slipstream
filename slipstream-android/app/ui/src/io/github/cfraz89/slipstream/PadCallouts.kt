@@ -1,8 +1,6 @@
 package io.github.cfraz89.slipstream
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -11,7 +9,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,7 +20,6 @@ import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.platform.LocalDensity
@@ -106,21 +102,20 @@ fun PadCallouts(
     look: CalloutLook,
     modifier: Modifier = Modifier,
     scale: Float = 1f,
-    onPick: ((PadPlace) -> Unit)? = null,
-    title: @Composable () -> Unit = {},
+    touch: ButtonTouch<PadPlace>? = null,
+    title:@Composable () -> Unit = {},
 ) {
     val density = LocalDensity.current
     fun lines(size: TextUnit, count: Int) = with(density) { size.toPx() * LINE_HEIGHT * count }
     val gap = with(density) { GAP.toPx() }
-    val touch = if (onPick == null) 0f else with(density) { TOUCH.toPx() }
+    val touched = if (touch == null) 0f else with(density) { TOUCH.toPx() }
     val places = labels.keys
     val callouts = places.map { illustration.parts.getValue(it).callout }
-    val above = maxOf(lines(look.text.fontSize, 1) + gap, touch)
+    val above = maxOf(lines(look.text.fontSize, 1) + gap, touched)
     val below = lines(
         look.more.fontSize,
         labels.values.zip(callouts).maxOfOrNull { (label, callout) -> if (callout.row == Callout.Row.BOTTOM) label.more.size else 0 } ?: 0,
     ) + gap
-    val pick by rememberUpdatedState(onPick)
     fun plan(width: Float, height: Float) = CalloutPlan(illustration, width, height, above, below, scale)
     Layout(
         contents = listOf<@Composable () -> Unit>(
@@ -128,15 +123,13 @@ fun PadCallouts(
             {
                 PadPicture(
                     illustration, places, lit, look.pad,
-                    if (onPick == null) Modifier else Modifier.pointerInput(illustration, places) {
-                        detectTapGestures { tap ->
-                            val radius = size.width / 2f
-                            illustration.placeAt((tap - Offset(radius, radius)) / radius, places)?.let { pick?.invoke(it) }
-                        }
+                    Modifier.touchesAt(touch) { at, size ->
+                        val radius = size.width / 2f
+                        illustration.placeAt((at - Offset(radius, radius)) / radius, places)
                     },
                 )
             },
-            { for ((place, label) in labels) CalloutLabel(place, illustration.parts.getValue(place), label, place in lit, look, onPick) },
+            { for ((place, label) in labels) CalloutLabel(place, illustration.parts.getValue(place), label, place in lit, look, touch) },
             { for ((place, label) in labels) More(illustration.parts.getValue(place).callout.side, label, look) },
         ),
         modifier = modifier.drawBehind {
@@ -185,14 +178,15 @@ internal val LINE = 1.5.dp
 private val DOT = 4.dp
 
 @Composable
-private fun CalloutLabel(place: PadPlace, part: Part, label: PadLabel, lit: Boolean, look: CalloutLook, onPick: ((PadPlace) -> Unit)?) {
+private fun CalloutLabel(place: PadPlace, part: Part, label: PadLabel, lit: Boolean, look: CalloutLook, touch: ButtonTouch<PadPlace>?) {
     val color by animateColorAsState(
         if (lit) look.dot else look.text.color, MaterialTheme.motionScheme.fastEffectsSpec(), label = "label",
     )
     val right = part.callout.side == Callout.Side.RIGHT
     val described = Modifier.semantics { contentDescription = (listOf("${part.title}: ${label.text}") + label.more).joinToString() }
     Box(
-        if (onPick == null) described else described.clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)).clickable { onPick(place) }.heightIn(min = TOUCH),
+        if (touch == null) described
+        else described.clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)).touches(touch, place).heightIn(min = TOUCH),
         contentAlignment = if (right) Alignment.BottomEnd else Alignment.BottomStart,
     ) {
         Text(
