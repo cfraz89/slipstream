@@ -157,6 +157,8 @@ The process restart check does not exercise a phone reboot.
 
 - [x] The waiting card offers every nearby disabled or unpaired device. Disabled devices have
   distinct notification identities and connect actions. [NearbyDevicesTest], [DeviceNoticeTest]
+- [x] A scan only asks for services of nearby devices that could be a CarPlay device, by class and
+  name. Phones, computers, toys and nameless unclassified devices are left alone. [ServiceProbeTest]
 - [x] Block wireless Android Auto is off by default. With it on, Android Auto can't use Bluetooth while
   Slipstream listens in Slipstream mode, linked or not, even after Android resets its permissions. It
   can again as soon as Slipstream is disabled, or a minute after it dies or is uninstalled.
@@ -213,6 +215,7 @@ The process restart check does not exercise a phone reboot.
 [BarModulesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/BarModulesTest.kt
 [FrameRateTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/FrameRateTest.kt
 [NavbarTouchTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/NavbarTouchTest.kt
+[ServiceProbeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ServiceProbeTest.kt
 [ServerStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ServerStatsTest.kt
 [StreamStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/StreamStatsTest.kt
 [DockTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DockTest.kt
