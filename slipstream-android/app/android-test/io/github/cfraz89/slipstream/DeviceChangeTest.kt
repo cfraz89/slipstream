@@ -39,9 +39,17 @@ class DeviceChangeTest {
     }
 
     @Test
-    fun theOverlayOpensOnAShortDisplay() = home.onDevice(SHORT_WIDTH, SHORT_HEIGHT) {
-        home.waitFor("the overlay over all of it") { home.showsAt(Rect(0, 0, SHORT_WIDTH, SHORT_HEIGHT)) }
-        assertEquals("not every menu shows", Section.entries, HomeOverlay.sections)
+    fun theOverlaysMenusFitDownTheSideOfAShortDisplay() {
+        val edge = Navbar.edge(home.context)
+        Navbar.setEdge(home.context, Navbar.Edge.LEFT)
+        try {
+            home.onDevice(SHORT_WIDTH, SHORT_HEIGHT) {
+                home.waitFor("the overlay over all of it") { home.showsAt(Rect(0, 0, SHORT_WIDTH, SHORT_HEIGHT)) }
+                assertEquals("not every menu shows", Section.entries, HomeOverlay.sections)
+            }
+        } finally {
+            Navbar.setEdge(home.context, edge)
+        }
     }
 
     @Test

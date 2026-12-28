@@ -70,7 +70,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -119,9 +118,31 @@ private val TAB_ICON = 26.dp
 private val TAB_PILL_WIDTH = 64.dp
 private val TAB_PILL_HEIGHT = 34.dp
 private val TAB_LABEL_HEIGHT = 22.dp
+/** The least of each before labels go beside the icons. */
+private val TAB_PILL_MIN = 24.dp
+private val TAB_LABEL_MIN = 16.dp
 private const val LABEL = 16f
 private const val LABEL_WIDE = 20f
 private const val LABEL_MIN = 11f
+
+/** How each menu fits its cell of the bar, its label under its icon or [beside] it. */
+private data class TabFit(val beside: Boolean, val pill: Dp, val label: Dp, val size: Float) {
+    val icon get() = if (beside) minOf(TAB_ICON, pill) else TAB_ICON * (pill / TAB_PILL_HEIGHT)
+    val gap get() = if (size == LABEL_WIDE) 8.dp else 6.dp
+
+    companion object {
+        /** Short of [height], the icon gives way before the label. */
+        fun of(wide: Boolean, height: Dp): TabFit = when {
+            wide -> TabFit(true, height - 16.dp, TAB_LABEL_HEIGHT, LABEL_WIDE)
+            height < TAB_PILL_MIN + TAB_LABEL_MIN -> TabFit(true, (height - 4.dp).coerceAtLeast(0.dp), TAB_LABEL_HEIGHT, LABEL)
+            else -> {
+                val pill = (height - TAB_LABEL_HEIGHT).coerceIn(TAB_PILL_MIN, TAB_PILL_HEIGHT)
+                val label = minOf(TAB_LABEL_HEIGHT, height - pill)
+                TabFit(false, pill, label, LABEL * (label / TAB_LABEL_HEIGHT))
+            }
+        }
+    }
+}
 
 /** Unshadowed: the overlay is shaded already. */
 @Composable
@@ -258,22 +279,21 @@ private fun Tabs(section: Section, vertical: Boolean, wide: Boolean, modifier: M
     BoxWithConstraints(modifier.fillMaxSize()) {
         val width = if (vertical) maxWidth else maxWidth / menus.size
         val height = if (vertical) maxHeight / menus.size else maxHeight
-        val pillWidth = if (wide) width - 8.dp else minOf(TAB_PILL_WIDTH, width)
-        val labelled = wide || height >= TAB_PILL_HEIGHT + TAB_LABEL_HEIGHT
-        val pillHeight = if (wide) height - 16.dp else minOf(TAB_PILL_HEIGHT, height)
-        val pillTop = if (wide) 8.dp else (height - pillHeight - if (labelled) TAB_LABEL_HEIGHT else 0.dp) / 2
-        val label = labelSize(menus, if (wide) LABEL_WIDE else LABEL, if (wide) width - TAB_ICON - 32.dp else width - 4.dp)
+        val fit = TabFit.of(wide, height)
+        val pillWidth = if (fit.beside) width - 8.dp else minOf(TAB_PILL_WIDTH, width)
+        val pillTop = (height - fit.pill - if (fit.beside) 0.dp else fit.label) / 2
+        val label = labelSize(menus, fit.size, if (fit.beside) width - fit.icon - fit.gap * 4 else width - 4.dp)
         Box(
             Modifier.offset {
                 val along = (if (vertical) height else width).toPx() * at
                 val x = ((width - pillWidth) / 2).toPx() + if (vertical) 0f else along
                 val y = pillTop.toPx() + if (vertical) along else 0f
                 IntOffset(x.toInt(), y.toInt())
-            }.size(pillWidth, pillHeight).background(Palette.tonal, CircleShape),
+            }.size(pillWidth, fit.pill).background(Palette.tonal, CircleShape),
         )
         menus.forEachIndexed { i, menu ->
             val cell = Modifier.offset(if (vertical) 0.dp else width * i, if (vertical) height * i else 0.dp).size(width, height)
-            Tab(menu, menu == section, wide, pillTop, pillHeight, label.takeIf { labelled }, cell)
+            Tab(menu, menu == section, fit, pillTop, label, cell)
         }
     }
 }
@@ -288,9 +308,8 @@ private fun labelSize(menus: List<Section>, size: Float, room: Dp): TextUnit {
     return (size * fits.coerceAtMost(1f)).coerceAtLeast(LABEL_MIN).sp
 }
 
-/** [labelSize] is null where only the icon fits. */
 @Composable
-private fun Tab(menu: Section, on: Boolean, wide: Boolean, pillTop: Dp, pillHeight: Dp, labelSize: TextUnit?, modifier: Modifier) {
+private fun Tab(menu: Section, on: Boolean, fit: TabFit, pillTop: Dp, labelSize: TextUnit, modifier: Modifier) {
     val title = stringResource(menu.title)
     val tint by animateColorAsState(if (on) Palette.onTonal else Palette.textSecondary, overlayMotion.defaultEffectsSpec(), label = "tint")
     val scale by animateFloatAsState(if (on) 1.12f else 1f, overlayMotion.fastSpatialSpec(), label = "icon")
@@ -298,7 +317,7 @@ private fun Tab(menu: Section, on: Boolean, wide: Boolean, pillTop: Dp, pillHeig
     val pad = HomeOverlay.pad.takeIf { menu == Section.BUTTONS }
     val icon = @Composable {
         Box(contentAlignment = Alignment.Center) {
-            val look = Modifier.size(TAB_ICON).graphicsLayer { scaleX = scale; scaleY = scale }
+            val look = Modifier.size(fit.icon).graphicsLayer { scaleX = scale; scaleY = scale }
             if (pad != null) {
                 val shown = padColors(tint.copy(alpha = 0.35f)).copy(middle = Color.Transparent, lit = tint)
                 PadPicture(pad.shape, pad.current.labels.keys, pad.current.moves, shown, look, marked = false)
@@ -309,23 +328,22 @@ private fun Tab(menu: Section, on: Boolean, wide: Boolean, pillTop: Dp, pillHeig
         }
     }
     val label = @Composable {
-        if (labelSize != null) Text(title, style = flatText(labelSize, FontWeight.SemiBold, tint), maxLines = 1, softWrap = false)
+        Text(title, style = flatText(labelSize, FontWeight.SemiBold, tint), maxLines = 1, softWrap = false)
     }
-    val described = if (labelSize == null) Modifier.semantics { contentDescription = title } else Modifier
     Box(
-        modifier.then(described).semantics { selected = on; role = Role.Tab }.tappable(RoundedCornerShape(BAR_CORNER - 4.dp)) { HomeOverlay.touch(menu) },
+        modifier.semantics { selected = on; role = Role.Tab }.tappable(RoundedCornerShape(BAR_CORNER - 4.dp)) { HomeOverlay.touch(menu) },
         contentAlignment = Alignment.TopCenter,
     ) {
-        if (wide) {
+        if (fit.beside) {
             Row(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterVertically) {
                 icon()
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(fit.gap))
                 label()
             }
         } else {
             Column(Modifier.padding(top = pillTop), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.height(pillHeight), contentAlignment = Alignment.Center) { icon() }
-                if (labelSize != null) Box(Modifier.height(TAB_LABEL_HEIGHT), contentAlignment = Alignment.Center) { label() }
+                Box(Modifier.height(fit.pill), contentAlignment = Alignment.Center) { icon() }
+                Box(Modifier.height(fit.label), contentAlignment = Alignment.Center) { label() }
             }
         }
     }

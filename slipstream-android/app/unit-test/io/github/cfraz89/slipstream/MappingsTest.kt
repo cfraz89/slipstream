@@ -77,7 +77,7 @@ class MappingsTest {
         val address = "00:00:00:00:01:0A"
         Mappings.declared(context, address, intArrayOf(19, 20, 23, 3))
         val controls = Mappings.controls(context, address)
-        assertEquals("ring", controls.layout.id)
+        assertEquals("knob", controls.layout.id)
         val overlay = controls.overlay(controls.modes.first())
         assertEquals(Action.SELECT, overlay.action(Input.SELECT))
         assertEquals(Action.OVERLAY, overlay.longPress[Input.SELECT])
@@ -118,7 +118,7 @@ class MappingsTest {
         val address = "00:00:00:00:01:06"
         Mappings.declared(context, address, intArrayOf(23, 4, 19, 20, 126))
         val added = Mappings.add(context, address, Mappings.controls(context, address).modes[0], "Mine")
-        assertEquals("ring", added.layout)
+        assertEquals("knob", added.layout)
         val pad = Mappings.layouts(context, address).first { it.id == "cfmoto-pad" }
         Mappings.chooseLayout(context, address, pad)
         assertEquals(DeviceButtons.Known(pad, DeviceButtons.By.USER), Mappings.buttons(context, address))

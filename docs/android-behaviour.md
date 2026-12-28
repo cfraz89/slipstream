@@ -54,8 +54,10 @@ The process restart check does not exercise a phone reboot.
   closes. [NavbarLookTest], [OverlayTest]
 - [x] Its menu bar goes along the navbar's edge, or where Auto puts it with the navbar off.
   [HomeLayoutTest]
-- [x] On a display too short for the menus' labels, the menu bar has only their icons.
-  [DeviceChangeTest]
+- [x] Down the side of a short display, the menus' icons shrink to leave room for their labels, which
+  go beside them where that isn't enough. [DeviceChangeTest]
+- [x] Until its layout is chosen, a device with up and down but not left and right is taken for a
+  dial, unless its maker's pad fits. [LayoutsTest]
 - [x] Its menus are Shortcuts, All apps, Notifications, Media and, for a device with buttons,
   Buttons. They go round, both ways. It always opens on Shortcuts. [OverlayNavigationTest],
   [OverlayTest]
