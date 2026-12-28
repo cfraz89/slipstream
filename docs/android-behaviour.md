@@ -151,6 +151,13 @@ The process restart check does not exercise a phone reboot.
 - [x] The remote and a preview follow which app is on the device's display. [TopAppTest]
 - [x] Updates report download progress, ignore duplicate requests and return to idle after
   failure or installation. [UpdatesInstallTest]
+- [x] Updates lists every version the channel offers, newest first: Stable the stable ones, Beta the
+  betas too, Dev everything. Each dev build is listed once. Only a newer build is offered as an
+  update. [UpdatesListTest]
+- [x] Any build from 1000 on can be installed over any other. Older ones offer a download, as
+  Android refuses them until Slipstream is uninstalled. [UpdatesListTest]
+- [ ] **Phone** Open an older version from Updates, read its changes and install it, with and without
+  Slipstream's service running. It reopens as that build with settings kept, and offers the newer one.
 - [ ] **Phone and device** Check system navigation stops growing at its maximum size and
   Home becomes Apps when home is shown. Check a round d-pad and a cross in button mode.
   Verify each mapped key produces one down and up on the virtual keyboard, including cancellation.
@@ -304,4 +311,5 @@ The process restart check does not exercise a phone reboot.
 [TaskbarTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/TaskbarTest.kt
 [DeviceNoticeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeviceNoticeTest.kt
 [UpdatesInstallTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/UpdatesInstallTest.kt
+[UpdatesListTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/UpdatesListTest.kt
 [WirelessPairingTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/WirelessPairingTest.kt

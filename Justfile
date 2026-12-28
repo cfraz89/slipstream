@@ -129,10 +129,10 @@ _gradle +tasks:
     set -euo pipefail
     python3 slipstream-android/check-builds.py
     podman build -q -t localhost/slipstream-android-build slipstream-android >/dev/null
-    # The latest CI build's number, so this installs over it and the next one updates it.
+    # The latest CI build's number, so the app offers the next one.
     if [ -z "${SLIPSTREAM_BUILD:-}" ]; then
         run=$(gh run list -R cfraz89/slipstream -w slipstream-release.yml -L 1 --json number --jq '.[0].number' 2>/dev/null || true)
-        export SLIPSTREAM_BUILD=${run:+$((100 + run))}
+        export SLIPSTREAM_BUILD=${run:+$((1000 + run))}
     fi
     if [ -z "${SLIPSTREAM_VERSION:-}" ]; then
         version=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' slipstream-android/gradle/slipstream/build.gradle.kts)
@@ -215,9 +215,8 @@ slipstream-release stream from="":
         beta)
             build=${from:-$(gh release view slipstream-dev -R $repo --json name --jq .name | sed -n 's/.*(build \([0-9]*\))$/\1/p')}
             [[ "$build" =~ ^[0-9]+$ ]] || fail "No dev build to make a beta of"
-            commit=$(gh api "repos/$repo/actions/workflows/slipstream-release.yml/runs?event=push&branch=main&per_page=100" \
-                --jq ".workflow_runs[] | select(.run_number == $((build - 100)) and .conclusion == \"success\") | .head_sha")
-            [ -n "$commit" ] || fail "No successful dev build $build"
+            commit=$(git ls-remote --tags --refs origin "refs/tags/slipstream-dev-$build" | cut -f1)
+            [ -n "$commit" ] || fail "No dev build $build"
             git fetch -q origin main
             version=$(version_at "$commit")
             case "$version" in *-*) ;; *) fail "Build $build is $version, released already" ;; esac
