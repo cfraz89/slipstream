@@ -48,8 +48,10 @@ class SlipstreamService : Service() {
         /** Wait before renewing a linked device's link. */
         private const val OFFER_WAIT_MS = 20_000L
         private const val OFFER_WAIT_MAX_MS = 60_000L
-        /** How long a linked device gets to dial iAP or use our channel before we redial. */
-        private const val REDIAL_MS = 8_000L
+        /** A linked device's time to dial iAP before we do: 4 s, less Android's delay reporting links. */
+        private const val DIAL_IN_MS = 3_500L
+        /** As above on a link we reset, where the CFMOTO has taken 5.4 s. */
+        private const val DIAL_IN_RESET_MS = 8_000L
         /** A session on a channel we dialled yields to the device's own channel within this. */
         private const val DIALLED_SETUP_MS = 6_000L
         /** How long a device disconnected by hand stays unlinked before it may connect again. */
@@ -66,7 +68,7 @@ class SlipstreamService : Service() {
         private const val SCAN_QUIET_MS = 30_000L
         private const val SETUP_CHECK_MS = 5_000L
         private const val EXIT_GRACE_MS = 1_500L
-        /** From linking until a session has to want the early WiFi: a redial and its silence. */
+        /** From linking until a session has to want the early WiFi: our dial and its silence. */
         private const val EARLY_WIFI_MS = 20_000L
         /** As above once unlinked: some devices drop their first link and are back in 4 s. */
         private const val EARLY_WIFI_UNLINKED_MS = 6_000L
@@ -99,7 +101,7 @@ class SlipstreamService : Service() {
     private var sessionDialled = false
     private var sessionStarted = 0L
     /** A device linked at startup gets only the dial grace. */
-    private var offerWait = REDIAL_MS
+    private var offerWait = DIAL_IN_RESET_MS
     private var waitingSince = 0L
     /** 0 when not scanning. */
     private var lastScan = 0L
@@ -118,7 +120,9 @@ class SlipstreamService : Service() {
     /** Relink times within [RELINK_WINDOW_MS], oldest first. */
     private val relinks = ArrayDeque<Long>()
     private var pendingRelink: Runnable? = null
-    private var redial: Runnable? = null
+    private var pendingDial: Runnable? = null
+    /** Address of a device whose link we reset, until it links again. */
+    private var resetting: String? = null
     private lateinit var stopAction: Notification.Action
     private lateinit var retryAction: Notification.Action
     private lateinit var disconnectAction: Notification.Action
@@ -214,14 +218,15 @@ class SlipstreamService : Service() {
             waitingSince = now()
             offerWait = OFFER_WAIT_MS
             if (session == null) status("${shown(device)} connected")
-            dialLinked(device) {}
             joinEarly(device)
-            cancelRedial()
-            redial = Runnable { dialLinked(device) { unused(device) } }.also { handler.postDelayed(it, REDIAL_MS) }
+            cancelDial()
+            val dialIn = if (resetting == device.address) DIAL_IN_RESET_MS else DIAL_IN_MS
+            resetting = null
+            pendingDial = Runnable { dialLinked(device) }.also { handler.postDelayed(it, dialIn) }
         }
         bluetooth.setOnDisabledFound { device -> handler.post { offer(device) } }
         bluetooth.setOnDeviceUnlinked { device ->
-            cancelRedial()
+            cancelDial()
             earlyWifi?.takeIf { it.address == device.address }?.let {
                 handler.removeCallbacks(it.giveUp)
                 handler.postDelayed(it.giveUp, EARLY_WIFI_UNLINKED_MS)
@@ -471,7 +476,7 @@ class SlipstreamService : Service() {
 
     /** Back to waiting if [device] hasn't come back, as it may be off or out of range. */
     private fun relink(device: BluetoothDevice) {
-        bluetooth.renew(device) {}
+        reset(device) {}
         handler.postDelayed({
             if (session == null && pendingRelink == null && !bluetooth.renewing && !bluetooth.isLinked(device)) {
                 status(WAITING)
@@ -530,23 +535,31 @@ class SlipstreamService : Service() {
         }
         if (cyclesLeft == 0 || bluetooth.renewing) return dial()
         status("Resetting connection to ${shown(device)}")
-        bluetooth.renew(device) { renewed ->
-            if (session != null) return@renew
-            if (!renewed) return@renew dial()
+        reset(device) { renewed ->
+            if (session != null) return@reset
+            if (!renewed) return@reset dial()
             cyclesLeft--
             status("Connecting to ${shown(device)}")
         }
     }
 
-    private fun dialLinked(device: BluetoothDevice, onSilent: () -> Unit) {
-        if (session != null || holdsOff(device) || blocked(device)) return
-        status("Connecting to ${shown(device)}")
-        bluetooth.dial(device, onSilent)
+    private fun reset(device: BluetoothDevice, done: (Boolean) -> Unit) {
+        resetting = device.address
+        bluetooth.renew(device) { renewed ->
+            if (!renewed) resetting = null
+            done(renewed)
+        }
     }
 
-    private fun cancelRedial() {
-        redial?.let(handler::removeCallbacks)
-        redial = null
+    private fun dialLinked(device: BluetoothDevice) {
+        if (session != null || holdsOff(device) || blocked(device)) return
+        status("Connecting to ${shown(device)}")
+        bluetooth.dial(device) { unused(device) }
+    }
+
+    private fun cancelDial() {
+        pendingDial?.let(handler::removeCallbacks)
+        pendingDial = null
     }
 
     /** [device] neither dialled in nor used the channel we dialled. */
@@ -700,7 +713,7 @@ class SlipstreamService : Service() {
         Listening.set(this, Loadable.Loading)
         handler.removeCallbacks(watch)
         handler.removeCallbacks(checkSetup)
-        cancelRedial()
+        cancelDial()
         pendingRelink?.let(handler::removeCallbacks)
         handler.post {
             disconnected(null)
