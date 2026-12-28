@@ -50,7 +50,7 @@ class Session(
     private var layout: Navbar.Layout? = null
     private var stream: ScreenStream? = null
     private var audioCapture: ShellAudioCapture? = null
-    @Volatile private var audioCaptureRequested = false
+    private val playback = MediaPlayback(context, handler) { Native.mediaPlaying(handle, it) }
     @Volatile private var touch: Touch? = null
     @Volatile private var identity: DeviceIdentity? = null
     /** Video started at some point. */
@@ -152,9 +152,7 @@ class Session(
     }
 
     override fun startAudio(sampleRate: Int, channels: Int) {
-        audioCaptureRequested = true
         val posted = handler.post {
-            if (handle == 0L || !audioCaptureRequested) return@post
             audioCapture?.stop()
             val capture = ShellAudioCapture(handle, sampleRate, channels)
             val error = capture.start()
@@ -165,12 +163,12 @@ class Session(
     }
 
     override fun stopAudio() {
-        audioCaptureRequested = false
         if (!handler.post(::stopAudioCapture)) stopAudioCapture()
     }
 
+    override fun playMedia(play: Boolean) = playback.press(play)
+
     private fun stopAudioCapture() {
-        audioCaptureRequested = false
         audioCapture?.stop()
         audioCapture = null
     }
@@ -199,6 +197,7 @@ class Session(
         handler.post {
             video = v
             current = this
+            playback.start()
             open(v)
         }
     }
@@ -333,6 +332,7 @@ class Session(
         streaming(false)
         status("Session ended")
         val cleanup = Runnable {
+            playback.stop()
             stopAudioCapture()
             if (current === this) current = null
             handler.removeCallbacks(still)

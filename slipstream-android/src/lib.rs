@@ -121,6 +121,10 @@ impl Platform for JavaPlatform {
         self.call("stopAudio", "()V", &[]);
     }
 
+    fn play_media(&self, play: bool) {
+        self.call("playMedia", "(Z)V", &[JValue::Bool(play as jboolean)]);
+    }
+
     fn start_video(&self, video: &VideoConfig) {
         let (vx, vy, vw, vh) = video.view;
         self.call(
@@ -350,6 +354,19 @@ pub extern "system" fn Java_io_github_cfraz89_slipstream_Native_pushAudio(
         return;
     }
     ctl.push_audio(&pcm);
+}
+
+/// Whether the phone is playing anything the device's speakers should carry.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cfraz89_slipstream_Native_mediaPlaying(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    playing: jboolean,
+) {
+    if let Some(ctl) = session(handle) {
+        ctl.media_playing(playing != 0);
+    }
 }
 
 /// Records whether the audio capture started.

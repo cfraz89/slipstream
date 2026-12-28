@@ -201,6 +201,12 @@ The process restart check does not exercise a phone reboot.
   large for the keyboard. The device's settings warn, in Android Auto mode only.
 - [ ] **Preview after a mode change** Switch a profile to Android Auto as its settings open. Its
   preview doesn't show Slipstream's home.
+- [x] Media, games, navigation prompts and the assistant play on the device's speakers. Calls,
+  rings, alarms and notifications don't. [MediaPlaybackTest]
+- [ ] **Sound on demand** With the device's radio on, play music on the phone. It moves to the
+  device's speakers. Skip a track, and it stays there. Pause, and the radio is back within 10 s.
+- [ ] **Device takes the sound** With the phone's music on the device, switch to its radio. The
+  music pauses, and stays paused until played again. After a short interruption it resumes.
 - [ ] **Two devices** Check each nearby device has its own button and each disabled device
   has a separate notification. Act on one and check the other stays available.
 - [ ] **Phone and device** Connect, verify live video and input, disconnect and reconnect.
@@ -229,6 +235,7 @@ The process restart check does not exercise a phone reboot.
 [HomeStateTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeStateTest.kt
 [AaPictureTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/aa/AaPictureTest.kt
 [LoadableTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/LoadableTest.kt
+[MediaPlaybackTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/MediaPlaybackTest.kt
 [MacLookupTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/MacLookupTest.kt
 [NavbarLookTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NavbarLookTest.kt
 [NearbyDevicesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NearbyDevicesTest.kt

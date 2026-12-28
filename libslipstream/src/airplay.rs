@@ -13,7 +13,7 @@ use catplay_carplay::carplay_tx::{
 use catplay_carplay::audio::{AudioRecorder, AudioSinkBox};
 use catplay_carplay::common::AirPlayFeature;
 use catplay_carplay::modes::{
-    EntityEnum, Resource, ResourceConstraint, ResourceController, ResourceID,
+    EntityEnum, Resource, ResourceConstraint, ResourceController, ResourceID, ResourceManager,
     ResourceTransferPriority,
 };
 use catplay_carplay::msg::{
@@ -32,6 +32,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::carplay_init::{TouchEvent, TouchEventType};
+use crate::media_audio::{Interruption, MainAudio, MediaSource};
 
 pub struct EncodedFrame {
     /// Annex-B, coded slices only.
@@ -93,9 +94,6 @@ pub struct MediaAudioConfig {
     pub sample_rate: u32,
     pub channels: u8,
 }
-
-/// What an iPhone asks for on its media stream, far above the output latency in `/info`.
-const MEDIA_AUDIO_LATENCY: Duration = Duration::from_millis(1000);
 
 fn media_audio_config(formats: &[AudioFormatStruct]) -> Option<MediaAudioConfig> {
     let stream_type = StreamType::MainHighAudio;
@@ -299,8 +297,7 @@ pub async fn run_video_stream(
     conn: AirPlayConnection,
     codec: VideoCodec,
     mut video_rx: mpsc::Receiver<EncodedFrame>,
-    audio_rx: Option<mpsc::Receiver<Vec<i16>>>,
-    audio_setup_tx: Option<mpsc::UnboundedSender<Result<(), String>>>,
+    media: Option<MediaSource>,
     touch_tx: mpsc::Sender<TouchEvent>,
     key_tx: Option<mpsc::Sender<crate::hid::KeyEvent>>,
     keyframe_tx: mpsc::Sender<()>,
@@ -320,12 +317,8 @@ pub async fn run_video_stream(
     // Before the screen stream, or the accessory tears the session down when video arrives.
     let mut modes = ResourceController::from_change_modes(&tx.info_cached().modes);
     take_screen(&mut modes);
-    // Units such as CFMOTO's start out owning main audio, so take it to send media.
-    if media_audio.is_some() && audio_rx.is_some() {
-        take_main_audio(&mut modes);
-    }
     tx.assert_modes(modes.serialize_to_state()).await?;
-    tracing::info!(main_audio = ?modes.main_audio.entity(), "Asserted modes");
+    tracing::info!(main_audio = ?modes.main_audio.entity(), "Asserted screen modes (controller owns screen)");
 
     let (tunnel_stream, tunnel) = crate::iap2_tunnel::open(tx.clone());
     let tunnel_used = tunnel.when_used();
@@ -336,9 +329,13 @@ pub async fn run_video_stream(
         }
     }));
 
+    let (main_audio_tx, main_audio_rx) = mpsc::channel(1);
+    let (interruption_tx, interruption_rx) = mpsc::unbounded_channel();
     let _cmd_guard = abort_on_drop(tokio::spawn(handle_accessory_commands(
         tx.clone(),
         modes,
+        main_audio_rx,
+        interruption_tx,
         touch_tx,
         key_tx,
         keyframe_tx.clone(),
@@ -358,43 +355,15 @@ pub async fn run_video_stream(
 
     // Audio is set up during the session, after RECORD, as a phone does. Set up before RECORD,
     // a CFMOTO accepts the stream but never plays it.
-    let _audio_guard = match (media_audio, audio_rx) {
-        (Some(audio), Some(audio_rx)) => match tx.setup_audio(
-            MEDIA_AUDIO_LATENCY,
-            audio.stream_type,
-            audio.audio_format,
-            audio.audio_type,
-            None,
-            Box::new(MediaPcmRecorder::new(audio_rx)),
-        ).await {
-            Ok(guard) => {
-                if let Some(tx) = &audio_setup_tx {
-                    let _ = tx.send(Ok(()));
-                }
-                tracing::info!(
-                    stream_type = ?audio.stream_type,
-                    audio_format = ?audio.audio_format,
-                    "CarPlay media audio stream ready"
-                );
-                Some(guard)
-            }
-            Err(e) => {
-                if let Some(tx) = &audio_setup_tx {
-                    let _ = tx.send(Err(format!("{e:?}")));
-                }
-                tracing::warn!(
-                    ?e,
-                    "CarPlay media audio setup failed; continuing with video"
-                );
-                None
-            }
-        },
-        (Some(_), None) => {
-            tracing::info!("No media capture source; continuing with video");
-            None
-        }
-        (None, _) => None,
-    };
+    let _media_guard = media_audio.zip(media).map(|(config, source)| {
+        abort_on_drop(tokio::spawn(crate::media_audio::run(
+            tx.clone(),
+            config,
+            source,
+            main_audio_tx,
+            interruption_rx,
+        )))
+    });
 
     let mut sent_keyframe = false;
     // One request per stall, or the encoder ends up all-IDR.
@@ -510,7 +479,7 @@ pub async fn run_video_stream(
     Ok(())
 }
 
-struct MediaPcmRecorder {
+pub(crate) struct MediaPcmRecorder {
     rx: Arc<AsyncMutex<mpsc::Receiver<Vec<i16>>>>,
     sink: Arc<Mutex<Option<AudioSinkBox<i16>>>>,
     task: Option<JoinHandle<()>>,
@@ -518,7 +487,7 @@ struct MediaPcmRecorder {
 }
 
 impl MediaPcmRecorder {
-    fn new(rx: mpsc::Receiver<Vec<i16>>) -> Self {
+    pub(crate) fn new(rx: mpsc::Receiver<Vec<i16>>) -> Self {
         Self {
             rx: Arc::new(AsyncMutex::new(rx)),
             sink: Arc::new(Mutex::new(None)),
@@ -641,17 +610,54 @@ fn take_screen(modes: &mut ResourceController) {
     }
 }
 
-fn take_main_audio(modes: &mut ResourceController) {
-    if modes.main_audio.entity() != EntityEnum::Controller {
-        let taken = modes.main_audio.take_by_controller(&Resource::take(
+/// Whether we have main audio after it.
+fn take_main_audio(modes: &mut ResourceController) -> bool {
+    modes.main_audio.entity() == EntityEnum::Controller
+        || modes.main_audio.take_by_controller(&Resource::take(
             ResourceID::MainAudio,
             ResourceTransferPriority::UserInitiated,
             ResourceConstraint::Anytime,
             ResourceConstraint::Anytime,
-        ));
-        if !taken {
-            tracing::warn!("The accessory doesn't allow taking main audio");
+        ))
+}
+
+/// `lent` is main audio as the accessory had it before we took it.
+async fn change_main_audio(
+    tx: &AirPlayTransmitterProxyRef,
+    modes: &mut ResourceController,
+    lent: &mut Option<ResourceManager>,
+    request: MainAudio,
+) {
+    let before = modes.main_audio;
+    let reply = match request {
+        MainAudio::Take(reply) => {
+            if !take_main_audio(modes) {
+                let _ = reply.send(false);
+                return;
+            }
+            Some(reply)
         }
+        MainAudio::Release => {
+            if before.entity() == EntityEnum::Controller && let Some(accessory) = lent.take() {
+                modes.main_audio = accessory;
+            }
+            None
+        }
+    };
+    let asserted = if modes.main_audio.state() == before.state() {
+        Ok(())
+    } else {
+        tx.assert_modes(modes.serialize_to_state()).await
+    };
+    if let Err(e) = &asserted {
+        tracing::warn!("Couldn't change who has main audio: {e}");
+        modes.main_audio = before;
+    }
+    if let Some(reply) = reply {
+        if asserted.is_ok() && before.entity() != EntityEnum::Controller {
+            *lent = Some(before);
+        }
+        let _ = reply.send(asserted.is_ok());
     }
 }
 
@@ -661,6 +667,8 @@ fn take_main_audio(modes: &mut ResourceController) {
 async fn handle_accessory_commands(
     tx: AirPlayTransmitterProxyRef,
     mut modes: ResourceController,
+    mut main_audio: mpsc::Receiver<MainAudio>,
+    interruptions: mpsc::UnboundedSender<Interruption>,
     touch_tx: mpsc::Sender<TouchEvent>,
     key_tx: Option<mpsc::Sender<crate::hid::KeyEvent>>,
     keyframe_tx: mpsc::Sender<()>,
@@ -686,13 +694,31 @@ async fn handle_accessory_commands(
             "Accessory HID device"
         );
     }
-    while let Some(mut cmd) = tx.pop_command().await {
+    let mut lent = None;
+    loop {
+        let mut cmd = tokio::select! {
+            cmd = tx.pop_command() => match cmd {
+                Some(cmd) => cmd,
+                None => break,
+            },
+            Some(request) = main_audio.recv() => {
+                change_main_audio(&tx, &mut modes, &mut lent, request).await;
+                continue;
+            }
+        };
         tracing::debug!("Accessory command: {:?}", cmd.command().get_type());
         match cmd.command() {
             Command::ChangeModes(change) => {
+                let before = modes.main_audio.state();
                 let resp = modes.process_request_to_response(change);
                 if cmd.respond_plist(HttpStatus::Ok, resp).is_err() {
                     cmd.respond_err();
+                }
+                if let Some(i) = Interruption::between(before, modes.main_audio.state()) {
+                    if i == Interruption::Taken {
+                        lent = None;
+                    }
+                    let _ = interruptions.send(i);
                 }
             }
             Command::ForceKeyFrame(_) => {
@@ -873,7 +899,6 @@ fn abort_on_drop(handle: tokio::task::JoinHandle<()>) -> impl Drop {
 mod tests {
     use super::*;
     use catplay_carplay::audio::AudioSink;
-    use catplay_carplay::modes::ResourceManager;
 
     struct PcmSink(Option<tokio::sync::oneshot::Sender<Vec<i16>>>);
 
@@ -1147,7 +1172,7 @@ mod tests {
         let mut modes = ResourceController::new(owned, owned);
         take_screen(&mut modes);
         assert_eq!(modes.main_audio.entity(), EntityEnum::Accessory);
-        take_main_audio(&mut modes);
+        assert!(take_main_audio(&mut modes));
         assert_eq!(modes.main_audio.entity(), EntityEnum::Controller);
     }
 }

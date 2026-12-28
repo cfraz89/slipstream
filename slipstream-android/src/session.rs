@@ -16,8 +16,9 @@ use libslipstream::carplay_ctrl::wait_for_carplay_ctrl_probe;
 use libslipstream::carplay_init::{
     Accessory, CarplayInit, DeviceIdentity, TouchEvent, WifiCredentials,
 };
+use libslipstream::media_audio::{MediaPlayer, MediaSource};
 use tokio::net::UnixStream;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
 
@@ -53,6 +54,8 @@ pub trait Platform: Send + Sync + 'static {
     /// Ask the platform to capture media playback and feed samples to [`SessionCtl::push_audio`].
     fn start_audio(&self, audio: &MediaAudioConfig);
     fn stop_audio(&self);
+    /// Press play or pause for whatever has the phone's media keys.
+    fn play_media(&self, play: bool);
     /// Start encoding at the accessory's size, feeding [`SessionCtl::push_frame`].
     fn start_video(&self, video: &VideoConfig);
     fn request_keyframe(&self);
@@ -96,8 +99,38 @@ pub struct SessionCtl {
     video: Mutex<Option<FrameSink>>,
     audio: Mutex<Option<mpsc::Sender<Vec<i16>>>>,
     dropped_audio_chunks: AtomicU64,
+    playing: watch::Sender<bool>,
     pub cancel: CancellationToken,
 }
+
+struct PhonePlayer {
+    platform: Arc<dyn Platform>,
+    ctl: Arc<SessionCtl>,
+}
+
+impl MediaPlayer for PhonePlayer {
+    fn start(&self, config: &MediaAudioConfig) -> mpsc::Receiver<Vec<i16>> {
+        let samples = self.ctl.prepare_audio_capture();
+        self.platform.start_audio(config);
+        samples
+    }
+
+    fn stop(&self) {
+        self.ctl.stop_audio_capture();
+        self.platform.stop_audio();
+    }
+
+    fn pause(&self) {
+        self.platform.play_media(false);
+    }
+
+    fn resume(&self) {
+        self.platform.play_media(true);
+    }
+}
+
+/// 10 ms each: what's captured while the stream opens.
+const QUEUED_AUDIO_CHUNKS: usize = 64;
 
 impl SessionCtl {
     pub fn wifi_joined(&self, result: Result<JoinedWifi, String>) {
@@ -107,15 +140,23 @@ impl SessionCtl {
     }
 
     fn prepare_audio_capture(&self) -> mpsc::Receiver<Vec<i16>> {
-        let (audio_tx, audio_rx) = mpsc::channel(16);
+        let (audio_tx, audio_rx) = mpsc::channel(QUEUED_AUDIO_CHUNKS);
         *self.audio.lock().unwrap() = Some(audio_tx);
         audio_rx
+    }
+
+    pub fn media_playing(&self, playing: bool) {
+        self.playing.send_if_modified(|was| std::mem::replace(was, playing) != playing);
     }
 
     pub fn audio_capture_status(&self, result: Result<(), String>) {
         match result {
             Ok(()) => tracing::info!("Android media playback capture started"),
-            Err(e) => tracing::warn!("Android media playback capture unavailable: {e}"),
+            Err(e) => {
+                tracing::warn!("Android media playback capture unavailable: {e}");
+                // The accessory gets its speakers back.
+                self.media_playing(false);
+            }
         }
     }
 
@@ -376,30 +417,13 @@ pub async fn run(
     };
     tracing::info!(?video, "Streaming to the accessory");
 
-    let audio_rx = if let Some(audio) = conn.media_audio {
-        let audio_rx = ctl.prepare_audio_capture();
-        platform.start_audio(&audio);
-        Some(audio_rx)
-    } else {
-        tracing::info!("Accessory has no supported media audio format");
-        None
+    let media = MediaSource {
+        player: Arc::new(PhonePlayer {
+            platform: platform.clone(),
+            ctl: ctl.clone(),
+        }),
+        playing: ctl.playing.subscribe(),
     };
-
-    let mut audio_setup_tx = None;
-    let mut _audio_setup_guard = None;
-    if audio_rx.is_some() {
-        let (tx, mut rx) = mpsc::unbounded_channel::<Result<(), String>>();
-        audio_setup_tx = Some(tx);
-        _audio_setup_guard = Some(AbortOnDropHandle::new(tokio::spawn({
-            let platform = platform.clone();
-            async move {
-                if let Some(Err(error)) = rx.recv().await {
-                    tracing::warn!("CarPlay media audio setup failed: {error}");
-                    platform.stop_audio();
-                }
-            }
-        })));
-    }
 
     let (video_tx, video_rx) = mpsc::channel::<EncodedFrame>(4);
     let (keyframe_tx, mut keyframe_rx) = mpsc::channel::<()>(1);
@@ -452,8 +476,7 @@ pub async fn run(
         conn,
         codec,
         video_rx,
-        audio_rx,
-        audio_setup_tx,
+        Some(media),
         touch_tx,
         Some(key_tx),
         keyframe_tx,
