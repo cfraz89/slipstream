@@ -7,6 +7,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_HOME
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.APP
@@ -16,7 +17,9 @@ import io.github.cfraz89.slipstream.launcher.Gesture
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.HomeDash
 import io.github.cfraz89.slipstream.launcher.Place
+import io.github.cfraz89.slipstream.launcher.QuickSetting
 import io.github.cfraz89.slipstream.launcher.Section
+import io.github.cfraz89.slipstream.launcher.Theme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -161,7 +164,7 @@ class DashTest {
         openFirstFavourite()
         press(KEYCODE_HOME)
         awaitPlace("the dash") { it == Place.Start(Section.SHORTCUTS) }
-        repeat(HomeDash.sections.size) { press(KEYCODE_DPAD_RIGHT) }
+        repeat(Section.entries.size) { press(KEYCODE_DPAD_RIGHT) }
         awaitApp(APP)
     }
 
@@ -171,8 +174,7 @@ class DashTest {
         assertEquals("D-pad", HomeDash.pad?.current?.name)
         fun choose(vararg keys: Int) {
             press(KEYCODE_HOME)
-            press(KEYCODE_DPAD_LEFT)
-            awaitPlace("the modes") { it == Place.Start(Section.BUTTONS) }
+            openSetting(QuickSetting.MAPPING)
             keys.forEach(::press)
             press(KEYCODE_DPAD_CENTER)
             awaitApp(APP)
@@ -184,6 +186,83 @@ class DashTest {
         choose()
         Thread.sleep(SETTLE_MS)
         assertEquals("it didn't start on the mode in use", "D-pad", HomeDash.pad?.current?.name)
+    }
+
+    /** From the first menu. */
+    private fun openSetting(setting: QuickSetting) {
+        press(KEYCODE_DPAD_LEFT)
+        awaitPlace("settings") { it == Place.Start(Section.SETTINGS) }
+        repeat(setting.ordinal) { press(KEYCODE_DPAD_DOWN) }
+        press(KEYCODE_DPAD_CENTER)
+        awaitPlace("$setting's layer") { it == Place.Within(Section.SETTINGS, setting.name) }
+    }
+
+    private fun night() = home.sh("cmd uimode night").substringAfter("Night mode: ").trim()
+
+    /** The device its settings are for. */
+    private fun knowDevice() {
+        val prefs = Profiles.global(home.context)
+        if (DevicePrefs.current(home.context) == null) prefs.edit().putString("last_unit", "AA:BB:CC:00:00:02").commit()
+    }
+
+    @Test
+    fun aThemeIsThePhonesUntilGivenBack() {
+        knowDevice()
+        home.sh("cmd uimode night custom_schedule")
+        try {
+            openSetting(QuickSetting.THEME)
+            // System is in use.
+            press(KEYCODE_DPAD_UP)
+            press(KEYCODE_DPAD_CENTER)
+            home.waitFor("the dark theme") { night() == "yes" && HomeDash.settings?.theme == Theme.DARK }
+            assertTrue(HomeDash.isOpen)
+            home.reconnect()
+            assertEquals("yes", night())
+            PhoneTheme.giveBack(home.context)
+            assertEquals("custom_schedule", night())
+        } finally {
+            PhoneTheme.choose(home.context, Theme.SYSTEM)
+            home.sh("cmd uimode night no")
+        }
+    }
+
+    @Test
+    fun scaleStepsAndTheDashStaysWhereItIsAsTheDisplayReopens() {
+        knowDevice()
+        val address = DevicePrefs.current(home.context)!!
+        try {
+            openSetting(QuickSetting.SCALE)
+            val before = HomeDash.settings?.scale?.label
+            press(KEYCODE_DPAD_UP)
+            home.waitFor("a larger scale") { HomeDash.settings?.scale?.label != before }
+            val place = HomeDash.place
+            Dash.staysOpen()
+            home.reconnect()
+            assertEquals(place, HomeDash.place)
+            home.reconnect()
+            assertEquals("it came back twice", Place.Start(Section.SHORTCUTS), HomeDash.place)
+        } finally {
+            DevicePrefs.put(home.context, address, ScreenStream.KEY_SCALE, null)
+        }
+    }
+
+    @Test
+    fun disconnectAsksFirst() {
+        val disconnect = HomeDash.disconnect
+        var asked = 0
+        HomeDash.disconnect = { asked++ }
+        try {
+            openSetting(QuickSetting.DISCONNECT)
+            press(KEYCODE_DPAD_DOWN)
+            press(KEYCODE_DPAD_CENTER)
+            Thread.sleep(SETTLE_MS)
+            assertEquals("cancel disconnected", 0, asked)
+            press(KEYCODE_DPAD_CENTER)
+            press(KEYCODE_DPAD_CENTER)
+            home.waitFor("disconnecting") { asked == 1 }
+        } finally {
+            HomeDash.disconnect = disconnect
+        }
     }
 
     /** By the switchgear, a button beside the pad. */
@@ -198,6 +277,11 @@ class DashTest {
         val audio = context.getSystemService(AudioManager::class.java)
         fun volume() = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
         fun awaitVolume(what: String, check: (Int) -> Boolean) = home.waitFor("$what, from ${volume()}", 5_000) { check(volume()) }
+        /** Steps still on their way from a held button may follow a change. */
+        fun quieten() = awaitVolume("quiet") {
+            if (it != 1) audio.setStreamVolume(AudioManager.STREAM_MUSIC, 1, 0)
+            it == 1
+        }
         /** In silence, a first press only shows the slider, as do ones held until the app has focus. */
         fun tapUntilLouder(where: String) = home.waitFor("a step up in $where") {
             switchgear(true)
@@ -212,16 +296,14 @@ class DashTest {
         Mappings.save(context, mapping)
         Modes.choose(context, APP, mapping.id)
         try {
-            audio.setStreamVolume(AudioManager.STREAM_MUSIC, 1, 0)
-            awaitVolume("quiet") { it == 1 }
+            quieten()
             tapUntilLouder("the app")
             switchgear(true)
             awaitVolume("steps up while held") { it >= 5 }
             switchgear(false)
             Dash.open(context)
             awaitPlace("the dash") { it != null }
-            audio.setStreamVolume(AudioManager.STREAM_MUSIC, 1, 0)
-            awaitVolume("quiet") { it == 1 }
+            quieten()
             tapUntilLouder("the dash")
         } finally {
             switchgear(false)

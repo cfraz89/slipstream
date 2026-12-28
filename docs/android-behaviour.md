@@ -65,8 +65,7 @@ The process restart check does not exercise a phone reboot.
   dial, unless its maker's pad fits. [SwitchgearTypeTest]
 - [x] Pressing a dial with no Back or Home button twice opens the dash, then goes to the next
   menu. A dial comes with only Navigation, as it can't go left or right. [MappingsTest]
-- [x] Its menus are Shortcuts, Apps, Notifications, Media and, for a device with buttons,
-  Buttons. It always opens on Shortcuts. The next menu after the last closes it over an app, else
+- [x] Its menus are Shortcuts, Apps, Notifications, Media and Settings. It always opens on Shortcuts. The next menu after the last closes it over an app, else
   they go round. [DashNavigationTest], [DashTest]
 - [x] At the bottom, or the top with the menu bar at the bottom, is what each of the device's buttons
   does, with which opens the dash, as Home, in a row above. A press on the pad is shown over a
@@ -91,8 +90,22 @@ The process restart check does not exercise a phone reboot.
 - [x] Notifications are grouped as on the phone, each conversation on its own. One saying a single
   thing opens; others expand to their messages, Open, and Mark as read or Dismiss.
   [NotificationGroupTest]
-- [x] Buttons shows each mode with what every button does in it, starting on the one in use.
-  Choosing one goes back to the app and names the mode. [DashNavigationTest], [DashTest]
+- [x] Settings has Mapping, for a device with buttons, Theme, Scale and Disconnect. Select goes into
+  one, starting on what's in use, and Back or choosing returns to its row. Theme and Disconnect
+  open under their rows; Mapping is a page. The navbar's Back leaves one before closing the dash.
+  [DashNavigationTest], [DashTest], [PhoneDashTest]
+- [x] Mapping shows each mode with what every button does in it. Choosing one goes back to the app
+  and names the mode. [DashNavigationTest], [DashTest]
+- [x] Theme is Light, Dark or System, kept per device. Android has no theme per display, so it's the
+  phone's too until the session ends, when the phone gets its setting back, schedules included,
+  unless it was changed on the phone meanwhile. The dash and bars are always dark.
+  [QuickSettingsTest], [DashTest]
+- [x] Scale is the device's, from 0.25× to 3×: up is larger and down smaller, in steps of 0.25,
+  until select or Back. The dash stays where it is as the display reopens at the new scale.
+  [QuickSettingsTest], [DashNavigationTest], [DashTest]
+- [x] Disconnect asks first. [DashTest]
+- [ ] **Device** Step the scale with an app open: the display changes about 1.5 s after the last step.
+  Choose each theme, end the session and check the phone's returns. Disconnect from the dash.
 - [ ] **Device** Open, mark as read and dismiss a real conversation, and Clear all. Play, pause and
   skip in a real player, and resume it once Android has dropped it.
 - [ ] **Device** With the navbar on each edge and off, check the taskbar's icons fly to their rows
@@ -113,7 +126,7 @@ The process restart check does not exercise a phone reboot.
 - [x] The CFMoto starts in Navigation, its factory mapping: up and down step, left is Back, right is
   Select and the middle opens the dash at once. In D-pad, arrows are arrows, the middle selects,
   and held for 0.6 s opens the dash. [MappingsTest], [PressesTest]
-- [x] The mode changes in the dash's Buttons menu or with the bar's Button mode module. Apps
+- [x] The mode changes in the dash's Settings, under Mapping, or with the bar's Button mode module. Apps
   start in the first mode and keep the last one used, and coming to one with another mode names it.
   Android Auto always uses the first. [MappingsTest]
 - [x] Built-in mappings can't be changed, renamed or removed, only copied. Adding a mapping asks
@@ -370,6 +383,7 @@ The process restart check does not exercise a phone reboot.
 [SavedWifiTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SavedWifiTest.kt
 [PrimaryJoinTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PrimaryJoinTest.kt
 [PressesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PressesTest.kt
+[QuickSettingsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/QuickSettingsTest.kt
 [RefreshedTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/RefreshedTest.kt
 [RemoteDimTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/RemoteDimTest.kt
 [PhoneAddressTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PhoneAddressTest.kt

@@ -4,8 +4,6 @@ import android.graphics.Rect
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.HomeDash
-import io.github.cfraz89.slipstream.launcher.Section
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -67,7 +65,6 @@ class DeviceChangeTest {
         try {
             home.onDevice(SHORT_WIDTH, SHORT_HEIGHT) {
                 home.waitFor("the dash over all of it") { home.showsAt(Rect(0, 0, SHORT_WIDTH, SHORT_HEIGHT)) }
-                assertEquals("not every menu shows", Section.entries, HomeDash.sections)
             }
         } finally {
             Navbar.setEdge(home.context, edge)

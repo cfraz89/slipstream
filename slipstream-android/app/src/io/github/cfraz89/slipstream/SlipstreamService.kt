@@ -21,6 +21,7 @@ import android.os.SystemClock
 import android.util.Log
 import java.io.File
 import java.io.IOException
+import kotlin.concurrent.thread
 
 /** Waits for a device, gets an iAP channel from it, and runs one session at a time. */
 class SlipstreamService : Service() {
@@ -204,6 +205,8 @@ class SlipstreamService : Service() {
         startForeground(NOTIFICATION_ID, notification.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         running = true
         storeStatus(WAITING, false)
+        // From a session the app died in.
+        thread(name = "slipstream-theme") { PhoneTheme.giveBack(this) }
 
         Native.init(File(filesDir, "homekit.bin").path, Reports.CORE)
         thread.start()

@@ -115,6 +115,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         const val OP_LINGER_MS = 60_000L
         const val OP_RESTORE_MS = 250L
         const val BLOCKED_OP = "BLUETOOTH_CONNECT"
+        val NIGHT_MODES = setOf("yes", "no", "auto", "custom_schedule", "custom_bedtime")
         val MAC = Regex("MAC: ([0-9a-fA-F:]{17})")
 
         /** The IME defaults to the phone's display. Needs INTERNAL_SYSTEM_WINDOW and a trusted display. */
@@ -845,6 +846,18 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         }
         Log.i(TAG, "Set $pkg's $op to $mode")
         return true
+    }
+
+    /** From "Night mode: yes". */
+    override fun nightMode(): String? =
+        run("cmd", "uimode", "night").substringAfter("Night mode: ", "").trim().takeIf { it in NIGHT_MODES }
+
+    override fun setNightMode(mode: String): Boolean {
+        if (mode !in NIGHT_MODES) return false
+        val out = run("cmd", "uimode", "night", mode).trim()
+        val set = nightMode() == mode
+        if (set) Log.i(TAG, "Set the phone's night mode to $mode") else Log.e(TAG, "Couldn't set night mode to $mode: $out")
+        return set
     }
 
     override fun forceStop(pkg: String) {

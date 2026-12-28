@@ -70,6 +70,8 @@ object Dash {
     private var history: List<String>? = null
     /** As [Taskbar.arrange] gives them. */
     private var entries = emptyList<String>()
+    /** From [staysOpen]. */
+    @Volatile private var kept: DashState.Open? = null
 
     /** Follows the display, just opened, until the result is run. Blocks. */
     fun watch(context: Context): Runnable {
@@ -80,14 +82,22 @@ object Dash {
         val app = context.applicationContext
         HomeDash.changeMode = { Modes.choose(app, front, it) }
         HomeDash.snapshot = { Shell.snapshot(Taskbar.appOf(it)) }
+        val quick = PrefState(Profiles.global(app)) { QuickSettings.read(app) }
+        HomeDash.settings = quick.value
+        if (LauncherPreview.profile == null) {
+            QuickSettings.connect(app)
+            PhoneTheme.show(app, quick.value.theme)
+        }
         readControls(context)
         val display = snapshotFlow { Shell.seen }.filterNotNull()
         val now = runBlocking { withTimeoutOrNull(SEEN_WAIT_MS) { display.first() } } ?: Seen()
         update(context, Seen(), now)
         // An app left on the display carries on, but one started again may come up blank.
         val carriesOn = now.covered && !Shell.appEnded()
-        HomeDash.state = if (carriesOn) DashState.Closed(SystemClock.uptimeMillis()) else DashState.Open()
+        HomeDash.state = kept ?: if (carriesOn) DashState.Closed(SystemClock.uptimeMillis()) else DashState.Open()
+        kept = null
         val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1))
+        scope.launch { snapshotFlow { quick.value }.collect { HomeDash.settings = it } }
         scope.launch {
             combine(display, favouritesChanged()) { seen, _ -> seen }.collect {
                 try {
@@ -105,6 +115,11 @@ object Dash {
             }
         }
         return Runnable { scope.cancel() }
+    }
+
+    /** The display is about to reopen: if open, the dash comes back where it is. */
+    fun staysOpen() {
+        kept = HomeDash.state as? DashState.Open
     }
 
     /** At first and at each change. */
@@ -180,8 +195,8 @@ object Dash {
     /** From a touch; it can't close with no app behind it. */
     fun toggle(context: Context) = if (isOpen && seen.covered) HomeDash.close() else open(context)
 
-    /** The navbar's: closes the dash, else the app's. */
-    fun back(context: Context) = if (isOpen) HomeDash.press(DashKey.CLOSE) else DeviceDisplay.key(context, Navbar.KEYCODE_BACK)
+    /** The navbar's: the dash's, else the app's. */
+    fun back(context: Context) = if (isOpen) HomeDash.back() else DeviceDisplay.key(context, Navbar.KEYCODE_BACK)
 
     /** Whether the dash took [action]: everything it can use while open, and what opens it. */
     @Synchronized

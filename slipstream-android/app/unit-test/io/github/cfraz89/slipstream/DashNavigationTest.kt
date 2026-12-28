@@ -1,6 +1,7 @@
 package io.github.cfraz89.slipstream
 
 import io.github.cfraz89.slipstream.launcher.AppHistory
+import io.github.cfraz89.slipstream.launcher.Inside
 import io.github.cfraz89.slipstream.launcher.ItemKey
 import io.github.cfraz89.slipstream.launcher.MediaKeys
 import io.github.cfraz89.slipstream.launcher.DashChoice
@@ -30,9 +31,13 @@ class DashNavigationTest {
         Section.ALL_APPS to listOf("alarm", "atlas", "bank", "camera").map { ItemKey(it) },
         Section.NOTIFICATIONS to emptyList(),
         Section.MEDIA to listOf(MediaKeys.PREVIOUS, MediaKeys.TOGGLE, MediaKeys.NEXT).map { ItemKey(it, closes = false) },
-        Section.BUTTONS to listOf(ItemKey("standard"), ItemKey("dpad")),
+        Section.SETTINGS to listOf(
+            ItemKey("mapping", inside = Inside.Choices(listOf(ItemKey("standard"), ItemKey("dpad")), "dpad")),
+            ItemKey("theme", inside = Inside.Choices(listOf("light", "dark", "system").map { ItemKey(it, closes = false) }, "system")),
+            ItemKey("scale", inside = Inside.Steps(ItemKey("larger", closes = false), ItemKey("smaller", closes = false))),
+        ),
     )
-    private val keys = DashKeys(items, mapOf(Section.SHORTCUTS to "music", Section.BUTTONS to "dpad"))
+    private val keys = DashKeys(items, mapOf(Section.SHORTCUTS to "music"))
 
     private fun press(
         vararg presses: DashKey, from: Section = Section.SHORTCUTS, covered: Boolean = true, keys: DashKeys = this.keys,
@@ -62,17 +67,9 @@ class DashNavigationTest {
     @Test
     fun theNextMenuAfterTheLastClosesIt() {
         val menus = Section.entries.size
-        assertEquals(Place.Start(Section.BUTTONS), place(*Array(menus - 1) { NEXT_MENU }))
+        assertEquals(Place.Start(Section.SETTINGS), place(*Array(menus - 1) { NEXT_MENU }))
         assertEquals(DashOutcome(Closed(NOW)), press(*Array(menus) { NEXT_MENU }))
-        assertEquals(Place.Start(Section.BUTTONS), place(PREVIOUS_MENU))
-    }
-
-    @Test
-    fun aMenuThatIsntShownIsSkipped() {
-        val touchOnly = DashKeys(items - Section.BUTTONS, emptyMap())
-        assertEquals(Open(Place.Start(Section.MEDIA)), press(PREVIOUS_MENU, keys = touchOnly).state)
-        assertEquals(Open(Place.Start(Section.SHORTCUTS)), press(NEXT_MENU, from = Section.MEDIA, covered = false, keys = touchOnly).state)
-        assertEquals(Closed(NOW), press(NEXT_MENU, from = Section.MEDIA, keys = touchOnly).state)
+        assertEquals(Place.Start(Section.SETTINGS), place(PREVIOUS_MENU))
     }
 
     @Test
@@ -95,9 +92,9 @@ class DashNavigationTest {
     @Test
     fun theMenuBarGoesRoundTheMenusAndIntoOne() {
         assertEquals(Place.OnMenu(Section.ALL_APPS), place(OUT, DOWN))
-        assertEquals(Place.OnMenu(Section.BUTTONS), place(OUT, UP))
+        assertEquals(Place.OnMenu(Section.SETTINGS), place(OUT, UP))
         assertEquals(Place.OnMenu(Section.SHORTCUTS), place(OUT, UP, DOWN))
-        assertEquals(Place.OnMenu(Section.BUTTONS), place(OUT, DOWN, from = Section.MEDIA))
+        assertEquals(Place.OnMenu(Section.SETTINGS), place(OUT, DOWN, from = Section.MEDIA))
         assertEquals(Place.Start(Section.ALL_APPS), place(OUT, DOWN, IN))
         assertEquals("nothing in it", Place.OnMenu(Section.NOTIFICATIONS), place(OUT, IN, from = Section.NOTIFICATIONS))
     }
@@ -105,7 +102,7 @@ class DashNavigationTest {
     @Test
     fun theNextMenuKeepsToTheMenuBar() {
         assertEquals(Place.OnMenu(Section.ALL_APPS), place(OUT, NEXT_MENU))
-        assertEquals(Place.OnMenu(Section.BUTTONS), place(OUT, PREVIOUS_MENU))
+        assertEquals(Place.OnMenu(Section.SETTINGS), place(OUT, PREVIOUS_MENU))
     }
 
     @Test
@@ -132,9 +129,40 @@ class DashNavigationTest {
         assertEquals(DashChoice(Section.MEDIA, MediaKeys.TOGGLE), press(IN, from = Section.MEDIA, keys = idle).choice)
     }
 
+    private fun inSettings(vararg presses: DashKey) = press(*presses, from = Section.SETTINGS)
+
     @Test
-    fun buttonsStartsOnTheModeInUse() {
-        assertEquals(DashOutcome(Closed(NOW), DashChoice(Section.BUTTONS, "dpad")), press(IN, from = Section.BUTTONS))
+    fun aSettingsLayerStartsOnTheOneInUse() {
+        assertEquals(DashOutcome(Open(Place.Within(Section.SETTINGS, "mapping"))), inSettings(IN))
+        assertEquals("dpad", keys.highlighted(Place.Within(Section.SETTINGS, "mapping")))
+        assertEquals(DashOutcome(Closed(NOW), DashChoice(Section.SETTINGS, "dpad")), inSettings(IN, IN))
+        assertEquals(DashChoice(Section.SETTINGS, "standard"), inSettings(IN, DOWN, IN).choice)
+        assertEquals("it doesn't go round", Place.Within(Section.SETTINGS, "theme", "light"), (inSettings(DOWN, IN, DOWN).state as Open).place)
+    }
+
+    @Test
+    fun backOrChoosingLeavesALayerForItsItem() {
+        val theme = Open(Place.OnItem(Section.SETTINGS, "theme", 1))
+        assertEquals(DashOutcome(theme), inSettings(DOWN, IN, OUT))
+        assertEquals(DashOutcome(theme, DashChoice(Section.SETTINGS, "dark")), inSettings(DOWN, IN, UP, IN))
+        assertEquals(DashOutcome(Open(Place.OnMenu(Section.SETTINGS))), inSettings(DOWN, IN, OUT, OUT))
+        assertEquals(DashOutcome(Closed(NOW)), inSettings(DOWN, IN, CLOSE))
+    }
+
+    @Test
+    fun upAndDownStepTheScaleUntilDone() {
+        val scale = Open(Place.Within(Section.SETTINGS, "scale"))
+        assertEquals(DashOutcome(scale, DashChoice(Section.SETTINGS, "larger")), inSettings(UP, IN, UP))
+        assertEquals(DashOutcome(scale, DashChoice(Section.SETTINGS, "smaller")), inSettings(UP, IN, DOWN))
+        for (done in listOf(IN, OUT)) assertEquals(DashOutcome(Open(Place.OnItem(Section.SETTINGS, "scale", 2))), inSettings(UP, IN, UP, done))
+    }
+
+    @Test
+    fun aLayerWhoseItemHasGoneIsLeft() {
+        val within = Open(Place.Within(Section.SETTINGS, "mapping", "standard"))
+        val touchOnly = DashKeys(items + (Section.SETTINGS to items.getValue(Section.SETTINGS).drop(1)))
+        assertEquals("theme", touchOnly.highlighted(within.place))
+        for (key in listOf(UP, IN, OUT)) assertNull(DashNavigation.press(within, key, touchOnly, true, NOW).choice)
     }
 
     @Test

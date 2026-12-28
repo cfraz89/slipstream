@@ -11,6 +11,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
 /** One CarPlay session: implements the core's callbacks. */
@@ -359,6 +360,7 @@ class Session(
             closedByDevice = error == SOCKET_CLOSED && wifi.connected
             joining?.let(wifi::leave)
             Bluetooth.closeQuietly(socket)
+            thread(name = "slipstream-theme") { PhoneTheme.giveBack(context) }
             listener(this)
         }
         // The service's thread may already have quit.

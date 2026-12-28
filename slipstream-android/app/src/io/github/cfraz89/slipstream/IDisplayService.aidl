@@ -172,6 +172,12 @@ interface IDisplayService {
     /** Tells {@code listener} what's on the display, at first and as it changes; null stops. */
     void watchSeen(ISeenListener listener) = 67;
 
+    /** The phone's dark theme setting, as {@code cmd uimode night} names it; null where it doesn't say. */
+    String nightMode() = 68;
+
+    /** Sets {@link #nightMode}. False on failure. */
+    boolean setNightMode(String mode) = 69;
+
     /** Shizuku's teardown call. */
     void destroy() = 16777114;
 }

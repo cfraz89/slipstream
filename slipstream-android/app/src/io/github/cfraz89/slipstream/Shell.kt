@@ -330,6 +330,24 @@ object Shell {
         }
     }
 
+    /** The phone's dark theme setting, by `cmd uimode night`'s name; null where unknown. Blocks. */
+    fun nightMode(): String? = withService(null) { s ->
+        try {
+            s.nightMode()
+        } catch (e: RuntimeException) {
+            null
+        }
+    }
+
+    /** Sets [nightMode]; false on failure. Blocks. */
+    fun setNightMode(mode: String): Boolean = withService(false) { s ->
+        try {
+            s.setNightMode(mode)
+        } catch (e: RuntimeException) {
+            false
+        }
+    }
+
     /** The way Android allows; null without the server. */
     fun androidAutoBlock(): AndroidAutoBlock? = withService(null) { s ->
         try {

@@ -1,5 +1,9 @@
 package io.github.cfraz89.slipstream
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -13,6 +17,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.APP
 import io.github.cfraz89.slipstream.launcher.HomeDash
 import io.github.cfraz89.slipstream.launcher.PhoneDash
+import io.github.cfraz89.slipstream.launcher.Place
+import io.github.cfraz89.slipstream.launcher.QuickSetting
+import io.github.cfraz89.slipstream.launcher.Section
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,6 +36,8 @@ class PhoneDashTest {
     @get:Rule(order = 1) val screen = createEmptyComposeRule()
 
     private val context get() = home.context
+    /** The Settings menu shares its name with an app. */
+    private val tab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
     private lateinit var rows: List<List<RemoteControl>>
     private val label by lazy { context.packageManager.run { getApplicationLabel(getApplicationInfo(APP, 0)).toString() } }
 
@@ -59,10 +68,13 @@ class PhoneDashTest {
         val before = HomeDash.place
         holdMiddle()
         assertEquals("the device's moved", before, HomeDash.place)
+        val app = hasText(label) and hasClickAction() and !tab
         screen.onNodeWithText("Apps").performClick()
+        // The menu before has a list too, until it has slid away.
+        screen.waitForIdle()
         home.waitFor("the apps") { runCatching { screen.onNode(hasScrollToNodeAction()).assertExists() }.isSuccess }
-        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(label))
-        screen.onNodeWithText(label).performClick()
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(app)
+        screen.onNode(app).performClick()
         assertFalse(PhoneDash.isOpen)
         home.waitFor("$APP in front") { Dash.front == APP && !HomeDash.isOpen }
     }
@@ -81,13 +93,35 @@ class PhoneDashTest {
     }
 
     @Test
+    fun aSettingOpensAndBackLeavesItByTouch() = onRemote {
+        holdMiddle()
+        screen.onNode(hasText("Settings") and tab).performClick()
+        val mapping = Place.Within(Section.SETTINGS, QuickSetting.MAPPING.name)
+        val title = hasContentDescription("Back") and hasText("Mapping")
+        for (back in listOf({ PhoneDash.back() }, { screen.onNode(title).performClick() })) {
+            home.waitFor("settings") { runCatching { screen.onNodeWithText("Disconnect").assertExists() }.isSuccess }
+            screen.onNodeWithText("Mapping").performClick()
+            assertEquals(mapping, PhoneDash.place)
+            home.waitFor("the mappings") { runCatching { screen.onNodeWithText("In use").assertExists() }.isSuccess }
+            back()
+            assertTrue(PhoneDash.place is Place.OnItem)
+        }
+        screen.waitForIdle()
+        screen.onNodeWithText("Disconnect").performClick()
+        screen.onNodeWithText("Cancel").performClick()
+        assertTrue(PhoneDash.isOpen)
+        assertTrue(PhoneDash.place is Place.OnItem)
+    }
+
+    @Test
     fun theSwitchgearWorksTheDevicesDash() = onRemote {
         button("Right").performClick()
-        home.waitFor("the next menu") { HomeDash.place?.section == HomeDash.sections[1] }
+        home.waitFor("the next menu") { HomeDash.place?.section == Section.entries[1] }
         button("Left").performClick()
-        home.waitFor("the first menu") { HomeDash.place?.section == HomeDash.sections[0] }
+        home.waitFor("the first menu") { HomeDash.place?.section == Section.entries[0] }
+        val app = Taskbar.appOf(HomeDash.previous!!)
         button("Middle").performClick()
-        home.waitFor("$APP in front") { Dash.front == APP && !HomeDash.isOpen }
+        home.waitFor("$app in front") { Dash.front == app && !HomeDash.isOpen }
         assertFalse(PhoneDash.isOpen)
     }
 }

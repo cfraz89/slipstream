@@ -191,7 +191,7 @@ fun PhoneDashPanel(modifier: Modifier = Modifier) {
             if (PhoneDash.nowPlaying === player) PhoneDash.nowPlaying = null
         }
     }
-    BackHandler(open) { PhoneDash.close() }
+    BackHandler(open) { PhoneDash.back() }
     val background = Palette.background
     CompositionLocalProvider(LocalDash provides PhoneDash) {
         BoxWithConstraints(Modifier.fillMaxSize().drawBehind { drawRect(background, alpha = entry.value.coerceIn(0f, 1f)) }.then(modifier)) {
@@ -258,7 +258,7 @@ internal fun DashPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
 /** What [pad]'s buttons do at [place], with what opens the dash in a row above. */
 @Composable
 private fun Hints(pad: DashPad, place: Place, closable: Boolean, side: Side, modifier: Modifier) {
-    val rows = DashHint.of(pad, place, LocalDash.current.sections.last() == place.section, closable)
+    val rows = DashHint.of(pad, place, LocalDash.current.keys().inside(place), closable)
         .partition { it.second == DashHint.HOME }.toList().filter { it.isNotEmpty() }
     val align = if (side.vertical) Alignment.Start else Alignment.CenterHorizontally
     Column(modifier.padding(vertical = HINT_ROW_GAP), Arrangement.spacedBy(HINT_ROW_GAP), align) {
@@ -355,10 +355,10 @@ private fun Close(on: Boolean) {
 /** The menus, one pill sliding between them, highlighted while the device's buttons move it. */
 @Composable
 private fun Tabs(place: Place, vertical: Boolean, look: TabLook, modifier: Modifier) {
-    val menus = LocalDash.current.sections
+    val menus = Section.entries
     val section = place.section
     val pill = highlight(place is Place.OnMenu, Palette.tonal, Palette.onTonal)
-    val at by animateFloatAsState(menus.indexOf(section).coerceAtLeast(0).toFloat(), dashMotion.defaultSpatialSpec(), label = "menu")
+    val at by animateFloatAsState(section.ordinal.toFloat(),dashMotion.defaultSpatialSpec(), label = "menu")
     BoxWithConstraints(modifier.fillMaxSize()) {
         val width = if (vertical) maxWidth else maxWidth / menus.size
         val label = labelSize(menus, look.size, if (look.beside) width - TAB_ICON - look.gap * 4 else width - 4.dp)
@@ -409,16 +409,9 @@ private fun Tab(menu: Section, on: Boolean, look: TabLook, onPill: Color, labelS
     val labelTint = if (on && !look.beside) Palette.onTonal else tint
     val scale by animateFloatAsState(if (on) 1.12f else 1f, dashMotion.fastSpatialSpec(), label = "icon")
     val waiting = menu == Section.NOTIFICATIONS && Notifications.groups.isNotEmpty()
-    val pad = HomeDash.pad.takeIf { menu == Section.BUTTONS }
     val icon = @Composable {
         Box(contentAlignment = Alignment.Center) {
-            val shape = Modifier.size(TAB_ICON).graphicsLayer { scaleX = scale; scaleY = scale }
-            if (pad != null) {
-                val shown = padColors(tint.copy(alpha = 0.35f)).copy(middle = Color.Transparent, lit = tint)
-                PadPicture(pad.illustration,pad.current.labels.keys, pad.current.moves, shown, shape, marked = false)
-            } else {
-                Icon(painterResource(menu.icon), null, shape, tint = tint)
-            }
+            Icon(painterResource(menu.icon), null, Modifier.size(TAB_ICON).graphicsLayer { scaleX = scale; scaleY = scale }, tint = tint)
             if (waiting) Box(Modifier.align(Alignment.TopEnd).size(10.dp).background(if (on) tint else Palette.accent, CircleShape))
         }
     }
@@ -467,27 +460,42 @@ private fun FlyingIcons(flight: Flight) {
     }
 }
 
-/** [place]'s section, sliding the way the menu bar's pill goes. */
+/** A section, or the [page] of an item in it. */
+private data class Shown(val section: Section, val page: String? = null) {
+    val start get() = if (page == null) Place.Start(section) else Place.Within(section, page)
+}
+
+private fun Place.shown() = Shown(
+    section, (this as? Place.Within)?.item?.takeIf { item -> QuickSetting.entries.any { it.page && it.name == item } },
+)
+
+/** [place]'s section, sliding the way the menu bar's pill goes; a page comes forward over it. */
 @Composable
 private fun Sections(place: Place, side: Side, row: Dp, ratio: Float, flight: Flight) {
     val dash = LocalDash.current
     AnimatedContent(
-        place.section,
+        place.shown(),
         Modifier.fillMaxSize(),
         transitionSpec = {
+            if (targetState.section == initialState.section) {
+                val (from, to) = if (targetState.page != null) 0.85f to 1.1f else 1.1f to 0.85f
+                return@AnimatedContent (scaleIn(dashMotion.defaultSpatialSpec(), from) + fadeIn(dashMotion.defaultEffectsSpec())) togetherWith
+                    (scaleOut(dashMotion.defaultSpatialSpec(), to) + fadeOut(dashMotion.fastEffectsSpec()))
+            }
             // Wrapping round carries on the same way.
-            val menus = dash.sections
-            val step = menus.indexOf(targetState) - menus.indexOf(initialState)
-            val on = if (menus.size > 2 && abs(step) == menus.lastIndex) step < 0 else step > 0
+            val step = targetState.section.ordinal - initialState.section.ordinal
+            val on = if (abs(step) == Section.entries.lastIndex) step < 0 else step > 0
             val way = if (on) 1 else -1
             fun away(by: Int, width: Int, height: Int) = if (side.vertical) IntOffset(0, by * height / 3) else IntOffset(by * width / 3, 0)
             (slideIn(dashMotion.defaultSpatialSpec()) { away(way, it.width, it.height) } + fadeIn(dashMotion.defaultEffectsSpec())) togetherWith
                 (slideOut(dashMotion.defaultSpatialSpec()) { away(-way, it.width, it.height) } + fadeOut(dashMotion.fastEffectsSpec()))
         },
         label = "section",
-    ) { section ->
+    ) { shown ->
+        val section = shown.section
         val apps = HomeDash.allApps
-        val items by remember(section) { derivedStateOf { dash.items(section) } }
+        val at = if (place.shown() == shown) place else shown.start
+        val items by remember(shown, (at as? Place.Within)?.item) { derivedStateOf { dash.shown(at) } }
         val whole = Modifier.fillMaxSize().graphicsLayer { alpha = flight.entry.alpha }
         when {
             section == Section.MEDIA -> Player(items, whole)
@@ -499,8 +507,12 @@ private fun Sections(place: Place, side: Side, row: Dp, ratio: Float, flight: Fl
                 section.icon, stringResource(if (section == Section.NOTIFICATIONS) R.string.no_notifications else R.string.no_apps), null, whole,
             )
             else -> {
-                val at = if (place.section == section) place else Place.Start(section)
-                val chosen = if (dash.keyed) dash.keys().indexOf(at) ?: 0 else null
+                val chosen = if (dash.keyed) {
+                    val on = dash.keys().highlighted(at)
+                    items.indexOfFirst { it.key.name == on }.coerceAtLeast(0)
+                } else {
+                    null
+                }
                 val app = chosen?.let(items::getOrNull).takeIf { section == Section.SHORTCUTS }
                 Row(Modifier.fillMaxSize(), Arrangement.spacedBy(MARGIN), Alignment.CenterVertically) {
                     SectionItems(section, chosen, at !is Place.OnMenu, items, row, flight, Modifier.weight(1f))
@@ -536,7 +548,7 @@ private fun SectionItems(
                         .then(if (flies) Modifier.iconPlaced(row) { flight.rows[item.key.name] = it } else Modifier),
                 ) {
                     ItemView(item, focused && index == chosen, row, flight.entry, { flies && flight.flies(item.key.name) }) {
-                        dash.touch(section, item)
+                        dash.touch(section, it)
                     }
                 }
             }

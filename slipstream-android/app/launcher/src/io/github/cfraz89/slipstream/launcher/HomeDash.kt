@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.cfraz89.slipstream.Loadable
 import io.github.cfraz89.slipstream.shared
+import io.github.cfraz89.slipstream.ui.R as UiR
 import io.github.cfraz89.slipstream.updatedBy
 import kotlin.concurrent.thread
 
@@ -25,9 +26,38 @@ sealed interface ItemLook {
     data object ClearAll : ItemLook
     data class Media(val control: String) : ItemLook
     data class Mode(val mode: DashMode, val current: Boolean) : ItemLook
+
+    /** [open]: its layer shows, under it unless a [QuickSetting.page]. */
+    data class Setting(val setting: QuickSetting, val open: Boolean) : ItemLook
+    data class Scale(val scale: DashScale, val open: Boolean) : ItemLook
+
+    /** Under its [Setting]. */
+    data class Choice(val title: Int, val current: Boolean, val last: Boolean) : ItemLook
+    data class Step(val larger: Boolean) : ItemLook
+
+    /** Above a [setting]'s page, by touch back out of it. */
+    data class PageTitle(val setting: QuickSetting) : ItemLook
 }
 
-data class DashItem(val key: ItemKey, val look: ItemLook, val run: () -> Unit)
+/** [inside] are the items of its [ItemKey.inside], in order. */
+data class DashItem(val key: ItemKey, val look: ItemLook, val inside: List<DashItem> = emptyList(), val run: () -> Unit = {})
+
+/** Settings' rows. [page]: its layer takes the rows' place. */
+enum class QuickSetting(val title: Int, val icon: Int, val page: Boolean = false) {
+    /** For a device with buttons. */
+    MAPPING(R.string.mapping, UiR.drawable.ic_sl_remote, page = true),
+    THEME(R.string.theme, UiR.drawable.ic_sl_brightness),
+    SCALE(R.string.scale, UiR.drawable.ic_sl_text_size),
+    DISCONNECT(R.string.disconnect, UiR.drawable.ic_sl_power),
+}
+
+/** The apps', on the device. */
+enum class Theme(val title: Int) { LIGHT(R.string.theme_light), DARK(R.string.theme_dark), SYSTEM(R.string.theme_system) }
+
+data class DashScale(val label: String, val canShrink: Boolean, val canGrow: Boolean)
+
+/** The device's, as Settings shows them. */
+data class DashSettings(val theme: Theme, val scale: DashScale)
 
 /** Over whatever's on the device. Also holds what the dash lists on any screen. */
 object HomeDash : DashScreen(DashState.Open(), keyed = true) {
@@ -46,6 +76,14 @@ object HomeDash : DashScreen(DashState.Open(), keyed = true) {
     /** Supplied by the app, to open an [DashApp.entry] and to change to an [DashMode.id]. */
     @Volatile var launch: (String) -> Unit = {}
     @Volatile var changeMode: (String) -> Unit = {}
+
+    /** Supplied by the app; null before a display. */
+    var settings by shared { mutableStateOf<DashSettings?>(null) }
+
+    /** Supplied by the app: a step up or down in scale, and ending the session. */
+    @Volatile var changeTheme: (Theme) -> Unit = {}
+    @Volatile var stepScale: (Int) -> Unit = {}
+    @Volatile var disconnect: () -> Unit = {}
 
     /** Supplied by the app: how an [DashApp.entry] last looked, null where there's no telling. Blocks. */
     @Volatile var snapshot: (String) -> Bitmap? = { null }

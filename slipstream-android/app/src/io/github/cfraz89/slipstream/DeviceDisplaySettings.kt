@@ -44,12 +44,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 
-/** Percent. */
-private const val MIN = 25
-private const val MAX = 300
-private const val STEP = 25
 private const val SETTLE_MS = SCALE_SETTLE_MS
-private const val LIVE_SETTLE_MS = 1_500L
 private const val LIVE_INTERVAL_MS = 1_500L
 private const val LIVE_TIMEOUT_MS = 2_000L
 private const val LIVE_STILL_SCALE = 0.5f
@@ -67,12 +62,9 @@ fun DeviceDisplaySettings(context: Context, device: KnownDevice) {
 
     LaunchedEffect(scale) {
         if (scale == saved) return@LaunchedEffect
-        // Applied live, each step reconnects Android Auto or reflows every app on the display.
         val active = address.equals(Profiles.activeDeviceAddress(), ignoreCase = true)
-        delay(if (active) LIVE_SETTLE_MS else SETTLE_MS)
-        DevicePrefs.put(context, address, ScreenStream.KEY_SCALE, scale.toString())
-        DevicePrefs.put(context, address, ScreenStream.KEY_DENSITY, null)
-        DisplayStills.forget(context, profileId)
+        delay(if (active) DeviceScale.LIVE_SETTLE_MS else SETTLE_MS)
+        DeviceScale.save(context, address, scale)
         saved = scale
         // Not [live]: applying a step restarts the stream, which drops it a moment.
         if (active) Session.current?.layoutChanged()
@@ -81,7 +73,7 @@ fun DeviceDisplaySettings(context: Context, device: KnownDevice) {
     ScalePreview(context, profile, profileId, device, scale, live)
     ListItem(
         leadingContent = { GlyphBadge(UiR.drawable.ic_sl_text_size) },
-        supportingContent = { ScaleField(scale, MIN..MAX, STEP) { scale = it } },
+        supportingContent = { ScaleField(scale, DeviceScale.RANGE, DeviceScale.STEP) { scale = it } },
         shapes = ListItemDefaults.segmentShapes(),
         colors = ListItemDefaults.segmentColors(),
     ) { Text("Scale") }
