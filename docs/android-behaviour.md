@@ -181,6 +181,8 @@ The process restart check does not exercise a phone reboot.
 - [x] The device is told the phone's real Bluetooth address, from the Bluetooth service, the
   settings or the last one read, whichever has it. A placeholder counts as not having it.
   [PhoneAddressTest]
+- [ ] **Real device** Once streaming, the device is asked to drop the phone's Bluetooth, and the
+  session carries on over Wi-Fi without it. After the session it reconnects as before.
 - [ ] Without a real address, a failed authentication says the address couldn't be read.
 - [x] The device is told the phone's real Wi-Fi address on its network, from the first source that
   has it. A placeholder counts as not having it. [MacLookupTest]

@@ -15,7 +15,7 @@ use catplay_carplay::modes::{
     EntityEnum, Resource, ResourceConstraint, ResourceController, ResourceID,
     ResourceTransferPriority,
 };
-use catplay_carplay::msg::{Command, SiriAction};
+use catplay_carplay::msg::{Command, CommandDisableBluetooth, SiriAction};
 use catplay_carplay::rtsp_frame::HttpStatus;
 use catplay_carplay::screen::tx::{ScreenTransmitError, ScreenTransmitSink};
 use catplay_carplay::video::{
@@ -78,6 +78,8 @@ pub struct AirPlayConnection {
     pub hevc_expected: bool,
     /// None when the panel declares no physical width.
     pub dpi: Option<f32>,
+    /// Our Bluetooth address.
+    bluetooth_id: String,
 }
 
 /// Unset, each connection gets a throwaway identity.
@@ -115,6 +117,7 @@ pub async fn connect_airplay(
         None => tracing::info!("Unknown HomeKit accessory; expecting a full pair-setup"),
     }
 
+    let bluetooth_id = device_id.clone();
     let bootstrap = AirPlayTransmitterBootstrap {
         homekit,
         peer_ip: peer_addr,
@@ -207,6 +210,7 @@ pub async fn connect_airplay(
         view,
         hevc_expected,
         dpi,
+        bluetooth_id,
     })
 }
 
@@ -256,6 +260,7 @@ pub async fn run_video_stream(
         view,
         hevc_expected: _,
         dpi: _,
+        bluetooth_id,
     } = conn;
 
     // Before the screen stream, or the accessory tears the session down when video arrives.
@@ -292,6 +297,15 @@ pub async fn run_video_stream(
 
     tx.record().await?;
     tracing::info!("RECORD sent, streaming video");
+
+    // Some accessories hang up 6 s after pairing without it.
+    let disable_bluetooth = Command::DisableBluetooth(CommandDisableBluetooth {
+        device_id: bluetooth_id,
+    });
+    match tx.send_command_noresp(&disable_bluetooth, Duration::from_secs(5)) {
+        Ok(_) => tracing::info!("Asked the accessory to disable Bluetooth"),
+        Err(e) => tracing::warn!("Couldn't ask the accessory to disable Bluetooth: {e}"),
+    }
 
     let mut sent_keyframe = false;
     // One request per stall, or the encoder ends up all-IDR.
