@@ -91,8 +91,8 @@ The process restart check does not exercise a phone reboot.
 
 - [x] A device's layout, the buttons it has and how they're drawn, comes from its model, else from
   the buttons it declares, a stick being four arrows. Where those fit several, the likeliest is
-  used, a D-pad unless its maker's known, and the settings ask which it is. The user's choice wins
-  while it fits. [LayoutsTest], [MappingsTest]
+  used, and the settings ask which it is. The user's choice wins while it fits. [LayoutsTest],
+  [MappingsTest]
 - [x] The CFMoto starts in Standard, its factory mapping: up and down step, left is Back, right is
   Select and the middle opens the overlay at once. In D-pad, arrows are arrows, the middle selects,
   and held for 0.6 s opens the overlay. [MappingsTest], [PressesTest]
