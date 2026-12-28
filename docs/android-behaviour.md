@@ -52,8 +52,8 @@ The process restart check does not exercise a phone reboot.
 - [x] Where a crash took home off the display, the next session starts it again. [DeviceChangeTest]
 - [x] It fills the display but for the status bar. The navbar fades out under it and is back as it
   closes. [NavbarLookTest], [OverlayTest]
-- [x] Its menu bar goes along the navbar's edge, or where Auto puts it with the navbar off.
-  [HomeLayoutTest]
+- [x] Its menu bar goes along the navbar's edge, or where Auto puts it with the navbar off. Its
+  background reaches the display's edges. [HomeLayoutTest]
 - [x] The menus' labels are under their icons, or beside them down the side of a display of compact
   height or along one of expanded width. [DeviceChangeTest]
 - [x] Until its layout is chosen, a device with up and down but not left and right is taken for a
@@ -63,9 +63,10 @@ The process restart check does not exercise a phone reboot.
 - [x] Its menus are Shortcuts, Apps, Notifications, Media and, for a device with buttons,
   Buttons. It always opens on Shortcuts. The next menu after the last closes it over an app, else
   they go round. [OverlayNavigationTest], [OverlayTest]
-- [x] Along its bottom is what each of the device's buttons does there, and which opens it, as Home.
-  A press on the pad is shown over a separate button, which a device may declare without having.
-  Select shows the last app while that's the one highlighted. [OverlayHintTest], [MappingsTest]
+- [x] At the bottom, or the top with the menu bar at the bottom, is what each of the device's buttons
+  does. The first row is which opens the overlay, as Home, and Select with the last app, while that's
+  the one highlighted. A press on the pad is shown over a separate button, which a device may declare
+  without having. [OverlayHintTest], [MappingsTest]
 - [x] Its buttons follow the mode. In Standard the middle goes to the next menu, right selects and
   left closes it. As a D-pad left and right change menu, the middle selects, and what opened it
   closes it. Without left and right, what opens it goes to the next menu. [MappingsTest]

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -114,9 +115,6 @@ private const val PREVIEW = 0.75f
 /** Past the list's first and last rows. */
 private val LIST_END = 12.dp
 
-/** Around the menu bar, as around the navbar. */
-private val BAR_MARGIN = 6.dp
-private val BAR_CORNER = 28.dp
 private val BAR_HEIGHT = 76.dp
 private val BAR_WIDTH = 112.dp
 /** With labels beside the icons, where they fit. */
@@ -130,6 +128,8 @@ private const val LABEL_MIN = 11f
 private val HINT_ICON = 22.dp
 private val HINT_APP_MAX = 120.dp
 private val HINT_TEXT = 15.sp
+private val HINT_GAP = 20.dp
+private val HINT_ROW_GAP = 12.dp
 
 /** Where the menus' labels go. */
 private enum class TabLook(val beside: Boolean, val size: Float, val gap: Dp, val inset: Dp) {
@@ -181,53 +181,66 @@ internal fun OverlayPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
             look.beside -> BAR_HEIGHT_WIDE
             else -> BAR_HEIGHT
         }
-        val beside = thickness + BAR_MARGIN * 2
         val ratio = maxWidth / maxHeight
-        val clear = Modifier.padding(
-            start = if (dock.side == Side.LEFT) beside else 0.dp,
-            top = if (dock.side == Side.TOP) top + beside else top,
-            end = if (dock.side == Side.RIGHT) beside else 0.dp,
-            bottom = if (dock.side == Side.BOTTOM) beside else 0.dp,
+        val clear = Modifier.absolutePadding(
+            left = if (dock.side == Side.LEFT) thickness else 0.dp,
+            top = if (dock.side == Side.TOP) top + thickness else top,
+            right = if (dock.side == Side.RIGHT) thickness else 0.dp,
+            bottom = if (dock.side == Side.BOTTOM) thickness else 0.dp,
         )
-        Column(clear.fillMaxSize().padding(horizontal = MARGIN), horizontalAlignment = Alignment.CenterHorizontally) {
-            BoxWithConstraints(Modifier.weight(1f).widthIn(max = if (place.section == Section.SHORTCUTS) SPLIT_MAX else LIST_MAX)) {
-                val row = (maxHeight / ROWS / PITCH).coerceIn(ROW_MIN, ROW_MAX)
-                Sections(place, dock.side, row, ratio, flight)
-            }
-            HomeOverlay.pad?.let { Hints(it, place, closable,Modifier.graphicsLayer { alpha = entry.alpha }) }
-        }
         val edge = when (dock.side) {
             Side.LEFT -> AbsoluteAlignment.CenterLeft
             Side.TOP -> Alignment.TopCenter
             Side.RIGHT -> AbsoluteAlignment.CenterRight
             Side.BOTTOM -> Alignment.BottomCenter
         }
+        Column(
+            clear.fillMaxSize().padding(horizontal = MARGIN),
+            horizontalAlignment = if (dock.side.vertical) Alignment.Start else Alignment.CenterHorizontally,
+        ) {
+            val hints = @Composable {
+                HomeOverlay.pad?.let { Hints(it, place, closable, dock.side, Modifier.graphicsLayer { alpha = entry.alpha }) }
+            }
+            // Away from the menus, which the items go next to.
+            if (dock.side == Side.BOTTOM) hints()
+            BoxWithConstraints(Modifier.weight(1f).widthIn(max = if (place.section == Section.SHORTCUTS) SPLIT_MAX else LIST_MAX)) {
+                val row = (maxHeight / ROWS / PITCH).coerceIn(ROW_MIN, ROW_MAX)
+                Sections(place, dock.side, row, ratio, flight)
+            }
+            if (dock.side != Side.BOTTOM) hints()
+        }
         val along = if (dock.side.vertical) Modifier.fillMaxHeight().width(thickness) else Modifier.fillMaxWidth().height(thickness)
-        MenuBar(dock, look, place.section, closable, entry, Modifier.align(edge).padding(top = top).padding(BAR_MARGIN).then(along))
+        MenuBar(dock, look, place.section, closable, entry, Modifier.align(edge).padding(top = top).then(along))
         if (place.section == Section.SHORTCUTS) FlyingIcons(flight)
     }
 }
 
-/** What [pad]'s buttons do at [place]. */
+/** What [pad]'s buttons do at [place], those for getting between apps first. */
 @Composable
-private fun Hints(pad: OverlayPad, place: Place, closable: Boolean, modifier: Modifier) {
-    val style = flatText(HINT_TEXT, color = Palette.textSecondary)
+private fun Hints(pad: OverlayPad, place: Place, closable: Boolean, side: Side, modifier: Modifier) {
     val lastApp = HomeOverlay.lastApp(place)
-    FlowRow(
-        modifier.padding(vertical = 6.dp), Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(4.dp),
-    ) {
-        for ((press, hints) in OverlayHint.of(pad, place.section, HomeOverlay.sections.last() == place.section, closable)) {
-            Row(
-                Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(5.dp), Alignment.CenterVertically,
-            ) {
-                PressPicture(pad, press)
-                if (lastApp != null && OverlayHint.SELECT in hints) {
-                    DrawableImage(lastApp.icon, Modifier.size(HINT_ICON))
-                    Text(lastApp.label, Modifier.widthIn(max = HINT_APP_MAX), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                } else {
-                    Text(hints.map { stringResource(it.title) }.joinToString(" · "), style = style, maxLines = 1, softWrap = false)
-                }
+    val rows = OverlayHint.of(pad, place.section, lastApp != null, HomeOverlay.sections.last() == place.section, closable)
+        .partition { it.second.quick }.toList().filter { it.isNotEmpty() }
+    val align = if (side.vertical) Alignment.Start else Alignment.CenterHorizontally
+    Column(modifier.padding(vertical = HINT_ROW_GAP), Arrangement.spacedBy(HINT_ROW_GAP), align) {
+        for (row in rows) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(HINT_GAP, align), verticalArrangement = Arrangement.spacedBy(HINT_ROW_GAP)) {
+                for ((press, hint) in row) Hint(pad, press, hint, lastApp)
             }
+        }
+    }
+}
+
+@Composable
+private fun Hint(pad: OverlayPad, press: PadPress, hint: OverlayHint, lastApp: OverlayApp?) {
+    val style = flatText(HINT_TEXT, color = Palette.textSecondary)
+    Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        PressPicture(pad, press)
+        if (hint == OverlayHint.LAST_APP && lastApp != null) {
+            DrawableImage(lastApp.icon, Modifier.size(HINT_ICON))
+            Text(lastApp.label, Modifier.widthIn(max = HINT_APP_MAX), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else {
+            Text(stringResource(hint.title), style = style, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -246,20 +259,21 @@ private fun PressPicture(pad: OverlayPad, press: PadPress) {
 /** Where the menu bar at [bar] grows from: the navbar, else past its edge. */
 private fun HomeBars.Dock.origin(bar: Rect): Rect = navbar?.let { (if (it.flattened.value) it.flat else null) ?: it.rect }?.toComposeRect()
     ?: when (side) {
-        Side.LEFT -> bar.translate(-bar.right, 0f)
+        Side.LEFT -> bar.translate(-bar.width, 0f)
         Side.TOP -> bar.translate(0f, -bar.bottom)
-        Side.RIGHT -> bar.translate(bar.width * 1.5f, 0f)
-        Side.BOTTOM -> bar.translate(0f, bar.height * 1.5f)
+        Side.RIGHT -> bar.translate(bar.width, 0f)
+        Side.BOTTOM -> bar.translate(0f, bar.height)
     }
 
+/** Its background reaches the display's edges. */
 @Composable
 private fun MenuBar(dock: HomeBars.Dock, look: TabLook, section: Section, closable: Boolean, entry: Entry, modifier: Modifier) {
     var bar by remember { mutableStateOf(Rect.Zero) }
     Box(
         modifier.onPlaced { bar = Rect(it.positionInRoot(), it.size.toSize()) }
             .drawBehind {
-                val at = lerp(dock.origin(bar), bar, entry.progress()).translate(-bar.topLeft)
-                val corner = lerp(dock.navbar?.corner ?: BAR_CORNER.toPx(), BAR_CORNER.toPx(), entry.alpha)
+                val at = lerp(dock.origin(bar), bar, entry.alpha).translate(-bar.topLeft)
+                val corner = lerp(dock.navbar?.corner ?: 0f, 0f, entry.alpha)
                 drawRoundRect(Color(dock.tint), at.topLeft, at.size, CornerRadius(corner), alpha = entry.alpha)
             }
             .graphicsLayer {
@@ -370,7 +384,7 @@ private fun Tab(menu: Section, on: Boolean, look: TabLook, labelSize: TextUnit, 
         Text(title, style = flatText(labelSize, FontWeight.SemiBold, tint), maxLines = 1, softWrap = false)
     }
     Box(
-        modifier.semantics { selected = on; role = Role.Tab }.tappable(RoundedCornerShape(BAR_CORNER - 4.dp)) { HomeOverlay.touch(menu) },
+        modifier.semantics { selected = on; role = Role.Tab }.tappable(CircleShape) { HomeOverlay.touch(menu) },
     ) {
         TabFrame(look, Modifier, label) {
             if (look.beside) {
@@ -445,11 +459,12 @@ private fun Sections(place: Place, side: Side, row: Dp, ratio: Float, flight: Fl
                 val at = if (place.section == section) place else Place.Start(section)
                 val chosen = HomeOverlay.keys().indexOf(at) ?: 0
                 val app = items.getOrNull(chosen).takeIf { section == Section.SHORTCUTS }
+                val bottom = side == Side.BOTTOM
                 Row(Modifier.fillMaxSize(), Arrangement.spacedBy(MARGIN), Alignment.CenterVertically) {
-                    SectionItems(section, chosen, items, row, flight, Modifier.weight(1f))
+                    SectionItems(section, chosen, items, row, flight, if (bottom) Arrangement.Bottom else Arrangement.Top, Modifier.weight(1f))
                     if (app != null) {
                         val shown = Modifier.weight(PREVIEW).fillMaxHeight().padding(vertical = LIST_END).graphicsLayer { alpha = flight.entry.alpha }
-                        AppPreview(app, ratio, shown) { HomeOverlay.touch(section, app) }
+                        AppPreview(app, ratio, if (bottom) Alignment.BottomCenter else Alignment.TopCenter, shown) { HomeOverlay.touch(section, app) }
                     }
                 }
             }
@@ -458,7 +473,9 @@ private fun Sections(place: Place, side: Side, row: Dp, ratio: Float, flight: Fl
 }
 
 @Composable
-private fun SectionItems(section: Section, chosen: Int, items: List<OverlayItem>, row: Dp, flight: Flight, modifier: Modifier) {
+private fun SectionItems(
+    section: Section, chosen: Int, items: List<OverlayItem>, row: Dp, flight: Flight, arrangement: Arrangement.Vertical, modifier: Modifier,
+) {
     BoxWithConstraints(modifier.fillMaxHeight()) {
         val centre = with(LocalDensity.current) { ((maxHeight - row) / 2).roundToPx() }
         val list = rememberLazyListState(chosen, -centre)
@@ -466,7 +483,7 @@ private fun SectionItems(section: Section, chosen: Int, items: List<OverlayItem>
         LazyColumn(
             Modifier.fillMaxSize(), list,
             contentPadding = PaddingValues(vertical = LIST_END),
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = arrangement,
         ) {
             itemsIndexed(items, key = { _, item -> item.key.name }) { index, item ->
                 val flies = section == Section.SHORTCUTS

@@ -27,12 +27,11 @@ import io.github.cfraz89.slipstream.Loadable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val CORNER = 20.dp
 private val ICON = 64.dp
 
 /** How the app highlighted last looked, or its icon; [ratio] is the display's. */
 @Composable
-internal fun AppPreview(item: OverlayItem, ratio: Float, modifier: Modifier, onClick: () -> Unit) {
+internal fun AppPreview(item: OverlayItem, ratio: Float, alignment: Alignment, modifier: Modifier, onClick: () -> Unit) {
     AnimatedContent(
         item,
         modifier,
@@ -47,9 +46,9 @@ internal fun AppPreview(item: OverlayItem, ratio: Float, modifier: Modifier, onC
         val shot by produceState<Loadable<Bitmap?>>(Loadable.Loading) {
             value = withContext(Dispatchers.IO) { Loadable.of { HomeOverlay.snapshot(shown.key.name) } }
         }
-        Box(Modifier.fillMaxSize(), Alignment.Center) {
+        Box(Modifier.fillMaxSize(), alignment) {
             Box(
-                Modifier.aspectRatio(ratio).tappable(RoundedCornerShape(CORNER), onClick = onClick).background(Palette.tonal),
+                Modifier.aspectRatio(ratio).tappable(RoundedCornerShape(ITEM_CORNER), onClick = onClick).background(Palette.tonal),
                 Alignment.Center,
             ) {
                 Crossfade(shot, animationSpec = overlayMotion.defaultEffectsSpec(), label = "snapshot") { loaded ->

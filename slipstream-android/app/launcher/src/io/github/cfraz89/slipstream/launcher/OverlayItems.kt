@@ -57,12 +57,10 @@ internal const val ROW_ICON = 0.6f
 /** A notification's picture. */
 private const val PICTURE = 0.75f
 
-/** Off the highlighted row's end. */
-private val INSET = 10.dp
+internal val ITEM_CORNER = 20.dp
 /** Between segments, as Material's lists have. */
 private val SEGMENT_GAP = 2.dp
 private val SEGMENT_CORNER = 6.dp
-private val GROUP_CORNER = 24.dp
 private val BUBBLE = 16.dp
 /** Three rows of labels, with the lines under the last. */
 private val PAD_HEIGHT = 132.dp
@@ -90,9 +88,6 @@ private fun highlight(on: Boolean, plain: Color = Palette.card): Highlight {
     return Highlight(fill, content)
 }
 
-@Composable
-private fun corner(size: Dp): Dp = animateDpAsState(size, overlayMotion.fastSpatialSpec(), label = "corner").value.coerceAtLeast(0.dp)
-
 /** Grows out from its start as the overlay opens. */
 private fun Modifier.enters(entry: Entry) = graphicsLayer {
     alpha = entry.alpha
@@ -117,10 +112,8 @@ internal fun ItemView(item: OverlayItem, on: Boolean, row: Dp, entry: Entry, fli
 @Composable
 private fun AppRow(app: ItemLook.App, on: Boolean, row: Dp, modifier: Modifier, flies: () -> Boolean, onClick: () -> Unit) {
     val look = highlight(on)
-    val inset by animateDpAsState(if (on) 0.dp else INSET, overlayMotion.fastSpatialSpec(), label = "inset")
     Row(
-        modifier.fillMaxWidth().height(row).padding(end = inset.coerceAtLeast(0.dp))
-            .tappable(RoundedCornerShape(corner(if (on) row / 2 else row / 4)), onClick = onClick).background(look.fill)
+        modifier.fillMaxWidth().height(row).tappable(RoundedCornerShape(ITEM_CORNER), onClick = onClick).background(look.fill)
             .padding(horizontal = row * ROW_PADDING),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -142,13 +135,13 @@ private fun AppRow(app: ItemLook.App, on: Boolean, row: Dp, modifier: Modifier, 
 private fun GroupCard(look: ItemLook.Group, on: Boolean, row: Dp, modifier: Modifier, onClick: () -> Unit) {
     val group = look.group
     val expanded = look.expanded
-    val around = corner(if (on) row / 2 else GROUP_CORNER)
-    val bottom = corner(if (expanded) SEGMENT_CORNER else if (on) row / 2 else GROUP_CORNER)
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(around, around, bottom, bottom)).background(Palette.card)) {
+    val end by animateDpAsState(if (expanded) SEGMENT_CORNER else ITEM_CORNER, overlayMotion.fastSpatialSpec(), label = "corner")
+    val bottom = end.coerceAtLeast(0.dp)
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(ITEM_CORNER, ITEM_CORNER, bottom, bottom)).background(Palette.card)) {
         val header = highlight(on, Color.Transparent)
         Row(
             Modifier.fillMaxWidth().heightIn(min = row * 1.2f)
-                .tappable(RoundedCornerShape(around), onClick = onClick).background(header.fill)
+                .tappable(RoundedCornerShape(ITEM_CORNER), onClick = onClick).background(header.fill)
                 .padding(horizontal = row * ROW_PADDING, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -238,10 +231,10 @@ private fun age(time: Long): String {
 private fun ActionRow(action: ItemLook.GroupAction, on: Boolean, row: Dp, modifier: Modifier, onClick: () -> Unit) {
     val look = highlight(on)
     val height = row * 0.85f
-    val top = corner(if (on) height / 2 else SEGMENT_CORNER)
-    val bottom = corner(if (on) height / 2 else if (action.last) GROUP_CORNER else SEGMENT_CORNER)
+    val bottom = if (action.last) ITEM_CORNER else SEGMENT_CORNER
+    val shape = RoundedCornerShape(SEGMENT_CORNER, SEGMENT_CORNER, bottom, bottom)
     Box(
-        modifier.fillMaxWidth().height(height).tappable(RoundedCornerShape(top, top, bottom, bottom), onClick = onClick).background(look.fill)
+        modifier.fillMaxWidth().height(height).tappable(shape, onClick = onClick).background(look.fill)
             .padding(start = row * (ROW_PADDING * 2 + PICTURE), end = 18.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -277,7 +270,7 @@ private fun ModeCard(look: ItemLook.Mode, on: Boolean, modifier: Modifier, onCli
     val line = if (on) Palette.onAccent else Palette.accent
     val dot = if (on) Palette.text else Palette.accent
     Column(
-        modifier.fillMaxWidth().tappable(RoundedCornerShape(corner(if (on) 44.dp else 28.dp)), onClick = onClick).background(colors.fill)
+        modifier.fillMaxWidth().tappable(RoundedCornerShape(ITEM_CORNER), onClick = onClick).background(colors.fill)
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
         PadCallouts(
