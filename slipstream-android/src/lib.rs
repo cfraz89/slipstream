@@ -18,6 +18,7 @@ use libslipstream::airplay::{MediaAudioConfig, VideoCodec};
 use libslipstream::carplay_init::{
     Accessory, DeviceIdentity, TouchEvent, TouchEventType, WifiCredentials,
 };
+use libslipstream::media_audio::Output;
 
 use crate::session::{JoinedWifi, Platform, SessionCtl, SessionParams, VideoConfig};
 
@@ -366,6 +367,19 @@ pub extern "system" fn Java_io_github_cfraz89_slipstream_Native_mediaPlaying(
 ) {
     if let Some(ctl) = session(handle) {
         ctl.media_playing(playing != 0);
+    }
+}
+
+/// Where the user wants the phone's sound.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_cfraz89_slipstream_Native_soundOnPhone(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    on_phone: jboolean,
+) {
+    if let Some(ctl) = session(handle) {
+        ctl.output_to(if on_phone != 0 { Output::Phone } else { Output::Accessory });
     }
 }
 
