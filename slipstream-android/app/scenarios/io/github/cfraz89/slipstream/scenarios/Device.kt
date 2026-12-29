@@ -75,7 +75,15 @@ object Device {
         throw AssertionError("${failure.message}:\n${logs().trim().lines().takeLast(LOG_LINES).joinToString("\n")}", failure)
     }
 
-    fun install() = assertTrue("installed $apk", "Success" in sh("pm install -r -t $apk 2>&1"))
+    fun install() = install(apk)
+
+    /** Built with a lower build number. */
+    fun installOlder() = install(InstrumentationRegistry.getArguments().getString("older", "/data/local/tmp/slipstream-older.apk"))
+
+    private fun install(apk: String) {
+        val result = sh("pm install -r -t $apk 2>&1")
+        assertTrue("$apk: $result", "Success" in result)
+    }
 
     fun freshInstall(stopServer: Boolean = true) {
         if (stopServer) stopServers()
