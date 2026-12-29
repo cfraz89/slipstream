@@ -16,6 +16,7 @@ enum class SetupIssue(val text: String, val blocks: Boolean = true, private val 
     NOT_PAIRED("Not paired with wireless debugging", announced = false),
     SERVER_STOPPED("Slipstream's service not running", announced = false),
     USB_DEBUGGING("USB debugging off"),
+    SETTINGS_REFUSED("Can't keep Slipstream's service running", blocks = false, announced = false),
     INPUT_BLOCKED("Touch and buttons blocked", blocks = false, announced = false),
     BLOCK_REFUSED("Can't block wireless Android Auto", blocks = false, announced = false),
     ANDROID_AUTO_MISSING("Android Auto not installed"),
@@ -62,6 +63,7 @@ enum class SetupIssue(val text: String, val blocks: Boolean = true, private val 
         private fun others(context: Context, served: Boolean): List<SetupIssue> {
             val issues = mutableListOf<SetupIssue>()
             val pm = context.packageManager
+            if (served && ServerStarter.settingsRefused(context)) issues += SETTINGS_REFUSED
             if (SlipstreamMode.isOn(context)) {
                 if (served && Shell.inputBlocked()) issues += INPUT_BLOCKED
                 if (served && BlockAndroidAutoSwitch.refused(context)) issues += BLOCK_REFUSED

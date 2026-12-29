@@ -90,6 +90,19 @@ object SetupHelp {
         listOf("Tap Turn on.", "Or in Developer options, turn on USB debugging."),
     )
 
+    val settingsRefused = Help(
+        "Let Slipstream keep its service running",
+        "This phone stops Slipstream from keeping USB debugging and wireless debugging on. Its service can " +
+            "stop when Wi-Fi changes, even mid-ride, and won't start by itself after a restart.",
+        listOf(
+            "Tap Open to open Developer options.",
+            "Turn on USB debugging.",
+            "On realme, OPPO and OnePlus, turn on Disable permission monitoring.",
+            "On Xiaomi, turn on USB debugging (Security settings).",
+            "If this warning stays, restart the phone.",
+        ),
+    )
+
     val inputBlocked = Help(
         "Turn on USB debugging (Security settings)",
         "Xiaomi's HyperOS and MIUI block Slipstream from passing touches and switchgear presses to the " +

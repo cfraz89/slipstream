@@ -4,7 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.RemoteException
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import java.io.IOException
@@ -30,6 +30,9 @@ object ServerStarter {
     private const val ADB_SETTLE_MS = 1_500L
 
     @Volatile private var triedAt = 0L
+    private val grantLock = Any()
+    private var grantTriedAt: Long? = null
+    private var lastRefused: Boolean? = null
     @Volatile var lastError: String? = null
         private set
 
@@ -168,9 +171,9 @@ object ServerStarter {
             }
         }
         repeat(ARRIVE_TRIES) {
-            Server.get()?.let { service ->
+            if (Server.get() != null) {
                 lastError = null
-                keepWirelessDebugging(context, service)
+                settingsRefused(context)
                 // A first start had no grant to write it with above. Turning it on can restart adbd, and the server with it.
                 if (usbDebuggingOff(context) == true && keepAdb(context)) {
                     Thread.sleep(ADB_SETTLE_MS)
@@ -218,13 +221,30 @@ object ServerStarter {
         return false
     }
 
-    /** So wireless debugging can be turned back on after a restart without the user. */
-    private fun keepWirelessDebugging(context: Context, service: IDisplayService) {
-        if (canWriteSettings(context)) return
-        try {
-            service.grant(context.packageName, arrayOf(Manifest.permission.WRITE_SECURE_SETTINGS))
-        } catch (e: RemoteException) {
-            Log.w(TAG, "Couldn't grant WRITE_SECURE_SETTINGS", e)
+    /** ColorOS's permission monitoring refuses the shell this [grant], and doesn't announce being lifted. Blocks. */
+    fun settingsRefused(context: Context, grant: () -> Unit = { grantSettings(context) }): Boolean = synchronized(grantLock) {
+        if (canWriteSettings(context)) return false
+        val now = SystemClock.elapsedRealtime()
+        if (grantTriedAt?.let { now - it < RETRY_MS } != true) {
+            grantTriedAt = now
+            grant()
+            val refused = !canWriteSettings(context)
+            if (refused != lastRefused) Reports.log("Secure settings ${describeSettings(context)}")
+            lastRefused = refused
         }
+        !canWriteSettings(context)
+    }
+
+    private fun grantSettings(context: Context) =
+        Shell.setUp(context.packageName, arrayOf(Manifest.permission.WRITE_SECURE_SETTINGS), null)
+
+    /** For the logs. May block. */
+    fun describeSettings(context: Context): String {
+        val usb = when (usbDebuggingOff(context)) {
+            true -> "off"
+            false -> "on"
+            null -> "unknown"
+        }
+        return "${if (canWriteSettings(context)) "granted" else "not granted"}, USB debugging $usb"
     }
 }

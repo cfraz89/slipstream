@@ -946,7 +946,10 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     }
 
     override fun grant(pkg: String, permissions: Array<String>) {
-        for (permission in permissions) run("pm", "grant", pkg, permission)
+        for (permission in permissions) {
+            val refusal = run("pm", "grant", pkg, permission).trim()
+            if (refusal.isNotEmpty()) Log.w(TAG, "Couldn't grant $permission: $refusal")
+        }
     }
 
     override fun wifiMac(ssid: String?): String? = try {

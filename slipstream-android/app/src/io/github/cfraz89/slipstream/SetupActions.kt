@@ -75,6 +75,9 @@ object SetupActions {
                 open(activity, Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
             }
         }
+        SetupIssue.SETTINGS_REFUSED -> SetupStep(issue, "Open", SetupHelp.settingsRefused) {
+            open(activity, Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+        }
         SetupIssue.INPUT_BLOCKED -> SetupStep(issue, "Open", SetupHelp.inputBlocked) {
             open(activity, Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
         }

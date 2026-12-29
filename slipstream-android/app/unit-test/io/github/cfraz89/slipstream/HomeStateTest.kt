@@ -100,6 +100,11 @@ class HomeStateTest {
     }
 
     @Test
+    fun refusedSettingsOnlyWarn() {
+        assertEquals(state(), state(setup = Loadable.Loaded(SetupIssue.blocking(listOf(SetupIssue.SETTINGS_REFUSED)))))
+    }
+
+    @Test
     fun refusedBlockOnlyWarns() {
         assertEquals(state(), state(setup = Loadable.Loaded(SetupIssue.blocking(listOf(SetupIssue.BLOCK_REFUSED)))))
     }
