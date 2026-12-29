@@ -3,6 +3,8 @@ package io.github.cfraz89.slipstream
 import android.graphics.Color
 import android.graphics.Rect
 import android.media.AudioManager
+import android.os.Build
+import android.os.SystemClock
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
@@ -25,6 +27,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,18 +38,15 @@ class DashTest {
     @get:Rule val home = HomeDisplay()
     private val whole = Rect(0, 0, WIDTH, HEIGHT)
 
-    private fun key(code: Int, down: Boolean) = Switchgear.key(home.context, code, down)
+    private fun key(code: Int, down: Boolean) = home.key(code, down)
 
-    private fun press(code: Int) {
-        key(code, true)
-        key(code, false)
-    }
+    private fun press(code: Int) = home.press(code)
 
     private fun awaitPlace(what: String, check: (Place?) -> Boolean) = home.waitFor(what, 5_000) { check(HomeDash.place) }
 
     /** [app] over home, the dash closed. */
     private fun awaitApp(app: String) = home.waitFor("$app in front") {
-        Dash.front == app && home.bounds(app) != null && !HomeDash.isOpen
+        Dash.front == app && home.bounds(app) != null && !HomeDash.isOpen && HomeDash.covered
     }
 
     private fun openFirstFavourite() {
@@ -69,7 +69,7 @@ class DashTest {
 
     @Test
     fun itShowsOverTheWholeDisplayWithNoApp() {
-        home.waitFor("the dash's window") { home.showsAt(whole) }
+        home.waitFor("the dash on home, not over it") { home.dashOnHomeAt(whole) && !home.showsAt(whole) }
         assertEquals(Place.Start(Section.SHORTCUTS), HomeDash.place)
         press(KEYCODE_HOME)
         press(KEYCODE_BACK)
@@ -118,6 +118,15 @@ class DashTest {
     }
 
     @Test
+    fun appsDrawNoScrimUnderTheNavbar() {
+        assumeTrue("The flag is Android 16's", Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA)
+        openFirstFavourite()
+        val navbar = HomeBars.current!!.panels.first().flat!!
+        val sources = home.sh("dumpsys window").lines().filter { "type=navigationBars" in it && "frame=${navbar.toShortString()}" in it }
+        assertTrue("$navbar: $sources", sources.isNotEmpty() && sources.all { "SUPPRESS_SCRIM" in it })
+    }
+
+    @Test
     fun homeThenSelectSwapsWithThePreviousApp() {
         val other = home.otherApp()
         openFirstFavourite()
@@ -138,6 +147,31 @@ class DashTest {
         openFirstFavourite()
         for (app in Dash.seen.recent) home.sh("am force-stop $app")
         home.waitFor("the dash") { HomeDash.isOpen }
+    }
+
+    @Test
+    fun anAppClosingLeavesTheDashAndNotTheAppBefore() {
+        val other = home.otherApp()
+        openFirstFavourite()
+        for ((under, over) in listOf(APP to other, other to APP)) {
+            DeviceDisplay.switchTo(home.context, under)
+            awaitApp(under)
+            DeviceDisplay.switchTo(home.context, over)
+            awaitApp(over)
+            home.sh("am force-stop $over")
+            home.waitFor("the dash with $under left under it", 5_000) { home.dashOnHomeAt(whole) && Dash.seen.recent.first() == under }
+            // It can be opened again at once.
+            DeviceDisplay.switchTo(home.context, over)
+            home.waitFor("$over again", 4_000) { Dash.front == over }
+        }
+    }
+
+    @Test
+    fun aButtonOnHomeWorksTheDashThoughAnAppIsOnItsWay() {
+        HomeDash.close()
+        press(KEYCODE_DPAD_DOWN)
+        // Well before it returns by itself.
+        home.waitFor("the dash", 2_000) { HomeDash.isOpen }
     }
 
     @Test
@@ -182,6 +216,22 @@ class DashTest {
     }
 
     @Test
+    fun aModeIsNewUntilThreeThingsAreChosenInIt() {
+        val prefs = Profiles.global(home.context)
+        prefs.edit().apply { prefs.all.keys.filter { it.startsWith("switchgear_uses:") }.forEach(::remove) }.commit()
+        Dash.readControls(home.context)
+        openFirstFavourite()
+        home.waitFor("how to open the dash", 5_000) { HomeDash.mode != null }
+        repeat(2) {
+            assertEquals(true, HomeDash.pad?.isNew)
+            press(KEYCODE_HOME)
+            home.select(HomeDash.apps.first { Taskbar.appOf(it.entry) == APP }.entry)
+            awaitApp(APP)
+        }
+        home.waitFor("the mode not to be new", 5_000) { HomeDash.pad?.isNew == false }
+    }
+
+    @Test
     fun choosingAModeReturnsToTheApp() {
         openFirstFavourite()
         assertEquals("D-pad", HomeDash.pad?.current?.name)
@@ -201,40 +251,84 @@ class DashTest {
         assertEquals("it didn't start on the mode in use", "D-pad", HomeDash.pad?.current?.name)
     }
 
+    @Test
+    fun inNavigationItOpensOnTheMenuBar() {
+        val context = home.context
+        val navigation = Mappings.active(context).modes.first { it.name == "Navigation" }.id
+        fun awaitMenu(section: Section) = awaitPlace("$section in the menu bar") { it == Place.OnMenu(section) }
+        try {
+            Modes.choose(context, null, navigation)
+            awaitMenu(Section.SHORTCUTS)
+            Modes.choose(context, APP, navigation)
+            DeviceDisplay.switchTo(context, APP)
+            awaitApp(APP)
+            press(KEYCODE_HOME)
+            awaitMenu(Section.SHORTCUTS)
+            press(KEYCODE_DPAD_DOWN)
+            awaitMenu(Section.ALL_APPS)
+            press(KEYCODE_DPAD_RIGHT)
+            awaitPlace("the apps") { it == Place.Start(Section.ALL_APPS) }
+            press(KEYCODE_DPAD_LEFT)
+            awaitMenu(Section.ALL_APPS)
+            press(KEYCODE_DPAD_LEFT)
+            awaitApp(APP)
+            press(KEYCODE_HOME)
+            awaitMenu(Section.SHORTCUTS)
+            press(KEYCODE_DPAD_RIGHT)
+            awaitPlace("the shortcuts") { it == Place.Start(Section.SHORTCUTS) }
+            press(KEYCODE_HOME)
+            awaitApp(APP)
+            home.sh("am force-stop $APP")
+            home.waitFor("the dash on home") { home.dashOnHomeAt(whole) }
+            awaitMenu(Section.SHORTCUTS)
+        } finally {
+            for (app in listOf(null, APP)) Modes.choose(context, app, Mapping.DPAD.id)
+        }
+    }
+
     /** From the first menu. */
     private fun openSetting(setting: QuickSetting) {
         press(KEYCODE_DPAD_LEFT)
         awaitPlace("settings") { it == Place.Start(Section.SETTINGS) }
-        repeat(setting.ordinal) { press(KEYCODE_DPAD_DOWN) }
-        press(KEYCODE_DPAD_CENTER)
+        home.select(setting.name)
         awaitPlace("$setting's layer") { it == Place.Within(Section.SETTINGS, setting.name) }
     }
 
     private fun night() = home.sh("cmd uimode night").substringAfter("Night mode: ").trim()
 
-    /** The device its settings are for. */
-    private fun knowDevice() {
-        val prefs = Profiles.global(home.context)
-        if (DevicePrefs.current(home.context) == null) prefs.edit().putString("last_unit", "AA:BB:CC:00:00:02").commit()
-    }
-
     @Test
-    fun aThemeIsThePhonesUntilGivenBack() {
-        knowDevice()
-        home.sh("cmd uimode night custom_schedule")
+    fun eachThemeIsThePhonesUntilTheSessionEnds() {
+        val phones = "custom_schedule"
+        val profile = Profiles.default(home.context).id
+        home.sh("cmd uimode night $phones")
         try {
-            openSetting(QuickSetting.THEME)
-            // System is in use.
-            press(KEYCODE_DPAD_UP)
-            press(KEYCODE_DPAD_CENTER)
-            home.waitFor("the dark theme") { night() == "yes" && HomeDash.settings?.theme == Theme.DARK }
-            assertTrue(HomeDash.isOpen)
-            home.reconnect()
-            assertEquals("yes", night())
-            PhoneTheme.giveBack(home.context)
-            assertEquals("custom_schedule", night())
+            home.inSession(home.knownDevice(), after = {
+                home.waitFor("the phone's theme back") { night() == phones }
+                assertEquals("the profile's was forgotten", Theme.DARK, PhoneTheme.chosen(home.context, profile))
+            }) {
+                // As the phone's settings do.
+                for ((theme, night) in listOf(Theme.DARK to "yes", Theme.SYSTEM to phones)) {
+                    PhoneTheme.choose(home.context, profile, theme)
+                    home.waitFor("$theme from the phone's settings") { night() == night && HomeDash.settings?.theme == theme }
+                }
+                openSetting(QuickSetting.THEME)
+                fun choose(theme: Theme, night: String, vararg keys: Int) {
+                    keys.forEach(::press)
+                    press(KEYCODE_DPAD_CENTER)
+                    home.waitFor("$theme") { night() == night && HomeDash.settings?.theme == theme }
+                    awaitPlace("the theme's row") { (it as? Place.OnItem)?.key == QuickSetting.THEME.name }
+                    press(KEYCODE_DPAD_CENTER)
+                }
+                // Each time from the one in use, System at first.
+                choose(Theme.LIGHT, "no", KEYCODE_DPAD_DOWN)
+                choose(Theme.DARK, "yes", KEYCODE_DPAD_DOWN)
+                choose(Theme.SYSTEM, phones, KEYCODE_DPAD_DOWN)
+                choose(Theme.DARK, "yes", KEYCODE_DPAD_UP)
+            }
+            home.waitFor("the profile's theme in the next session") { night() == "yes" }
         } finally {
-            PhoneTheme.choose(home.context, Theme.SYSTEM)
+            PhoneTheme.choose(home.context, profile, Theme.SYSTEM)
+            PhoneTheme.giveBack(home.context)
             home.sh("cmd uimode night no")
         }
     }
@@ -258,22 +352,35 @@ class DashTest {
 
     @Test
     fun scaleStepsAndTheDashStaysWhereItIsAsTheDisplayReopens() {
-        knowDevice()
-        val address = DevicePrefs.current(home.context)!!
+        val address = home.knownDevice()
         try {
-            openSetting(QuickSetting.SCALE)
-            val before = HomeDash.settings?.scale?.label
-            press(KEYCODE_DPAD_UP)
-            home.waitFor("a larger scale") { HomeDash.settings?.scale?.label != before }
-            val place = HomeDash.place
-            Dash.staysOpen()
-            home.reconnect()
-            assertEquals(place, HomeDash.place)
-            home.reconnect()
+            home.inSession(address) {
+                home.waitFor("the display") { density() == HomeDisplay.DENSITY }
+                openSetting(QuickSetting.SCALE)
+                val place = HomeDash.place
+                press(KEYCODE_DPAD_UP)
+                Thread.sleep(DeviceScale.LIVE_SETTLE_MS / 2)
+                press(KEYCODE_DPAD_UP)
+                val pressed = SystemClock.uptimeMillis()
+                home.waitFor("both steps", 5_000) { ScreenStream.scale(home.context, address) == 150 }
+                val seen = mutableSetOf<Int?>()
+                val larger = HomeDisplay.DENSITY * 3 / 2
+                home.waitFor("the display at its new scale") { density().also(seen::add) == larger }
+                assertTrue("it didn't wait for more", SystemClock.uptimeMillis() - pressed >= DeviceScale.LIVE_SETTLE_MS)
+                assertTrue("each step changed it: $seen", seen.filterNotNull().all { it == HomeDisplay.DENSITY || it == larger })
+                home.waitFor("the dash") { HomeDash.hosted && home.dashOnHomeAt(whole) }
+                assertEquals(place, HomeDash.place)
+            }
             assertEquals("it came back twice", Place.Start(Section.SHORTCUTS), HomeDash.place)
         } finally {
             DevicePrefs.put(home.context, address, ScreenStream.KEY_SCALE, null)
         }
+    }
+
+    /** The device's display's, by home on it; null between two. */
+    private fun density(): Int? {
+        val display = Shell.displayId ?: return null
+        return home.sh("am stack list").substringAfter("displayId=$display ", "").let { DPI.find(it)?.groupValues?.get(1)?.toInt() }
     }
 
     @Test
@@ -370,5 +477,6 @@ class DashTest {
 
     private companion object {
         const val SETTLE_MS = 1_500L
+        val DPI = Regex(" ([0-9]+)dpi ")
     }
 }

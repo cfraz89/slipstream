@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Under a bar's thickness, so the app's shapes show. -->
-    <dimen name="blur_radius">6dp</dimen>
+    <dimen name="blur_radius">8dp</dimen>
     <dimen name="status_detail_size">15sp</dimen>
 </resources>

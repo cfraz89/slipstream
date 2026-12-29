@@ -92,6 +92,8 @@ interface WindowContainerTransaction {
 
     companion object {
         private const val NAME = "android.window.WindowContainerTransaction"
+        /** InsetsSource's: apps draw none behind the navigation bar. */
+        private const val FLAG_SUPPRESS_SCRIM = 1
 
         fun new(): WindowContainerTransaction = Hidden.new(NAME)
 
@@ -102,7 +104,7 @@ interface WindowContainerTransaction {
         /** [type] is a WindowInsets.Type; [frame] is in display coordinates, and counts only from an edge. */
         fun WindowContainerTransaction.addInsets(receiver: Any, owner: IBinder, type: Int, frame: Rect) {
             when (addsWith) {
-                7 -> addInsetsSource(receiver, owner, 0, type, frame, null, 0)
+                7 -> addInsetsSource(receiver, owner, 0, type, frame, null, FLAG_SUPPRESS_SCRIM)
                 6 -> addInsetsSource(receiver, owner, 0, type, frame, null)
                 else -> addInsetsSource(receiver, owner, 0, type, frame)
             }

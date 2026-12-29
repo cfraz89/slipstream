@@ -432,7 +432,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     /** Packages whose windows hide the system bars. */
     @Volatile private var immersive: Set<String> = emptySet()
     private var immersiveAt = 0L
-    /** When each app was last launched here. */
+    /** When each app still to come up was last launched here. */
     private val launched = ConcurrentHashMap<String, Long>()
     /** Each task's frames, as last set. On [repeater]. */
     private val insets = HashMap<Int, Map<Int, Rect>>()
@@ -673,6 +673,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         val bars = bars
         if (bars != null) insetTasks(atm, bars, tasks)
         val seen = Seen.of(tasks, immersive)
+        launched.keys -= seen.recent.toSet()
         nextLook?.cancel(false)
         // Nothing announces an app hiding the system bars.
         nextLook = if (bars?.yields == true && seen.covered) {
@@ -695,13 +696,19 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     }
 
     /** Whether [task] came to the top. */
-    private fun raise(task: RootTaskInfo): Boolean = try {
+    private fun raise(vararg tasks: RootTaskInfo): Boolean = try {
         ActivityTaskManager.getService().getWindowOrganizerController()
-            .applyTransaction(WindowContainerTransaction.new().apply { reorder(task.token, true) })
+            .applyTransaction(WindowContainerTransaction.new().apply { for (task in tasks) reorder(task.token, true) })
         true
     } catch (e: RuntimeException) {
-        Log.w(TAG, "Couldn't raise ${task.baseActivity}", e)
+        Log.w(TAG, "Couldn't raise ${tasks.map { it.baseActivity }}", e)
         false
+    }
+
+    /** [app] to the top with home next, for the dash to be there as it closes. */
+    private fun raiseOverHome(app: RootTaskInfo): Boolean {
+        val home = displayId?.let { id -> task(id) { it.baseActivity?.flattenToString() == bars?.home } }
+        return raise(*listOfNotNull(home, app).toTypedArray())
     }
 
     /** Raises the app's task here if it has one. */
@@ -715,7 +722,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         val now = SystemClock.uptimeMillis()
         when (Opening.of(task != null, launched[app], now, REOPEN_MS)) {
             Opening.STARTING -> return
-            Opening.RAISE -> if (task != null && raise(task)) return
+            Opening.RAISE -> if (task != null && raiseOverHome(task)) return
             Opening.LAUNCH -> {}
         }
         launched[app] = now
@@ -724,6 +731,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             "am", "start", "--display", id.toString(), "--windowingMode", "1", "-f", "0x10200000",
             "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", target,
         )
+        task(id) { true }?.takeIf { it.baseActivity?.packageName == app }?.let(::raiseOverHome)
     }
 
     /** Drops [address]'s link and reconnects it, which restarts the device's iAP offers. Blocks. */

@@ -3,6 +3,7 @@ package io.github.cfraz89.slipstream
 import io.github.cfraz89.slipstream.launcher.Note
 import io.github.cfraz89.slipstream.launcher.NoteLine
 import io.github.cfraz89.slipstream.launcher.NotificationGroup
+import io.github.cfraz89.slipstream.launcher.Posted
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -16,6 +17,16 @@ class NotificationGroupTest {
         assertEquals("App", group.title)
         assertEquals(listOf(NoteLine("Title a", "one"), NoteLine("Title b", "two")), group.lines)
         assertEquals("b", group.latest.key)
+    }
+
+    @Test
+    fun aSummaryGoesWithTheLastOfItsGroup() {
+        val posted = listOf(
+            Posted("mail", "mail", summary = true), Posted("a", "mail", summary = false), Posted("b", "mail", summary = false),
+            Posted("chat", "chat", summary = true),
+        )
+        assertEquals(setOf("a"), Posted.leaving(setOf("a"), posted))
+        assertEquals(setOf("a", "b", "mail"), Posted.leaving(setOf("a", "b"), posted))
     }
 
     @Test

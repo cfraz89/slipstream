@@ -2,7 +2,6 @@ package io.github.cfraz89.slipstream.launcher
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,7 +50,6 @@ import io.github.cfraz89.slipstream.DrawableImage
 import io.github.cfraz89.slipstream.KeyPicture
 import io.github.cfraz89.slipstream.PadCallouts
 import io.github.cfraz89.slipstream.PadColors
-import io.github.cfraz89.slipstream.PadPicture
 import io.github.cfraz89.slipstream.ui.R as UiR
 import kotlinx.coroutines.delay
 
@@ -60,11 +58,6 @@ internal const val ROW_PADDING = 0.2f
 internal const val ROW_ICON = 0.6f
 /** A notification's picture. */
 private const val PICTURE = 0.75f
-private const val SETTING_ICON = 0.42f
-/** A tick, arrow or sign. */
-private const val SETTING_MARK = 0.36f
-/** A setting's title's room, of its value's. */
-private const val TITLE_SHARE = 1.35f
 
 internal val ITEM_CORNER = 20.dp
 /** Between segments, as Material's lists have. */
@@ -82,10 +75,10 @@ private const val DAY_MS = 24 * HOUR_MS
 
 /** Above an item, for one that isn't first. */
 internal fun ItemLook.gap(row: Dp) = when (this) {
-    is ItemLook.GroupAction, is ItemLook.Choice -> SEGMENT_GAP
+    is ItemLook.GroupAction -> SEGMENT_GAP
     ItemLook.ClearAll -> 16.dp
-    is ItemLook.App, is ItemLook.Group, is ItemLook.Media, is ItemLook.Mode, is ItemLook.Setting, is ItemLook.Scale,
-    is ItemLook.Step, is ItemLook.PageTitle -> row / 10
+    is ItemLook.App, is ItemLook.Group, is ItemLook.Media, is ItemLook.Mode, is ItemLook.Setting, is ItemLook.ThemeChoice,
+    is ItemLook.Choice, ItemLook.Scale, is ItemLook.Step, is ItemLook.PageTitle -> row / 10
 }
 
 /** The highlight, for whatever it's on. */
@@ -113,16 +106,13 @@ internal fun ItemView(item: DashItem, on: Boolean, row: Dp, entry: Entry, flies:
     when (val look = item.look) {
         is ItemLook.App -> AppRow(look, on, row, modifier.enters(entry), flies, onClick)
         is ItemLook.Group -> GroupCard(look, on, row, modifier.enters(entry), onClick)
-        is ItemLook.GroupAction -> Segment(
-            stringResource(look.title, look.app), look.last, on, row, row * (ROW_PADDING * 2 + PICTURE), modifier.enters(entry), onClick,
-        )
+        is ItemLook.GroupAction -> GroupAction(look, on, row, modifier.enters(entry), onClick)
         ItemLook.ClearAll -> ClearAll(on, modifier.graphicsLayer { alpha = entry.alpha }, onClick)
         is ItemLook.Mode -> ModeCard(look, on, modifier.enters(entry), onClick)
         is ItemLook.Setting -> SettingRow(look, on, row, modifier.enters(entry), onClick)
-        is ItemLook.Scale -> ScaleRow(look, item.inside, on, row, modifier.enters(entry), onClick, onTouch)
-        is ItemLook.Choice -> Segment(
-            stringResource(look.title), look.last, on, row, row * (ROW_PADDING * 2 + SETTING_ICON), modifier.enters(entry), onClick, look.current,
-        )
+        ItemLook.Scale -> ScaleCard(item.inside, row, modifier.graphicsLayer { alpha = entry.alpha }, onTouch)
+        is ItemLook.ThemeChoice -> ThemeCard(look, on, row, modifier.enters(entry), onClick)
+        is ItemLook.Choice -> ChoiceRow(look, on, row, modifier.enters(entry), onClick)
         is ItemLook.PageTitle -> PageTitle(look, row, modifier.graphicsLayer { alpha = entry.alpha }, onClick)
         is ItemLook.Media, is ItemLook.Step -> {}
     }
@@ -245,119 +235,21 @@ private fun age(time: Long): String {
     }
 }
 
-/** Under the item it's of, its [title] [indent]ed to that item's; ticked while [current]. */
+/** Under its group, its title in line with the group's. */
 @Composable
-private fun Segment(
-    title: String, last: Boolean, on: Boolean, row: Dp, indent: Dp, modifier: Modifier, onClick: () -> Unit, current: Boolean = false,
-) {
+private fun GroupAction(action: ItemLook.GroupAction, on: Boolean, row: Dp, modifier: Modifier, onClick: () -> Unit) {
     val look = highlight(on)
-    val bottom = if (last) ITEM_CORNER else SEGMENT_CORNER
+    val bottom = if (action.last) ITEM_CORNER else SEGMENT_CORNER
     val shape = RoundedCornerShape(SEGMENT_CORNER, SEGMENT_CORNER, bottom, bottom)
-    Row(
+    Box(
         modifier.fillMaxWidth().height(row * 0.85f).tappable(shape, onClick = onClick).background(look.fill)
-            .padding(start = indent, end = row * ROW_PADDING),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(start = row * (ROW_PADDING * 2 + PICTURE), end = row * ROW_PADDING),
+        contentAlignment = Alignment.CenterStart,
     ) {
         Text(
-            title, Modifier.weight(1f), style = flatText((row.value * 0.29f).sp, FontWeight.SemiBold, look.content),
+            stringResource(action.title, action.app), style = flatText((row.value * 0.29f).sp, FontWeight.SemiBold, look.content),
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        if (current) Icon(
-            painterResource(UiR.drawable.ic_sl_tick), stringResource(R.string.mode_in_use), Modifier.size(row * SETTING_MARK),
-            tint = if (on) look.content else Palette.accent,
-        )
-    }
-}
-
-/** With its value, and an arrow the way its layer opens. */
-@Composable
-private fun SettingRow(look: ItemLook.Setting, on: Boolean, row: Dp, modifier: Modifier, onClick: () -> Unit) {
-    val setting = look.setting
-    val value = when (setting) {
-        QuickSetting.MAPPING -> HomeDash.pad?.current?.name
-        QuickSetting.THEME -> HomeDash.settings?.let { stringResource(it.theme.title) }
-        QuickSetting.SCALE, QuickSetting.DISCONNECT -> null
-    }
-    val open = look.open && !setting.page
-    val end by animateDpAsState(if (open) SEGMENT_CORNER else ITEM_CORNER, dashMotion.fastSpatialSpec(), label = "corner")
-    val turn by animateFloatAsState(if (open) 180f else 0f, dashMotion.fastSpatialSpec(), label = "arrow")
-    val bottom = end.coerceAtLeast(0.dp)
-    val colors = highlight(on)
-    SettingFrame(setting, colors, row, modifier.tappable(RoundedCornerShape(ITEM_CORNER, ITEM_CORNER, bottom, bottom), onClick = onClick)) {
-        if (value != null) Text(
-            value, Modifier.padding(start = 8.dp, end = 4.dp).weight(1f), textAlign = TextAlign.End,
-            style = flatText((row.value * 0.28f).sp, color = colors.content.copy(alpha = 0.85f)), maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-        Icon(
-            painterResource(if (setting.page) UiR.drawable.ic_sl_chevron else UiR.drawable.ic_sl_expand), null,
-            Modifier.size(row * SETTING_MARK).graphicsLayer { rotationZ = turn }, tint = colors.content.copy(alpha = 0.85f),
-        )
-    }
-}
-
-/** [steps]: larger, then smaller. Its buttons are lit while the device's change it. */
-@Composable
-private fun ScaleRow(
-    look: ItemLook.Scale, steps: List<DashItem>, on: Boolean, row: Dp, modifier: Modifier, onClick: () -> Unit, onTouch: (DashItem) -> Unit,
-) {
-    val colors = highlight(on)
-    val scale = look.scale
-    SettingFrame(QuickSetting.SCALE, colors, row, modifier.tappable(RoundedCornerShape(ITEM_CORNER), onClick = onClick)) {
-        for (step in steps.reversed()) {
-            val larger = (step.look as ItemLook.Step).larger
-            if (larger) Text(
-                "${scale.label}×", Modifier.widthIn(min = row * 0.95f),
-                style = flatText((row.value * 0.3f).sp, FontWeight.Bold, colors.content), textAlign = TextAlign.Center, maxLines = 1,
-            )
-            val can = if (larger) scale.canGrow else scale.canShrink
-            val fill by animateColorAsState(
-                colors.content.copy(alpha = if (look.open && on) 1f else 0.14f), dashMotion.fastEffectsSpec(), label = "step",
-            )
-            val tint = if (look.open && on) colors.fill else colors.content
-            Box(
-                Modifier.size((row * 0.7f).coerceAtLeast(48.dp)).graphicsLayer { alpha = if (can) 1f else 0.38f }
-                    .tappable(CircleShape) { onTouch(step) }.background(fill),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(if (larger) UiR.drawable.ic_sl_add else UiR.drawable.ic_sl_remove),
-                    stringResource(if (larger) R.string.scale_larger else R.string.scale_smaller), Modifier.size(row * SETTING_MARK), tint = tint,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingFrame(setting: QuickSetting, colors: Highlight, row: Dp, modifier: Modifier, end: @Composable RowScope.() -> Unit) {
-    Row(
-        modifier.fillMaxWidth().height(row).background(colors.fill).padding(horizontal = row * ROW_PADDING),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val pad = HomeDash.pad.takeIf { setting == QuickSetting.MAPPING }
-        if (pad != null) {
-            val shown = padColors(colors.content.copy(alpha = 0.35f)).copy(middle = Color.Transparent, lit = colors.content)
-            PadPicture(pad.illustration, pad.current.labels.keys, pad.current.moves, shown, Modifier.size(row * SETTING_ICON), marked = false)
-        } else {
-            Icon(painterResource(setting.icon), null, Modifier.size(row * SETTING_ICON), tint = colors.content)
-        }
-        Spacer(Modifier.width(row * ROW_PADDING))
-        Text(
-            stringResource(setting.title), Modifier.weight(TITLE_SHARE),
-            style = flatText((row.value * 0.33f).sp, FontWeight.SemiBold, colors.content), maxLines = 2, overflow = TextOverflow.Ellipsis,
-        )
-        end()
-    }
-}
-
-@Composable
-private fun PageTitle(look: ItemLook.PageTitle, row: Dp, modifier: Modifier, onClick: () -> Unit) {
-    Row(
-        modifier.height((row * 0.75f).coerceAtLeast(48.dp)).tappable(CircleShape, onClick = onClick).padding(start = 8.dp, end = 20.dp),
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(UiR.drawable.ic_sl_arrow_back), stringResource(R.string.back), Modifier.size(row * SETTING_MARK), tint = Palette.text)
-        Text(stringResource(look.setting.title), style = flatText((row.value * 0.33f).sp, FontWeight.SemiBold), maxLines = 1)
     }
 }
 
@@ -422,7 +314,7 @@ private fun ModeCard(look: ItemLook.Mode, on: Boolean, modifier: Modifier, onCli
 }
 
 @Composable
-internal fun Beside(button: DashButton, key: PadColors, style: TextStyle) {
+private fun Beside(button: DashButton, key: PadColors, style: TextStyle) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         KeyPicture(button.mark, false, key, Modifier.size(36.dp, 26.dp).semantics { contentDescription = button.title })
         Text(button.label.line, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)

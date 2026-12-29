@@ -35,8 +35,8 @@ import kotlin.math.roundToInt
 object Navbar {
     private const val TAG = "SlipstreamBar"
     const val KEYCODE_BACK = 4
-    /** In the display's dp, so it scales with what it sits under; with [PADDING_DP], a 3-button nav bar's 48dp. */
-    private const val HEIGHT_DP = 44
+    /** In the display's dp, so it scales with what it sits under; with [PADDING_DP], 52dp for gloves. */
+    private const val HEIGHT_DP = 48
     private const val PADDING_DP = 2
     /** Percent. */
     const val KEY_SIZE = "system_bar_size"

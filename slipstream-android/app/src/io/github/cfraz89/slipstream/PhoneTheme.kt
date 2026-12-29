@@ -19,21 +19,20 @@ data class BorrowedNight(val before: String, val set: String) {
     }
 }
 
-/** The device's [Theme], which is the phone's for the session: Android has no theme per display. */
+/** A profile's [Theme], which is the phone's for the session: Android has no theme per display. */
 object PhoneTheme {
     private const val KEY = "theme"
     private const val KEY_BEFORE = "night_before"
     private const val KEY_SET = "night_set"
 
-    fun chosen(context: Context): Theme {
-        val stored = DevicePrefs.get(context, DevicePrefs.current(context), KEY, "")
+    fun chosen(context: Context, profile: String): Theme {
+        val stored = Profiles.prefsOf(context, profile).getString(KEY, null)
         return Theme.entries.firstOrNull { it.name == stored } ?: Theme.SYSTEM
     }
 
-    fun choose(context: Context, theme: Theme) {
-        val address = DevicePrefs.current(context) ?: return
-        DevicePrefs.put(context, address, KEY, theme.name.takeIf { theme != Theme.SYSTEM })
-    }
+    /** A session with [profile] shows it. */
+    fun choose(context: Context, profile: String, theme: Theme) =
+        Profiles.prefsOf(context, profile).edit().putString(KEY, theme.name.takeIf { theme != Theme.SYSTEM }).apply()
 
     /** Blocks. */
     @Synchronized

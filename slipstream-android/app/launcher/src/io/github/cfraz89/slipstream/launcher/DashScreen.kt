@@ -8,20 +8,26 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import io.github.cfraz89.slipstream.shared
+import io.github.cfraz89.slipstream.ui.R as UiR
 
 /**
  * The dash as it is on one screen: where it's at, and acting on its keys and touches from any thread. What it lists is
- * [HomeDash]'s. [keyed]: the device's buttons work it, so it shows what's highlighted and what they do.
+ * [HomeDash]'s. [keyed]: the device's buttons work it, so it shows what's highlighted.
  */
 sealed class DashScreen(start: DashState, val keyed: Boolean) {
     private val main = Handler(Looper.getMainLooper())
 
     var state by shared { mutableStateOf(start) }
     val isOpen get() = state is DashState.Open
-    val place get() = (state as? DashState.Open)?.place
+    val place get() = (state as? DashState.Open)?.let { it.place ?: start }
 
     /** Something is behind it, so it can close. */
     abstract val covered: Boolean
+
+    /** As [DashNavigation.start] has it. */
+    protected abstract val layered: Boolean
+
+    internal val start get() = DashNavigation.start(layered)
 
     /** While it's up to be shown. */
     internal var nowPlaying by shared { mutableStateOf<NowPlaying?>(null) }
@@ -53,25 +59,24 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
 
     @Synchronized
     fun press(key: DashKey) {
-        val open = state as? DashState.Open ?: return
-        val out = DashNavigation.press(open, key, keys(), covered, SystemClock.uptimeMillis())
+        val out = DashNavigation.press(place ?: return, key, keys(), covered, SystemClock.uptimeMillis())
         show(out.state)
         val (section, name) = out.choice ?: return
-        if (section == Section.MEDIA) worked = Worked(name)
+        if (section == Section.MEDIA) worked = Worked(name) else main.post { HomeDash.chosen() }
         items(section).flatMap { it.inside + it }.firstOrNull { it.key.name == name }?.let { main.post(it.run) }
     }
 
     /** The phone's or the navbar's back: out of a layer, else closed. */
     fun back() = press(if (place is Place.Within) DashKey.OUT else DashKey.CLOSE)
 
-    internal fun touch(section: Section) = show(DashState.Open(Place.Start(section)))
+    @Synchronized
+    internal fun touch(section: Section) =show(DashState.Open(Place.Start(section)))
 
     @Synchronized
     internal fun touch(section: Section, item: DashItem) {
-        val open = (state as? DashState.Open)?.takeIf { it.place.section == section } ?: DashState.Open(Place.Start(section))
-        val within = (open.place as? Place.Within)?.item
-        if (item.look is ItemLook.PageTitle || within == item.key.name) return press(DashKey.OUT)
-        show(DashNavigation.choose(open, item.key.name, keys(), SystemClock.uptimeMillis()).state)
+        if (item.look is ItemLook.PageTitle) return press(DashKey.OUT)
+        val from = place?.takeIf { it.section == section } ?: Place.Start(section)
+        show(DashNavigation.choose(from,item.key.name, keys(), SystemClock.uptimeMillis()).state)
         item.run()
     }
 
@@ -80,24 +85,20 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
         listOfNotNull(HomeDash.previous?.let { Section.SHORTCUTS to it }).toMap(),
     )
 
-    /** What shows at [place]: its section's items with those of the layer it's in, or a page of only those. */
+    /** What shows at [place]: its section's items, or the page of the one it's in. */
     internal fun shown(place: Place): List<DashItem> {
-        val within = (place as? Place.Within)?.item
-        return items(place.section, within).flatMap { item ->
-            val setting = (item.look as? ItemLook.Setting)?.setting
-            when {
-                item.key.name != within || item.look is ItemLook.Scale -> listOf(item)
-                setting?.page == true -> return listOf(DashItem(ItemKey(":title"), ItemLook.PageTitle(setting))) + item.inside
-                else -> listOf(item) + item.inside
-            }
-        }
+        val items = items(place.section)
+        val within = items.firstOrNull { it.key.name == (place as? Place.Within)?.item }
+        val setting = (within?.look as? ItemLook.Setting)?.setting ?: return items
+        val page = if (within.key.inside is Inside.Steps) listOf(within.copy(look = ItemLook.Scale, heading = null)) else within.inside
+        return listOf(DashItem(ItemKey(":title"), ItemLook.PageTitle(setting))) + page
     }
 
-    /** [within]: the item whose layer is open. */
-    private fun items(section: Section, within: String? = null): List<DashItem> = when (section) {
+    private fun items(section: Section): List<DashItem> = when (section) {
         Section.SHORTCUTS -> HomeDash.apps.map { app ->
             DashItem(ItemKey(app.entry), ItemLook.App(app.label, app.icon, app.current)) {
-                if (app.current) HomeDash.close() else HomeDash.launch(app.entry)
+                // Choosing it has closed this dash, but not the device's from the phone's.
+                if (!app.current) HomeDash.launch(app.entry) else if (this != HomeDash) HomeDash.close()
             }
         }
         Section.ALL_APPS -> HomeDash.allApps.getOrNull().orEmpty().map { app ->
@@ -106,7 +107,7 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
         }
         Section.NOTIFICATIONS -> notifications()
         Section.MEDIA -> media()
-        Section.SETTINGS -> settings(within)
+        Section.SETTINGS -> settings()
     }
 
     private fun media(): List<DashItem> {
@@ -118,36 +119,37 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
         )
     }
 
-    private fun settings(within: String?): List<DashItem> {
+    private fun settings(): List<DashItem> {
         fun choices(setting: QuickSetting, starts: String, inside: List<DashItem>) = DashItem(
-            ItemKey(setting.name, inside = Inside.Choices(inside.map { it.key }, starts)),
-            ItemLook.Setting(setting, within == setting.name), inside,
+            ItemKey(setting.name, inside = Inside.Choices(inside.map { it.key }, starts)), ItemLook.Setting(setting), inside,
         )
         val mapping = HomeDash.pad?.let { pad ->
             choices(QuickSetting.MAPPING, pad.current.id, pad.modes.map { mode ->
                 DashItem(ItemKey(mode.id, closes = covered), ItemLook.Mode(mode, mode == pad.current)) { HomeDash.changeMode(mode.id) }
             })
         }
-        val display = HomeDash.settings?.let { (theme, scale) ->
-            val themes = Theme.entries.map {
-                DashItem(ItemKey(it.name, closes = false), ItemLook.Choice(it.title, it == theme, it == Theme.entries.last())) { HomeDash.changeTheme(it) }
-            }
+        val settings = HomeDash.settings
+        val theme = settings?.let { (current) ->
+            choices(QuickSetting.THEME, current.name, Theme.entries.map {
+                DashItem(ItemKey(it.name, closes = false), ItemLook.ThemeChoice(it, it == current)) { HomeDash.changeTheme(it) }
+            })
+        }
+        val scale = settings?.let {
             fun step(larger: Boolean) = DashItem(ItemKey(if (larger) ":larger" else ":smaller", closes = false), ItemLook.Step(larger)) {
-                HomeDash.stepScale(if (larger) 1 else -1)
+                HomeDash.changeScale { it.stepped(if (larger) 1 else -1) }
             }
             val (larger, smaller) = step(true) to step(false)
-            listOf(
-                choices(QuickSetting.THEME, theme.name, themes),
-                DashItem(
-                    ItemKey(QuickSetting.SCALE.name, inside = Inside.Steps(larger.key, smaller.key)),
-                    ItemLook.Scale(scale, within == QuickSetting.SCALE.name), listOf(larger, smaller),
-                ),
+            DashItem(
+                ItemKey(QuickSetting.SCALE.name, inside = Inside.Steps(larger.key, smaller.key)),
+                ItemLook.Setting(QuickSetting.SCALE), listOf(larger, smaller),
             )
         }
-        val confirm = DashItem(ItemKey(":confirm"), ItemLook.Choice(R.string.confirm, current = false, last = false)) { HomeDash.disconnect() }
-        val cancel = DashItem(ItemKey(":cancel", closes = false), ItemLook.Choice(R.string.cancel, current = false, last = true))
-        return listOfNotNull(mapping) + display.orEmpty() +
-            choices(QuickSetting.DISCONNECT, confirm.key.name, listOf(confirm, cancel))
+        val confirm = DashItem(ItemKey(":confirm"), ItemLook.Choice(R.string.confirm, UiR.drawable.ic_sl_power)) { HomeDash.disconnect() }
+        val cancel = DashItem(ItemKey(":cancel", closes = false), ItemLook.Choice(R.string.cancel, UiR.drawable.ic_sl_close))
+        fun List<DashItem>.under(title: Int, of: String?) =
+            mapIndexed { i, item -> if (i == 0) item.copy(heading = Heading(title, of)) else item }
+        return listOfNotNull(mapping, scale, choices(QuickSetting.DISCONNECT, confirm.key.name, listOf(confirm, cancel)))
+            .under(R.string.device, settings?.device) + listOfNotNull(theme).under(R.string.profile, settings?.profile)
     }
 
     private fun notifications(): List<DashItem> {
@@ -155,7 +157,7 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
         if (groups.isEmpty()) return emptyList()
         return groups.flatMap(::items) + DashItem(
             ItemKey(":clear", closes = false, then = groups.first().id), ItemLook.ClearAll,
-        ) { groups.forEach(Notifications::dismiss) }
+        ) { Notifications.dismiss(groups) }
     }
 
     /** One that says a single thing opens; others expand first. */
@@ -174,7 +176,7 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
             DashItem(ItemKey("open:${group.id}"), ItemLook.GroupAction(R.string.open_app, group.latest.app, last = false), run = open),
             DashItem(
                 ItemKey("away:${group.id}", closes = false, then = group.id), ItemLook.GroupAction(away, group.latest.app, last = true),
-            ) { if (group.readable) Notifications.markRead(group) else Notifications.dismiss(group) },
+            ) { if (group.readable) Notifications.markRead(group) else Notifications.dismiss(listOf(group)) },
         )
     }
 }
@@ -182,6 +184,7 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
 /** On the phone remote, by touch. What's chosen there opens on the device. */
 object PhoneDash : DashScreen(DashState.Closed(0), keyed = false) {
     override val covered get() = true
+    override val layered get() = false
 }
 
 internal val LocalDash = staticCompositionLocalOf<DashScreen> { HomeDash }

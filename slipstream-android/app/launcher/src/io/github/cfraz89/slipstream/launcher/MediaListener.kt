@@ -34,10 +34,20 @@ class MediaListener : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) = refresh()
 
+    fun dismiss(notes: List<Note>) {
+        val posted = active().map { Posted(it.key, it.group, it.isSummary) }
+        Posted.leaving(notes.map { it.key }.toSet(), posted).forEach(::cancelNotification)
+    }
+
+    private val StatusBarNotification.group get() = "$packageName|$groupKey"
+    private val StatusBarNotification.isSummary get() = notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
+
+    private fun active() = runCatching { activeNotifications }.getOrNull().orEmpty().toList()
+
     private fun refresh() {
-        val active = runCatching { activeNotifications }.getOrNull().orEmpty()
+        val active = active()
             .filter { it.isClearable && !it.isOngoing && it.packageName != packageName }
-            .filter { it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
+            .filter { !it.isSummary }
         val notes = active.mapNotNull(::read)
         pictures = notes.associate { (it.key to it.time) to it.picture }
         Notifications.groups = NotificationGroup.of(notes)
@@ -55,7 +65,7 @@ class MediaListener : NotificationListenerService() {
         val among = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION) || messages.distinctBy { it.senderPerson?.name }.size > 1
         return Note(
             key = sbn.key,
-            group = "${sbn.packageName}|${sbn.groupKey}",
+            group = sbn.group,
             conversation = messages.isNotEmpty(),
             title = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString() ?: title,
             lines = messages.map { NoteLine(it.senderPerson?.name?.toString().takeIf { among }, it.text?.toString().orEmpty()) }
@@ -80,6 +90,18 @@ class MediaListener : NotificationListenerService() {
     }
 
     private fun load(icon: Icon?) = icon?.let { runCatching { it.loadDrawable(this) }.getOrNull() }
+}
+
+/** A notification up on the phone; an app may post a [summary] of a [group]'s others. */
+data class Posted(val key: String, val group: String, val summary: Boolean) {
+    companion object {
+        /** [dismissed], and the summaries that leaves with nothing to sum up. */
+        fun leaving(dismissed: Set<String>, posted: List<Posted>): Set<String> {
+            val (going, staying) = posted.filter { !it.summary }.partition { it.key in dismissed }
+            val emptied = going.map { it.group }.toSet() - staying.map { it.group }.toSet()
+            return dismissed + posted.filter { it.summary && it.group in emptied }.map { it.key }
+        }
+    }
 }
 
 /** Something a notification says, [from] one of several people. */
@@ -133,11 +155,11 @@ object Notifications {
     internal var listener: MediaListener? = null
 
     fun opened(note: Note) {
-        if (note.goesOnceOpened) listener?.cancelNotification(note.key)
+        if (note.goesOnceOpened) listener?.dismiss(listOf(note))
     }
 
-    fun dismiss(group: NotificationGroup) {
-        for (note in group.notes) listener?.cancelNotification(note.key)
+    fun dismiss(groups: List<NotificationGroup>) {
+        listener?.dismiss(groups.flatMap { it.notes })
     }
 
     fun markRead(group: NotificationGroup) {

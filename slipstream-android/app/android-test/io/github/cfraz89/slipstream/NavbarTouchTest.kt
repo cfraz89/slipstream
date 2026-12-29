@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.HEIGHT
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.WIDTH
 import io.github.cfraz89.slipstream.launcher.HomeBars
+import io.github.cfraz89.slipstream.launcher.HomeDash
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -43,6 +44,18 @@ class NavbarTouchTest {
         awaitInsets("insets for the bars", "0,${status.flat!!.bottom},0,${HEIGHT - panel.flat!!.top}")
         home.waitFor("the bars") { showsAt(panel.flat!!) && showsAt(status.flat!!) }
         assertEquals(Rect(0, 0, WIDTH, HEIGHT), home.bounds("$APP_ID.test"))
+    }
+
+    @Test
+    fun aTouchAtTheScreensEdgeReachesTheNavbarsButtons() {
+        start("--ez $KEEP_BARS true")
+        home.waitFor("the bar") { showsAt(panel.flat!!) }
+        // The dash's, after Back.
+        val x = panel.rect.left + panel.rect.height() * 1.8f
+        val touch = DeviceDisplay.touch(0, 0, WIDTH, HEIGHT)
+        touch.touch(Touch.DOWN, 0, x, HEIGHT - 1f)
+        touch.touch(Touch.UP, 0, x, HEIGHT - 1f)
+        home.waitFor("the dash", 5_000) { HomeDash.isOpen }
     }
 
     @After

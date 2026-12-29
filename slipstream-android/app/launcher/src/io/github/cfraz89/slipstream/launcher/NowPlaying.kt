@@ -14,7 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.cfraz89.slipstream.Loadable
 
-/** The playing session, else the latest. Needs [MediaListener] enabled to see other apps' sessions. */
+/** The playing session, else the latest with a track: some apps keep an empty one active. Needs [MediaListener] enabled to see other apps' sessions. */
 class NowPlaying(private val context: Context) {
     /** [app]: the name of what's playing it. */
     data class Track(
@@ -101,7 +101,7 @@ class NowPlaying(private val context: Context) {
     }
 
     private fun follow(active: List<MediaController>) {
-        val next = active.firstOrNull { isPlaying(it) } ?: active.firstOrNull()
+        val next = active.firstOrNull { isPlaying(it) } ?: active.firstOrNull { title(it) != null } ?: active.firstOrNull()
         if (next?.sessionToken != controller?.sessionToken) {
             controller?.unregisterCallback(changes)
             controller = next
@@ -114,10 +114,11 @@ class NowPlaying(private val context: Context) {
         track = Loadable.Loaded(controller?.let(::read))
     }
 
+    private fun title(from: MediaController) = from.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)?.ifBlank { null }
+
     private fun read(from: MediaController): Track? {
-        val metadata = from.metadata
-        val title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
-        if (title.isNullOrBlank()) return null
+        val title = title(from) ?: return null
+        val metadata = from.metadata ?: return null
         val app = appName(from.packageName)
         return Track(
             title = title,

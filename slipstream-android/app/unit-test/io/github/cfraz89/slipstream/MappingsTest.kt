@@ -1,6 +1,8 @@
 package io.github.cfraz89.slipstream
 
 import android.app.Application
+import io.github.cfraz89.slipstream.launcher.Basic
+import io.github.cfraz89.slipstream.launcher.BasicHint
 import io.github.cfraz89.slipstream.launcher.Gesture
 import io.github.cfraz89.slipstream.launcher.HomeDash
 import io.github.cfraz89.slipstream.launcher.PadPress
@@ -40,7 +42,8 @@ class MappingsTest {
         assertEquals(PadPress("Hold middle", PadPlace.MIDDLE, Gesture.HOLD), controls.opener(dpad))
         assertEquals(setOf(PadPlace.UP, PadPlace.DOWN), controls.moves(navigation))
         assertEquals(PadPlace.entries.toSet() - PadPlace.MIDDLE, controls.moves(dpad))
-        assertEquals(PadLabel("Open/cycle dash", listOf("Hold: Hide dash")), controls.labels(navigation)[PadPlace.MIDDLE])
+        assertEquals(listOf(true, false), controls.modes.map(controls::steps))
+        assertEquals(PadLabel("Open/hide dash"), controls.labels(navigation)[PadPlace.MIDDLE])
         assertEquals(PadLabel("Select", listOf("Hold: Open/hide dash")), controls.labels(dpad)[PadPlace.MIDDLE])
         assertEquals(PadLabel("Previous item"), controls.labels(navigation)[PadPlace.UP])
         assertEquals(PadLabel("Up"), controls.labels(dpad)[PadPlace.UP])
@@ -50,13 +53,62 @@ class MappingsTest {
     fun theDashsButtonsFollowTheMode() {
         val controls = Mappings.controls(context, cfmoto("00:00:00:00:01:02"))
         val (navigation, dpad) = controls.modes.map(controls::dash)
-        assertEquals(listOf(Action.UP, Action.SELECT, Action.DOWN, Action.BACK, Action.DASH), controls.does(navigation))
+        assertEquals(listOf(Action.UP, Action.SELECT, Action.DOWN, Action.BACK, Action.CLOSE_DASH), controls.does(navigation))
         assertEquals(listOf(Action.UP, Action.RIGHT, Action.DOWN, Action.LEFT, Action.SELECT), controls.does(dpad))
-        for (mode in listOf(navigation, dpad)) assertEquals(mapOf(Input.VOICE to Action.CLOSE_DASH), mode.longPress)
+        assertEquals(listOf(emptyMap(), mapOf(Input.VOICE to Action.CLOSE_DASH)), listOf(navigation, dpad).map { it.longPress })
     }
 
     @Test
-    fun withoutLeftAndRightWhatOpensItGoesRoundTheMenus() {
+    fun theBasicsAreInTheModesButtons() {
+        val upDown = BasicHint(Basic.MOVE, setOf(PadPlace.UP, PadPlace.DOWN))
+        val pad = Mappings.controls(context, cfmoto("00:00:00:00:01:10"))
+        assertEquals(
+            listOf(upDown, BasicHint(Basic.SELECT, setOf(PadPlace.RIGHT)), BasicHint(Basic.BACK, setOf(PadPlace.LEFT))),
+            pad.basics(pad.modes[0]),
+        )
+        assertEquals(
+            listOf(upDown, BasicHint(Basic.SELECT, setOf(PadPlace.MIDDLE)), BasicHint(Basic.MENUS, setOf(PadPlace.LEFT, PadPlace.RIGHT))),
+            pad.basics(pad.modes[1]),
+        )
+        val address = "00:00:00:00:01:11"
+        Mappings.declared(context, address, intArrayOf(23, 19, 20, 79, 6, 87, 88))
+        val dial = Mappings.controls(context, address)
+        assertEquals(
+            listOf(
+                BasicHint(Basic.MOVE, setOf(PadPlace.LEFT, PadPlace.RIGHT)), BasicHint(Basic.SELECT, setOf(PadPlace.MIDDLE)),
+                BasicHint(Basic.BACK, setOf(PadPlace.MIDDLE), "Twice"),
+            ),
+            dial.basics(dial.modes.single()),
+        )
+        assertEquals(listOf(true, false, true), (pad.modes.map(pad::layered) + dial.modes.map(dial::layered)))
+    }
+
+    @Test
+    fun everyPadIsLayeredInNavigation() {
+        val address = "00:00:00:00:01:12"
+        Mappings.declared(context, address, intArrayOf(19, 20, 21, 22, 23, 4, 3))
+        val controls = Mappings.controls(context, address)
+        assertEquals(listOf("D-pad", "Navigation"), controls.modes.map { it.name })
+        assertEquals(listOf(false, true), controls.modes.map(controls::layered))
+        val dash = controls.dash(controls.modes[1])
+        assertEquals(listOf(Action.UP, Action.SELECT, Action.DOWN, Action.BACK, Action.SELECT), controls.does(dash))
+        assertEquals(Action.CLOSE_DASH, dash.action(Input.HOME))
+        assertEquals(mapOf(Input.SELECT to Action.CLOSE_DASH), dash.longPress)
+    }
+
+    @Test
+    fun withABackButtonADialsHomeOnlyOpensAndCloses() {
+        val address = "00:00:00:00:01:13"
+        Mappings.declared(context, address, intArrayOf(19, 20, 23, 4, 3))
+        val controls = Mappings.controls(context, address)
+        val mode = controls.modes.single()
+        val dash = controls.dash(mode)
+        assertEquals(Action.BACK to Action.CLOSE_DASH, dash.action(Input.BACK) to dash.action(Input.HOME))
+        assertEquals("Back says so itself", listOf(Basic.MOVE, Basic.SELECT), controls.basics(mode).map { it.basic })
+    }
+
+    @Test
+    fun withNoOtherWayBackWhatOpensItGoesBack() {
         val address = "00:00:00:00:01:0A"
         Mappings.declared(context, address, intArrayOf(19, 20, 23, 3))
         val controls = Mappings.controls(context, address)
@@ -64,26 +116,25 @@ class MappingsTest {
         assertEquals(PadPlace.MIDDLE, controls.opener(controls.modes.first())?.place)
         val dash = controls.dash(controls.modes.first())
         assertEquals(Action.SELECT, dash.action(Input.SELECT))
-        assertEquals(Action.DASH, dash.action(Input.HOME))
-        assertEquals(mapOf(Input.SELECT to Action.CLOSE_DASH, Input.HOME to Action.CLOSE_DASH), dash.longPress)
+        assertEquals(Action.BACK, dash.action(Input.HOME))
+        assertEquals(mapOf(Input.SELECT to Action.BACK), dash.longPress)
     }
 
     @Test
-    fun pressingADialTwiceOpensTheDashThenGoesRoundTheMenus() {
+    fun pressingADialTwiceOpensTheDashThenGoesBack() {
         val address = "00:00:00:00:01:0C"
         Mappings.declared(context, address, intArrayOf(23, 19, 20, 79, 6, 87, 88))
         val controls = Mappings.controls(context, address)
         val mode = controls.modes.single()
         assertEquals("Navigation", mode.name)
         assertEquals(PadPress("Press twice", PadPlace.MIDDLE, Gesture.TWICE), controls.opener(mode))
-        assertEquals(PadLabel("Select", listOf("Twice: Open/cycle dash")), controls.labels(mode)[PadPlace.MIDDLE])
+        assertEquals(PadLabel("Select", listOf("Twice: Open dash/back")), controls.labels(mode)[PadPlace.MIDDLE])
         val dash = controls.dash(mode)
         assertEquals(Action.SELECT, dash.action(Input.SELECT))
-        assertEquals(Action.DASH, dash.doublePress[Input.SELECT])
+        assertEquals(Action.BACK, dash.doublePress[Input.SELECT])
         assertEquals(Action.UP to Action.DOWN, dash.action(Input.UP) to dash.action(Input.DOWN))
-        // Held, where that's the only way to the next menu.
         val held = Mapping.Custom("held", "Held", longPress = mapOf(Input.SELECT to Action.DASH))
-        assertEquals(mapOf(Input.SELECT to Action.DASH), controls.dash(held).longPress)
+        assertEquals(mapOf(Input.SELECT to Action.BACK), controls.dash(held).longPress)
     }
 
     @Test
@@ -206,13 +257,33 @@ class MappingsTest {
         assertEquals("D-pad", mode("maps"))
         assertEquals("D-pad", HomeDash.mode?.name)
         assertEquals("Navigation", mode("music"))
+        // Named each time while new, then only when it differs from the last one.
+        repeat(3) {
+            HomeDash.mode = null
+            Modes.entered(context, "maps")
+            assertEquals("D-pad", HomeDash.mode?.name)
+            assertEquals(true, HomeDash.pad?.isNew)
+            Modes.used(context, "maps")
+        }
+        assertEquals(false, HomeDash.pad?.isNew)
         HomeDash.mode = null
-        // Told only when the mode differs from the last one.
         Modes.entered(context, "maps")
         assertNull(HomeDash.mode)
         Modes.entered(context, "music")
         assertEquals("Navigation", HomeDash.mode?.name)
         Modes.choose(context, "maps", controls.modes[0].id)
         assertEquals("Navigation", mode("maps"))
+    }
+
+    @Test
+    fun anAppsModeIsItsDevicesAlone() {
+        fun mode(address: String): String {
+            cfmoto(address)
+            return Modes.current(context, Mappings.active(context), "maps").name
+        }
+        val (one, other) = listOf("00:00:00:00:01:12", "00:00:00:00:01:13")
+        mode(one)
+        Modes.next(context, "maps")
+        assertEquals(listOf("D-pad", "Navigation", "D-pad"), listOf(one, other, one).map(::mode))
     }
 }

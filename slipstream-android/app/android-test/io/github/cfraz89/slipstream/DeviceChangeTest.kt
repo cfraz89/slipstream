@@ -18,7 +18,7 @@ class DeviceChangeTest {
     @Test
     fun onlyTheNewLayoutsWindowsShow() = home.onDevice(WIDTH, HEIGHT) {
         home.waitFor("home laid out") { HomeBars.current?.view == Rect(0, 0, WIDTH, HEIGHT) && home.bounds(APP_ID)?.width() == WIDTH }
-        home.waitFor("the dash over all of it") { home.showsAt(Rect(0, 0, WIDTH, HEIGHT)) }
+        home.waitFor("the dash on all of it") { home.dashOnHomeAt(Rect(0, 0, WIDTH, HEIGHT)) }
         for (panel in HomeBars.current!!.panels) home.waitFor("a bar at ${panel.rect}, unless hidden") {
             home.showsAt(panel.rect) != panel.hidden.value
         }
@@ -70,7 +70,7 @@ class DeviceChangeTest {
         Navbar.setEdge(home.context, Navbar.Edge.LEFT)
         try {
             home.onDevice(SHORT_WIDTH, SHORT_HEIGHT) {
-                home.waitFor("the dash over all of it") { home.showsAt(Rect(0, 0, SHORT_WIDTH, SHORT_HEIGHT)) }
+                home.waitFor("the dash on all of it") { home.dashOnHomeAt(Rect(0, 0, SHORT_WIDTH, SHORT_HEIGHT)) }
             }
         } finally {
             Navbar.setEdge(home.context, edge)

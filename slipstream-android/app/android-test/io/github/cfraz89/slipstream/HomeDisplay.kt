@@ -1,6 +1,7 @@
 package io.github.cfraz89.slipstream
 
 import android.app.Activity
+import android.bluetooth.BluetoothManager
 import android.content.ComponentName
 import android.graphics.Bitmap
 import android.graphics.ImageFormat
@@ -10,6 +11,13 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
+import android.view.KeyEvent.KEYCODE_HOME
 import android.view.PixelCopy
 import android.view.WindowManager
 import android.view.inspector.WindowInspector
@@ -20,10 +28,15 @@ import io.github.cfraz89.slipstream.launcher.AppRepository
 import io.github.cfraz89.slipstream.launcher.HomeActivity
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.HomeDash
+import io.github.cfraz89.slipstream.launcher.Place
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.rules.ExternalResource
+import java.io.ByteArrayInputStream
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -70,18 +83,23 @@ class HomeDisplay : ExternalResource() {
     }
 
     /** Whether one of home's windows over apps fills exactly [rect] of the display. */
-    fun showsAt(rect: Rect) = windowAt(rect) != null
+    fun showsAt(rect: Rect) = windowAt(rect, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) != null
 
-    private fun windowAt(rect: Rect) = WindowInspector.getGlobalWindowViews().firstOrNull {
+    /** Whether home, in front with the dash open on it, fills exactly [rect] of the display. */
+    fun dashOnHomeAt(rect: Rect) =
+        !HomeDash.covered && HomeDash.isOpen && windowAt(rect, WindowManager.LayoutParams.TYPE_BASE_APPLICATION) != null
+
+    private fun windowAt(rect: Rect, type: Int) = WindowInspector.getGlobalWindowViews().firstOrNull {
         val at = IntArray(2).also(it::getLocationOnScreen)
         it.display?.displayId == HomeBars.current?.displayId && it.isShown &&
-            (it.layoutParams as? WindowManager.LayoutParams)?.type == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY &&
+            (it.layoutParams as? WindowManager.LayoutParams)?.type == type &&
             Rect(at[0], at[1], at[0] + it.width, at[1] + it.height) == rect
     }
 
-    /** The colour drawn halfway down the left edge of home's window at [rect]; null without one. */
+    /** The colour drawn halfway down the left edge of home's window over apps at [rect], or of home itself; null without one. */
     fun drawnAt(rect: Rect): Int? {
-        val window = windowAt(rect) ?: return null
+        val window = windowAt(rect, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+            ?: windowAt(rect, WindowManager.LayoutParams.TYPE_BASE_APPLICATION) ?: return null
         val copied = LinkedBlockingQueue<PixelCopy.Result>()
         PixelCopy.request(PixelCopy.Request.Builder.ofWindow(window).build(), { it.run() }, copied::add)
         val copy = copied.poll(5, TimeUnit.SECONDS)?.takeIf { it.status == PixelCopy.SUCCESS } ?: return null
@@ -178,6 +196,62 @@ class HomeDisplay : ExternalResource() {
         }
     }
 
+    /** The device the dash's settings are for. */
+    fun knownDevice(): String {
+        if (DevicePrefs.current(context) == null) Profiles.global(context).edit().putString("last_unit", "AA:BB:CC:00:00:02").commit()
+        return DevicePrefs.current(context)!!
+    }
+
+    /** [block] in a whole [Session] as [address], streaming to no device; [after] once it has ended. */
+    fun inSession(address: String, after: () -> Unit = {}, block: () -> Unit) {
+        endSession()
+        // Else the phone remote it opens gets the permissions the real service starts with.
+        SetupActions.settingUp = true
+        // Open again once the session has the display.
+        HomeDash.close()
+        val ended = CountDownLatch(1)
+        val bluetooth = context.getSystemService(BluetoothManager::class.java).adapter
+        val socket = bluetooth.getRemoteDevice(address).createInsecureRfcommSocketToServiceRecord(UUID.randomUUID())
+        val main = Handler(Looper.getMainLooper())
+        val session = Session(
+            context, main, IapChannel(socket, ByteArrayInputStream(ByteArray(0))), AccessoryWifi(context, main), {}, {}, { ended.countDown() },
+        )
+        try {
+            session.identified("Bike", null, null, null, null, null)
+            session.controls(DPAD)
+            session.startVideo(WIDTH, HEIGHT, 30, 0, 0, WIDTH, HEIGHT, false, DENSITY.toFloat())
+            waitFor("the session") { Session.current === session && HomeDash.hosted && HomeDash.isOpen }
+            block()
+            session.ended(null)
+            assertTrue("it didn't end", ended.await(10, TimeUnit.SECONDS))
+            after()
+        } finally {
+            if (ended.count > 0) session.ended(null)
+            ended.await(10, TimeUnit.SECONDS)
+            show()
+        }
+    }
+
+    /** What the switchgear sends, by [Input]'s codes. */
+    fun key(code: Int, down: Boolean) = Switchgear.key(context, code, down)
+
+    fun press(code: Int) {
+        key(code, true)
+        key(code, false)
+    }
+
+    /** Down to the item named [name], and into it. */
+    fun select(name: String) {
+        waitFor("$name highlighted", 10_000) {
+            val from = HomeDash.place
+            if ((from as? Place.OnItem)?.key == name) return@waitFor true
+            press(KEYCODE_DPAD_DOWN)
+            waitFor("the next item", 5_000) { HomeDash.place != from }
+            false
+        }
+        press(KEYCODE_DPAD_CENTER)
+    }
+
     private fun endSession() {
         home?.run()
         display?.run()
@@ -205,6 +279,10 @@ class HomeDisplay : ExternalResource() {
             "com.google.android.calendar",
         )
         const val LAUNCHER = "io.github.cfraz89.slipstream/io.github.cfraz89.slipstream.launcher.HomeActivity"
+        /** All that tests press, as it outlives its session. */
+        private val DPAD = intArrayOf(
+            KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER, KEYCODE_HOME, KEYCODE_BACK,
+        )
         val BOUNDS = Regex("""bounds=\[(-?\d+),(-?\d+)]\[(-?\d+),(-?\d+)]""")
         private var display: Runnable? = null
         private var home: Runnable? = null

@@ -50,34 +50,39 @@ The process restart check does not exercise a phone reboot.
 
 ## Dash
 
-- [x] It shows with no app on the display, and can't be closed then. An app left on the display
+- [x] Home is the dash on the wallpaper, blurred, where it can't be closed. An app left on the display
   carries on in the next session. [DashTest], [DashNavigationTest]
+- [x] An app chosen in the dash or taskbar opens over home, and any app before it goes under. So as it
+  closes the dash is there, on Shortcuts, not the app before. [DashTest]
+- [x] On home a button works the dash even while an app just chosen is on its way. [DashTest]
 - [x] Where Android ended that app between the sessions, the dash is open over it, as it may come
   back blank. [DeviceChangeTest]
 - [x] Where a crash took home off the display, the next session starts it again. [DeviceChangeTest]
-- [x] It fills the display but for the status bar. The navbar fades out under it and is back as it
-  closes. [NavbarLookTest], [DashTest]
+- [x] It fills the display but for the status bar. Over an app the navbar fades out under it and is back
+  as it closes. There's no navbar on home. [NavbarLookTest], [DashTest]
 - [x] Its menu bar goes along the navbar's edge, or where Auto puts it with the navbar off. Its
   background reaches the display's edges. [HomeLayoutTest]
 - [x] The menus' labels are under their icons, or beside them down the side of a display of compact
   height or along one of expanded width. [DeviceChangeTest]
 - [x] Until its type is chosen, a device with up and down but not left and right is taken for a
   dial, unless its maker's pad fits. [SwitchgearTypeTest]
-- [x] Pressing a dial with no Back or Home button twice opens the dash, then goes to the next
-  menu. A dial comes with only Navigation, as it can't go left or right. [MappingsTest]
+- [x] Pressing a dial with no Back or Home button twice opens the dash. A dial comes with only Navigation, as it can't go left or right. [MappingsTest]
 - [x] Its menus are Shortcuts, Apps, Notifications, Media and Settings. It always opens on Shortcuts. The next menu after the last closes it over an app, else
   they go round. [DashNavigationTest], [DashTest]
-- [x] At the bottom, or the top with the menu bar at the bottom, is the mapping in use, in the same
-  words as on the Switchgear mapping page wherever the dash is. What opens the dash is Open/cycle
-  dash where it also changes menu, else Open/hide dash, with Hold: Hide dash where holding it does.
-  [MappingsTest]
-- [x] Its buttons follow the mode. In Navigation the middle goes to the next menu, right selects,
-  left is Back, and holding the middle closes it. As a D-pad left and right change menu, the middle
-  selects, and what opened it closes it. Without left and right, what opens it goes to the next menu,
-  and held closes it. [MappingsTest]
+- [x] By the menu bar is how to move, select and change menu with the mapping in use, or go back
+  where that takes the menu bar, until three things have been chosen with it on that device. Until then, each app that comes up also shows how
+  to open the dash. [MappingsTest], [DashTest]
+- [x] The rest of what each button does is on the Switchgear mapping page. What opens the dash is Open/hide dash, or Open dash/back where it goes back. [MappingsTest]
+- [x] Its buttons follow the mode. What opens it closes it, from anywhere in it, and never changes menu.
+  In Navigation right selects and left is Back, on any pad. As a D-pad left and right change menu and
+  the middle selects. On a dial with no Back button, what opens it is Back in it. [MappingsTest], [DashTest]
 - [x] It has layers. Back goes from a menu's items to the menu bar, which is highlighted in their
   place, and from there closes the dash over an app. In the menu bar up and down change menu, going
   round, and select goes into one with items. [DashNavigationTest], [DashTest]
+- [x] Without left and right to change menu, as in Navigation and on a dial, it opens in the menu bar,
+  the only place to change it. As a D-pad it opens in the first menu's items.
+  [DashNavigationTest], [MappingsTest], [DashTest]
+- [ ] **Device** In the menu bar, the menu's items are dimmed, and come up as select goes into them.
 - [x] Up and down go through the menu's list, and wrap. Held, they repeat, faster after a second.
   [DashNavigationTest], [DashTest]
 - [x] Shortcuts starts on the last app used of those listed but the one in front, else the first
@@ -86,31 +91,35 @@ The process restart check does not exercise a phone reboot.
   recents, or its icon where it's in neither or forbids screenshots. [DashTest]
 - [x] The highlight follows its item as lists change. [DashNavigationTest]
 - [x] Media is a player: up is the previous track, select plays or pauses and down is the next
-  track, with no highlight. With nothing playing, play asks Android for the last player.
-  [DashNavigationTest]
+  track, with no highlight. It's for whatever is playing, else the first player with a track. With
+  nothing playing, play asks Android for the last player. [DashNavigationTest], [DashListenerTest]
 - [x] Notifications are grouped as on the phone, each conversation on its own. One saying a single
-  thing opens; others expand to their messages, Open, and Mark as read or Dismiss.
-  [NotificationGroupTest]
-- [x] Settings has Switchgear mapping, for a device with buttons, Theme, Scale and Disconnect. Select
-  goes into one, starting on what's in use, and Back or choosing returns to its row. Theme and
-  Disconnect open under their rows; Switchgear mapping is a page. The navbar's Back leaves one before closing the dash.
+  thing opens on the device; others expand to their messages, Open, and Mark as read or Dismiss.
+  Clear all dismisses them all. A group's summary goes with the last of it.
+  [NotificationGroupTest], [DashListenerTest]
+- [x] Settings has the device's, Switchgear mapping, for one with buttons, Scale and Disconnect, then
+  the profile's, Theme. Each has a page, and all but Disconnect show what's in use, by name and
+  pictured. Changes made in the phone's settings show at once. Select goes into one, starting on what's in use, and Back or choosing
+  returns to its row. The navbar's Back leaves one before closing the dash.
   [DashNavigationTest], [DashTest], [PhoneDashTest]
 - [x] Switchgear mapping shows each mode with what every button does in it. Choosing one goes back to the app
   and names the mode. [DashNavigationTest], [DashTest]
-- [x] Theme is Light, Dark or System, kept per device. Android has no theme per display, so it's the
+- [x] Theme is Light, Dark or System, kept per profile, and is also in the profile's Slipstream UI
+  settings on the phone, which change it during a session too. Android has no theme per display, so it's the
   phone's too until the session ends, when the phone gets its setting back, schedules included,
   unless it was changed on the phone meanwhile. The dash, home and bars follow it, and the phone
   remote stays dark. [QuickSettingsTest], [DashTest], [PhoneDashTest]
-- [x] Scale is the device's, from 0.25× to 3×: up is larger and down smaller, in steps of 0.25,
-  until select or Back. The dash stays where it is as the display reopens at the new scale.
-  [QuickSettingsTest], [DashNavigationTest], [DashTest]
+- [x] Scale is the device's, from 0.25× to 3×, on an upright bar: up is larger and down smaller, in
+  steps of 0.25, until select or Back. By touch, the bar or its buttons move it. The display changes
+  1.5 s after the last step, and the dash stays where it is as it reopens.
+  [QuickSettingsTest], [DashNavigationTest], [DashTest], [PhoneDashTest]
 - [x] Disconnect asks first. [DashTest]
-- [ ] **Device** Step the scale with an app open: the display changes about 1.5 s after the last step.
-  Choose each theme, end the session and check the phone's returns. Disconnect from the dash.
-- [ ] **Device** Open, mark as read and dismiss a real conversation, and Clear all. Play, pause and
-  skip in a real player, and resume it once Android has dropped it.
-- [ ] **Device** With the navbar on each edge and off, check the taskbar's icons fly to their rows
-  and back, the navbar grows into the menu bar, and the app shows through, blurred. The highlight,
+- [ ] **Device** Check each theme's picture is in its colours, System's half in each, and the scale's
+  bar springs to each step. Disconnect from the dash.
+- [ ] **Device** Resume a real player once Android has dropped it.
+- [ ] **Device** With the navbar on each edge and off, check that over an app the taskbar's icons fly to
+  their rows, the navbar grows into the menu bar, and the app shows through, blurred. Closing is the same
+  in reverse, with no icon seen twice or missing. As an app closes, the dash is already under it. The highlight,
   menus and rows spring as they move. A menu's items are in the middle, scrolling where they don't
   fit. Touch a menu, an item, outside them and the lit logo,
   which shows only over an app.
@@ -128,8 +137,9 @@ The process restart check does not exercise a phone reboot.
   Select and the middle opens the dash at once. In D-pad, arrows are arrows, the middle selects,
   and held for 0.6 s opens the dash. [MappingsTest], [PressesTest]
 - [x] The mode changes in the dash's Settings, under Switchgear mapping, or with the bar's Button mode module. Apps
-  start in the first mode and keep the last one used, and coming to one with another mode names it.
-  Android Auto always uses the first. [MappingsTest]
+  start in the first mode and keep the last one used on each device, and coming to one with another mode names it.
+  A change is named on the device and on the phone remote. Android Auto always uses the first.
+  [MappingsTest], [RemoteNavbarTest]
 - [x] Built-in mappings can't be changed, renamed or removed, only copied. Adding a mapping asks
   which to start from, or blank, with nothing on its buttons. Custom ones are shared by devices with the same type of switchgear, and
   each device keeps its order of them. A mapping chosen before modes comes first. [MappingsTest]
@@ -156,14 +166,23 @@ The process restart check does not exercise a phone reboot.
   existing entries keep their places and the least recent drop off at capacity. Favourites leave a
   slot for the latest open app. [TaskbarTest]
 - [x] An entry identifies the app to open. An existing task is raised. A launch less than 5 s old
-  is left to start. [TaskbarTest], [OpeningTest]
+  is left to start, until the app has come up: one closed can be opened again at once.
+  [TaskbarTest], [OpeningTest], [DashTest]
 - [x] The launcher stays out of the list of recent apps used by the taskbar. [DashTest]
 - [x] Auto places the bar at the bottom in portrait and left in landscape. Bottom, Left,
   Right and Top stay fixed. Turning the bar off removes its strip. [HomeLayoutTest]
 - [x] The bars float over home, the status bar over the dash too, and are flat over an app.
   [NavbarLookTest]
-- [ ] **Device** Over an app the bars at the top and bottom show it blurred, and turn solid with
-  battery saver on, which stops the blur. Check their text still reads at a glance over a light map.
+- [ ] **Device** The dash's button is the app icon's waves on a disc in the theme's accent. As the dash
+  opens over an app it flies to the menu bar, and back as it closes.
+- [x] The Button mode module's icon is the mode in use: arrows round a dot where it steps through
+  items, else a disc with its arrows cut out. It's also on the dash's Switchgear mapping row and where a change of
+  mode is named. [MappingsTest]
+- [x] The navbar is 52dp deep at full size. Over an app, touches out to the screen's edge reach it.
+  [NavbarTouchTest]
+- [x] From Android 16 apps draw no scrim of their own under the navbar. [DashTest]
+- [ ] **Device** Over a map the bars at the top and bottom show it blurred, and sharp behind a deeper
+  tint with battery saver on, which stops the blur. Check their text still reads at a glance.
   One at the side is always solid, as apps leave the space under it blank.
 - [x] Apps run full screen, with system bar insets where the bars are. Before Android 14 the bars
   are drawn beside the display, and never hide. [AppInsetsTest], [NavbarTouchTest]
@@ -176,8 +195,8 @@ The process restart check does not exercise a phone reboot.
   is fetched again every 15 minutes, or every 30 s until there is one.
 - [ ] **Device** Check the status bar's black corners meet the screen's edges, and its text
   reads at a glance.
-- [ ] **Device** Open a favourite by touch, switch tasks and check the blue ring follows the
-  top app. With the navbar off, verify the taskbar is absent.
+- [ ] **Device** Open a favourite by touch, switch tasks and check the ring, in the phone's
+  accent colour, follows the top app. With the navbar off, verify the taskbar is absent.
 - [ ] **Device** Check the Button mode module lights the buttons that move the selection, tapping it
   changes mode, and it's gone for a device with no buttons or one mode.
 - [ ] **Device** Check flat bars span the full edge.
@@ -213,7 +232,7 @@ The process restart check does not exercise a phone reboot.
   it's upright, beside the other rows. [PhoneRemoteTest], [RemoteNavbarTest]
 - [x] Whatever opens the dash from the remote opens it on the phone and leaves the device's as it
   is, open or not: the navbar's and system navigation's Dash buttons, and any button mapped to
-  it. It's worked by touch, so it has no highlight or button hints. Apps and notifications chosen
+  it. It's worked by touch, so it has no highlight. Apps and notifications chosen
   there open on the device. Back, the logo and disconnecting close it. [PhoneDashTest],
   [RemoteNavbarTest]
 - [x] The switchgear module draws the connected device's buttons as its settings do, with what each
@@ -358,6 +377,7 @@ The process restart check does not exercise a phone reboot.
 [MappingsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/MappingsTest.kt
 [DashNavigationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DashNavigationTest.kt
 [DashTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DashTest.kt
+[DashListenerTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DashListenerTest.kt
 [OpeningTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/OpeningTest.kt
 [AppInsetsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/AppInsetsTest.kt
 [EncoderTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/EncoderTest.kt

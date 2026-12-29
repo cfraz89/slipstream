@@ -4,7 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import kotlin.math.PI
 import kotlin.math.atan2
 
-/** A button's place on a pad. */
+/** A button's place on a pad, clockwise from the top. */
 enum class PadPlace(val title: String) { UP("Up"), RIGHT("Right"), DOWN("Down"), LEFT("Left"), MIDDLE("Middle") }
 
 /** An area of a drawing. */

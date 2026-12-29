@@ -6,11 +6,14 @@ import android.graphics.drawable.Drawable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import io.github.cfraz89.slipstream.Loadable
 import io.github.cfraz89.slipstream.shared
+import io.github.cfraz89.slipstream.steppedScale
 import io.github.cfraz89.slipstream.ui.R as UiR
 import io.github.cfraz89.slipstream.updatedBy
 import kotlin.concurrent.thread
+import kotlinx.coroutines.delay
 
 /** An app as the taskbar names it: a component or a package. */
 data class DashApp(val entry: String, val label: String, val icon: Drawable?, val current: Boolean = false)
@@ -27,25 +30,30 @@ sealed interface ItemLook {
     data class Media(val control: String) : ItemLook
     data class Mode(val mode: DashMode, val current: Boolean) : ItemLook
 
-    /** [open]: its layer shows, under it unless a [QuickSetting.page]. */
-    data class Setting(val setting: QuickSetting, val open: Boolean) : ItemLook
-    data class Scale(val scale: DashScale, val open: Boolean) : ItemLook
+    data class Setting(val setting: QuickSetting) : ItemLook
+    data class ThemeChoice(val theme: Theme, val current: Boolean) : ItemLook
+    data class Choice(val title: Int, val icon: Int) : ItemLook
 
-    /** Under its [Setting]. */
-    data class Choice(val title: Int, val current: Boolean, val last: Boolean) : ItemLook
+    /** [HomeDash.settings]'s, moved by its [Step]s. */
+    data object Scale : ItemLook
     data class Step(val larger: Boolean) : ItemLook
 
     /** Above a [setting]'s page, by touch back out of it. */
     data class PageTitle(val setting: QuickSetting) : ItemLook
 }
 
-/** [inside] are the items of its [ItemKey.inside], in order. */
-data class DashItem(val key: ItemKey, val look: ItemLook, val inside: List<DashItem> = emptyList(), val run: () -> Unit = {})
+/** Over the first of the items kept with a device or profile, named [of]. */
+data class Heading(val title: Int, val of: String?)
 
-/** Settings' rows. [page]: its layer takes the rows' place. */
-enum class QuickSetting(val title: Int, val icon: Int, val page: Boolean = false) {
+/** [inside] are the items of its [ItemKey.inside], in order. */
+data class DashItem(
+    val key: ItemKey, val look: ItemLook, val inside: List<DashItem> = emptyList(), val heading: Heading? = null, val run: () -> Unit = {},
+)
+
+/** Settings' rows, each with a page. */
+enum class QuickSetting(val title: Int, val icon: Int) {
     /** For a device with buttons. */
-    MAPPING(R.string.mapping, UiR.drawable.ic_sl_remote, page = true),
+    MAPPING(R.string.mapping, UiR.drawable.ic_sl_remote),
     THEME(R.string.theme, UiR.drawable.ic_sl_brightness),
     SCALE(R.string.scale, UiR.drawable.ic_sl_text_size),
     DISCONNECT(R.string.disconnect, UiR.drawable.ic_sl_power),
@@ -54,19 +62,45 @@ enum class QuickSetting(val title: Int, val icon: Int, val page: Boolean = false
 /** The apps', on the device. */
 enum class Theme(val title: Int) { LIGHT(R.string.theme_light), DARK(R.string.theme_dark), SYSTEM(R.string.theme_system) }
 
-data class DashScale(val label: String, val canShrink: Boolean, val canGrow: Boolean)
+/** All in percent. */
+data class DashScale(val percent: Int, val range: IntRange, val step: Int) {
+    fun stepped(by: Int) = steppedScale(percent, by, range, step)
+}
 
-/** The device's, as Settings shows them. */
-data class DashSettings(val theme: Theme, val scale: DashScale)
+/** As Settings shows them: [profile]'s [theme] and [device]'s [scale], each by name. */
+data class DashSettings(val theme: Theme, val scale: DashScale, val device: String?, val profile: String)
 
-/** Over whatever's on the device. Also holds what the dash lists on any screen. */
+/** On home, and over the apps that cover it. Also holds what the dash lists on any screen. */
 object HomeDash : DashScreen(DashState.Open(), keyed = true) {
     /** Home, while it's up to draw it. */
     @Volatile internal var host: Any? = null
     val hosted get() = host != null
 
-    /** Supplied by the app: [covered] with an app behind; the apps to list; the [DashApp.entry] they start on. */
-    override var covered by shared { mutableStateOf(false) }
+    private var homeInFront by shared { mutableStateOf(false) }
+
+    /** Supplied by the app: an app is over home. */
+    var underApp by shared { mutableStateOf(false) }
+
+    override val covered get() = underApp && !homeInFront
+    override val layered get() = pad?.current?.layered == true
+
+    /** Told by home, which knows before the app does. */
+    @Synchronized
+    internal fun homeInFront(on: Boolean) = Snapshot.withMutableSnapshot {
+        homeInFront = on
+        when {
+            on && !isOpen -> {
+                open()
+                openedByHome = state
+            }
+            // An app came up before home was told it was in front.
+            !on && underApp && state === openedByHome -> close()
+        }
+    }
+
+    private var openedByHome: DashState? = null
+
+    /** Supplied by the app: the apps to list; the [DashApp.entry] they start on. */
     var apps by shared { mutableStateOf(emptyList<DashApp>()) }
     var previous by shared { mutableStateOf<String?>(null) }
 
@@ -77,12 +111,15 @@ object HomeDash : DashScreen(DashState.Open(), keyed = true) {
     @Volatile var launch: (String) -> Unit = {}
     @Volatile var changeMode: (String) -> Unit = {}
 
+    /** Supplied by the app: something was chosen with the device's buttons. */
+    @Volatile var chosen: () -> Unit = {}
+
     /** Supplied by the app; null before a display. */
     var settings by shared { mutableStateOf<DashSettings?>(null) }
 
-    /** Supplied by the app: a step up or down in scale, and ending the session. */
+    /** Supplied by the app: the scale in percent, given the current one; and ending the session. */
     @Volatile var changeTheme: (Theme) -> Unit = {}
-    @Volatile var stepScale: (Int) -> Unit = {}
+    @Volatile var changeScale: ((DashScale) -> Int) -> Unit = {}
     @Volatile var disconnect: () -> Unit = {}
 
     /** Supplied by the app: how an [DashApp.entry] last looked, null where there's no telling. Blocks. */
@@ -90,6 +127,14 @@ object HomeDash : DashScreen(DashState.Open(), keyed = true) {
 
     /** The mode just changed to, shown for a moment. */
     var mode by shared { mutableStateOf<DashMode?>(null) }
+
+    /** Ends [shown]'s moment, unless another [mode] has replaced it. */
+    internal suspend fun expire(shown: DashMode) {
+        delay(MODE_MS)
+        if (mode === shown) mode = null
+    }
+
+    private const val MODE_MS = 1_800L
 
     /** Supplied by home. */
     @Volatile internal var openNotification: (Note) -> Unit = {}

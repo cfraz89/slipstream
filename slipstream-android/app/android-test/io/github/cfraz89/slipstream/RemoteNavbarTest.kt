@@ -1,8 +1,11 @@
 package io.github.cfraz89.slipstream
 
+import android.view.Display
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescriptionExactly
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.APP
@@ -48,12 +51,29 @@ class RemoteNavbarTest {
                 tap("Back")
                 home.waitFor("the app again") { !HomeDash.isOpen }
                 assertEquals(APP, Dash.front)
+                screen.waitForIdle()
+                screen.mainClock.advanceTimeBy(NAMED_MS)
+                val before = HomeDash.pad!!.current.name
+                tap("Buttons: $before")
+                home.waitFor("another mode") { HomeDash.pad!!.current.name != before }
+                val name = HomeDash.pad!!.current.name
+                fun named() = screen.onAllNodesWithText(name).fetchSemanticsNodes()
+                    .any { (it.root as ViewRootForTest).view.display?.displayId == Display.DEFAULT_DISPLAY }
+                home.waitFor("$name on the phone") { named() }
+                screen.mainClock.advanceTimeBy(NAMED_MS)
+                home.waitFor("it to go") { !named() }
             }
         } finally {
+            Modes.choose(context, APP, Mapping.DPAD.id)
             PhoneDash.close()
             RemoteControl.setRows(context, rows)
             Navbar.setModules(context, modules)
             home.reconnect()
         }
+    }
+
+    private companion object {
+        /** Longer than a mode is named for. */
+        const val NAMED_MS = 3_000L
     }
 }

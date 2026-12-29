@@ -1,5 +1,7 @@
 package io.github.cfraz89.slipstream
 
+import io.github.cfraz89.slipstream.launcher.Basic
+import io.github.cfraz89.slipstream.launcher.BasicHint
 import io.github.cfraz89.slipstream.launcher.Gesture
 import io.github.cfraz89.slipstream.launcher.PadPress
 
@@ -14,15 +16,13 @@ data class Controls(val type: SwitchgearType, val modes: List<Mapping>) {
     /** The dash's while in [mode], by place on the pad. */
     fun dash(mode: Mapping): Mapping {
         val opensFromMiddle = layout.pad[PadPlace.MIDDLE]?.let(mode::action) == Action.DASH
-        // What opens it goes round the menus, and held closes it; else left and right do, and it closes.
-        val cycles = opensFromMiddle || when (layout) {
+        val layered = opensFromMiddle || steps(mode) || when (layout) {
             is SwitchgearLayout.Dial -> true
             is SwitchgearLayout.FourWay -> PadPlace.LEFT !in layout.pad || PadPlace.RIGHT !in layout.pad
         }
-        val opener = if (cycles) Action.DASH else Action.CLOSE_DASH
         val (left, right) = when (layout) {
             is SwitchgearLayout.Dial -> Action.UP to Action.DOWN
-            is SwitchgearLayout.FourWay -> if (cycles) Action.BACK to Action.SELECT else Action.LEFT to Action.RIGHT
+            is SwitchgearLayout.FourWay -> if (layered) Action.BACK to Action.SELECT else Action.LEFT to Action.RIGHT
         }
         val pad = layout.pad.entries.associate { (place, input) ->
             input to when (place) {
@@ -36,17 +36,15 @@ data class Controls(val type: SwitchgearType, val modes: List<Mapping>) {
         val beside = layout.beside.associateWith {
             val action = mode.action(it)
             when {
-                action == Action.DASH -> opener
-                action.group == ActionGroup.MEDIA || action.group == ActionGroup.SOUND -> action
+                action == Action.DASH || action.group == ActionGroup.MEDIA || action.group == ActionGroup.SOUND -> action
                 else -> Mapping.DPAD.action(it)
             }
         }
-        fun Map<Input, Action>.dash() = filterValues { it == Action.DASH }
         val presses = pad + beside
-        val twice = mode.doublePress.dash().mapValues { opener }
-        val otherMenus = !cycles || Action.BACK in presses.values || Action.DASH in presses.values + twice.values
-        val held = (mode.longPress.dash() + presses.dash()).mapValues { if (otherMenus) Action.CLOSE_DASH else Action.DASH }
-        return Mapping.BuiltIn("dash", "Dash", presses, twice, held)
+        // Something always leads back to the menu bar.
+        val opener = if (layered && Action.BACK !in presses.values) Action.BACK else Action.CLOSE_DASH
+        fun Map<Input, Action>.dash() = filterValues { it == Action.DASH }.mapValues { opener }
+        return Mapping.BuiltIn("dash", "Dash", presses + presses.dash(), mode.doublePress.dash(), mode.longPress.dash())
     }
 
     /**
@@ -69,11 +67,40 @@ data class Controls(val type: SwitchgearType, val modes: List<Mapping>) {
         }
     }
 
-    /** Those that move the selection in [mode]. */
-    fun moves(mode: Mapping) = layout.pad.filterValues { mode.action(it) in MOVES }.keys
+    /** Those that move the selection in [mode]: by steps, where it has them, else as arrows. */
+    fun moves(mode: Mapping) = doing(mode, STEPS).ifEmpty { doing(mode, ARROWS) }
+
+    /** Whether [mode] steps through what's on screen. */
+    fun steps(mode: Mapping) = doing(mode, STEPS).isNotEmpty()
+
+    private fun doing(mode: Mapping, actions: Set<Action>) = layout.pad.filterValues { mode.action(it) in actions }.keys
 
     /** What opens the dash in [mode]. */
     fun opener(mode: Mapping) = press(mode, Action.DASH)
+
+    /** How to use the dash in [mode]. */
+    fun basics(mode: Mapping): List<BasicHint> {
+        val dash = dash(mode)
+        fun pressing(basic: Basic, vararg actions: Action) =
+            doing(dash, actions.toSet()).ifEmpty { null }?.let { BasicHint(basic, it) }
+        fun by(basic: Basic, action: Action) = press(dash, action)?.let {
+            val how = when {
+                it.place == null -> it.title
+                it.gesture == Gesture.TWICE -> "Twice"
+                it.gesture == Gesture.HOLD -> "Hold"
+                else -> null
+            }
+            BasicHint(basic, setOfNotNull(it.place), how)
+        }
+        return listOfNotNull(
+            pressing(Basic.MOVE, Action.UP, Action.DOWN),
+            by(Basic.SELECT, Action.SELECT),
+            pressing(Basic.MENUS, Action.LEFT, Action.RIGHT) ?: by(Basic.BACK, Action.BACK)?.takeUnless { it.how == Input.BACK.title },
+        )
+    }
+
+    /** Whether the dash's in [mode] has no left and right to change menu from anywhere. */
+    fun layered(mode: Mapping) = doing(dash(mode), setOf(Action.LEFT, Action.RIGHT)).isEmpty()
 
     /** What [mode] does by place, as the drawing has it. */
     fun labels(mode: Mapping): Map<PadPlace, PadLabel> = layout.pad.mapValues { (_, input) -> label(mode, input) }
@@ -83,20 +110,21 @@ data class Controls(val type: SwitchgearType, val modes: List<Mapping>) {
         fun title(gesture: Gesture): String {
             val action = mode.action(input, gesture)
             return if (action != Action.DASH) action.title else when (inDash.action(input, gesture)) {
-                Action.DASH -> "Open/cycle dash"
+                Action.BACK -> "Open dash/back"
                 else -> "Open/hide dash"
             }
         }
-        // Not the mode's, but what holding it does once it has opened the dash.
-        val hides = Action.CLOSE_DASH.title.takeIf { mode.action(input) == Action.DASH && inDash.longPress[input] == Action.CLOSE_DASH }
-        val held = if (input in mode.longPress) title(Gesture.HOLD) else hides
         return PadLabel(
             title(Gesture.PRESS),
-            listOfNotNull("Twice: ${title(Gesture.TWICE)}".takeIf { input in mode.doublePress }, held?.let { "Hold: $it" }),
+            listOfNotNull(
+                "Twice: ${title(Gesture.TWICE)}".takeIf { input in mode.doublePress },
+                "Hold: ${title(Gesture.HOLD)}".takeIf { input in mode.longPress },
+            ),
         )
     }
 
     private companion object {
-        val MOVES = setOf(Action.PREVIOUS, Action.NEXT, Action.UP, Action.DOWN, Action.LEFT, Action.RIGHT)
+        val STEPS = setOf(Action.PREVIOUS, Action.NEXT)
+        val ARROWS = setOf(Action.UP, Action.DOWN, Action.LEFT, Action.RIGHT)
     }
 }

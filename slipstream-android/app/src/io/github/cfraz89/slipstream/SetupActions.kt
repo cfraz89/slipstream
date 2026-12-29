@@ -34,7 +34,7 @@ object SetupActions {
         Manifest.permission.READ_PHONE_STATE,
     )
 
-    @Volatile private var settingUp = false
+    @Volatile internal var settingUp = false
     @Volatile private var optionalTried = false
     @Volatile var grantTried = false
         private set

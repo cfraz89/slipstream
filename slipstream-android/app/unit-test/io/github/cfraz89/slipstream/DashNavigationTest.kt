@@ -41,10 +41,26 @@ class DashNavigationTest {
 
     private fun press(
         vararg presses: DashKey, from: Section = Section.SHORTCUTS, covered: Boolean = true, keys: DashKeys = this.keys,
+        at: Place = Place.Start(from),
     ): DashOutcome {
-        var out = DashOutcome(Open(Place.Start(from)))
-        for (key in presses) out = DashNavigation.press(out.state as Open, key, keys, covered, NOW)
+        var out = DashOutcome(Open(at))
+        for (key in presses) out = DashNavigation.press((out.state as Open).place!!, key, keys, covered, NOW)
         return out
+    }
+
+    /** From where it opens. */
+    private fun layered(vararg presses: DashKey) = press(*presses, at =DashNavigation.start(layered = true))
+
+    @Test
+    fun layeredItOpensOnTheMenuBarAndMenusChangeOnlyThere() {
+        fun place(vararg presses: DashKey) = (layered(*presses).state as Open).place
+        assertEquals(Place.OnMenu(Section.SHORTCUTS), place())
+        assertEquals(Place.OnMenu(Section.ALL_APPS), place(DOWN))
+        assertEquals(Place.Start(Section.ALL_APPS), place(DOWN, IN))
+        assertEquals(Place.OnMenu(Section.ALL_APPS), place(DOWN, IN, DOWN, OUT))
+        assertEquals(DashChoice(Section.SHORTCUTS, "music"), layered(IN, IN).choice)
+        assertEquals(DashOutcome(Closed(NOW)), layered(OUT))
+        assertEquals(Place.Start(Section.SHORTCUTS), DashNavigation.start(layered = false))
     }
 
     private fun place(vararg presses: DashKey, from: Section = Section.SHORTCUTS) = (press(*presses, from = from).state as Open).place
@@ -115,7 +131,7 @@ class DashNavigationTest {
     @Test
     fun withNoAppBehindItStaysOpen() {
         assertEquals(DashOutcome(Open(Place.OnMenu(Section.SHORTCUTS))), press(OUT, OUT, covered = false))
-        assertEquals(DashOutcome(Open()), press(CLOSE, covered = false))
+        assertEquals(DashOutcome(Open(Place.Start(Section.SHORTCUTS))), press(CLOSE, covered = false))
     }
 
     @Test
@@ -159,10 +175,10 @@ class DashNavigationTest {
 
     @Test
     fun aLayerWhoseItemHasGoneIsLeft() {
-        val within = Open(Place.Within(Section.SETTINGS, "mapping", "standard"))
+        val within = Place.Within(Section.SETTINGS, "mapping", "standard")
         val touchOnly = DashKeys(items + (Section.SETTINGS to items.getValue(Section.SETTINGS).drop(1)))
-        assertEquals("theme", touchOnly.highlighted(within.place))
-        for (key in listOf(UP, IN, OUT)) assertNull(DashNavigation.press(within, key, touchOnly, true, NOW).choice)
+        assertEquals("theme", touchOnly.highlighted(within))
+        for (key in listOf(UP, IN, OUT)) assertNull(press(key, keys = touchOnly, at = within).choice)
     }
 
     @Test
@@ -184,12 +200,11 @@ class DashNavigationTest {
 
     @Test
     fun theHighlightFollowsItsItem() {
-        val on = Open(Place.OnItem(Section.SHORTCUTS, "music", 1))
-        fun choose(vararg apps: String) =
-            DashNavigation.press(on, IN, DashKeys(mapOf(Section.SHORTCUTS to apps.map { ItemKey(it) }), emptyMap()), true, NOW)
+        val on = Place.OnItem(Section.SHORTCUTS, "music", 1)
+        fun choose(vararg apps: String) = press(IN, keys = DashKeys(mapOf(Section.SHORTCUTS to apps.map { ItemKey(it) }), emptyMap()), at = on)
         assertEquals(DashChoice(Section.SHORTCUTS, "music"), choose("new", "maps", "music").choice)
         assertEquals(DashChoice(Section.SHORTCUTS, "maps"), choose("maps").choice)
-        assertEquals(DashOutcome(on), choose())
+        assertEquals(DashOutcome(Open(on)), choose())
     }
 
     @Test

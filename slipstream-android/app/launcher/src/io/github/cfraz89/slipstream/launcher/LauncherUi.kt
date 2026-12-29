@@ -2,8 +2,16 @@ package io.github.cfraz89.slipstream.launcher
 
 import androidx.compose.animation.core.animateFloatAsState
 import io.github.cfraz89.slipstream.focusIndicator
+import io.github.cfraz89.slipstream.ui.R as UiR
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -99,6 +107,12 @@ fun hudCaption(scale: Float = 1f): TextStyle =
 
 @Composable
 fun sp(id: Int): TextUnit = with(LocalDensity.current) { dimensionResource(id).toSp() }
+
+/** The dash's button. */
+@Composable
+fun DashIcon(modifier: Modifier = Modifier) = BoxWithConstraints(modifier.background(Palette.accent, CircleShape)) {
+    Icon(painterResource(UiR.drawable.ic_sl_waves), null, Modifier.fillMaxSize().padding(maxWidth * 0.17f), tint = Palette.onAccent)
+}
 
 /**
  * Shrinks on press, so feedback shows despite stream lag, and draws an accent ring when focused;

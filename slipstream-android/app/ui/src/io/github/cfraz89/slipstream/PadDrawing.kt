@@ -13,11 +13,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -176,19 +179,58 @@ fun PadPicture(
     }
 }
 
-/** [place] of an [illustration] alone, for beside text: lit on it, or an arrow round a dial the way it turns. */
+/** Upwards, at the top. */
+private val GLYPH_ARROW by lazy { Figure.Polygon(listOf(Offset(-0.38f, -0.48f), Offset(0f, -0.98f), Offset(0.38f, -0.48f)), 0.12f).path() }
+private const val GLYPH_OUT = 0.7f
+
+/** Cut out of a disc, upwards. */
+private val DISC_ARROW = Figure.Polygon(listOf(Offset(-0.32f, -0.46f), Offset(0f, -0.86f), Offset(0.32f, -0.46f)), 0.08f)
+
+/** A mode as an icon: where it [steps], arrows at its [places] round a dot; else a disc with those it [moves] by cut out. */
 @Composable
-fun PlacePicture(illustration: Illustration, places: Set<PadPlace>, place: PadPlace, colors: PadColors, modifier: Modifier = Modifier) {
-    when (val effect = illustration.parts[place]?.effect) {
-        is PressEffect.Turn -> {
-            val arrow = remember { turnArrow(0.84f, from = -200f, sweep = 200f, head = 0.24f) }
-            Canvas(modifier) {
-                val radius = size.minDimension / 2
-                drawCircle(colors.body, radius * 0.56f)
-                turn(arrow, effect.degrees > 0, radius, colors.lit, 0.16f)
+fun ModeGlyph(places: Set<PadPlace>, moves: Set<PadPlace>, steps: Boolean, color: Color, modifier: Modifier = Modifier) {
+    val motion = remember { MotionScheme.expressive() }
+    val stepping by animateFloatAsState(if (steps) 1f else 0f, motion.fastSpatialSpec(), label = "steps")
+    val disc = remember(moves) {
+        Path().apply {
+            fillType = PathFillType.EvenOdd
+            addOval(Rect(Offset.Zero, 1f))
+            addOval(Rect(Offset.Zero, 0.27f))
+            for (place in moves - PadPlace.MIDDLE) addPath(DISC_ARROW.path().apply { transform(Matrix().apply { rotateZ(place.ordinal * 90f) }) })
+        }
+    }
+    Canvas(modifier) {
+        val radius = size.minDimension / 2
+        fun shown(scale: Float, draw: DrawScope.() -> Unit) = withTransform({
+            translate(center.x, center.y)
+            scale(radius * scale, radius * scale, Offset.Zero)
+        }, draw)
+        if (stepping < 1f) shown(1 - stepping) { drawPath(disc, color) }
+        if (stepping > 0f) shown(stepping) {
+            drawCircle(color, 0.24f, Offset.Zero)
+            for (place in places - PadPlace.MIDDLE) rotate(place.ordinal * 90f, Offset.Zero) { drawPath(GLYPH_ARROW, color) }
+        }
+    }
+}
+
+/** Which of a pad's [places] to press: arrows, or the middle filled, among dots. */
+@Composable
+fun PlacesGlyph(places: Set<PadPlace>, press: Set<PadPlace>, color: Color, modifier: Modifier = Modifier) = Canvas(modifier) {
+    val radius = size.minDimension / 2
+    withTransform({
+        translate(center.x, center.y)
+        scale(radius, radius, Offset.Zero)
+    }) {
+        for (place in places) {
+            val at = if (place == PadPlace.MIDDLE) Offset.Zero else Offset(0f, -GLYPH_OUT)
+            rotate(place.ordinal * 90f, Offset.Zero) {
+                when {
+                    place !in press -> drawCircle(color, 0.12f, at, alpha = 0.6f)
+                    place == PadPlace.MIDDLE -> drawCircle(color, 0.4f, at)
+                    else -> drawPath(GLYPH_ARROW, color)
+                }
             }
         }
-        PressEffect.Light, null -> PadPicture(illustration, places, setOf(place), colors, modifier, marked = false)
     }
 }
 

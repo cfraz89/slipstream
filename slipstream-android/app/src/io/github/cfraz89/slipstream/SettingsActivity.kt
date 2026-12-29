@@ -124,6 +124,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         WALLPAPER("Wallpaper", R.drawable.ic_sl_wallpaper),
         FAVOURITES("Favourites", R.drawable.ic_sl_shortcuts),
         BARS("Bars",R.drawable.ic_sl_bar_edge),
+        THEME("Theme", R.drawable.ic_sl_brightness),
         CONTROLS("Controls", R.drawable.ic_sl_remote),
         DISPLAY("Display", R.drawable.ic_sl_brightness),
     }
@@ -539,7 +540,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     private fun SharedTransitionScope.Workspace(id: String, section: Section, page: AnimatedVisibilityScope) {
         val context = this@SettingsActivity
         val tools = when (section) {
-            Section.UI -> listOf(Editor.FAVOURITES, Editor.BARS, Editor.WALLPAPER)
+            Section.UI -> listOf(Editor.FAVOURITES, Editor.BARS, Editor.WALLPAPER, Editor.THEME)
             Section.REMOTE -> listOf(Editor.CONTROLS, Editor.DISPLAY)
         }
         var tool by rememberSaveable(id, section) { mutableStateOf(tools.first()) }
@@ -573,6 +574,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                         Editor.BARS -> bars.Editor(panel)
                         Editor.WALLPAPER -> WallpaperEditor(context)
                         Editor.FAVOURITES -> FavouritesEditor(context)
+                        Editor.THEME -> MenuPage(id) { _, _ -> ThemeEditor(context, id) }
                         Editor.CONTROLS -> MenuPage(id) { _, _ ->
                             HeadingNote("Hold and drag controls to arrange them")
                             RemoteEditor({ draft = it }) { revision++ }

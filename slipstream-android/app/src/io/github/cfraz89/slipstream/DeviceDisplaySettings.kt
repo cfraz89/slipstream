@@ -57,15 +57,16 @@ fun DeviceDisplaySettings(context: Context, device: KnownDevice) {
     val profileId = (Profiles.profileOf(context, address) ?: Profiles.default(context)).id
     val profile = remember(profileId) { ProfileContext(context, profileId) }
     val live = PhoneRemoteActivity.connected && address.equals(Profiles.activeDeviceAddress(), ignoreCase = true)
-    var scale by remember(address) { mutableIntStateOf(ScreenStream.scale(context, address)) }
-    var saved by remember(address) { mutableIntStateOf(scale) }
+    val saved by remember(address) { PrefState(Profiles.global(context)) { ScreenStream.scale(context, address) } }
+    var scale by remember(address) { mutableIntStateOf(saved) }
 
+    // The dash changes it too.
+    LaunchedEffect(saved) { scale = saved }
     LaunchedEffect(scale) {
         if (scale == saved) return@LaunchedEffect
         val active = address.equals(Profiles.activeDeviceAddress(), ignoreCase = true)
         delay(if (active) DeviceScale.LIVE_SETTLE_MS else SETTLE_MS)
         DeviceScale.save(context, address, scale)
-        saved = scale
         // Not [live]: applying a step restarts the stream, which drops it a moment.
         if (active) Session.current?.layoutChanged()
     }

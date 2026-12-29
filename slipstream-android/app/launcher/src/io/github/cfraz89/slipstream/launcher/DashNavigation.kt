@@ -54,7 +54,8 @@ sealed interface DashState {
     /** [since] in uptime ms. */
     data class Closed(val since: Long) : DashState
 
-    data class Open(val place: Place = Place.Start(Section.entries.first())) : DashState
+    /** [place] is null until something's pressed: [DashNavigation.start], which follows the mode. */
+    data class Open(val place: Place? = null) : DashState
 }
 
 /** An item's layer, which in goes into and out leaves. */
@@ -114,10 +115,13 @@ object DashNavigation {
     /** For an app being opened to come up. */
     const val SETTLE_MS = 4_000L
 
+    /** Where the dash opens. [layered]: menus are changed only in the menu bar, for buttons with no left and right. */
+    fun start(layered: Boolean) = Section.entries.first().let { if (layered) Place.OnMenu(it) else Place.Start(it) }
+
     /** [covered]: an app is behind the dash, so it can close. */
-    fun press(open: DashState.Open, key: DashKey, keys: DashKeys, covered: Boolean, now: Long): DashOutcome {
-        val place = open.place
+    fun press(place: Place, key: DashKey, keys: DashKeys, covered: Boolean, now: Long): DashOutcome {
         val section = place.section
+        val open = DashState.Open(place)
         val closed = if (covered) DashState.Closed(now) else open
         fun menu(by: Int) = section.after(by).let { DashState.Open(if (place is Place.OnMenu) Place.OnMenu(it) else Place.Start(it)) }
         return when (key) {
@@ -133,36 +137,37 @@ object DashNavigation {
                         else -> closed
                     },
                 )
-                is Place.Within -> pressWithin(open, place, key, keys, now)
-                is Place.Start, is Place.OnItem -> pressIn(open, key, keys, now)
+                is Place.Within -> pressWithin(place, key, keys, now)
+                is Place.Start, is Place.OnItem -> pressIn(place, key, keys, now)
             }
         }
     }
 
     /** Among the items. */
-    private fun pressIn(open: DashState.Open, key: DashKey, keys: DashKeys, now: Long): DashOutcome {
-        val section = open.place.section
+    private fun pressIn(place: Place, key: DashKey, keys: DashKeys, now: Long): DashOutcome {
+        val section = place.section
+        val open = DashState.Open(place)
         if (key == DashKey.OUT) return DashOutcome(DashState.Open(Place.OnMenu(section)))
         val all = keys.of(section)
         if (section == Section.MEDIA) {
             return DashOutcome(open, MediaKeys.of(key)?.takeIf { control -> all.any { it.name == control } }?.let { DashChoice(section, it) })
         }
-        val index = keys.indexOf(open.place) ?: return DashOutcome(open)
-        if (key == DashKey.IN) return choose(open, all[index].name, keys, now)
+        val index = keys.indexOf(place) ?: return DashOutcome(open)
+        if (key == DashKey.IN) return choose(place, all[index].name, keys, now)
         val to = (index + if (key == DashKey.UP) -1 else 1).mod(all.size)
         return DashOutcome(DashState.Open(Place.OnItem(section, all[to].name, to)))
     }
 
     /** In an item's layer. */
-    private fun pressWithin(open: DashState.Open, place: Place.Within, key: DashKey, keys: DashKeys, now: Long): DashOutcome {
+    private fun pressWithin(place: Place.Within, key: DashKey, keys: DashKeys, now: Long): DashOutcome {
         val section = place.section
         val out = DashOutcome(DashState.Open(Place.OnItem(section, place.item, keys.indexOf(place) ?: 0)))
         if (key == DashKey.OUT) return out
         return when (val inside = keys.inside(place)) {
             null -> out
             is Inside.Steps -> when (key) {
-                DashKey.UP -> choose(open, inside.up.name, keys, now)
-                DashKey.DOWN -> choose(open, inside.down.name, keys, now)
+                DashKey.UP -> choose(place, inside.up.name, keys, now)
+                DashKey.DOWN -> choose(place, inside.down.name, keys, now)
                 else -> out
             }
             is Inside.Choices -> {
@@ -170,7 +175,7 @@ object DashNavigation {
                 val index = inside.keys.indexOfFirst { it.name == on }
                 when {
                     index < 0 -> out
-                    key == DashKey.IN -> choose(open, inside.keys[index].name, keys, now)
+                    key == DashKey.IN -> choose(place, inside.keys[index].name, keys, now)
                     else -> {
                         val to = (index + if (key == DashKey.UP) -1 else 1).mod(inside.keys.size)
                         DashOutcome(DashState.Open(place.copy(key = inside.keys[to].name)))
@@ -180,9 +185,10 @@ object DashNavigation {
         }
     }
 
-    /** Runs or goes into the item named [name] of [open]'s section, or of one of its layers. */
-    fun choose(open: DashState.Open, name: String, keys: DashKeys, now: Long): DashOutcome {
-        val section = open.place.section
+    /** At [place], runs or goes into the item named [name] of its section, or of one of its layers. */
+    fun choose(place: Place, name: String, keys: DashKeys, now: Long): DashOutcome {
+        val section = place.section
+        val open = DashState.Open(place)
         val all = keys.of(section)
         val index = all.indexOfFirst { item -> item.name == name || item.inside?.keys.orEmpty().any { it.name == name } }
         val item = all.getOrNull(index) ?: return DashOutcome(open)

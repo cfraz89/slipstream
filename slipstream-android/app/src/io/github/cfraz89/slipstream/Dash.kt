@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import io.github.cfraz89.slipstream.launcher.AppHistory
 import io.github.cfraz89.slipstream.launcher.HomeDash
 import io.github.cfraz89.slipstream.launcher.LauncherPreview
@@ -31,8 +32,10 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -81,12 +84,14 @@ object Dash {
         HomeDash.launch = { thread(name = "slipstream-switch") { DeviceDisplay.switchTo(context, it) } }
         val app = context.applicationContext
         HomeDash.changeMode = { Modes.choose(app, front, it) }
+        HomeDash.chosen = { Modes.used(app, front) }
         HomeDash.snapshot = { Shell.snapshot(Taskbar.appOf(it)) }
-        val quick = PrefState(Profiles.global(app)) { QuickSettings.read(app) }
-        HomeDash.settings = quick.value
-        if (LauncherPreview.profile == null) {
+        val live = LauncherPreview.profile == null
+        val settings = QuickSettings.read(app, Profiles.currentId(context))
+        HomeDash.settings = settings
+        if (live) {
             QuickSettings.connect(app)
-            PhoneTheme.show(app, quick.value.theme)
+            PhoneTheme.show(app, settings.theme)
         }
         readControls(context)
         val display = snapshotFlow { Shell.seen }.filterNotNull()
@@ -97,7 +102,11 @@ object Dash {
         HomeDash.state = kept ?: if (carriesOn) DashState.Closed(SystemClock.uptimeMillis()) else DashState.Open()
         kept = null
         val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1))
-        scope.launch { snapshotFlow { quick.value }.collect { HomeDash.settings = it } }
+        scope.launch { QuickSettings.follow(context).collect { HomeDash.settings = it } }
+        // Apart, as it blocks.
+        if (live) scope.launch(Dispatchers.IO) {
+            QuickSettings.follow(context).map { it.theme }.distinctUntilChanged().collect { PhoneTheme.show(app, it) }
+        }
         scope.launch {
             combine(display, favouritesChanged()) { seen, _ -> seen }.collect {
                 try {
@@ -142,13 +151,19 @@ object Dash {
         if (address != null && Mappings.switchgear(context, address) is DeviceSwitchgear.None) return null
         val modes =controls.modes.map { m ->
             val beside = controls.layout.beside.map { DashButton(it.title, it.mark,controls.label(m, it)) }
-            DashMode(m.id, m.name, controls.labels(m), beside, controls.moves(m), controls.opener(m))
+            DashMode(
+                m.id, m.name, controls.labels(m), beside, controls.moves(m), controls.steps(m), controls.layered(m), controls.opener(m), controls.basics(m),
+            )
         }
         return DashPad(controls.type.illustration, modes, controls.modes.indexOfFirst { it.id == mode.id })
     }
 
+    /** At once, so the dash is never seen over an app just opened. */
     private fun settle(was: Boolean, covered: Boolean) = synchronized(HomeDash) {
-        HomeDash.state = DashNavigation.settle(HomeDash.state, was, covered, SystemClock.uptimeMillis())
+        Snapshot.withMutableSnapshot {
+            HomeDash.underApp = covered
+            HomeDash.state = DashNavigation.settle(HomeDash.state, was, covered, SystemClock.uptimeMillis())
+        }
     }
 
     private fun update(context: Context, before: Seen, now: Seen) {
@@ -163,7 +178,6 @@ object Dash {
         seen = now
         HomeDash.apps = apps
         HomeDash.previous = entries.firstOrNull { Taskbar.appOf(it) == previous }
-        HomeDash.covered = now.covered
         settle(was = before.covered && before.front == front, now.covered)
         if (front != before.front) Modes.entered(context, front)
         favourites = pinned
@@ -187,7 +201,7 @@ object Dash {
     }
 
     /** From a touch; it can't close with no app behind it. */
-    fun toggle(context: Context) = if (isOpen && seen.covered) HomeDash.close() else open(context)
+    fun toggle(context: Context) = if (isOpen && HomeDash.covered) HomeDash.close() else open(context)
 
     /** The navbar's: the dash's, else the app's. */
     fun back(context: Context) = if (isOpen) HomeDash.back() else DeviceDisplay.key(context, Navbar.KEYCODE_BACK)
@@ -199,7 +213,8 @@ object Dash {
             stopRepeating()
             return held.remove(action)
         }
-        if (!isOpen && action != Action.DASH) return false
+        // On home it shows even while an app it chose is on its way.
+        if (!isOpen && HomeDash.covered && action != Action.DASH) return false
         val key = key(action) ?: return false
         held += action
         if (!isOpen) {
@@ -216,10 +231,10 @@ object Dash {
         Action.UP, Action.PREVIOUS -> DashKey.UP
         Action.DOWN, Action.NEXT -> DashKey.DOWN
         Action.LEFT -> DashKey.PREVIOUS_MENU
-        Action.RIGHT, Action.DASH -> DashKey.NEXT_MENU
+        Action.RIGHT -> DashKey.NEXT_MENU
         Action.SELECT -> DashKey.IN
         Action.BACK -> DashKey.OUT
-        Action.CLOSE_DASH -> DashKey.CLOSE
+        Action.DASH, Action.CLOSE_DASH -> DashKey.CLOSE
         else -> null
     }
 

@@ -127,6 +127,7 @@ import io.github.cfraz89.slipstream.launcher.Hud
 import io.github.cfraz89.slipstream.launcher.LauncherTheme
 import io.github.cfraz89.slipstream.launcher.PhoneDash
 import io.github.cfraz89.slipstream.launcher.PhoneDashPanel
+import io.github.cfraz89.slipstream.launcher.PhoneModePill
 import io.github.cfraz89.slipstream.launcher.hudCaption
 import io.github.cfraz89.slipstream.launcher.hudText
 import io.github.cfraz89.slipstream.launcher.tappable
@@ -487,7 +488,10 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         RemoteControls(scene, Modifier.fillMaxSize().background(surface).screenPadding()) {
             Header(shared, it)
         }
-        if (!preview) PhoneDashPanel(Modifier.screenPadding())
+        if (!preview) {
+            PhoneDashPanel(Modifier.screenPadding())
+            PhoneModePill(Modifier.screenPadding())
+        }
     }
 
     @Composable

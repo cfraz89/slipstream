@@ -135,6 +135,38 @@ class PhoneDashTest {
     }
 
     @Test
+    fun theScalesBarFollowsItAndIsWorkedByTouch() {
+        val address = home.knownDevice()
+        DevicePrefs.put(context, address, ScreenStream.KEY_SCALE, "100")
+        try {
+            onRemote {
+                holdMiddle()
+                screen.onNode(hasText("Settings") and tab).performClick()
+                home.waitFor("settings") { runCatching { screen.onNodeWithText("Scale").assertExists() }.isSuccess }
+                screen.onNodeWithText("Scale").performClick()
+                val bar = screen.onNode(hasContentDescription("Scale") and SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+                fun awaitScale(percent: Int, label: String) = home.waitFor(label, 5_000) {
+                    val shown = runCatching {
+                        screen.onNodeWithText(label).assertExists()
+                        bar.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+                    }.getOrNull()
+                    shown == percent.toFloat() && ScreenStream.scale(context, address) == percent
+                }
+                awaitScale(100, "1×")
+                screen.onNodeWithContentDescription("Larger").performClick()
+                awaitScale(125, "1.25×")
+                screen.onNodeWithContentDescription("Smaller").performClick()
+                awaitScale(100, "1×")
+                bar.performSemanticsAction(SemanticsActions.SetProgress) { it(200f) }
+                awaitScale(200, "2×")
+                assertEquals(Place.Within(Section.SETTINGS, QuickSetting.SCALE.name), PhoneDash.place)
+            }
+        } finally {
+            DevicePrefs.put(context, address, ScreenStream.KEY_SCALE, null)
+        }
+    }
+
+    @Test
     fun theSwitchgearWorksTheDevicesDash() = onRemote {
         button("Right").performClick()
         home.waitFor("the next menu") { HomeDash.place?.section == Section.entries[1] }

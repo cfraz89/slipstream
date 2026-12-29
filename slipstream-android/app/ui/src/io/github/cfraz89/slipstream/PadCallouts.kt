@@ -35,7 +35,7 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** What a button does, and [more] for its other presses, e.g. "Hold: Hide dash". */
+/** What a button does, and [more] for its other presses, e.g. "Hold: Open/hide dash". */
 data class PadLabel(val text: String, val more: List<String> = emptyList()) {
     /** All on one line. */
     val line get() = (listOf(text) + more).joinToString(" · ")

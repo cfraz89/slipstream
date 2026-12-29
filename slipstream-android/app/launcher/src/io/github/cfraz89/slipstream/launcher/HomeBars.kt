@@ -26,8 +26,8 @@ object HomeBars {
 
     /**
      * A bar in a window of its own over home and its apps, blurring what's under it; [rect] and
-     * [corner] in px. While [flattened], it fills [flat] instead, square, and opaque without blur
-     * or if [solid]: apps draw under the top and bottom bars, but few under one at the side. While [collapsed], it shrinks to [grip]. While [hidden], it's gone.
+     * [corner] in px. While [flattened], it fills [flat] instead, square, and opaque if
+     * [solid]: apps draw under the top and bottom bars, but few under one at the side. While [collapsed], it shrinks to [grip]. While [hidden], it's gone.
      */
     class Panel(
         val rect: Rect,
@@ -59,6 +59,12 @@ object HomeBars {
 
     var current by shared { mutableStateOf<Bars?>(null) }
 
-    /** The taskbar's icons by [DashApp.entry], as last laid out, placed as [Bars]' rects are. */
-    val taskbar = HashMap<String, Bounds>()
+    /** [icons]' key for the dash's button. */
+    const val DASH = ":dash"
+
+    /** The navbar's: the taskbar's by [DashApp.entry] and [DASH], as last laid out, placed as [Bars]' rects are. */
+    val icons = HashMap<String, Bounds>()
+
+    /** Those of [icons] the navbar leaves out, as they fly to the dash or back. */
+    var away by shared { mutableStateOf(emptySet<String>()) }
 }

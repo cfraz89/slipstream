@@ -34,14 +34,14 @@ class NavbarLookTest {
     }
 
     @Test
-    fun theDashHidesOnlyTheNavbar() = every.forEach {
-        assertEquals("$it", it.dash, it.navbar.hidden)
+    fun theDashHidesOnlyTheNavbarAndHomeAlwaysHasIt() = every.forEach {
+        assertEquals("$it", it.dash || !it.covered, it.navbar.hidden)
         assertFalse("$it", it.status.hidden)
     }
 
     @Test
     fun theNavbarFadesAsItWas() = every.forEach {
-        assertEquals("$it", it.copy(dash = false).navbar, it.navbar.copy(hidden = false))
+        assertEquals("$it", it.copy(dash = false).navbar.copy(hidden = false), it.navbar.copy(hidden = false))
     }
 
     @Test
