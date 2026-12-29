@@ -40,16 +40,13 @@ interface IDisplayService {
     String wifiMac(String ssid) = 54;
 
     /**
-     * Switch the phone's WiFi over to {@code ssid}, with switching away locked while connected;
-     * a PrimaryJoin's name. {@code token} names this join to the calls below. Blocks.
+     * Ask Android to switch the phone's WiFi over to {@code ssid}, with switching away locked while
+     * connected; false where it refuses.
      */
-    String joinPrimary(String ssid, String passphrase, long token) = 63;
+    boolean joinPrimary(String ssid, String passphrase) = 63;
 
-    /** Asks Android for the network again, unless it was only just asked. */
-    void hurryPrimary(long token) = 64;
-
-    /** Ends the join and switches the phone back. */
-    void abandonPrimary(long token) = 65;
+    /** Whether the phone's primary WiFi is {@code ssid}. */
+    boolean onPrimary(String ssid) = 64;
 
     /** Forget {@code ssid} (if not null) and unlock switching, so the phone goes back. */
     void leavePrimary(String ssid) = 11;
@@ -102,8 +99,11 @@ interface IDisplayService {
     /** A global setting as the shell reads it, including those Android 17 hides from apps. */
     String globalSetting(String name) = 34;
 
-    /** Drops the device's link and reconnects it, keeping the bond; false where it can't. Blocks. */
-    boolean reconnectDevice(String address) = 37;
+    /** Starts dropping the device's link, keeping the bond; false where it can't. */
+    boolean disconnectDevice(String address) = 37;
+
+    /** Starts linking to the device, unless it's linked; false where it can't. */
+    boolean connectDevice(String address) = 65;
 
     /** True where the system refuses the shell's injected touches and keys. */
     boolean inputBlocked() = 38;

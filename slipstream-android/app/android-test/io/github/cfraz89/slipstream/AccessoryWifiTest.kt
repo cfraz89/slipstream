@@ -50,7 +50,7 @@ class AccessoryWifiTest {
 
     @Test
     fun joinsWhetherOrNotTheShellMaySwitch() {
-        if (!shellMaySwitch) assertEquals(PrimaryJoin.UNAVAILABLE, Shell.joinPrimary(EMULATORS, token = 1))
+        if (!shellMaySwitch) assertFalse(Shell.joinPrimary(EMULATORS))
         assertEquals("joined", join(EMULATORS))
         assertEquals(shellMaySwitch, wifi.primary)
     }

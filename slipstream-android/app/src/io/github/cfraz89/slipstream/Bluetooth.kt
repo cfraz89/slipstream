@@ -66,6 +66,9 @@ class Bluetooth(
         private const val LE_SCAN_MS = 12000L
         /** Devices that use a channel we dialled speak within half a second. */
         private const val SPEAK_MS = 3_000L
+        private const val DROP_MS = 10_000L
+        /** Lets the device reconnect first, as it would on its own. */
+        private const val SETTLE_MS = 2_000L
 
         /**
          * Scans only while a screen offers pairing; scanning costs battery and interrupts BT audio.
@@ -349,6 +352,8 @@ class Bluetooth(
             context.unregisterReceiver(receiver)
         } catch (ignored: IllegalArgumentException) {
         }
+        // Queued there to run before the process exits.
+        for (renewal in renewals) AccessoryWifi.afterShell { Shell.connectDevice(renewal.device.address) }
         for (server in servers) {
             try {
                 server.close()
@@ -547,20 +552,52 @@ class Bluetooth(
     private fun nearby(device: BluetoothDevice, state: NearbyDevice.State) =
         NearbyDevices.put(NearbyDevice(device.address, SlipstreamService.name(device), state))
 
-    /** While a [renew] has the device's link down. */
-    @Volatile var renewing = false
-        private set
+    /** A [renew] under way. */
+    private inner class Renewal(val device: BluetoothDevice, val done: (Boolean) -> Unit) {
+        val stuck = Runnable {
+            Log.w(TAG, "${device.address}'s link didn't drop")
+            finish(false)
+        }
+        private var down = false
 
-    /** For a fresh iAP channel. On a thread, as it can take seconds; [done] runs on the handler. */
-    fun renew(device: BluetoothDevice, done: (Boolean) -> Unit) {
-        renewing = true
-        Thread({
-            val renewed = Shell.reconnectDevice(device.address)
-            handler.post {
-                renewing = false
-                done(renewed)
+        fun drop() = shell({ Shell.disconnectDevice(device.address) }) { asked ->
+            when {
+                down -> {}
+                !asked -> finish(false)
+                !hasLink(device.address) -> dropped()
+                else -> handler.postDelayed(stuck, DROP_MS)
             }
+        }
+
+        fun dropped() {
+            if (down) return
+            down = true
+            handler.removeCallbacks(stuck)
+            Log.i(TAG, "${device.address}'s link is down; reconnecting")
+            handler.postDelayed({ shell({ Shell.connectDevice(device.address) }, ::finish) }, SETTLE_MS)
+        }
+
+        private fun finish(renewed: Boolean) {
+            renewals.remove(this)
+            done(renewed)
+        }
+
+        private fun shell(ask: () -> Boolean, then: (Boolean) -> Unit) = Thread({
+            val answer = ask()
+            handler.post { then(answer) }
         }, "slipstream-renew").start()
+    }
+
+    fun reconnects(device: BluetoothDevice) = Reconnects.byAndroid(services(adapter, device.address))
+
+    private val renewals = mutableListOf<Renewal>()
+
+    /** While a [renew] has the device's link down. */
+    val renewing get() = renewals.isNotEmpty()
+
+    /** For a fresh iAP channel. On the handler, as is [done]. */
+    fun renew(device: BluetoothDevice, done: (Boolean) -> Unit) {
+        Renewal(device, done).also { renewals += it }.drop()
     }
 
     /**
@@ -685,6 +722,7 @@ class Bluetooth(
                 BluetoothDevice.ACTION_ACL_CONNECTED, BluetoothDevice.ACTION_ACL_DISCONNECTED -> device?.let {
                     if (intent.action == BluetoothDevice.ACTION_ACL_DISCONNECTED) {
                         links.remove(it.address)
+                        renewals.filter { renewal -> renewal.device == it }.forEach(Renewal::dropped)
                         if (it.address == (turn as? Turn.AndroidAuto)?.address) hold(Hold(it.address, System.currentTimeMillis() + HOLD_MS))
                     } else if (isTarget(it) || ServiceProbe.isCar(it.bluetoothClass?.deviceClass) || advertisesAndroidAuto(it.uuids)) {
                         links.add(it.address)
