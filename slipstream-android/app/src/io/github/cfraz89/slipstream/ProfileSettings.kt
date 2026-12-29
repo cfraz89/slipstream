@@ -260,22 +260,27 @@ private fun SupportsAndroidAutoRow(context: Context, device: KnownDevice, onChan
             Devices.setAndroidAuto(context, device.address, device.name, it)
             onChange()
         },
+        leadingContent = { PictureBadge(androidAutoIcon(context)) },
         supportingContent = if (takes == TakesAndroidAuto.UNKNOWN) ({ Text("Not detected yet") }) else null,
         trailingContent = { RowSwitch(takes == TakesAndroidAuto.YES) },
         shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(),
     ) { Text("Supports Android Auto") }
 }
 
+/** Null where it isn't installed. */
+@Composable
+private fun androidAutoIcon(context: Context) = remember {
+    try {
+        context.packageManager.getApplicationIcon(AndroidAuto.PACKAGE)
+    } catch (e: PackageManager.NameNotFoundException) {
+        null
+    }
+}
+
 /** For a phone that can't block only wireless Android Auto. */
 @Composable
 fun DisableAndroidAutoRow(context: Context) {
-    val icon = remember {
-        try {
-            context.packageManager.getApplicationIcon(AndroidAuto.PACKAGE)
-        } catch (e: PackageManager.NameNotFoundException) {
-            null
-        }
-    }
+    val icon = androidAutoIcon(context)
     var disabling by remember { mutableStateOf(AndroidAutoBlocker.mayDisable(context) == true) }
     ListItem(
         checked = disabling,
