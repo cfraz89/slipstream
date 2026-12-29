@@ -83,6 +83,8 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
     internal fun keys() = DashKeys(
         Section.entries.associateWith { section -> items(section).map { it.key } },
         listOfNotNull(HomeDash.previous?.let { Section.SHORTCUTS to it }).toMap(),
+        // With only up and down to move by, they go through every item.
+        if (layered) emptyMap() else Section.entries.filter { HomeDash.view(it) == AppsView.GRID }.associateWith { GRID_COLUMNS },
     )
 
     /** What shows at [place]: its section's items, or the page of the one it's in. */
@@ -134,6 +136,14 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
                 DashItem(ItemKey(it.name, closes = false), ItemLook.ThemeChoice(it, it == current)) { HomeDash.changeTheme(it) }
             })
         }
+        val views = QuickSetting.entries.mapNotNull { setting ->
+            val section = setting.views ?: return@mapNotNull null
+            val current = settings?.views?.get(section) ?: return@mapNotNull null
+            fun name(view: AppsView) = "${setting.name}:${view.name}"
+            choices(setting, name(current), AppsView.entries.map {
+                DashItem(ItemKey(name(it), closes = false), ItemLook.ViewChoice(it, it == current)) { HomeDash.changeView(section, it) }
+            })
+        }
         val scale = settings?.let {
             fun step(larger: Boolean) = DashItem(ItemKey(if (larger) ":larger" else ":smaller", closes = false), ItemLook.Step(larger)) {
                 HomeDash.changeScale { it.stepped(if (larger) 1 else -1) }
@@ -151,7 +161,7 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
         fun List<DashItem>.under(title: Int, of: String?) =
             mapIndexed { i, item -> if (i == 0) item.copy(heading = Heading(title, of)) else item }
         return listOfNotNull(mapping, scale).under(R.string.device, settings?.device) +
-            listOfNotNull(theme).under(R.string.profile, settings?.profile) +
+            (listOfNotNull(theme) + views).under(R.string.profile, settings?.profile) +
             choices(QuickSetting.DISCONNECT, confirm.key.name, listOf(confirm, cancel))
     }
 

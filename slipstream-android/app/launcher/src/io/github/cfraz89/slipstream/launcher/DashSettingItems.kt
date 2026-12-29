@@ -76,6 +76,9 @@ internal fun SettingRow(look: ItemLook.Setting, on: Boolean, row: Dp, modifier: 
     fun Pictured(value: String, picture: @Composable (Modifier) -> Unit) =
         PictureRow(title, value, colors, row, modifier, onClick, picture) { Chevron(colors, row) }
     when (look.setting) {
+        QuickSetting.SHORTCUTS_VIEW, QuickSetting.APPS_VIEW -> settings?.views?.get(look.setting.views)?.let { view ->
+            Pictured(stringResource(view.title)) { ViewPicture(view, colors.content, row, it) }
+        }
         QuickSetting.MAPPING -> if (pad != null) Pictured(pad.current.name) { ModeGlyph(pad.current, colors.content, it) }
         QuickSetting.SCALE -> if (settings != null) Pictured(settings.scale.label()) { ScaleLetters(settings.scale, colors.content, row * LETTERS, it) }
         QuickSetting.THEME -> if (settings != null) Pictured(stringResource(settings.theme.title)) { ThemeSwatch(settings.theme, colors.content, it) }
@@ -166,11 +169,27 @@ internal fun PageTitle(look: ItemLook.PageTitle, row: Dp, modifier: Modifier, on
 internal fun ThemeCard(look: ItemLook.ThemeChoice, on: Boolean, row: Dp, modifier: Modifier, onClick: () -> Unit) {
     val colors = highlight(on)
     PictureRow(stringResource(look.theme.title), null, colors, row, modifier, onClick, { ThemeSwatch(look.theme, colors.content, it) }) {
-        if (look.current) Icon(
-            painterResource(UiR.drawable.ic_sl_tick), stringResource(R.string.mode_in_use), Modifier.size(row * MARK),
-            tint = if (on) colors.content else Palette.accent,
-        )
+        if (look.current) InUse(on, colors, row)
     }
+}
+
+@Composable
+internal fun ViewCard(look: ItemLook.ViewChoice, on: Boolean, row: Dp, modifier: Modifier, onClick: () -> Unit) {
+    val colors = highlight(on)
+    PictureRow(stringResource(look.view.title), null, colors, row, modifier, onClick, { ViewPicture(look.view, colors.content, row, it) }) {
+        if (look.current) InUse(on, colors, row)
+    }
+}
+
+@Composable
+private fun InUse(on: Boolean, colors: Highlight, row: Dp) = Icon(
+    painterResource(UiR.drawable.ic_sl_tick), stringResource(R.string.mode_in_use), Modifier.size(row * MARK),
+    tint = if (on) colors.content else Palette.accent,
+)
+
+@Composable
+private fun ViewPicture(view: AppsView, color: Color, row: Dp, modifier: Modifier) = Box(modifier, Alignment.Center) {
+    Icon(painterResource(view.icon), null, Modifier.size(row * ICON), tint = color)
 }
 
 private val upperLeft = GenericShape { size, _ ->

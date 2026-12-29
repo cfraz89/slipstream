@@ -97,6 +97,26 @@ class DashNavigationTest {
         assertEquals(Place.OnItem(Section.ALL_APPS, "camera", 3), place(UP, from = Section.ALL_APPS))
     }
 
+    /** 0 1 2 / 3 4 5 / 6 7 */
+    @Test
+    fun aGridsArrowsMoveByRowAndColumnAndChangeMenuAtItsEdges() {
+        val apps = Section.ALL_APPS
+        val grid = DashKeys(items + (apps to List(8) { ItemKey("$it") }), columns = mapOf(apps to 3))
+        fun from(index: Int, vararg presses: DashKey) = (press(*presses, keys = grid, at = Place.OnItem(apps, "$index", index)).state as Open).place
+        fun on(index: Int) = Place.OnItem(apps, "$index", index)
+        assertEquals(on(4), from(1, DOWN))
+        assertEquals("a short last row", on(7), from(5, DOWN))
+        assertEquals(on(1), from(7, DOWN))
+        assertEquals(on(6), from(0, UP))
+        assertEquals("round to a short last row", on(7), from(2, UP))
+        assertEquals(on(5), from(3, NEXT_MENU, NEXT_MENU))
+        assertEquals(on(3), from(4, PREVIOUS_MENU))
+        assertEquals(Place.Start(Section.NOTIFICATIONS), from(5, NEXT_MENU))
+        assertEquals(Place.Start(Section.NOTIFICATIONS), from(7, NEXT_MENU))
+        assertEquals(Place.Start(Section.SHORTCUTS), from(3, PREVIOUS_MENU))
+        assertEquals("the menu bar's not in it", Place.OnMenu(Section.NOTIFICATIONS), from(3, OUT, NEXT_MENU))
+    }
+
     @Test
     fun outGoesToTheMenuBarThenCloses() {
         for (menu in Section.entries) {

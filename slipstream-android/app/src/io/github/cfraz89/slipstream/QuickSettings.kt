@@ -28,6 +28,7 @@ object QuickSettings {
         PhoneTheme.chosen(context, profile), scale(ScreenStream.scale(context)),
         device = Profiles.activeDeviceName(context),
         profile = (Profiles.all(context).firstOrNull { it.id == profile } ?: Profiles.default(context)).name,
+        views = DashViews.chosen(context, profile),
     )
 
     /** Of the session's profile, or its last. */
@@ -46,6 +47,7 @@ object QuickSettings {
     /** Has the dash work them. */
     fun connect(context: Context) {
         HomeDash.changeTheme = { PhoneTheme.choose(context, Profiles.currentId(context), it) }
+        HomeDash.changeView = { section, view -> DashViews.choose(context, Profiles.currentId(context), section, view) }
         HomeDash.changeScale = { change -> changeScale(context, change) }
         HomeDash.disconnect = {
             context.startService(Intent(context, SlipstreamService::class.java).setAction(SlipstreamService.ACTION_DISCONNECT))

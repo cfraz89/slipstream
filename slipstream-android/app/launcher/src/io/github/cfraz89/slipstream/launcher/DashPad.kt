@@ -25,7 +25,19 @@ enum class Basic(val title: Int) {
 /** The [places] on the pad that do a [basic]; [how], where it's not just a press of one, e.g. "Twice". */
 data class BasicHint(val basic: Basic, val places: Set<PadPlace>, val how: String? = null)
 
-/** What the buttons do in a mode: [labels] on the pad, and [beside] it. */
+/** In a grid, where what changes menu also moves, until [atEdge]. */
+internal fun List<BasicHint>.inGrid(atEdge: String): List<BasicHint> {
+    val sideways = firstOrNull { it.basic == Basic.MENUS }?.places ?: return this
+    return map {
+        when (it.basic) {
+            Basic.MOVE -> it.copy(places = it.places + sideways)
+            Basic.MENUS -> it.copy(how = atEdge)
+            Basic.SELECT, Basic.BACK -> it
+        }
+    }
+}
+
+/** What the buttons do in a mode:[labels] on the pad, and [beside] it. */
 data class DashMode(
     val id: String,
     val name: String,

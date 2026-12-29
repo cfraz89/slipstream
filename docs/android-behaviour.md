@@ -88,9 +88,13 @@ The process restart check does not exercise a phone reboot.
 - [ ] **Device** In the menu bar, the menu's items are dimmed, and come up as select goes into them.
 - [x] Up and down go through the menu's list, and wrap. Held, they repeat, faster after a second.
   [DashNavigationTest], [DashTest]
+- [x] Shortcuts and Apps are each a list or a grid of four columns, kept per profile, from the dash's
+  Settings or the Dash tab of the profile's Slipstream UI settings on the phone. As a D-pad the arrows
+  go by row and column in a grid, and left and right change menu at its edges. With only up and
+  down, they go through every item in order. [DashNavigationTest], [DashTest]
 - [x] Shortcuts starts on the last app used of those listed but the one in front, else the first
   other, so opening the dash then selecting swaps apps. [DashNavigationTest], [DashTest]
-- [x] Beside the shortcuts is how the highlighted app last looked on the display, else in the phone's
+- [x] Beside the shortcuts, as a list, is how the highlighted app last looked on the display, else in the phone's
   recents, or its icon where it's in neither or forbids screenshots. [DashTest]
 - [x] The highlight follows its item as lists change. [DashNavigationTest]
 - [x] Media is a player: up is the previous track, select plays or pauses and down is the next
@@ -101,7 +105,7 @@ The process restart check does not exercise a phone reboot.
   Clear all dismisses them all. A group's summary goes with the last of it.
   [NotificationGroupTest], [DashListenerTest]
 - [x] Settings has the device's, Switchgear mapping, for one with buttons, and Scale, then the
-  profile's, Theme, and a red Disconnect button at the bottom. Each has a page, and all but
+  profile's, Theme, Shortcuts view and Apps view, and a red Disconnect button at the bottom. Each has a page, and all but
   Disconnect show what's in use, by name and a symbol, Scale's a letter beside one at 1×. Changes made in the phone's settings show at once. Select goes into one, starting on what's in use, and Back or choosing
   returns to its row. The navbar's Back leaves one before closing the dash.
   [DashNavigationTest], [DashTest], [PhoneDashTest]

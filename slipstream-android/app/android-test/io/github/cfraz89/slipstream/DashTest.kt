@@ -20,6 +20,7 @@ import io.github.cfraz89.slipstream.launcher.Gesture
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.HomeDash
 import io.github.cfraz89.slipstream.launcher.Place
+import io.github.cfraz89.slipstream.launcher.AppsView
 import io.github.cfraz89.slipstream.launcher.QuickSetting
 import io.github.cfraz89.slipstream.launcher.Section
 import io.github.cfraz89.slipstream.launcher.Theme
@@ -294,7 +295,35 @@ class DashTest {
         awaitPlace("$setting's layer") { it == Place.Within(Section.SETTINGS, setting.name) }
     }
 
-    private fun night() = home.sh("cmd uimode night").substringAfter("Night mode: ").trim()
+    @Test
+    fun theProfilesAppsGridIsMovedThroughByRowAndColumn() {
+        val apps = Section.ALL_APPS
+        val profile = Profiles.default(home.context).id
+        fun awaitItem(index: Int) = awaitPlace("item $index") { (it as? Place.OnItem)?.index == index && it.section == apps }
+        try {
+            home.inSession(home.knownDevice()) {
+                openSetting(QuickSetting.APPS_VIEW)
+                press(KEYCODE_DPAD_DOWN)
+                press(KEYCODE_DPAD_CENTER)
+                home.waitFor("the grid") { HomeDash.settings?.views?.get(apps) == AppsView.GRID }
+                assertEquals(AppsView.GRID, DashViews.chosen(home.context, profile)[apps])
+                assertEquals("only its section's", AppsView.LIST, HomeDash.settings?.views?.get(Section.SHORTCUTS))
+                repeat(2) { press(KEYCODE_DPAD_RIGHT) }
+                awaitPlace("the apps") { it == Place.Start(apps) }
+                Thread.sleep(SETTLE_MS)
+                for ((key, index) in listOf(KEYCODE_DPAD_RIGHT to 1, KEYCODE_DPAD_DOWN to 5, KEYCODE_DPAD_LEFT to 4)) {
+                    press(key)
+                    awaitItem(index)
+                }
+                press(KEYCODE_DPAD_LEFT)
+                awaitPlace("the menu before") { it == Place.Start(Section.SHORTCUTS) }
+            }
+        } finally {
+            DashViews.choose(home.context, profile, apps, AppsView.LIST)
+        }
+    }
+
+    private fun night() =home.sh("cmd uimode night").substringAfter("Night mode: ").trim()
 
     @Test
     fun eachThemeIsThePhonesUntilTheSessionEnds() {
