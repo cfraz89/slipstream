@@ -26,10 +26,15 @@ class SoundOutputTest {
     private val before = settings.getString(DEVICES, null)
 
     @Before
-    fun listDevice() = Devices.seen(context, ADDRESS, "Test device")
+    fun listDevice() {
+        Devices.seen(context, ADDRESS, "Test device")
+        // Or the page's profile previews take the other tests' display.
+        instrumentation.runOnMainSync { PhoneRemoteActivity.connected = true }
+    }
 
     @After
     fun restore() {
+        instrumentation.runOnMainSync { PhoneRemoteActivity.connected = false }
         settings.edit().putString(DEVICES, before).commit()
     }
 
