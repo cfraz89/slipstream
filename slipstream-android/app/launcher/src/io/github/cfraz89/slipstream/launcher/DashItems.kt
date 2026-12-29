@@ -79,7 +79,7 @@ internal fun ItemLook.gap(row: Dp) = when (this) {
     is ItemLook.GroupAction -> SEGMENT_GAP
     ItemLook.ClearAll -> 16.dp
     is ItemLook.Setting -> if (setting == QuickSetting.DISCONNECT) 24.dp else row / 10
-    is ItemLook.App, is ItemLook.Group, is ItemLook.Media, is ItemLook.Mode, is ItemLook.ThemeChoice, is ItemLook.ViewChoice,
+    is ItemLook.App, is ItemLook.Group, is ItemLook.Media, is ItemLook.Mode, is ItemLook.ThemeChoice, is ItemLook.ViewChoice, is ItemLook.SoundChoice,
     is ItemLook.Choice, ItemLook.Scale, is ItemLook.Step, is ItemLook.PageTitle -> row / 10
 }
 
@@ -120,7 +120,8 @@ internal fun ItemView(item: DashItem, on: Boolean, row: Dp, entry: Entry, flies:
         is ItemLook.Setting -> SettingRow(look, on, row, modifier.enters(entry), onClick)
         ItemLook.Scale -> ScaleCard(item.inside, row, modifier.graphicsLayer { alpha = entry.alpha }, onTouch)
         is ItemLook.ThemeChoice -> ThemeCard(look, on, row, modifier.enters(entry), onClick)
-        is ItemLook.ViewChoice -> ViewCard(look, on, row, modifier.enters(entry), onClick)
+        is ItemLook.ViewChoice -> IconCard(stringResource(look.view.title), look.view.icon, look.current, on, row, modifier.enters(entry), onClick)
+        is ItemLook.SoundChoice -> IconCard(look.output.title, look.icon, look.current, on, row, modifier.enters(entry), onClick)
         is ItemLook.Choice -> ChoiceRow(look, on, row, modifier.enters(entry), onClick)
         is ItemLook.PageTitle -> PageTitle(look, row, modifier.graphicsLayer { alpha = entry.alpha }, onClick)
         is ItemLook.Media, is ItemLook.Step -> {}

@@ -34,8 +34,6 @@ data class KnownDevice(
     val shownIcon: DeviceIcon get() = icon ?: DeviceIcon.guess(listOfNotNull(name, identity).joinToString(" "))
 }
 
-enum class SoundOutput(val title: String) { DEVICE("Device"), PHONE("Phone") }
-
 /** Which devices may connect: only those the user has enabled. */
 object Devices {
     private const val TAG = "slipstream"

@@ -77,7 +77,10 @@ internal fun SettingRow(look: ItemLook.Setting, on: Boolean, row: Dp, modifier: 
         PictureRow(title, value, colors, row, modifier, onClick, picture) { Chevron(colors, row) }
     when (look.setting) {
         QuickSetting.SHORTCUTS_VIEW, QuickSetting.APPS_VIEW -> settings?.views?.get(look.setting.views)?.let { view ->
-            Pictured(stringResource(view.title)) { ViewPicture(view, colors.content, row, it) }
+            Pictured(stringResource(view.title)) { IconPicture(view.icon, colors.content, row, it) }
+        }
+        QuickSetting.SOUND -> settings?.sound?.let { sound ->
+            Pictured(sound.output.title) { IconPicture(sound.icon(sound.output), colors.content, row, it) }
         }
         QuickSetting.MAPPING -> if (pad != null) Pictured(pad.current.name) { ModeGlyph(pad.current, colors.content, it) }
         QuickSetting.SCALE -> if (settings != null) Pictured(settings.scale.label()) { ScaleLetters(settings.scale, colors.content, row * LETTERS, it) }
@@ -174,10 +177,10 @@ internal fun ThemeCard(look: ItemLook.ThemeChoice, on: Boolean, row: Dp, modifie
 }
 
 @Composable
-internal fun ViewCard(look: ItemLook.ViewChoice, on: Boolean, row: Dp, modifier: Modifier, onClick: () -> Unit) {
+internal fun IconCard(title: String, icon: Int, current: Boolean, on: Boolean, row: Dp, modifier: Modifier, onClick: () -> Unit) {
     val colors = highlight(on)
-    PictureRow(stringResource(look.view.title), null, colors, row, modifier, onClick, { ViewPicture(look.view, colors.content, row, it) }) {
-        if (look.current) InUse(on, colors, row)
+    PictureRow(title, null, colors, row, modifier, onClick, { IconPicture(icon, colors.content, row, it) }) {
+        if (current) InUse(on, colors, row)
     }
 }
 
@@ -188,8 +191,8 @@ private fun InUse(on: Boolean, colors: Highlight, row: Dp) = Icon(
 )
 
 @Composable
-private fun ViewPicture(view: AppsView, color: Color, row: Dp, modifier: Modifier) = Box(modifier, Alignment.Center) {
-    Icon(painterResource(view.icon), null, Modifier.size(row * ICON), tint = color)
+private fun IconPicture(icon: Int, color: Color, row: Dp, modifier: Modifier) = Box(modifier, Alignment.Center) {
+    Icon(painterResource(icon), null, Modifier.size(row * ICON), tint = color)
 }
 
 private val upperLeft = GenericShape { size, _ ->

@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import io.github.cfraz89.slipstream.SoundOutput
 import io.github.cfraz89.slipstream.shared
 import io.github.cfraz89.slipstream.ui.R as UiR
 
@@ -144,6 +145,12 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
                 DashItem(ItemKey(name(it), closes = false), ItemLook.ViewChoice(it, it == current)) { HomeDash.changeView(section, it) }
             })
         }
+        val sound = settings?.sound?.let { sound ->
+            fun name(output: SoundOutput) = "sound:${output.name}"
+            choices(QuickSetting.SOUND, name(sound.output), SoundOutput.entries.map {
+                DashItem(ItemKey(name(it), closes = false), ItemLook.SoundChoice(it, sound.icon(it), it == sound.output)) { HomeDash.changeSound(it) }
+            })
+        }
         val scale = settings?.let {
             fun step(larger: Boolean) = DashItem(ItemKey(if (larger) ":larger" else ":smaller", closes = false), ItemLook.Step(larger)) {
                 HomeDash.changeScale { it.stepped(if (larger) 1 else -1) }
@@ -160,7 +167,7 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
         val cancel = DashItem(ItemKey(":cancel", closes = false), ItemLook.Choice(R.string.cancel, UiR.drawable.ic_sl_close, destructive = false))
         fun List<DashItem>.under(title: Int, of: String?) =
             mapIndexed { i, item -> if (i == 0) item.copy(heading = Heading(title, of)) else item }
-        return listOfNotNull(mapping, scale).under(R.string.device, settings?.device) +
+        return listOfNotNull(mapping, scale, sound).under(R.string.device, settings?.device) +
             (listOfNotNull(theme) + views).under(R.string.profile, settings?.profile) +
             choices(QuickSetting.DISCONNECT, confirm.key.name, listOf(confirm, cancel))
     }

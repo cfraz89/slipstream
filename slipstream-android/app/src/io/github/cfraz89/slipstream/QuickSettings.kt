@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import io.github.cfraz89.slipstream.launcher.DashScale
 import io.github.cfraz89.slipstream.launcher.DashSettings
+import io.github.cfraz89.slipstream.launcher.DashSound
 import io.github.cfraz89.slipstream.launcher.HomeDash
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -29,7 +30,12 @@ object QuickSettings {
         device = Profiles.activeDeviceName(context),
         profile = (Profiles.all(context).firstOrNull { it.id == profile } ?: Profiles.default(context)).name,
         views = DashViews.chosen(context, profile),
+        sound = device(context)?.let { DashSound(it.sound, it.shownIcon.res) },
     )
+
+    private fun device(context: Context) = DevicePrefs.current(context)?.let { address ->
+        Devices.all(context).firstOrNull { it.address.equals(address, ignoreCase = true) }
+    }
 
     /** Of the session's profile, or its last. */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -48,6 +54,9 @@ object QuickSettings {
     fun connect(context: Context) {
         HomeDash.changeTheme = { PhoneTheme.choose(context, Profiles.currentId(context), it) }
         HomeDash.changeView = { section, view -> DashViews.choose(context, Profiles.currentId(context), section, view) }
+        HomeDash.changeSound = { output ->
+            device(context)?.let { device -> Devices.edit(context, device.address, device.name) { it.copy(sound = output) } }
+        }
         HomeDash.changeScale = { change -> changeScale(context, change) }
         HomeDash.disconnect = {
             context.startService(Intent(context, SlipstreamService::class.java).setAction(SlipstreamService.ACTION_DISCONNECT))

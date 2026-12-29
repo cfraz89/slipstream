@@ -104,7 +104,7 @@ The process restart check does not exercise a phone reboot.
   thing opens on the device; others expand to their messages, Open, and Mark as read or Dismiss.
   Clear all dismisses them all. A group's summary goes with the last of it.
   [NotificationGroupTest], [DashListenerTest]
-- [x] Settings has the device's, Switchgear mapping, for one with buttons, and Scale, then the
+- [x] Settings has the device's, Switchgear mapping, for one with buttons, Scale and Sound, then the
   profile's, Theme, Shortcuts view and Apps view, and a red Disconnect button at the bottom. Each has a page, and all but
   Disconnect show what's in use, by name and a symbol, Scale's a letter beside one at 1×. Changes made in the phone's settings show at once. Select goes into one, starting on what's in use, and Back or choosing
   returns to its row. The navbar's Back leaves one before closing the dash.
@@ -120,6 +120,7 @@ The process restart check does not exercise a phone reboot.
   steps of 0.25, until select or Back. By touch, the bar or its buttons move it. The display changes
   1.5 s after the last step, and the dash stays where it is as it reopens.
   [QuickSettingsTest], [DashNavigationTest], [DashTest], [PhoneDashTest]
+- [x] Sound is Device or Phone, the same setting as in the device's settings on the phone. [DashTest]
 - [x] Disconnect asks first. [DashTest]
 - [ ] **Device** Check each theme's swatch is in its colours, System's half in each, and the scale's
   bar springs to each step. Disconnect from the dash.

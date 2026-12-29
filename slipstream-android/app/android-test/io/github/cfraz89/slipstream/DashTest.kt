@@ -323,7 +323,29 @@ class DashTest {
         }
     }
 
-    private fun night() =home.sh("cmd uimode night").substringAfter("Night mode: ").trim()
+    @Test
+    fun soundIsTheDevicesAndFollowsThePhonesSettings() {
+        val address = home.knownDevice()
+        fun choose(output: SoundOutput) = Devices.edit(home.context, address, "") { it.copy(sound = output) }
+        fun awaitSound(output: SoundOutput) = home.waitFor("$output") {
+            Devices.sound(home.context, address) == output && HomeDash.settings?.sound?.output == output
+        }
+        try {
+            home.inSession(address) {
+                awaitSound(SoundOutput.DEVICE)
+                openSetting(QuickSetting.SOUND)
+                press(KEYCODE_DPAD_DOWN)
+                press(KEYCODE_DPAD_CENTER)
+                awaitSound(SoundOutput.PHONE)
+                choose(SoundOutput.DEVICE)
+                awaitSound(SoundOutput.DEVICE)
+            }
+        } finally {
+            choose(SoundOutput.DEVICE)
+        }
+    }
+
+    private fun night() = home.sh("cmd uimode night").substringAfter("Night mode: ").trim()
 
     @Test
     fun eachThemeIsThePhonesUntilTheSessionEnds() {

@@ -46,6 +46,7 @@
     <string name="scale">Scale</string>
     <string name="scale_larger">Larger</string>
     <string name="scale_smaller">Smaller</string>
+    <string name="sound">Sound</string>
     <string name="disconnect">Disconnect</string>
     <string name="confirm">Confirm</string>
     <string name="cancel">Cancel</string>

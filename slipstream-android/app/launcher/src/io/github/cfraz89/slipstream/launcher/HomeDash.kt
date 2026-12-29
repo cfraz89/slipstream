@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import io.github.cfraz89.slipstream.Loadable
+import io.github.cfraz89.slipstream.SoundOutput
 import io.github.cfraz89.slipstream.shared
 import io.github.cfraz89.slipstream.steppedScale
 import io.github.cfraz89.slipstream.ui.R as UiR
@@ -33,6 +34,7 @@ sealed interface ItemLook {
     data class Setting(val setting: QuickSetting) : ItemLook
     data class ThemeChoice(val theme: Theme, val current: Boolean) : ItemLook
     data class ViewChoice(val view: AppsView, val current: Boolean) : ItemLook
+    data class SoundChoice(val output: SoundOutput, val icon: Int, val current: Boolean) : ItemLook
     data class Choice(val title: Int, val icon: Int, val destructive: Boolean) : ItemLook
 
     /** [HomeDash.settings]'s, moved by its [Step]s. */
@@ -59,6 +61,7 @@ enum class QuickSetting(val title: Int, val icon: Int, val views: Section? = nul
     SHORTCUTS_VIEW(R.string.shortcuts_view, UiR.drawable.ic_sl_shortcuts, Section.SHORTCUTS),
     APPS_VIEW(R.string.apps_view, UiR.drawable.ic_sl_apps, Section.ALL_APPS),
     SCALE(R.string.scale, UiR.drawable.ic_sl_text_size),
+    SOUND(R.string.sound, UiR.drawable.ic_sl_music),
     DISCONNECT(R.string.disconnect, UiR.drawable.ic_sl_power),
 }
 
@@ -76,9 +79,17 @@ data class DashScale(val percent: Int, val range: IntRange, val step: Int) {
     fun stepped(by: Int) = steppedScale(percent, by, range, step)
 }
 
-/** As Settings shows them: [profile]'s [theme] and [views], and [device]'s [scale], each by name. */
+/** A device's [output], and its icon. */
+data class DashSound(val output: SoundOutput, private val deviceIcon: Int) {
+    fun icon(output: SoundOutput) = when (output) {
+        SoundOutput.DEVICE -> deviceIcon
+        SoundOutput.PHONE -> UiR.drawable.ic_sl_phone
+    }
+}
+
+/** As Settings shows them: [profile]'s [theme] and [views], and [device]'s [scale] and [sound], each by name. */
 data class DashSettings(
-    val theme: Theme, val scale: DashScale, val device: String?, val profile: String, val views: Map<Section, AppsView>,
+    val theme: Theme, val scale: DashScale, val device: String?, val profile: String, val views: Map<Section, AppsView>, val sound: DashSound?,
 )
 
 /** On home, and over the apps that cover it. Also holds what the dash lists on any screen. */
@@ -131,7 +142,8 @@ object HomeDash : DashScreen(DashState.Open(), keyed = true) {
     /** Supplied by the app: the scale in percent, given the current one; and ending the session. */
     @Volatile var changeTheme: (Theme) -> Unit = {}
     @Volatile var changeView: (Section, AppsView) -> Unit = { _, _ -> }
-    @Volatile var changeScale: ((DashScale) -> Int) -> Unit = {}
+    @Volatile var changeSound: (SoundOutput) -> Unit = {}
+    @Volatile var changeScale:((DashScale) -> Int) -> Unit = {}
     @Volatile var disconnect: () -> Unit = {}
 
     internal fun view(section: Section) = settings?.views?.get(section) ?: AppsView.LIST
