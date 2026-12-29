@@ -60,12 +60,12 @@ object AndroidAutoBlocker {
         worker.execute { apply(app) }
     }
 
-    /** Ends Android Auto's session, for the user to use Slipstream instead. */
+    /** For the user to use Slipstream instead. Android Auto holds the device's link from before it's projecting. */
     fun takeBack(context: Context) {
         val app = context.applicationContext
         worker.execute {
             apply(app)
-            if (Bluetooth.projecting(app)) stop("taking the device back")
+            stop("taking the device back")
         }
     }
 
