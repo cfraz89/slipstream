@@ -233,13 +233,13 @@ The process restart check does not exercise a phone reboot.
   as that does. Its taskbar has every favourite and open app, scrolling where they don't fit. It
   shows with the device's navbar off too, but not in Android Auto. With the phone on its side
   it's upright, beside the other rows. [PhoneRemoteTest], [RemoteNavbarTest]
-- [x] Whatever opens the dash from the remote opens it on the phone and leaves the device's as it
-  is, open or not: the navbar's and system navigation's Dash buttons, and any button mapped to
-  it. It's worked by touch, so it has no highlight. Apps and notifications chosen
+- [x] The navbar's and system navigation's Dash buttons open the dash on the phone and leave the
+  device's as it is, open or not. It's worked by touch, so it has no highlight. Apps and notifications chosen
   there open on the device. Back, the logo and disconnecting close it. [PhoneDashTest],
   [RemoteNavbarTest]
 - [x] The switchgear module draws the connected device's buttons as its settings do, with what each
-  does in the mode in use. They work as the device's do, held and pressed twice too, and touching
+  does in the mode in use. They work as the device's do, held and pressed twice too, opening and
+  closing the dash on the device, and touching
   a label presses its button. A press on the device lights its button. Without the height for
   labels, the buttons off the pad are a bare row. It doesn't show in Android Auto or for a device
   with only a touchscreen. [PhoneRemoteTest], [PhoneDashTest]

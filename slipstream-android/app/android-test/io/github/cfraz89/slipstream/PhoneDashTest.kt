@@ -34,7 +34,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The dash on the phone, and the remote's switchgear, whose middle button opens it when held. */
+/** The dash on the phone, and the remote's switchgear, whose middle button opens the device's when held. */
 @RunWith(AndroidJUnit4::class)
 class PhoneDashTest {
     @get:Rule(order = 0) val home = HomeDisplay()
@@ -60,9 +60,14 @@ class PhoneDashTest {
 
     private fun button(name: String) = screen.onNode(hasContentDescription("$name: ", substring = true))
 
-    private fun holdMiddle() {
+    private fun openDash() {
+        PhoneDash.open()
+        screen.waitForIdle()
+    }
+
+    private fun holdMiddle(until: String, done: () -> Boolean) {
         button("Middle").performTouchInput { down(center) }
-        home.waitFor("the dash on the phone", 5_000) { PhoneDash.isOpen }
+        home.waitFor(until, 5_000) { done() }
         button("Middle").performTouchInput { up() }
         screen.waitForIdle()
     }
@@ -71,7 +76,7 @@ class PhoneDashTest {
     fun anAppChosenOnThePhoneOpensOnTheDevice() = onRemote {
         assertTrue(HomeDash.isOpen)
         val before = HomeDash.place
-        holdMiddle()
+        openDash()
         assertEquals("the device's moved", before, HomeDash.place)
         val app = hasText(label) and hasClickAction() and !tab
         screen.onNodeWithText("Apps").performClick()
@@ -86,12 +91,12 @@ class PhoneDashTest {
 
     @Test
     fun backAndTheLogoCloseIt() = onRemote {
-        holdMiddle()
+        openDash()
         home.waitFor("focus on the phone") { it.hasWindowFocus() }
         home.sh("input keyevent KEYCODE_BACK")
         home.waitFor("back to close it") { !PhoneDash.isOpen }
         screen.waitForIdle()
-        holdMiddle()
+        openDash()
         screen.onNodeWithContentDescription("Close").performClick()
         assertFalse(PhoneDash.isOpen)
         assertTrue(HomeDash.isOpen)
@@ -102,7 +107,7 @@ class PhoneDashTest {
         try {
             PhoneTheme.show(context, Theme.LIGHT)
             onRemote {
-                holdMiddle()
+                openDash()
                 val layouts = mutableListOf<TextLayoutResult>()
                 screen.onNodeWithText("Shortcuts", useUnmergedTree = true)
                     .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
@@ -115,7 +120,7 @@ class PhoneDashTest {
 
     @Test
     fun aSettingOpensAndBackLeavesItByTouch() = onRemote {
-        holdMiddle()
+        openDash()
         screen.onNode(hasText("Settings") and tab).performClick()
         val mapping = Place.Within(Section.SETTINGS, QuickSetting.MAPPING.name)
         val title = hasContentDescription("Back") and hasText("Switchgear mapping")
@@ -140,7 +145,7 @@ class PhoneDashTest {
         DevicePrefs.put(context, address, ScreenStream.KEY_SCALE, "100")
         try {
             onRemote {
-                holdMiddle()
+                openDash()
                 screen.onNode(hasText("Settings") and tab).performClick()
                 home.waitFor("settings") { runCatching { screen.onNodeWithText("Scale").assertExists() }.isSuccess }
                 screen.onNodeWithText("Scale").performClick()
@@ -174,7 +179,10 @@ class PhoneDashTest {
         home.waitFor("the first menu") { HomeDash.place?.section == Section.entries[0] }
         val app = Taskbar.appOf(HomeDash.previous!!)
         button("Middle").performClick()
-        home.waitFor("$app in front") { Dash.front == app && !HomeDash.isOpen }
+        home.waitFor("$app in front") { Dash.front == app && !HomeDash.isOpen && HomeDash.covered }
+        holdMiddle("the device's dash") { HomeDash.isOpen }
+        assertFalse(PhoneDash.isOpen)
+        holdMiddle("it to close") { !HomeDash.isOpen }
         assertFalse(PhoneDash.isOpen)
     }
 }
