@@ -189,7 +189,6 @@ class SlipstreamService : Service() {
         super.onCreate()
         Profiles.global(this).edit().putBoolean("linked", false).apply()
         LogFiles.start(this)
-        Profiles.migrate(this)
         createChannel(this)
         stopAction = action("Disable", ACTION_STOP, 0)
         retryAction = action("Retry", ACTION_RETRY, 1)
@@ -256,6 +255,7 @@ class SlipstreamService : Service() {
             if (session == null && gaveUpOn == null && !bluetooth.renewing && !held()) status(WAITING)
         }
         handler.post {
+            Profiles.migrate(this)
             bluetooth.start()
             waitingSince = now()
             setupWatch.start()
