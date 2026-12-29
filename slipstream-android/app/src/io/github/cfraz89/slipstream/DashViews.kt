@@ -3,7 +3,11 @@ package io.github.cfraz89.slipstream
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -11,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.cfraz89.slipstream.launcher.AppsView
@@ -45,7 +50,11 @@ fun DashViewsEditor(context: Context, profile: String) {
         ) {
             GlyphBadge(section.icon)
             Text(stringResource(section.title), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            ConnectedChoice(AppsView.entries, view, { DashViews.choose(context, profile, section, it) }) { Text(stringResource(it.title)) }
+            ConnectedChoice(AppsView.entries, view, { DashViews.choose(context, profile, section, it) }) {
+                Icon(painterResource(it.icon), null, Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                Text(stringResource(it.title))
+            }
         }
     }
 }
