@@ -17,7 +17,6 @@ import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.PowerManager
-import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.Surface
 import androidx.compose.runtime.getValue
@@ -124,8 +123,7 @@ object AndroidAuto {
         dialler?.interrupt()
         dialler = null
         // Dropped mid-handshake, the server jams until restarted.
-        val deadline = SystemClock.elapsedRealtime() + HANDSHAKE_WAIT_MS
-        while (session?.handshaking == true && SystemClock.elapsedRealtime() < deadline) Thread.sleep(50)
+        session?.awaitHandshake(HANDSHAKE_WAIT_MS)
         session?.stop()
         session = null
         wakeLock?.release()

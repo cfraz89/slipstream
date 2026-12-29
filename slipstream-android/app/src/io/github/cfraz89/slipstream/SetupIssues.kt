@@ -9,18 +9,19 @@ import android.provider.Settings
 import android.os.Build
 import io.github.cfraz89.slipstream.aa.AndroidAuto
 
-/** Problems that prevent a session, or where it doesn't [block], are only warned about. */
-enum class SetupIssue(val text: String, val blocks: Boolean = true) {
-    DEVELOPER_OPTIONS("Developer options off"),
-    WIRELESS_DEBUGGING("Wireless debugging off"),
-    NOT_PAIRED("Not paired with wireless debugging"),
-    SERVER_STOPPED("Slipstream's service not running"),
+/** Problems that prevent a session, or where it doesn't [block], are only warned about. [SetupWatch] hears of an [announced] one's fix. */
+enum class SetupIssue(val text: String, val blocks: Boolean = true, private val announced: Boolean = true) {
+    DEVELOPER_OPTIONS("Developer options off", announced = false),
+    WIRELESS_DEBUGGING("Wireless debugging off", announced = false),
+    NOT_PAIRED("Not paired with wireless debugging", announced = false),
+    SERVER_STOPPED("Slipstream's service not running", announced = false),
     USB_DEBUGGING("USB debugging off"),
-    INPUT_BLOCKED("Touch and buttons blocked", blocks = false),
-    BLOCK_REFUSED("Can't block wireless Android Auto", blocks = false),
+    INPUT_BLOCKED("Touch and buttons blocked", blocks = false, announced = false),
+    BLOCK_REFUSED("Can't block wireless Android Auto", blocks = false, announced = false),
+    BLOCK_DISABLES("Android Auto can take the device", blocks = false),
     ANDROID_AUTO_MISSING("Android Auto not installed"),
-    ANDROID_AUTO_SERVER("Android Auto server not running"),
-    PERMISSIONS("Slipstream needs permissions"),
+    ANDROID_AUTO_SERVER("Android Auto server not running", announced = false),
+    PERMISSIONS("Slipstream needs permissions", announced = false),
     BLUETOOTH_OFF("Bluetooth is off"),
     TAILSCALE("Tailscale blocks the device: exclude Slipstream in split tunneling"),
     VPN("A VPN blocks the device: exclude Slipstream, or turn it off"),
@@ -31,6 +32,9 @@ enum class SetupIssue(val text: String, val blocks: Boolean = true) {
 
         /** What [Home.state] says needs setting up. */
         fun blocking(issues: List<SetupIssue>): List<String> = issues.filter { it.blocks }.map { it.text }
+
+        /** Whether to look again unprompted. */
+        fun recheck(found: Loadable<List<SetupIssue>>): Boolean = found.getOrNull()?.any { !it.announced } ?: true
 
         /** Blocks briefly; loading until wireless debugging is known, where that decides an issue. */
         fun of(context: Context): Loadable<List<SetupIssue>> {
@@ -61,7 +65,8 @@ enum class SetupIssue(val text: String, val blocks: Boolean = true) {
             val pm = context.packageManager
             if (SlipstreamMode.isOn(context)) {
                 if (served && Shell.inputBlocked()) issues += INPUT_BLOCKED
-                if (served && BlockAndroidAutoSwitch.refused(context)) issues += BLOCK_REFUSED
+                // What a device takes can't be read with Bluetooth off.
+                if (served && bluetoothOn(context)) AndroidAutoBlocker.issue(context)?.let { issues += it }
             } else {
                 if (!AndroidAuto.installed(context)) {
                     issues += ANDROID_AUTO_MISSING

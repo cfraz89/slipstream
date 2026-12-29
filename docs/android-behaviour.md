@@ -28,6 +28,9 @@ a disposable Google APIs image and reinstall Slipstream.
 - [x] Home, the notification and the tile only say Ready to connect while both Bluetooth services
   are up. Until then they say it's starting, or list the setup issue in the way.
   [HomeStateTest], [NoticeTest]
+- [x] Setup is checked as Bluetooth, permissions, developer settings, the network, the server or
+  Android Auto change. With nothing to set up there are no other checks; a fix Android doesn't
+  announce is looked for every few seconds while it's needed. [SetupWatchTest], [SetupIssueTest]
 - [x] Failing to start, stopping by itself or failing to register with Bluetooth for 10 s is an
   error, not a setup issue: a card on home with the reason, Retry and Report issue, an alerting
   notification, and Error on the tile. A failed connection uses the same card. [ListeningTest],
@@ -144,8 +147,20 @@ The process restart check does not exercise a phone reboot.
   it awake. [PhoneRemoteTest]
 - [x] Loading, failure and a loaded value are distinct. A pending setup check shows as loading.
   Stale results cannot overwrite a newer request. [HomeStateTest], [LoadableTest], [RefreshedTest]
+- [x] A keyboard still up from the app before doesn't move or squeeze the remote. [RemoteScreenTest]
+- [x] The remote and a preview follow which app is on the device's display. [TopAppTest]
 - [x] Updates report download progress, ignore duplicate requests and return to idle after
   failure or installation. [UpdatesInstallTest]
+- [x] Updates lists every version the channel offers, newest first: Stable the stable ones, Beta the
+  betas too, Dev everything. Each dev build is listed once. Only a newer build is offered as an
+  update. [UpdatesListTest]
+- [x] A version's page shows its changes, and Install unless it's the installed one. A failed check
+  says so. [VersionsScreenTest]
+- [x] Any build from 1000 on can be installed over any other, keeping settings. Older ones offer a
+  download, as Android refuses them until Slipstream is uninstalled. [UpdatesListTest],
+  [OlderBuildTest], [VersionsScreenTest]
+- [ ] **Phone** Open an older version from Updates, read its changes and install it, with and without
+  Slipstream's service running. It reopens as that build with settings kept, and offers the newer one.
 - [ ] **Phone and device** Check system navigation stops growing at its maximum size and
   Home becomes Apps when home is shown. Check a round d-pad and a cross in button mode.
   Verify each mapped key produces one down and up on the virtual keyboard, including cancellation.
@@ -157,25 +172,42 @@ The process restart check does not exercise a phone reboot.
 
 - [x] The waiting card offers every nearby disabled or unpaired device. Disabled devices have
   distinct notification identities and connect actions. [NearbyDevicesTest], [DeviceNoticeTest]
+- [x] Slipstream scans only while its screen is open. [ListeningServiceTest]
 - [x] A scan only asks for services of nearby devices that could be a CarPlay device, by class and
   name. Phones, computers, toys and nameless unclassified devices are left alone. [ServiceProbeTest]
-- [x] Block wireless Android Auto is off by default. With it on, Android Auto can't use Bluetooth while
-  Slipstream listens in Slipstream mode, linked or not, even after Android resets its permissions. It
-  can again as soon as Slipstream is disabled, or a minute after it dies or is uninstalled.
-  [BlockAndroidAutoTest]
+- [x] An enabled device is Slipstream's; others are left to Android Auto. While an enabled device
+  takes Android Auto, or lists too little to tell, Android Auto can't use Bluetooth while Slipstream
+  listens in Slipstream mode, as it takes a device the moment it links. That holds after Android
+  resets its permissions, and ends as soon as Slipstream is disabled, or a minute after it dies or is
+  uninstalled. With no such device Android Auto isn't touched. [TurnTest], [BlockAndroidAutoTest]
+- [x] Supports Android Auto, on each device's page, shows what was detected, or that nothing has been
+  yet. Setting it replaces that, and detection never changes it back. Off, an enabled device doesn't
+  need the block, and a disabled one isn't left to Android Auto. [DeviceAndroidAutoTest], [TurnTest]
+- [x] A device is unset until the user enables or disables it: its switch shows off, CarPlay stays
+  up for it and enabling it is offered. [DeviceAndroidAutoTest], [TurnTest]
+- [x] It's another device's turn once one links that isn't enabled and takes Android Auto, or that the
+  user disabled and may. An enabled device or one being paired comes first, a session isn't interrupted, and
+  an intercom changes nothing. [TurnTest]
+- [ ] **Left to Android Auto** With a device enabled, link a disabled one that takes Android Auto. The
+  block lifts, Android Auto restarts and projects to it within about 20 s, and home says so. With Android
+  Auto running over USB, it isn't restarted. The block returns a minute after the device has gone.
+- [ ] **Use Slipstream** On a device left to Android Auto, it enables the device, ends Android Auto's
+  session and connects. A device without CarPlay doesn't offer it.
+- [ ] **Device that doesn't come back** Reset to connect it, a device that hasn't linked again in 15 s
+  is dialled once. Home is back to Ready to connect 15 s after that.
+- [x] Slipstream withdraws its CarPlay records while a device is left to Android Auto. It stays
+  left to it until its hold expires. Projection renews the hold and the stored hold survives an app
+  restart. [TurnTest], [HoldTest], [HoldStoreTest]
 - [x] Where Android denies the shell MANAGE_APP_OPS_MODES, Android Auto is disabled as an app instead,
-  so it doesn't work over USB either until unblocked. The setting says so. Android Auto that someone
-  else disabled stays disabled. [AndroidAutoBlockTest], [ShellBlockTest]
-- [x] Where Android refuses both, home warns that wireless Android Auto can't be blocked and still
-  says Ready to connect. Turning the setting off hides it. [AndroidAutoBlockTest], [HomeStateTest]
-- [ ] **ColorOS phone** With permission monitoring on, Android Auto is disabled while Slipstream
-  listens, or the warning shows. With Disable permission monitoring on, only its Bluetooth is blocked.
-- [ ] **Android Auto unblocked** Android Auto can use Bluetooth again once the switch is off or the
-  profile is in Android Auto mode.
-- [ ] **Android Auto allowed** With the block off, or refused by the phone, a linked disabled device that takes Android Auto is
-  left to it, and Slipstream pauses.
-- [x] A paused device stays eligible until its hold expires. Projection renews the hold and
-  the stored hold survives an app restart. [HoldTest], [HoldStoreTest]
+  so it doesn't work over USB either until unblocked. Home asks first, and General in Settings has the
+  choice from then on. Android Auto that someone else disabled stays disabled. [AndroidAutoBlockTest],
+  [ShellBlockTest]
+- [x] Where Android refuses both, home warns that wireless Android Auto can't be blocked, while an
+  enabled device may take it, and still says Ready to connect. [AndroidAutoBlockTest], [HomeStateTest]
+- [ ] **ColorOS phone** With permission monitoring on, home asks to disable Android Auto, or the
+  warning shows. With Disable permission monitoring on, only its Bluetooth is blocked.
+- [ ] **Android Auto unblocked** Android Auto can use Bluetooth again once the profile is in Android
+  Auto mode.
 - [x] An iAP channel only starts a session once the device speaks on it, whoever opened it.
   [IapChannelTest]
 - [ ] **Device that dials in** It has 4 s from linking before Slipstream dials it, or 8 s after
@@ -269,6 +301,8 @@ The process restart check does not exercise a phone reboot.
 [ListeningTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ListeningTest.kt
 [HoldStoreTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldStoreTest.kt
 [HoldTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldTest.kt
+[TurnTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/TurnTest.kt
+[DeviceAndroidAutoTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeviceAndroidAutoTest.kt
 [HomeKeysTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/HomeKeysTest.kt
 [HomeLayoutTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeLayoutTest.kt
 [HomeNavigationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeNavigationTest.kt
@@ -292,7 +326,13 @@ The process restart check does not exercise a phone reboot.
 [RemoteScreenTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/RemoteScreenTest.kt
 [ServerTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ServerTest.kt
 [SetupTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupTest.kt
+[SetupIssueTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SetupIssueTest.kt
+[SetupWatchTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupWatchTest.kt
+[TopAppTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/TopAppTest.kt
 [TaskbarTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/TaskbarTest.kt
 [DeviceNoticeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeviceNoticeTest.kt
 [UpdatesInstallTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/UpdatesInstallTest.kt
+[UpdatesListTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/UpdatesListTest.kt
+[VersionsScreenTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/VersionsScreenTest.kt
+[OlderBuildTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/OlderBuildTest.kt
 [WirelessPairingTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/WirelessPairingTest.kt

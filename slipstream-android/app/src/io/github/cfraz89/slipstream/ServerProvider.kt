@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
 import android.os.IBinder
+import android.os.RemoteException
 import android.util.Log
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -65,10 +66,24 @@ object Server {
     var onConnected: (() -> Unit)? = null
 
     fun received(binder: IBinder) {
+        val known = service?.asBinder() == binder
         service = IDisplayService.Stub.asInterface(binder)
         Log.i(TAG, "Server connected")
         arrived.countDown()
         onConnected?.let { Thread(it, "slipstream-server-connected").start() }
+        if (!known) watch(binder)
+        SetupNews.changed()
+    }
+
+    private fun watch(binder: IBinder) {
+        try {
+            binder.linkToDeath({
+                Log.i(TAG, "Server gone")
+                SetupNews.changed()
+            }, 0)
+        } catch (e: RemoteException) {
+            Log.i(TAG, "Server gone already: ${e.message}")
+        }
     }
 
     /** Without blocking; asks for it in the background where there's none. */

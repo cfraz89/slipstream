@@ -11,6 +11,9 @@ import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 import android.util.Log
 import android.view.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import java.io.IOException
 
 /** Client for [DisplayService], served as shell by [ShellServer]. */
@@ -23,6 +26,32 @@ object Shell {
 
     @Volatile var displayId: Int? = null
         private set
+
+    /** On the display. Null without one, or with nothing left on it. */
+    var topApp by shared { mutableStateOf<String?>(null) }
+        private set
+
+    @Volatile private var topListener: TopListener? = null
+
+    private class TopListener : ITopListener.Stub() {
+        override fun topChanged(app: String?) {
+            // A call may be on its way as the display closes.
+            synchronized(Shell) { if (topListener === this) topApp = app }
+        }
+    }
+
+    private fun watchTop(service: IDisplayService, on: Boolean) {
+        val listener = if (on) TopListener() else null
+        synchronized(this) {
+            topListener = listener
+            topApp = null
+        }
+        try {
+            service.watchTop(listener)
+        } catch (e: RemoteException) {
+            Log.i(TAG, "No server to say what's on top: ${e.message}")
+        }
+    }
 
     /**
      * Blocks. Relative to the display: [apps], null for all of it; [home] ("pkg/class") fills it;
@@ -94,9 +123,11 @@ object Shell {
             }
             displayId = id
             active = s
+            watchTop(s, true)
             Runnable {
                 active = null
                 displayId = null
+                watchTop(s, false)
                 try {
                     s.detach()
                 } catch (ignored: RemoteException) {
@@ -117,9 +148,11 @@ object Shell {
             s.launchExitingOnBack(app)
             displayId = id
             active = s
+            watchTop(s, true)
             Runnable {
                 active = null
                 displayId = null
+                watchTop(s, false)
                 try {
                     s.release()
                 } catch (ignored: RemoteException) {

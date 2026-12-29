@@ -110,7 +110,18 @@ object SetupHelp {
             "On realme, OPPO and OnePlus, turn on Disable permission monitoring.",
             "On Xiaomi, turn on USB debugging (Security settings).",
             "If this warning stays, restart the phone.",
-            "To do without, turn off Block wireless Android Auto in Settings, under General.",
+        ),
+    )
+
+    val blockDisables = Help(
+        "Keep Android Auto off the device",
+        "Android Auto can take the device before CarPlay connects. This phone won't let Slipstream block " +
+            "only wireless Android Auto, but it can disable Android Auto until another device needs it.",
+        listOf(
+            "Tap Choose to disable Android Auto, or leave it on.",
+            "Settings has the same choice, under General.",
+            "To block only wireless Android Auto on realme, OPPO and OnePlus, turn on Disable permission " +
+                "monitoring in Developer options.",
         ),
     )
 

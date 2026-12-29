@@ -25,6 +25,10 @@ fun gitCommit(): String {
         ?: ""
 }
 
+// The versionCode, shared by builds as Android refuses to go back to a lower one. Raise it to the
+// current build number when earlier builds can't read the app's data.
+val OLDEST_SWAPPABLE = 1000
+
 // Sentry's DSN, kept out of the repo: from the environment (the Justfile loads slipstream's .env).
 // It replaces the empty one in app/res, as a build type's resources override main's.
 val sentryRes = layout.buildDirectory.dir("generated/sentry-res").get().asFile
@@ -34,6 +38,7 @@ sentryRes.resolve("values/sentry.xml").writeText(
     |<resources>
     |    <string name="sentry_dsn" translatable="false">${System.getenv("SENTRY_DSN").orEmpty()}</string>
     |    <string name="git_commit" translatable="false">${gitCommit().take(7)}</string>
+    |    <integer name="build">${System.getenv("SLIPSTREAM_BUILD").orEmpty().ifEmpty { "$OLDEST_SWAPPABLE" }}</integer>
     |</resources>
     |""".trimMargin(),
 )
@@ -74,10 +79,9 @@ android {
         applicationId = "io.github.cfraz89.slipstream"
         minSdk = 33
         targetSdk = 36
-        versionCode = 20
+        versionCode = OLDEST_SWAPPABLE
         versionName = "0.10.0-dev"
-        // CI's build number, and a version other than versionName for dev, beta, test and local builds.
-        System.getenv("SLIPSTREAM_BUILD")?.takeIf { it.isNotEmpty() }?.let { versionCode = it.toInt() }
+        // For dev, beta, test and local builds.
         System.getenv("SLIPSTREAM_VERSION")?.takeIf { it.isNotEmpty() }?.let { versionName = it }
         ndk.abiFilters += rootProject.extra["abi"] as String
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
