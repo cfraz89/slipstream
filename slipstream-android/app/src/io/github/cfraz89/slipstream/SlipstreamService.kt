@@ -129,6 +129,7 @@ class SlipstreamService : Service() {
     private val relinks = ArrayDeque<Long>()
     private var pendingRelink: Runnable? = null
     private var pendingDial: Runnable? = null
+    private var linkWait: Runnable? = null
     /** Address of a device whose link we reset, until it links again. */
     private var resetting: String? = null
     private lateinit var stopAction: Notification.Action
@@ -494,14 +495,21 @@ class SlipstreamService : Service() {
         relink(device)
     }
 
-    /** Back to waiting if [device] hasn't come back, as it may be off or out of range. */
     private fun relink(device: BluetoothDevice) {
         reset(device) {}
-        handler.postDelayed({
-            if (session == null && pendingRelink == null && !bluetooth.renewing && !bluetooth.isLinked(device)) {
-                status(WAITING)
+        awaitLink(device) { status(WAITING) }
+    }
+
+    /** Runs [missing] if [device] hasn't come back, as it may be off or out of range. */
+    private fun awaitLink(device: BluetoothDevice, missing: () -> Unit) {
+        linkWait?.let(handler::removeCallbacks)
+        linkWait = Runnable {
+            if (session == null && gaveUpOn == null && pendingRelink == null && !held() &&
+                !bluetooth.renewing && !bluetooth.isLinked(device)
+            ) {
+                missing()
             }
-        }, RELINK_SETTLE_MS)
+        }.also { handler.postDelayed(it, RELINK_SETTLE_MS) }
     }
 
     /** Catches up with a change; on any thread. */
@@ -579,6 +587,11 @@ class SlipstreamService : Service() {
             if (!renewed) return@reset dial()
             cyclesLeft--
             status("Connecting to ${shown(device)}")
+            // Android reports a reconnect as started, not whether it linked. Dialling links it too.
+            awaitLink(device) {
+                if (Profiles.accepts(this, device.address) && !holdsOff(device)) bluetooth.dial(device)
+                awaitLink(device) { status(WAITING) }
+            }
         }
     }
 
