@@ -56,6 +56,10 @@ before inventing anything:
 - Motion is springs from `MaterialTheme.motionScheme`: spatial specs for position, size and shape,
   effects specs for alpha and colour, which mustn't overshoot. Tweens are only for motion that's
   seeked by a gesture, sequenced, or ambient.
+- Compose places and moves things: weights, alignment and arrangement for where they go,
+  `SharedTransitionLayout`, `AnimatedContent` or `animateBounds` for going between places, and a
+  highlight that's part of what it highlights. Measured positions and hand-worked offsets are only
+  for what crosses windows.
 - Emphasis comes from shape, size and colour, kept for what matters most on the screen.
 - `pageMargin` (16dp, 24dp from 600dp wide) around every page's and tab's content. `HEADING_GAP`
   between a heading or note and what it's for. 24dp between sections. Other gaps are multiples of

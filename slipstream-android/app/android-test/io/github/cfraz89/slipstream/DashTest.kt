@@ -332,7 +332,9 @@ class DashTest {
         }
         try {
             home.inSession(address) {
+                Devices.edit(home.context, address, "") { it.copy(label = "Barbie") }
                 awaitSound(SoundOutput.DEVICE)
+                home.waitFor("the device's name") { HomeDash.settings?.sound?.title(SoundOutput.DEVICE) == "Barbie" }
                 openSetting(QuickSetting.SOUND)
                 press(KEYCODE_DPAD_DOWN)
                 press(KEYCODE_DPAD_CENTER)
@@ -341,7 +343,7 @@ class DashTest {
                 awaitSound(SoundOutput.DEVICE)
             }
         } finally {
-            choose(SoundOutput.DEVICE)
+            Devices.edit(home.context, address, "") { it.copy(label = null, sound = SoundOutput.DEVICE) }
         }
     }
 

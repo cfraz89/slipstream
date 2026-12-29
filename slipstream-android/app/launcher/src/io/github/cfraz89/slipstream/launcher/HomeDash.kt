@@ -34,7 +34,7 @@ sealed interface ItemLook {
     data class Setting(val setting: QuickSetting) : ItemLook
     data class ThemeChoice(val theme: Theme, val current: Boolean) : ItemLook
     data class ViewChoice(val view: AppsView, val current: Boolean) : ItemLook
-    data class SoundChoice(val output: SoundOutput, val icon: Int, val current: Boolean) : ItemLook
+    data class SoundChoice(val title: String, val icon: Int, val current: Boolean) : ItemLook
     data class Choice(val title: Int, val icon: Int, val destructive: Boolean) : ItemLook
 
     /** [HomeDash.settings]'s, moved by its [Step]s. */
@@ -79,8 +79,14 @@ data class DashScale(val percent: Int, val range: IntRange, val step: Int) {
     fun stepped(by: Int) = steppedScale(percent, by, range, step)
 }
 
-/** A device's [output], and its icon. */
-data class DashSound(val output: SoundOutput, private val deviceIcon: Int) {
+/** A device's [output], and its name and icon. */
+data class DashSound(val output: SoundOutput, private val device: String, private val deviceIcon: Int) {
+    fun title(output: SoundOutput) = when (output) {
+        SoundOutput.DEVICE -> device
+        SoundOutput.PHONE -> output.title
+    }
+
+
     fun icon(output: SoundOutput) = when (output) {
         SoundOutput.DEVICE -> deviceIcon
         SoundOutput.PHONE -> UiR.drawable.ic_sl_phone

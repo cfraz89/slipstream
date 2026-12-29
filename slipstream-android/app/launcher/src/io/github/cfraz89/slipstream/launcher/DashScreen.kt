@@ -148,7 +148,7 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
         val sound = settings?.sound?.let { sound ->
             fun name(output: SoundOutput) = "sound:${output.name}"
             choices(QuickSetting.SOUND, name(sound.output), SoundOutput.entries.map {
-                DashItem(ItemKey(name(it), closes = false), ItemLook.SoundChoice(it, sound.icon(it), it == sound.output)) { HomeDash.changeSound(it) }
+                DashItem(ItemKey(name(it), closes = false), ItemLook.SoundChoice(sound.title(it), sound.icon(it), it == sound.output)) { HomeDash.changeSound(it) }
             })
         }
         val scale = settings?.let {

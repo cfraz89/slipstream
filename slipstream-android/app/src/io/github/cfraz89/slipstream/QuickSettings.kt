@@ -30,7 +30,7 @@ object QuickSettings {
         device = Profiles.activeDeviceName(context),
         profile = (Profiles.all(context).firstOrNull { it.id == profile } ?: Profiles.default(context)).name,
         views = DashViews.chosen(context, profile),
-        sound = device(context)?.let { DashSound(it.sound, it.shownIcon.res) },
+        sound = device(context)?.let { DashSound(it.sound, it.title, it.shownIcon.res) },
     )
 
     private fun device(context: Context) = DevicePrefs.current(context)?.let { address ->

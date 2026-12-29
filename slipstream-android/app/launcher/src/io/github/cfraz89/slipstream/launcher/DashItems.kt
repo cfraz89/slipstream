@@ -121,7 +121,7 @@ internal fun ItemView(item: DashItem, on: Boolean, row: Dp, entry: Entry, flies:
         ItemLook.Scale -> ScaleCard(item.inside, row, modifier.graphicsLayer { alpha = entry.alpha }, onTouch)
         is ItemLook.ThemeChoice -> ThemeCard(look, on, row, modifier.enters(entry), onClick)
         is ItemLook.ViewChoice -> IconCard(stringResource(look.view.title), look.view.icon, look.current, on, row, modifier.enters(entry), onClick)
-        is ItemLook.SoundChoice -> IconCard(look.output.title, look.icon, look.current, on, row, modifier.enters(entry), onClick)
+        is ItemLook.SoundChoice -> IconCard(look.title,look.icon, look.current, on, row, modifier.enters(entry), onClick)
         is ItemLook.Choice -> ChoiceRow(look, on, row, modifier.enters(entry), onClick)
         is ItemLook.PageTitle -> PageTitle(look, row, modifier.graphicsLayer { alpha = entry.alpha }, onClick)
         is ItemLook.Media, is ItemLook.Step -> {}

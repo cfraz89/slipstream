@@ -79,13 +79,15 @@ The process restart check does not exercise a phone reboot.
 - [x] Its buttons follow the mode. What opens it closes it, from anywhere in it, and never changes menu.
   In Navigation right selects and left is Back, on any pad. As a D-pad left and right change menu and
   the middle selects. On a dial with no Back button, what opens it is Back in it. [MappingsTest], [DashTest]
-- [x] It has layers. Back goes from a menu's items to the menu bar, which is highlighted in their
-  place, and from there closes the dash over an app. In the menu bar up and down change menu, going
-  round, and select goes into one with items. [DashNavigationTest], [DashTest]
+- [x] It has layers. Back goes from a menu's items to the menu bar, and from there closes the dash
+  over an app. In the menu bar up and down change menu, going round, and select goes into one with
+  items. [DashNavigationTest], [DashTest]
 - [x] Without left and right to change menu, as in Navigation and on a dial, it opens in the menu bar,
   the only place to change it. As a D-pad it opens in the first menu's items.
   [DashNavigationTest], [MappingsTest], [DashTest]
-- [ ] **Device** In the menu bar, the menu's items are dimmed, and come up as select goes into them.
+- [ ] **Device** While the buttons are in the menu bar, it's a large list in the middle of the screen,
+  with no items. As select goes into a menu it moves back to its edge and the items come up. Back is
+  the reverse. By touch and on the phone it stays at its edge.
 - [x] Up and down go through the menu's list, and wrap. Held, they repeat, faster after a second.
   [DashNavigationTest], [DashTest]
 - [x] Shortcuts and Apps are each a list or a grid of four columns, kept per profile, from the dash's
@@ -120,7 +122,7 @@ The process restart check does not exercise a phone reboot.
   steps of 0.25, until select or Back. By touch, the bar or its buttons move it. The display changes
   1.5 s after the last step, and the dash stays where it is as it reopens.
   [QuickSettingsTest], [DashNavigationTest], [DashTest], [PhoneDashTest]
-- [x] Sound is Device or Phone, the same setting as in the device's settings on the phone. [DashTest]
+- [x] Sound is the device, by name, or Phone, the same setting as in the device's settings on the phone. [DashTest]
 - [x] Disconnect asks first. [DashTest]
 - [ ] **Device** Check each theme's swatch is in its colours, System's half in each, and the scale's
   bar springs to each step. Disconnect from the dash.

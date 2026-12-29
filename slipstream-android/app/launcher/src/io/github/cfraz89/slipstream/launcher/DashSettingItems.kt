@@ -80,7 +80,7 @@ internal fun SettingRow(look: ItemLook.Setting, on: Boolean, row: Dp, modifier: 
             Pictured(stringResource(view.title)) { IconPicture(view.icon, colors.content, row, it) }
         }
         QuickSetting.SOUND -> settings?.sound?.let { sound ->
-            Pictured(sound.output.title) { IconPicture(sound.icon(sound.output), colors.content, row, it) }
+            Pictured(sound.title(sound.output)) { IconPicture(sound.icon(sound.output), colors.content, row, it) }
         }
         QuickSetting.MAPPING -> if (pad != null) Pictured(pad.current.name) { ModeGlyph(pad.current, colors.content, it) }
         QuickSetting.SCALE -> if (settings != null) Pictured(settings.scale.label()) { ScaleLetters(settings.scale, colors.content, row * LETTERS, it) }
