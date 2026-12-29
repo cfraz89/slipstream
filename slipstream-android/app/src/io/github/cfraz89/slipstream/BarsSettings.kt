@@ -46,9 +46,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -62,8 +62,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -106,8 +108,9 @@ private val Navbar.Edge.normal: Offset
         else -> Offset(0f, 1f)
     }
 
-/** Between the centres of a bar's pills. */
-private val PILL_PITCH = 72.dp
+/** A pill's touch target, along a horizontal bar. */
+private val PILL = DpSize(64.dp, 48.dp)
+private val PILL_GAP = 8.dp
 
 private val moduleFrame @Composable get() = BarColors.themed.foreground.copy(alpha = 0.16f)
 
@@ -304,12 +307,9 @@ class BarsSettings(private val context: Context) {
                     Box(Modifier.fillMaxSize().padding(top = top)) { MovableBar(shown, dock, placed) }
                     Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp)) {
                         BarOrOutline(shown, vertical = false, Kind.STATUS, Modifier.fillMaxWidth().height(depth(Kind.STATUS)))
-                        Box(Modifier.fillMaxWidth()) {
-                            if (Kind.STATUS in modules.on) {
-                                SizeHandle(Kind.STATUS, Modifier.align(Alignment.Center).size(64.dp, 48.dp), Navbar.Edge.TOP, Navbar.Edge.TOP)
-                            }
-                            // In line with a horizontal navbar's.
-                            ShowSwitch(Kind.STATUS, vertical = false, Modifier.align(Alignment.Center).offset(x = PILL_PITCH))
+                        Pills(vertical = false, Modifier.align(Alignment.CenterHorizontally)) { _, middle, last ->
+                            if (Kind.STATUS in modules.on) SizeHandle(Kind.STATUS, middle, Navbar.Edge.TOP, Navbar.Edge.TOP)
+                            ShowSwitch(Kind.STATUS, vertical = false, last)
                         }
                     }
                 }
@@ -348,6 +348,20 @@ class BarsSettings(private val context: Context) {
         }
     }
 
+    /** Room for three along a bar, each keeping its gestures as the bar turns. */
+    @Composable
+    private fun Pills(vertical: Boolean, modifier: Modifier, content: @Composable (first: Modifier, middle: Modifier, last: Modifier) -> Unit) {
+        val length = PILL.width * 3 + PILL_GAP * 2
+        Box(if (vertical) modifier.size(PILL.height, length) else modifier.size(length, PILL.height)) {
+            val pill = if (vertical) Modifier.size(PILL.height, PILL.width) else Modifier.size(PILL)
+            content(
+                pill.align(if (vertical) Alignment.TopCenter else Alignment.CenterStart),
+                pill.align(Alignment.Center),
+                pill.align(if (vertical) Alignment.BottomCenter else Alignment.CenterEnd),
+            )
+        }
+    }
+
     @Composable
     private fun ShowSwitch(kind: Kind, vertical: Boolean, modifier: Modifier) {
         val on = kind in modules.on
@@ -358,23 +372,16 @@ class BarsSettings(private val context: Context) {
         val edge by animateColorAsState(if (on) colors.tertiary else colors.outline, label = "edge")
         val thumb by animateColorAsState(if (on) colors.onTertiary else colors.outline, label = "thumb")
         Box(
-            modifier.then(if (vertical) Modifier.size(48.dp, 64.dp) else Modifier.size(64.dp, 48.dp))
-                .toggleable(on, role = Role.Switch) { save(modules.turned(kind, it)) }
+            modifier.toggleable(on, role = Role.Switch) { save(modules.turned(kind, it)) }
                 .semantics { contentDescription = "Show ${kind.title.lowercase()}" },
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 (if (vertical) Modifier.size(36.dp, 64.dp) else Modifier.size(64.dp, 36.dp))
-                    .background(track, shape).border(2.dp, edge, shape),
-                contentAlignment = Alignment.Center,
+                    .background(track, shape).border(2.dp, edge, shape).padding(4.dp),
+                contentAlignment = if (vertical) BiasAlignment(0f, -slide) else BiasAlignment(slide, 0f),
             ) {
-                Box(
-                    Modifier.offset {
-                        val by = (14.dp.toPx() * slide).roundToInt()
-                        if (vertical) IntOffset(0, -by) else IntOffset(by, 0)
-                    }.size(28.dp).background(thumb, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
+                Box(Modifier.size(28.dp).background(thumb, CircleShape), contentAlignment = Alignment.Center) {
                     Icon(
                         painterResource(if (on) R.drawable.ic_sl_tick else R.drawable.ic_sl_close), null, Modifier.size(20.dp),
                         tint = if (on) colors.tertiary else colors.surfaceContainerHighest,
@@ -388,10 +395,11 @@ class BarsSettings(private val context: Context) {
     private fun MovableBar(shown: BarWindow.Shown, dock: Navbar.Edge, placed: Navbar.Edge) {
         val haptic = LocalHapticFeedback.current
         val depth = depth(Kind.NAVBAR)
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        var area by remember { mutableStateOf<LayoutCoordinates?>(null) }
+        BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { area = it }) {
             val centre = Offset(constraints.maxWidth / 2f, constraints.maxHeight / 2f)
-            val grip = with(LocalDensity.current) { (depth + 32.dp).toPx() }
-            val reach = Offset((centre.x - grip).coerceAtLeast(1f), (centre.y - grip).coerceAtLeast(1f))
+            val inset = with(LocalDensity.current) { (8.dp + depth + PILL.height / 2).toPx() }
+            val reach = Offset((centre.x - inset).coerceAtLeast(1f), (centre.y - inset).coerceAtLeast(1f))
             var selection by remember { mutableIntStateOf(0) }
             fun select(side: Navbar.Edge) {
                 choose(side)
@@ -426,19 +434,18 @@ class BarsSettings(private val context: Context) {
                 if (moving == null) motion.defaultSpatialSpec() else snap(),
                 label = "navbar position",
             )
-            val handle = centre + Offset(point.x * reach.x, point.y * reach.y)
-            val half = with(LocalDensity.current) { depth.toPx() / 2 }
-            val mid = handle + placed.normal * (grip - half - with(LocalDensity.current) { 8.dp.toPx() })
+            val shift = Offset(point.x * reach.x, point.y * reach.y)
             val vertical = placed.vertical
             val width = if (vertical) depth else maxWidth - 16.dp
             val height = if (vertical) maxHeight - 16.dp else depth
-            val corner = with(LocalDensity.current) {
-                Offset(
-                    if (vertical) mid.x - half else 8.dp.toPx(),
-                    if (vertical) 8.dp.toPx() else mid.y - half,
-                ).round()
-            }
-            BarOrOutline(shown, vertical, Kind.NAVBAR, Modifier.offset { corner }.size(width, height))
+            // Against the pills, on the edge's side.
+            val barShift = shift + placed.normal * with(LocalDensity.current) { ((depth + PILL.height) / 2).toPx() }
+            BarOrOutline(
+                shown, vertical, Kind.NAVBAR,
+                Modifier.align(Alignment.Center)
+                    .offset { (if (vertical) barShift.copy(y = 0f) else barShift.copy(x = 0f)).round() }
+                    .size(width, height),
+            )
             val confirming = moving == null && pulse.value > 0f
             for (side in Navbar.Edge.entries) {
                 if (side == Navbar.Edge.AUTO) continue
@@ -464,71 +471,69 @@ class BarsSettings(private val context: Context) {
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = edgeAlpha * 0.2f), RoundedCornerShape(20.dp)),
                 )
             }
-            val handleHalf = with(LocalDensity.current) {
-                if (vertical) Offset(24.dp.toPx(), 32.dp.toPx()) else Offset(32.dp.toPx(), 24.dp.toPx())
-            }
-            val pitch = with(LocalDensity.current) { PILL_PITCH.toPx() }
-            val along = if (vertical) Offset(0f, pitch) else Offset(pitch, 0f)
-            ShowSwitch(Kind.NAVBAR, vertical, Modifier.offset { (handle + along - handleHalf).round() })
-            if (Kind.NAVBAR !in modules.on) return@BoxWithConstraints
-            val target = if (vertical) Modifier.size(48.dp, 64.dp) else Modifier.size(64.dp, 48.dp)
-            val gripOrigin by rememberUpdatedState(handle - along - handleHalf)
-            var picking by remember { mutableStateOf(false) }
-            Box(
-                Modifier.offset { (handle - along - handleHalf).round() }.then(target)
-                    .semantics {
-                        contentDescription = "Navbar position"
-                        stateDescription = if (position == Navbar.Edge.AUTO) "Auto, ${placed.title}" else position.title
-                    }
-                    .clickable { picking = true }
-                    .pointerInput(centre, auto, dock, reach) {
-                        val dockOffset = Offset(dock.normal.x * reach.x, dock.normal.y * reach.y)
-                        detectDragGestures(
-                            onDragStart = {
-                                selection = 0
-                                val pointer = gripOrigin + it
-                                moving = Move(pointer, centre + dockOffset - pointer, centre, auto)
-                            },
-                            onDragEnd = {
-                                moving?.let { select(it.edge) }
-                                moving = null
-                            },
-                            onDragCancel = { moving = null },
-                        ) { change, delta ->
-                            change.consume()
-                            val from = moving ?: return@detectDragGestures
-                            val next = from.copy(pointer = from.pointer + delta)
-                            if (next.edge != from.edge) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            moving = next
+            Pills(vertical, Modifier.align(Alignment.Center).offset { shift.round() }) { first, middle, last ->
+                ShowSwitch(Kind.NAVBAR, vertical, last)
+                if (Kind.NAVBAR !in modules.on) return@Pills
+                var grip by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                var picking by remember { mutableStateOf(false) }
+                Box(
+                    first.onGloballyPositioned { grip = it }
+                        .semantics {
+                            contentDescription = "Navbar position"
+                            stateDescription = if (position == Navbar.Edge.AUTO) "Auto, ${placed.title}" else position.title
                         }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                MoveGrip(placed)
-                DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
-                    Navbar.Edge.entries.forEach { side ->
+                        .clickable { picking = true }
+                        .pointerInput(centre, auto, dock, reach) {
+                            val dockOffset = Offset(dock.normal.x * reach.x, dock.normal.y * reach.y)
+                            detectDragGestures(
+                                onDragStart = {
+                                    val from = grip ?: return@detectDragGestures
+                                    val pointer = area?.localPositionOf(from, it) ?: return@detectDragGestures
+                                    selection = 0
+                                    moving = Move(pointer, centre + dockOffset - pointer, centre, auto)
+                                },
+                                onDragEnd = {
+                                    moving?.let { select(it.edge) }
+                                    moving = null
+                                },
+                                onDragCancel = { moving = null },
+                            ) { change, delta ->
+                                change.consume()
+                                val from = moving ?: return@detectDragGestures
+                                val next = from.copy(pointer = from.pointer + delta)
+                                if (next.edge != from.edge) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                moving = next
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MoveGrip(placed)
+                    DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                        Navbar.Edge.entries.forEach { side ->
+                            DropdownMenuItem(
+                                text = { Text(side.title) },
+                                trailingIcon = {
+                                    if (edge == side) Icon(painterResource(R.drawable.ic_sl_check), "Selected")
+                                },
+                                onClick = {
+                                    picking = false
+                                    select(side)
+                                },
+                            )
+                        }
                         DropdownMenuItem(
-                            text = { Text(side.title) },
-                            trailingIcon = {
-                                if (edge == side) Icon(painterResource(R.drawable.ic_sl_check), "Selected")
-                            },
+                            text = { Text("Reset position and size") },
                             onClick = {
                                 picking = false
-                                select(side)
+                                applySize(Kind.NAVBAR, 100)
+                                select(Navbar.Edge.BOTTOM)
                             },
                         )
                     }
-                    DropdownMenuItem(
-                        text = { Text("Reset position and size") },
-                        onClick = {
-                            picking = false
-                            applySize(Kind.NAVBAR, 100)
-                            select(Navbar.Edge.BOTTOM)
-                        },
-                    )
                 }
+                SizeHandle(Kind.NAVBAR, middle, dock, placed)
             }
-            SizeHandle(Kind.NAVBAR, Modifier.offset { (handle - handleHalf).round() }.then(target), dock, placed)
+            if (Kind.NAVBAR !in modules.on) return@BoxWithConstraints
             if (moving != null || (confirming && edge == Navbar.Edge.AUTO)) {
                 val selected = position == Navbar.Edge.AUTO
                 val colors = MaterialTheme.colorScheme

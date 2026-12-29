@@ -253,65 +253,66 @@ private fun LayoutCanvas(
                 )
             }
             for (piece in layout.pieces) {
-                if (piece.id == dragging) continue
-                Box(
-                    Modifier
-                        .zIndex(2f)
-                        .offset(cell * (piece.column + piece.width) - HANDLE, cell * (piece.row + piece.height) - HANDLE)
-                        .size(HANDLE)
-                        .pointerInput(piece.id, layout) {
-                            detectDragGestures(
-                                onDragStart = {
-                                    resizing = piece.id
-                                    stretched = Offset.Zero
-                                },
-                                onDragEnd = {
-                                    stretch(piece, stretched, cellPx)?.takeIf(::fits)?.let { write(layout.with(it)) }
-                                    resizing = null
-                                },
-                                onDragCancel = { resizing = null },
-                            ) { change, amount ->
-                                change.consume()
-                                stretched += amount
-                            }
-                        },
-                    contentAlignment = Alignment.BottomEnd,
-                ) {
-                    Box(Modifier.padding(FRAME_INSET).size(HANDLE_GRIP).clip(GRIP).background(colors.primary))
-                }
-            }
-            for (piece in layout.pieces) {
                 val drag = piece.id == dragging
-                RemotePiece(
-                    piece, cell, colours, null,
+                Box(
                     Modifier
                         .zIndex(if (drag) 1f else 0f)
                         .offset(cell * piece.column, cell * piece.row)
                         .then(if (drag) Modifier.offset { IntOffset(moved.x.roundToInt(), moved.y.roundToInt()) } else Modifier)
-                        .size(cell * piece.width, cell * piece.height)
-                        .pointerInput(piece.id) { detectTapGestures { edit(piece.id) } }
-                        .pointerInput(piece.id, layout) {
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = {
-                                    dragging = piece.id
-                                    moved = Offset.Zero
-                                },
-                                onDragEnd = {
-                                    val to = target(piece)
-                                    if (fits(to)) write(layout.with(to))
-                                    dragging = null
-                                    moved = Offset.Zero
-                                },
-                                onDragCancel = {
-                                    dragging = null
-                                    moved = Offset.Zero
-                                },
-                            ) { change, amount ->
-                                change.consume()
-                                moved += amount
-                            }
-                        },
-                )
+                        .size(cell * piece.width, cell * piece.height),
+                ) {
+                    RemotePiece(
+                        piece, cell, colours, null,
+                        Modifier
+                            .fillMaxSize()
+                            .pointerInput(piece.id) { detectTapGestures { edit(piece.id) } }
+                            .pointerInput(piece.id, layout) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        dragging = piece.id
+                                        moved = Offset.Zero
+                                    },
+                                    onDragEnd = {
+                                        val to = target(piece)
+                                        if (fits(to)) write(layout.with(to))
+                                        dragging = null
+                                        moved = Offset.Zero
+                                    },
+                                    onDragCancel = {
+                                        dragging = null
+                                        moved = Offset.Zero
+                                    },
+                                ) { change, amount ->
+                                    change.consume()
+                                    moved += amount
+                                }
+                            },
+                    )
+                    if (!drag) Box(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(HANDLE)
+                            .pointerInput(piece.id, layout) {
+                                detectDragGestures(
+                                    onDragStart = {
+                                        resizing = piece.id
+                                        stretched = Offset.Zero
+                                    },
+                                    onDragEnd = {
+                                        stretch(piece, stretched, cellPx)?.takeIf(::fits)?.let { write(layout.with(it)) }
+                                        resizing = null
+                                    },
+                                    onDragCancel = { resizing = null },
+                                ) { change, amount ->
+                                    change.consume()
+                                    stretched += amount
+                                }
+                            },
+                        contentAlignment = Alignment.BottomEnd,
+                    ) {
+                        Box(Modifier.padding(FRAME_INSET).size(HANDLE_GRIP).clip(GRIP).background(colors.primary))
+                    }
+                }
             }
         }
     }
