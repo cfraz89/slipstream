@@ -1,6 +1,7 @@
 package io.github.cfraz89.slipstream
 
 import android.Manifest
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.ContextWrapper
@@ -263,26 +264,24 @@ object Profiles {
 
     /**
      * Converts [LEGACY_TARGET]s to device assignments; the first claim wins and "any" becomes the
-     * default. Needs Bluetooth on to resolve names against bonded devices.
+     * default. Names need Bluetooth on to resolve against bonded devices.
      */
+    @Synchronized
     fun migrate(context: Context) {
         val global = global(context)
         if (global.getBoolean(KEY_MIGRATED, false)) return
-        if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return
-        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return
-        if (!adapter.isEnabled) return
-        val bonded = adapter.bondedDevices
+        val targets = all(context).associateWith { prefsOf(context, it.id).getString(LEGACY_TARGET, null)?.trim().orEmpty() }
+        val bonded = if (targets.values.any(::namesDevice)) bonded(context) ?: return else emptySet()
         val devices = devices(context).toMutableList()
         var default: String? = null
-        for (profile in all(context)) {
+        for ((profile, target) in targets) {
             val prefs = prefsOf(context, profile.id)
-            val target = prefs.getString(LEGACY_TARGET, null)?.trim().orEmpty()
             val found: Pair<String, String>? = when {
                 target.equals("any", ignoreCase = true) -> {
                     if (default == null) default = profile.id
                     null
                 }
-                target.isEmpty() || target.equals("auto", ignoreCase = true) -> null
+                !namesDevice(target) -> null
                 else ->
                     bonded.firstOrNull { it.address.equals(target, ignoreCase = true) || it.name == target }
                         ?.let { it.address to (it.name ?: it.address) }
@@ -301,24 +300,30 @@ object Profiles {
         }.apply()
     }
 
+    private fun namesDevice(target: String) = target.isNotEmpty() && target.lowercase() !in setOf("any", "auto")
+
+    /** Null while Bluetooth can't be read. */
+    private fun bonded(context: Context): Set<BluetoothDevice>? {
+        if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return null
+        return context.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled }?.bondedDevices
+    }
+
     /**
      * The devices accepted before [Devices]: bonded ones hosting iAP or in a profile, unless
      * their profile was disabled. Null while Bluetooth can't be read.
      */
     fun legacyAccepted(context: Context): List<KnownDevice>? {
-        if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return null
-        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return null
-        if (!adapter.isEnabled) return null
+        val paired = bonded(context) ?: return null
         migrate(context)
         val assigned = devices(context)
-        val bonded = adapter.bondedDevices
+        val bonded = paired
             .filter { d -> Bluetooth.hostsIap(d.uuids) || assigned.any { it.address.equals(d.address, ignoreCase = true) } }
             .map { it.address.uppercase() to (it.name ?: it.address) }
         val disabled = global(context).getStringSet(KEY_DISABLED, emptySet())!!
         return (bonded + assigned.map { it.address.uppercase() to it.name })
             .distinctBy { it.first }
             .filter { (address, _) -> (profileOf(context, address) ?: default(context)).id !in disabled }
-            .map { (address, name) -> KnownDevice(address, name, true) }
+            .map { (address, name) -> KnownDevice(address, name, DeviceUse.ENABLED) }
     }
 
     private fun write(context: Context, profiles: List<Profile>) {

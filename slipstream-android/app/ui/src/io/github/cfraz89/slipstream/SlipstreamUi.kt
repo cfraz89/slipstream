@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -146,6 +149,21 @@ fun Page(
                     .weight(1f)
                     .verticalScroll(scroll)
                     .padding(start = pageMargin, end = pageMargin, top = 8.dp, bottom = 24.dp),
+                content = content,
+            )
+        }
+    }
+}
+
+/** A [Page] for a long list. */
+@Composable
+fun LazyPage(topBar: @Composable () -> Unit, content: LazyListScope.() -> Unit) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            topBar()
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(start = pageMargin, end = pageMargin, top = 8.dp, bottom = 24.dp),
                 content = content,
             )
         }
@@ -314,6 +332,21 @@ fun SegmentedList(modifier: Modifier = Modifier, content: @Composable ColumnScop
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         content = content,
     )
+}
+
+/** A [SegmentedList] of [items] in a [LazyPage]. */
+fun <T> LazyListScope.segments(items: List<T>, key: (T) -> Any, content: @Composable (T) -> Unit) {
+    itemsIndexed(items, { _, item -> key(item) }) { i, item ->
+        val first = i == 0
+        val top = if (first) 28.dp else 0.dp
+        val bottom = if (i == items.lastIndex) 28.dp else 0.dp
+        Box(
+            Modifier
+                .padding(top = if (first) 0.dp else ListItemDefaults.SegmentedGap)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(top, top, bottom, bottom)),
+        ) { content(item) }
+    }
 }
 
 private val SEGMENT_SHAPE = RoundedCornerShape(4.dp)

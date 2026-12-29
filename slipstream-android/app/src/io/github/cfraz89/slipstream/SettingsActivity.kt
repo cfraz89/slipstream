@@ -1,6 +1,7 @@
 package io.github.cfraz89.slipstream
 
 import android.Manifest
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -48,6 +49,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import android.text.format.DateFormat
 import android.text.format.Formatter
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.SmallFloatingActionButton
@@ -88,6 +90,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -96,7 +99,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.unit.dp
+import java.util.Date
 
 /** Devices, profiles and general settings, as tabs; a device's or profile's page opens over them. */
 class SettingsActivity : ComponentActivity(), ProfileEditor {
@@ -148,6 +156,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         private const val MENU = "menu"
         private const val LOGGING = "logging"
         private const val UPDATES = "updates"
+        private const val VERSION = "version/{$ARG_ID}"
         /** A profile id to open straight into; back then closes settings. */
         const val EXTRA_PROFILE = "io.github.cfraz89.slipstream.settings.PROFILE"
         /** Likewise a device's address. */
@@ -306,6 +315,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             composable(TABS) { Tabs(scrolls) }
             composable(LOGGING) { LoggingScreen() }
             composable(UPDATES) { UpdatesScreen() }
+            composable(VERSION) { entry -> VersionScreen(entry.arguments?.getString(ARG_ID).orEmpty()) }
             composable(
                 DEVICE,
                 listOf(
@@ -411,8 +421,13 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                 SegmentedList { ProfilesList(this@SettingsActivity) { openProfile(it) } }
             }
             SettingsTab.GENERAL -> {
+                val block by produceState<AndroidAutoBlock?>(null) {
+                    value = withContext(Dispatchers.IO) { Shell.androidAutoBlock() }
+                }
                 SegmentedList {
-                    if (AndroidAuto.installed(this@SettingsActivity)) BlockAndroidAutoRow(this@SettingsActivity)
+                    if (block == AndroidAutoBlock.DISABLE && AndroidAuto.installed(this@SettingsActivity)) {
+                        DisableAndroidAutoRow(this@SettingsActivity)
+                    }
                     UpdatesRow()
                 }
                 Spacer(Modifier.height(24.dp))
@@ -782,65 +797,131 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     @Composable
     private fun UpdatesScreen() {
         val context = this
-        val card = MaterialTheme.colorScheme.surfaceContainer
         var channel by remember { mutableStateOf(Updates.channel(context)) }
-        val release = remember(channel, Updates.checks) { Updates.available(context) }
-        val installing = Updates.installing
-        LaunchedEffect(channel) {
+        val all = remember(Updates.checks) { Updates.all() }
+        val versions = remember(all, channel) { with(Updates) { all.map { it.on(channel) } } }
+        LaunchedEffect(Unit) {
             Updates.recheck()
-            Updates.available(context)
+            Updates.all()
         }
-        Page({ TopBar("Updates", ::back) }, rememberScrollState()) {
-            TabNote("Installed: ${Updates.label(context)}")
-            SectionCard(card, padding = PaddingValues(16.dp)) {
-                ConnectedChoice(
-                    Updates.Channel.entries, channel,
-                    { picked ->
-                        Updates.setChannel(context, picked)
-                        channel = picked
-                        revision++
-                    },
-                    Modifier.fillMaxWidth(),
-                    fill = true,
-                ) { Text(it.label) }
-                Text(
-                    channel.summary,
-                    Modifier.padding(top = 12.dp, start = 4.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.height(16.dp))
-            SegmentedList {
-                val checked = release
-                val (headline, supporting) = when (checked) {
-                    Loadable.Loading -> "Checking" to "On ${channel.label}"
-                    is Loadable.Failed -> "Couldn't check" to "On ${channel.label}"
-                    is Loadable.Loaded -> checked.value?.let { "v${it.version} · build ${it.build}" to "Available on ${channel.label}" }
-                        ?: ("Up to date" to "Newest on ${channel.label}")
+        LazyPage({ TopBar("Updates", ::back) }) {
+            item {
+                TabNote("Installed: ${Updates.label(context)}")
+                ChannelCard(channel) { picked ->
+                    Updates.setChannel(context, picked)
+                    channel = picked
+                    revision++
                 }
-                ListItem(
-                    leadingContent = { GlyphBadge(R.drawable.ic_sl_update) },
-                    supportingContent = { Text(supporting) },
-                    trailingContent = {
-                        Loaded(checked, size = 32.dp) { found ->
-                            when {
-                                found == null -> {}
-                                installing -> Loader(size = 32.dp)
-                                else -> Button({ Updates.install(context, found) }) { Text("Update") }
-                            }
-                        }
-                    },
-                    shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(),
-                ) { Text(headline) }
+                Spacer(Modifier.height(16.dp))
+                SegmentedList { NewestRow(versions.map { with(Updates) { it.newerThan(build(context)) } }, channel) }
             }
+            val listed = versions.getOrNull().orEmpty()
+            if (listed.isEmpty()) return@LazyPage
+            item { Heading("Versions", Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = HEADING_GAP)) }
+            segments(listed, { it.tag }) { release ->
+                ListItem(
+                    onClick = { nav?.navigate("version/${Uri.encode(release.tag)}") },
+                    supportingContent = { Text(if (Updates.isInstalled(context, release)) "Installed" else published(release)) },
+                    trailingContent = { Chevron() },
+                    shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(),
+                ) { Text(listOfNotNull("v${release.version}", release.build?.let { "build $it" }).joinToString(" · ")) }
+            }
+        }
+    }
+
+    @Composable
+    private fun ChannelCard(channel: Updates.Channel, onPick: (Updates.Channel) -> Unit) {
+        SectionCard(MaterialTheme.colorScheme.surfaceContainer, padding = PaddingValues(16.dp)) {
+            ConnectedChoice(Updates.Channel.entries, channel, onPick, Modifier.fillMaxWidth(), fill = true) { Text(it.label) }
+            Text(
+                channel.summary,
+                Modifier.padding(top = 12.dp, start = 4.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+
+    @Composable
+    private fun NewestRow(newer: Loadable<Updates.Release?>, channel: Updates.Channel) {
+        val (headline, supporting) = when (newer) {
+            Loadable.Loading -> "Checking" to "On ${channel.label}"
+            is Loadable.Failed -> "Couldn't check" to "On ${channel.label}"
+            is Loadable.Loaded -> newer.value?.let { "v${it.version} · build ${it.build}" to "Available on ${channel.label}" }
+                ?: ("Up to date" to "Newest on ${channel.label}")
+        }
+        ListItem(
+            leadingContent = { GlyphBadge(R.drawable.ic_sl_update) },
+            supportingContent = { Text(supporting) },
+            trailingContent = {
+                Loaded(newer, size = 32.dp) { found ->
+                    when {
+                        found == null -> {}
+                        Updates.installing -> Loader(size = 32.dp)
+                        else -> Button({ Updates.install(this, found) }) { Text("Update") }
+                    }
+                }
+            },
+            shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(),
+        ) { Text(headline) }
+    }
+
+    private fun published(release: Updates.Release): String =
+        DateFormat.getMediumDateFormat(this).format(Date.from(release.published))
+
+    @Composable
+    private fun VersionScreen(tag: String) {
+        val found = remember(Updates.checks) { Updates.all() }.map { all -> all.firstOrNull { it.tag == tag } }
+        val release = found.getOrNull()
+        val subtitle = release?.let { listOfNotNull(it.build?.let { n -> "Build $n" }, published(it)).joinToString(" · ") }
+        Page({ TopBar(release?.let { "v${it.version}" } ?: "Version", ::back, subtitle) }) {
+            Loaded(
+                found, Modifier.fillMaxWidth(),
+                failed = { error ->
+                    ErrorCard(
+                        "Couldn't load this version", error.message,
+                        onReport = {
+                            reportTitle = "Couldn't load this version"
+                            reporting = true
+                        },
+                        onRetry = {
+                            Updates.recheck()
+                            Updates.all()
+                        },
+                    )
+                },
+            ) { if (it == null) TabNote("No longer available") else VersionDetails(it) }
+        }
+    }
+
+    @Composable
+    private fun VersionDetails(release: Updates.Release) {
+        val context = this
+        when {
+            Updates.isInstalled(context, release) -> TabNote("Installed")
+            Updates.installing -> Loader()
+            Updates.replaceable(context, release) ->
+                FilledButton("Install", R.drawable.ic_sl_update) { Updates.install(context, release) }
+            else -> {
+                TabNote("Android won't install a version this old over a newer one. Uninstall Slipstream first, which clears its settings.")
+                FilledButton("Download", R.drawable.ic_sl_update) {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.apk)))
+                }
+            }
+        }
+        Heading("Changes", Modifier.padding(top = 24.dp, bottom = HEADING_GAP))
+        SectionCard(MaterialTheme.colorScheme.surfaceContainer, padding = PaddingValues(16.dp)) {
+            val links = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary))
+            Text(
+                remember(release, links) { AnnotatedString.fromHtml(release.notes, links) },
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
     }
 
     @Composable
     private fun LoggingScreen() {
         val context = this
-        val card = MaterialTheme.colorScheme.surfaceContainer
         var used by remember { mutableStateOf<Loadable<Long>>(Loadable.Loading) }
         var measured by remember { mutableIntStateOf(0) }
         var confirming by remember { mutableStateOf(false) }

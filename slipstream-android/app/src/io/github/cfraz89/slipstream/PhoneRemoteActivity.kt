@@ -563,7 +563,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     @Composable
     private fun Connect(shared: Shared) {
         val home = Home.state(
-            this, SessionStatus.current.text, SessionStatus.current.retryable, Bluetooth.pausedFor,
+            this, SessionStatus.current.text, SessionStatus.current.retryable, Bluetooth.turn.paused,
             setup.map { steps -> SetupIssue.blocking(steps.map { it.issue }) }, Listening.current, devicesPref.value, listening,
             NearbyDevices.pairing(NearbyDevices.all)?.let { Devices.title(this, it.address, it.name) },
             NearbyDevices.disconnected(NearbyDevices.all)?.let { Devices.title(this, it.address, it.name) },
@@ -750,8 +750,10 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             }
         }
         // Retry is on the error card.
-        if (home.action == HomeAction.RESUME) {
-            Pill(HomeAction.RESUME.label, icon = HomeAction.RESUME.icon) { Bluetooth.unpause() }
+        if (home.action == HomeAction.USE_SLIPSTREAM) {
+            Pill(HomeAction.USE_SLIPSTREAM.label, icon = HomeAction.USE_SLIPSTREAM.icon) {
+                startService(Intent(this@PhoneRemoteActivity, SlipstreamService::class.java).setAction(SlipstreamService.ACTION_USE_SLIPSTREAM))
+            }
         }
         val (issues, warnings) = setup.getOrNull().orEmpty().partition { it.issue.blocks }
         Steps(issues)

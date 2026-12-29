@@ -13,31 +13,48 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.Instant
 
 /** Slipstream's own updates, from its GitHub releases. */
 object Updates {
     private const val TAG = "slipstream"
     private const val REPO = "cfraz89/slipstream"
     private const val TAG_PREFIX = "slipstream-v"
-    /** The rolling pre-release of main's latest build. */
+    /** The rolling pre-release of main's latest build; with "-<build>", the one that's kept. */
     private const val DEV_TAG = "slipstream-dev"
-    /** In release titles, "Slipstream <version> (build <n>)"; the build is the versionCode. */
-    private val TITLE = Regex("""^Slipstream (\S+) \(build (\d+)\)$""")
+    /** Release titles: "Slipstream <version> (build <n>)", or without a build before there were any. */
+    private val TITLE = Regex("""^Slipstream (\S+)(?: \(build (\d+)\))?$""")
+    /** GitHub's most per request. */
+    const val PAGE = 100
     private const val CHECK_MS = 6 * 60 * 60 * 1000L
     private const val TIMEOUT_MS = 15_000
     private const val CHANNEL = "update_channel"
 
+    /** Each offers the ones before it too. */
     enum class Channel(val label: String, val summary: String) {
         STABLE("Stable", "Tested releases"),
         BETA("Beta", "Early releases, may have rough edges"),
         DEV("Dev", "Every change as it lands, may be broken"),
     }
 
-    class Release(val version: String, val build: Long, val apk: String)
+    /** [build] is null for releases from before build numbers, [notes] is HTML, and [apk] a URL. */
+    class Release(
+        val tag: String,
+        val version: String,
+        val build: Long?,
+        val channel: Channel,
+        val published: Instant,
+        val notes: String,
+        val apk: String,
+    ) {
+        /** In place of an install with this versionCode, which is the oldest build it can be swapped for. */
+        fun replaces(versionCode: Long): Boolean = build != null && build >= versionCode
+    }
 
     sealed interface Install {
         data object Idle : Install
@@ -57,7 +74,7 @@ object Updates {
     var checks by shared { mutableIntStateOf(0) }
         private set
 
-    private val newest = Refreshed("slipstream-update-check", CHECK_MS, { main { checks++ } }, ::latest)
+    private val releases = Refreshed<Unit, List<Release>>("slipstream-update-check", CHECK_MS, { main { checks++ } }) { fetch() }
 
     fun channel(context: Context): Channel =
         Profiles.global(context).getString(CHANNEL, null)?.let { runCatching { Channel.valueOf(it) }.getOrNull() } ?: Channel.STABLE
@@ -69,7 +86,14 @@ object Updates {
     fun installed(context: Context): String =
         context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
 
-    fun build(context: Context): Long = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+    fun build(context: Context): Long = context.resources.getInteger(R.integer.build).toLong()
+
+    fun isInstalled(context: Context, release: Release): Boolean =
+        release.version == installed(context) && (release.build == null || release.build == build(context))
+
+    /** Whether Android would put [release] in place of this one, keeping its data. */
+    fun replaceable(context: Context, release: Release): Boolean =
+        release.replaces(context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode)
 
     /** The installed version, build and commit, for showing. */
     fun label(context: Context): String {
@@ -77,14 +101,21 @@ object Updates {
         return "v${installed(context)} · build ${build(context)}" + if (commit.isNotEmpty()) " · $commit" else ""
     }
 
-    /** A newer Slipstream on the chosen channel, or null where there's none; checks in the background when that's stale. */
-    fun available(context: Context): Loadable<Release?> {
-        val installed = build(context)
-        return newest.get(channel(context)).map { release -> release?.takeIf { it.build > installed } }
-    }
+    /** Every channel's; checks in the background when that's stale. */
+    fun all(): Loadable<List<Release>> = releases.get(Unit)
 
-    /** Checks again on the next [available]. */
-    fun recheck() = newest.expire()
+    /** A newer Slipstream on the chosen channel, or null where there's none; checks as [all]. */
+    fun available(context: Context): Loadable<Release?> = all().map { it.on(channel(context)).newerThan(build(context)) }
+
+    /** What [channel] offers, newest first. */
+    fun List<Release>.on(channel: Channel): List<Release> =
+        filter { it.channel <= channel }.sortedWith(compareByDescending<Release> { it.build }.thenByDescending { it.published })
+
+    /** The newest above [build], of a list from [on]. */
+    fun List<Release>.newerThan(build: Long): Release? = firstOrNull()?.takeIf { it.build != null && it.build > build }
+
+    /** Checks again on the next [all]. */
+    fun recheck() = releases.expire()
 
     @Synchronized
     fun install(context: Context, release: Release) {
@@ -148,35 +179,9 @@ object Updates {
         return file
     }
 
-    /** The newest release [channel] takes; throws where it can't be read. */
-    private fun latest(channel: Channel): Release? = try {
-        val connection = URL("https://api.github.com/repos/$REPO/releases?per_page=30").openConnection() as HttpURLConnection
-        connection.connectTimeout = TIMEOUT_MS
-        connection.readTimeout = TIMEOUT_MS
-        connection.setRequestProperty("Accept", "application/vnd.github+json")
-        val json = try {
-            JSONArray(connection.inputStream.bufferedReader().readText())
-        } finally {
-            connection.disconnect()
-        }
-        (0 until json.length()).map { json.getJSONObject(it) }
-            .filter { !it.optBoolean("draft") }
-            .mapNotNull { release ->
-                val tag = release.getString("tag_name")
-                val wanted = when (channel) {
-                    Channel.STABLE -> !release.optBoolean("prerelease")
-                    Channel.BETA -> tag != DEV_TAG
-                    Channel.DEV -> true
-                }
-                if (!wanted || !(tag == DEV_TAG || tag.startsWith(TAG_PREFIX))) return@mapNotNull null
-                // Releases from before build numbers have none to compare.
-                val (version, build) = TITLE.find(release.optString("name"))?.destructured ?: return@mapNotNull null
-                val assets = release.getJSONArray("assets")
-                (0 until assets.length()).map { assets.getJSONObject(it) }
-                    .firstOrNull { it.getString("name").endsWith(".apk") && "debug" !in it.getString("name") }
-                    ?.let { Release(version, build.toLong(), it.getString("browser_download_url")) }
-            }
-            .maxByOrNull { it.build }
+    /** Every release on GitHub; throws where they can't be read. */
+    private fun fetch(): List<Release> = try {
+        releases(everyPage(page))
     } catch (e: IOException) {
         Log.w(TAG, "No release info", e)
         throw e
@@ -185,11 +190,65 @@ object Updates {
         throw e
     }
 
+    /** [page]s from 1 to the first that isn't full. */
+    fun everyPage(page: (Int) -> List<JSONObject>): List<JSONObject> = buildList {
+        var number = 1
+        do {
+            val got = page(number++)
+            addAll(got)
+        } while (got.size == PAGE)
+    }
+
+    /** A page of GitHub's releases, by number; tests stand in for it. */
+    @Volatile var page: (Int) -> List<JSONObject> = ::githubPage
+
+    fun githubPage(number: Int): List<JSONObject> {
+        val url = URL("https://api.github.com/repos/$REPO/releases?per_page=$PAGE&page=$number")
+        val connection = url.openConnection() as HttpURLConnection
+        connection.connectTimeout = TIMEOUT_MS
+        connection.readTimeout = TIMEOUT_MS
+        // Notes as HTML.
+        connection.setRequestProperty("Accept", "application/vnd.github.html+json")
+        return try {
+            JSONArray(connection.inputStream.bufferedReader().readText()).objects()
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
+
+    /** The app's releases among GitHub's, each build once. */
+    fun releases(json: List<JSONObject>): List<Release> {
+        val (rolling, kept) = json.filter { !it.optBoolean("draft") }.mapNotNull(::release).partition { it.tag == DEV_TAG }
+        return (kept + rolling).distinctBy { it.version to it.build }
+    }
+
+    /** Null for one that isn't the app's, or is a test build. */
+    private fun release(json: JSONObject): Release? {
+        val tag = json.getString("tag_name")
+        val channel = when {
+            tag == DEV_TAG || tag.startsWith("$DEV_TAG-") -> Channel.DEV
+            !tag.startsWith(TAG_PREFIX) -> return null
+            json.optBoolean("prerelease") -> Channel.BETA
+            else -> Channel.STABLE
+        }
+        val (version, build) = TITLE.find(json.optString("name"))?.destructured ?: return null
+        val apk = json.getJSONArray("assets").objects()
+            .firstOrNull { it.getString("name").endsWith(".apk") && "debug" !in it.getString("name") } ?: return null
+        return Release(
+            tag, version, build.toLongOrNull(), channel,
+            published = Instant.parse(json.getString("published_at")),
+            notes = json.optString("body_html"),
+            apk = apk.getString("browser_download_url"),
+        )
+    }
+
     private fun main(block: () -> Unit) = Handler(Looper.getMainLooper()).post(block)
 
     private fun failed(context: Context) {
         install = Install.Idle
-        main { PhoneRemoteActivity.failed("Couldn't install the update") }
+        main { PhoneRemoteActivity.failed("Couldn't install that version") }
     }
 
     /** The installer's progress: the confirmation to show, then the outcome. */

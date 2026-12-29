@@ -1,13 +1,12 @@
 package io.github.cfraz89.slipstream
 
-import android.bluetooth.BluetoothDevice
 import android.content.Context
 import io.github.cfraz89.slipstream.ui.R
 
 enum class HomeMode { OFF, LOADING, PAUSED, WAITING, CONNECTING, FAILED }
 
 enum class HomeAction(val label: String, val icon: Int?) {
-    RESUME("Resume", R.drawable.ic_sl_play),
+    USE_SLIPSTREAM("Use Slipstream", R.drawable.ic_sl_play),
     RETRY("Retry", null),
 }
 
@@ -25,19 +24,12 @@ sealed interface Hint {
     }
 }
 
-/** The phone remote's home outside a session; the service notification mirrors it. */
-data class HomeState(val mode: HomeMode, val headline: String, val hint: Hint?) {
-    constructor(mode: HomeMode, headline: String, hint: String) : this(mode, headline, Hint.Text(hint))
-
-    val action: HomeAction?
-        get() = when (mode) {
-            HomeMode.PAUSED -> HomeAction.RESUME
-            HomeMode.FAILED -> HomeAction.RETRY
-            else -> null
-        }
+/** The phone remote's home outside a session; the service notification mirrors it. [action] is what it offers. */
+data class HomeState(val mode: HomeMode, val headline: String, val hint: Hint?, val action: HomeAction? = null) {
+    constructor(mode: HomeMode, headline: String, hint: String, action: HomeAction? = null) : this(mode, headline, Hint.Text(hint), action)
 }
 
-enum class NoticeAction { DISCONNECT, RESUME, RETRY, STOP }
+enum class NoticeAction { DISCONNECT, USE_SLIPSTREAM, RETRY, STOP }
 
 /** The service notification's content. */
 data class Notice(val title: CharSequence, val hint: Hint?, val actions: List<NoticeAction>) {
@@ -53,7 +45,7 @@ data class Notice(val title: CharSequence, val hint: Hint?, val actions: List<No
                 return Notice(app, text, listOf(NoticeAction.STOP))
             }
             val actions = when (state.action) {
-                HomeAction.RESUME -> listOf(NoticeAction.RESUME)
+                HomeAction.USE_SLIPSTREAM -> listOf(NoticeAction.USE_SLIPSTREAM, NoticeAction.STOP)
                 HomeAction.RETRY -> listOf(NoticeAction.RETRY, NoticeAction.STOP)
                 null -> listOf(NoticeAction.STOP)
             }
@@ -77,7 +69,7 @@ object Home {
         context: Context,
         status: String,
         retryable: Boolean,
-        pausedFor: BluetoothDevice?,
+        paused: Turn.AndroidAuto?,
         setup: Loadable<List<String>>,
         listening: Loadable<Unit>,
         devices: List<HomeDevice>,
@@ -88,8 +80,8 @@ object Home {
         setup is Loadable.Loading -> HomeState(HomeMode.LOADING, "", null)
         !enabled -> HomeState(HomeMode.OFF, "Slipstream disabled", null)
         listening is Loadable.Failed -> failure(listening.error)
-        pausedFor != null -> HomeState(HomeMode.PAUSED, "Paused",paused(context, pausedFor))
-        retryable -> HomeState(HomeMode.FAILED, status, null)
+        paused != null -> left(context, paused)
+        retryable -> HomeState(HomeMode.FAILED, status, null, HomeAction.RETRY)
         status != SlipstreamService.WAITING && !status.startsWith("Session ended") ->
             HomeState(HomeMode.CONNECTING, status, null)
         pairing != null -> HomeState(HomeMode.CONNECTING, "Pairing with $pairing", null)
@@ -99,19 +91,19 @@ object Home {
     }
 
     private fun failure(error: Throwable) = when (error) {
-        is UserError -> HomeState(HomeMode.FAILED, error.title, error.reason)
-        else -> HomeState(HomeMode.FAILED, "Slipstream failed", error.message?.let(Hint::Text))
+        is UserError -> HomeState(HomeMode.FAILED, error.title, error.reason, HomeAction.RETRY)
+        else -> HomeState(HomeMode.FAILED, "Slipstream failed", error.message?.let(Hint::Text), HomeAction.RETRY)
     }
 
-    private fun name(device: BluetoothDevice): String = try {
-        device.name ?: device.address
-    } catch (e: SecurityException) {
-        device.address
-    }
-
-    private fun paused(context: Context, device: BluetoothDevice): String {
-        val title = Devices.title(context, device.address, name(device))
-        return if (Bluetooth.pausedOnAndroidAuto) "$title using Android Auto" else "Allowing Android Auto on $title"
+    private fun left(context: Context, turn: Turn.AndroidAuto): HomeState {
+        val title = Devices.title(context, turn.address, Bluetooth.name(context, turn.address))
+        return HomeState(
+            HomeMode.PAUSED,
+            if (turn.projecting) "$title using Android Auto" else "Leaving $title to Android Auto",
+            null,
+            // Unlisted, it has no CarPlay.
+            HomeAction.USE_SLIPSTREAM.takeIf { Devices.known(context, turn.address) },
+        )
     }
 
     private fun known(devices: List<HomeDevice>) = if (devices.isEmpty()) Hint.Text("No known devices") else Hint.Known(devices)

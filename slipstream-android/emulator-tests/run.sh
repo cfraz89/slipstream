@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
 # Slipstream's emulator tests, on the device adb picks ($ANDROID_SERIAL where there are several).
-# `run.sh APK TEST_APK SCENARIOS_APK [suite...]`: suites `scenarios` (app/scenarios), `app`
+# `run.sh APK OLDER_APK TEST_APK SCENARIOS_APK [suite...]`: suites `scenarios` (app/scenarios), `app`
 # (app/android-test), a scenario Class[#method], or app:Class[#method]; scenarios and app by default.
-# After a failure, the device's log, windows and screen go in $REPORT, if set.
+# OLDER_APK has a lower build number and the same key.
+# After a failure, the device's log, ANRs, windows and screen go in $REPORT, if set.
 set -uo pipefail
 
-apk=$1 test_apk=$2 scenarios_apk=$3
-shift 3
+apk=$1 older_apk=$2 test_apk=$3 scenarios_apk=$4
+shift 4
 suites=${*:-scenarios app}
 adb=${ADB:-adb}
 pkg=io.github.cfraz89.slipstream
 runner=androidx.test.runner.AndroidJUnitRunner
 # Where the scenarios reinstall Slipstream from.
 pushed=/data/local/tmp/slipstream.apk
+pushed_older=/data/local/tmp/slipstream-older.apk
 
 # Each build may sign with a new debug key.
 reinstall() {
@@ -60,8 +62,9 @@ classic_port() {
 
 scenarios() {
     classic_port || return 1
-    reinstall "$pkg.scenarios" "$scenarios_apk" && "$adb" push "$apk" "$pushed" >/dev/null || return 1
-    instrument -e apk "$pushed" ${1:+-e class "$pkg.scenarios.$1"} "$pkg.scenarios/$runner"
+    reinstall "$pkg.scenarios" "$scenarios_apk" && "$adb" push "$apk" "$pushed" >/dev/null \
+        && "$adb" push "$older_apk" "$pushed_older" >/dev/null || return 1
+    instrument -e apk "$pushed" -e older "$pushed_older" ${1:+-e class "$pkg.scenarios.$1"} "$pkg.scenarios/$runner"
 }
 
 app() {
@@ -103,6 +106,7 @@ if [ ${#failed[@]} -gt 0 ]; then
     if [ -n "${REPORT:-}" ]; then
         mkdir -p "$REPORT"
         "$adb" logcat -d -v threadtime >"$REPORT/logcat.txt"
+        "$adb" shell dumpsys dropbox --print data_app_anr >"$REPORT/anr.txt"
         "$adb" shell dumpsys activity activities >"$REPORT/activities.txt"
         "$adb" shell dumpsys window >"$REPORT/windows.txt"
         "$adb" exec-out screencap -p >"$REPORT/screen.png"
