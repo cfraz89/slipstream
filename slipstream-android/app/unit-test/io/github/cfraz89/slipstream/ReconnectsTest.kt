@@ -10,11 +10,11 @@ class ReconnectsTest {
     private val handsFree = UUID.fromString("0000111e-0000-1000-8000-00805f9b34fb")
 
     @Test
-    fun aDeviceWithAudioIsAndroidsToReconnect() = assertTrue(Bluetooth.reconnects(listOf(iap, handsFree)))
+    fun aDeviceWithAudioIsAndroidsToReconnect() = assertTrue(Reconnects.byAndroid(listOf(iap, handsFree)))
 
     @Test
     fun oneWithOnlyIapOrNothingListedIsnt() {
-        assertFalse(Bluetooth.reconnects(listOf(iap)))
-        assertFalse(Bluetooth.reconnects(emptyList()))
+        assertFalse(Reconnects.byAndroid(listOf(iap)))
+        assertFalse(Reconnects.byAndroid(emptyList()))
     }
 }

@@ -128,12 +128,6 @@ class Bluetooth(
         fun takesAndroidAuto(context: Context, address: String) =
             TakesAndroidAuto.of(Devices.androidAuto(context, address), services(adapterOf(context), address))
 
-        /** Headset, A2DP sink and hands-free. */
-        private val AUDIO = listOf("1108", "110b", "111e").map { UUID.fromString("0000$it-0000-1000-8000-00805f9b34fb") }
-
-        /** Whether Android has a profile to link a device listing [services] by. */
-        fun reconnects(services: List<UUID>) = services.any { it in AUDIO }
-
         fun name(context: Context, address: String): String = try {
             adapterOf(context).getRemoteDevice(address).name ?: address
         } catch (e: SecurityException) {
@@ -594,7 +588,7 @@ class Bluetooth(
         }, "slipstream-renew").start()
     }
 
-    fun reconnects(device: BluetoothDevice) = reconnects(services(adapter, device.address))
+    fun reconnects(device: BluetoothDevice) = Reconnects.byAndroid(services(adapter, device.address))
 
     private val renewals = mutableListOf<Renewal>()
 
