@@ -161,7 +161,7 @@ The process restart check does not exercise a phone reboot.
   update. [UpdatesListTest]
 - [x] A version's page shows its changes, and Install unless it's the installed one. A failed check
   says so. [VersionsScreenTest]
-- [x] Any build from 1000 on can be installed over any other, keeping settings. Older ones offer a
+- [x] Any build from 200 on can be installed over any other, keeping settings. Older ones offer a
   download, as Android refuses them until Slipstream is uninstalled. [UpdatesListTest],
   [OlderBuildTest], [VersionsScreenTest]
 - [ ] **Phone** Open an older version from Updates, read its changes and install it, with and without
@@ -200,6 +200,8 @@ The process restart check does not exercise a phone reboot.
   session and connects. A device without CarPlay doesn't offer it.
 - [ ] **Device that doesn't come back** Reset to connect it, a device that hasn't linked again in 15 s
   is dialled once. Home is back to Ready to connect 15 s after that.
+- [ ] **Device without Bluetooth audio** Android has nothing to reconnect it by, so after a reset it's
+  dialled 2 s after its link drops, unless it has linked again. [ReconnectsTest]
 - [x] Slipstream withdraws its CarPlay records while a device is left to Android Auto. It stays
   left to it until its hold expires. Projection renews the hold and the stored hold survives an app
   restart. [TurnTest], [HoldTest], [HoldStoreTest]
@@ -306,6 +308,7 @@ The process restart check does not exercise a phone reboot.
 [ErrorCardTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ErrorCardTest.kt
 [ListeningServiceTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ListeningServiceTest.kt
 [IapChannelTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/IapChannelTest.kt
+[ReconnectsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ReconnectsTest.kt
 [ListeningTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ListeningTest.kt
 [HoldStoreTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldStoreTest.kt
 [HoldTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldTest.kt

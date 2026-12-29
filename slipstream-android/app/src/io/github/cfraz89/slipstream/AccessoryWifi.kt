@@ -40,25 +40,37 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
     private class Claim(val bssid: String?, val result: Result)
 
     private sealed interface Stage {
-        /** The shell server is switching the phone over. */
-        data object Switching : Stage
+        /** The shell server is asking Android to switch the phone over. */
+        data object Asking : Stage
 
-        /** Waiting for an address. [primary]: switched over, so to be switched back. */
+        /** Waiting for the network and an address on it. [primary]: switching over, so to be switched back. */
         class Connecting(val callback: ConnectivityManager.NetworkCallback, val primary: Boolean) : Stage
 
         class Joined(val from: Connecting, val network: Network, val iface: String, val mac: String?) : Stage
     }
 
     /** [claim] is null until a session asks for it. */
-    private class Attempt(val wifi: WifiDetails, var claim: Claim?) {
-        /** Names it to the shell server, which outlives this process. */
-        val token = SystemClock.elapsedRealtimeNanos()
-        var stage: Stage = Stage.Switching
+    private inner class Attempt(val wifi: WifiDetails, var claim: Claim?) {
+        /** Read on [SHELL] too. */
+        @Volatile var stage: Stage = Stage.Asking
+        /** When Android was last asked; null before. */
+        @Volatile var askedAt: Long? = null
+        val askAgain = Runnable { ask(this) }
+        val giveUp = Runnable { fail(this, NEVER_UP) }
+
+        fun stopTimers() {
+            handler.removeCallbacks(askAgain)
+            handler.removeCallbacks(giveUp)
+        }
     }
 
     companion object {
         private const val TAG = "slipstream"
-        private const val JOIN_TIMEOUT_MS = 30000
+        private const val JOIN_TIMEOUT_MS = 30_000
+        /** A rejected association gets the AP blocklisted; asking again clears that. */
+        private const val ASK_AGAIN_MS = 8_000L
+        /** As above once a session wants it. Longer than a join takes where the AP is up. */
+        private const val HURRY_MS = 5_000L
         private const val NEVER_UP = "the accessory's WiFi did not come up"
 
         /** Serial, so a leave never lands after the next join. */
@@ -103,11 +115,7 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
 
     /** Whether the phone's WiFi is switched over, rather than joined alongside. */
     val primary: Boolean
-        get() = when (val stage = attempt?.stage) {
-            is Stage.Joined -> stage.from.primary
-            is Stage.Connecting -> stage.primary
-            Stage.Switching, null -> false
-        }
+        get() = (attempt?.stage as? Stage.Joined)?.from?.primary == true
 
     /** Whether Android still has the network joined. */
     val connected: Boolean
@@ -119,7 +127,7 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
      */
     fun joinEarly(details: WifiDetails) {
         val current = attempt
-        if (current != null && (current.claim != null || current.wifi == details && current.stage == Stage.Switching)) return
+        if (current != null && (current.claim != null || current.wifi == details && current.stage !is Stage.Joined)) return
         if (!wifi.isWifiEnabled) return
         leave()
         Log.i(TAG, "Joining $details as last time, ahead of the session")
@@ -139,44 +147,54 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
             return
         }
         early.claim = claim
-        when (val stage = early.stage) {
-            // The AP may not have been up when first asked for.
-            Stage.Switching -> Shell.hurryPrimary(early.token)
-            is Stage.Connecting -> {}
-            is Stage.Joined -> handOver(claim, stage)
+        (early.stage as? Stage.Joined)?.let { return handOver(claim, it) }
+        handler.removeCallbacks(early.giveUp)
+        handler.postDelayed(early.giveUp, JOIN_TIMEOUT_MS.toLong())
+        // The AP may not have been up when first asked for.
+        early.askedAt?.let {
+            handler.removeCallbacks(early.askAgain)
+            handler.postDelayed(early.askAgain, it + HURRY_MS - SystemClock.uptimeMillis())
         }
     }
 
     private fun start(started: Attempt) {
         attempt = started
-        val details = started.wifi
-        SHELL.execute {
-            if (attempt !== started) return@execute
-            val outcome = Shell.joinPrimary(details, started.token)
-            handler.post {
-                if (attempt !== started) {
-                    if (outcome == PrimaryJoin.JOINED) SHELL.execute { Shell.leavePrimary(details.ssid) }
-                    return@post
-                }
-                when (outcome) {
-                    PrimaryJoin.JOINED -> {
-                        Log.i(TAG, "Switched the phone's WiFi over to ${details.ssid}")
-                        request(
-                            started,
-                            NetworkRequest.Builder()
-                                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-                                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                                .build(),
-                            primary = true,
-                        )
-                    }
-                    PrimaryJoin.TIMED_OUT, PrimaryJoin.ABANDONED -> fail(started, NEVER_UP)
-                    PrimaryJoin.UNAVAILABLE -> when (val claim = started.claim) {
-                        null -> attempt = null
-                        else -> joinLocalOnly(started, claim.bssid)
-                    }
-                }
-            }
+        handler.postDelayed(started.giveUp, JOIN_TIMEOUT_MS.toLong())
+        ask(started)
+    }
+
+    private fun ask(asking: Attempt): Unit = SHELL.execute {
+        if (attempt !== asking) return@execute
+        val ssid = asking.wifi.ssid
+        val again = asking.askedAt != null
+        val on = again && Shell.onPrimary(ssid)
+        if (again && !on) Log.i(TAG, "Not on $ssid yet; asking again")
+        val may = on || Shell.joinPrimary(asking.wifi)
+        handler.post {
+            if (attempt !== asking || asking.stage is Stage.Joined) return@post
+            if (!may) return@post unavailable(asking)
+            asking.askedAt = SystemClock.uptimeMillis()
+            handler.removeCallbacks(asking.askAgain)
+            handler.postDelayed(asking.askAgain, ASK_AGAIN_MS)
+            if (asking.stage != Stage.Asking) return@post
+            request(
+                asking,
+                NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build(),
+                primary = true,
+            )
+        }
+    }
+
+    /** Android won't let the shell switch networks, or there's no shell server. */
+    private fun unavailable(asked: Attempt) {
+        asked.stopTimers()
+        (asked.stage as? Stage.Connecting)?.let { connectivity.unregisterNetworkCallback(it.callback) }
+        when (val claim = asked.claim) {
+            null -> attempt = null
+            else -> joinLocalOnly(asked, claim.bssid)
         }
     }
 
@@ -225,13 +243,15 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
             }
 
             override fun onLost(network: Network) {
+                if ((started.stage as? Stage.Joined)?.network != network) return
                 Log.w(TAG, "Lost the accessory's WiFi")
                 // So the session joins afresh.
                 if (attempt === started && started.claim == null) leave()
             }
         }
         started.stage = Stage.Connecting(cb, primary)
-        connectivity.requestNetwork(request, cb, handler, JOIN_TIMEOUT_MS)
+        // The phone's other WiFi satisfies the primary request, so that has giveUp instead.
+        if (primary) connectivity.requestNetwork(request, cb, handler) else connectivity.requestNetwork(request, cb, handler, JOIN_TIMEOUT_MS)
     }
 
     private fun check(started: Attempt, network: Network, caps: NetworkCapabilities?, link: LinkProperties?) {
@@ -239,7 +259,23 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
         if (attempt !== started || caps == null || link == null) return
         val iface = link.interfaceName ?: return
         if (!hasUsableAddress(link)) return
-        val mac = mac(iface, caps.transportInfo as? WifiInfo, started.wifi.ssid, connecting.primary)
+        val info = caps.transportInfo as? WifiInfo
+        if (!connecting.primary) return joined(started, connecting, network, iface, info)
+        // It may be the WiFi the phone is leaving, and apps may not read its name.
+        SHELL.execute {
+            if (started.stage !== connecting || !Shell.onPrimary(started.wifi.ssid)) return@execute
+            handler.post {
+                if (attempt !== started || started.stage !== connecting) return@post
+                if (connectivity.getNetworkCapabilities(network) == null) return@post
+                Log.i(TAG, "Switched the phone's WiFi over to ${started.wifi.ssid}")
+                joined(started, connecting, network, iface, info)
+            }
+        }
+    }
+
+    private fun joined(started: Attempt, connecting: Stage.Connecting, network: Network, iface: String, info: WifiInfo?) {
+        started.stopTimers()
+        val mac = mac(iface, info, started.wifi.ssid, connecting.primary)
         val joined = Stage.Joined(connecting, network, iface, mac)
         started.stage = joined
         Log.i(TAG, "On the accessory's WiFi: $iface ${mac ?: "address hidden"}")
@@ -303,14 +339,14 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
         attempt = null
         connectivity.bindProcessToNetwork(null)
         releaseLocks()
-        val connecting = when (val stage = left?.stage) {
-            null -> return
-            // The shell server switches back itself.
-            Stage.Switching -> return Shell.abandonPrimary(left.token)
+        if (left == null) return
+        left.stopTimers()
+        val connecting = when (val stage = left.stage) {
+            Stage.Asking -> null
             is Stage.Connecting -> stage
             is Stage.Joined -> stage.from
         }
-        connectivity.unregisterNetworkCallback(connecting.callback)
-        if (connecting.primary) SHELL.execute { Shell.leavePrimary(left.wifi.ssid) }
+        connecting?.let { connectivity.unregisterNetworkCallback(it.callback) }
+        if (connecting?.primary != false) SHELL.execute { Shell.leavePrimary(left.wifi.ssid) }
     }
 }
