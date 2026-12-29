@@ -1,7 +1,9 @@
 package io.github.cfraz89.slipstream
 
 import android.app.Activity
+import android.app.ActivityOptions
 import android.content.Intent
+import android.view.Display
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -73,6 +75,7 @@ class VersionsScreenTest {
         Updates.recheck()
         settings = instrumentation.startActivitySync(
             Intent(context, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle(),
         )
         open("General")
         open("Updates")
