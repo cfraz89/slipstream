@@ -505,14 +505,15 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
 
     /** A docked app closed (by back, say) opens again in its dock, while home shows. */
     private fun reopenClosed(visible: Set<String>, top: RootTaskInfo?) {
-        val homeShows = top?.baseActivity?.flattenToString() == home ||
-            Docking.docked(top?.baseActivity?.packageName, docks.keys, undocked)
         val now = SystemClock.uptimeMillis()
-        Docking.toReopen(docks.keys.toList(), undocked, visible, homeShows, launched, now, REOPEN_MS).forEach { app ->
-            open(app)
+        Docking.toReopen(docks.keys.toList(), undocked, visible, homeShows(top), launched, now, REOPEN_MS).forEach { app ->
+            open(app, onlyOverHome = true)
             launched[app] = now
         }
     }
+
+    private fun homeShows(top: RootTaskInfo?) = top?.baseActivity?.flattenToString() == home ||
+        Docking.docked(top?.baseActivity?.packageName, docks.keys, undocked)
 
     /** For [top]'s apps, at most every [IMMERSIVE_MS]; the others [running] stay as last seen. */
     private fun refreshImmersive(top: RootTaskInfo?, running: Set<String>) {
@@ -731,10 +732,12 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     }
 
     /** Raises the app's task here if it has one: a VirtualDevice display refuses relaunching it in freeform. */
-    private fun open(component: String) {
+    private fun open(component: String, onlyOverHome: Boolean = false) {
         val id = displayId ?: return
         val target = resolve(component) ?: return
         val app = ComponentName.unflattenFromString(target)?.packageName ?: return
+        // Resolving is slow enough for another app to open.
+        if (onlyOverHome && !homeShows(task(id) { it.isVisible })) return
         moveOver(app, id)
         val task = task(id) { it.baseActivity?.packageName == app && it.baseActivity?.flattenToString() != home }
         val now = SystemClock.uptimeMillis()

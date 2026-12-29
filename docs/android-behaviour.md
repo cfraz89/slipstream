@@ -129,7 +129,7 @@ The process restart check does not exercise a phone reboot.
 - [x] The split steps through 0, ¼, ⅓, ½, ⅔, ¾ and 1. Auto follows the long axis.
   Horizontal and Vertical override it. A single app tile fills the display. [HomeLayoutTest]
 - [x] A docked app opens in its pane and returns there after Back even if Android keeps
-  its task hidden. [DockingTest], [DockTest]
+  its task hidden, but not over an app opened meanwhile. [DockingTest], [DockTest], [NavbarTouchTest]
 - [x] A task the docked app opens fullscreen goes in its pane too. [DockTest]
 - [x] The launcher is excluded from the phone's recents. [HomeLayoutTest]
 - [ ] **Phone and device** Check Auto uses the last connected device's orientation. Start a
