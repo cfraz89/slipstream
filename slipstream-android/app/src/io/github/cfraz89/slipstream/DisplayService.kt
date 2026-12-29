@@ -23,6 +23,7 @@ import io.github.cfraz89.slipstream.hidden.ActivityManager
 import io.github.cfraz89.slipstream.hidden.ActivityTaskManager
 import io.github.cfraz89.slipstream.hidden.ActivityThread
 import io.github.cfraz89.slipstream.hidden.Hidden
+import io.github.cfraz89.slipstream.hidden.HiddenApiException
 import io.github.cfraz89.slipstream.hidden.HiddenBluetoothDevice
 import io.github.cfraz89.slipstream.hidden.HiddenInputEvent
 import io.github.cfraz89.slipstream.hidden.HiddenWallpaperManager
@@ -605,15 +606,19 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     /** From the phone's recents, which outlive the app and a restart. */
     private fun recentLook(pkg: String): TaskSnapshot? = try {
         val atm = ActivityTaskManager.getService()
-        atm.getRecentTasks(MAX_RECENTS, android.app.ActivityManager.RECENT_IGNORE_UNAVAILABLE,USER_CURRENT).getList()
+        atm.getRecentTasks(MAX_RECENTS, android.app.ActivityManager.RECENT_IGNORE_UNAVAILABLE, USER_CURRENT).getList()
             .filter { it.baseIntent.component?.packageName == pkg }
             .firstNotNullOfOrNull { task ->
-                when {
-                    Build.VERSION.SDK_INT > Build.VERSION_CODES.BAKLAVA ->
-                        TaskSnapshotManager.getInstance().getTaskSnapshot(task.taskId, RESOLUTION_HIGH)
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> atm.getTaskSnapshot(task.taskId, false)
-                    else -> atm.getTaskSnapshot(task.taskId, false, false)
-                }?.takeIf { it.isRealSnapshot() }
+                val look = if (Build.VERSION.SDK_INT > Build.VERSION_CODES.BAKLAVA) {
+                    TaskSnapshotManager.getInstance().getTaskSnapshot(task.taskId, RESOLUTION_HIGH)
+                } else {
+                    try {
+                        atm.getTaskSnapshot(task.taskId, false)
+                    } catch (_: HiddenApiException) {
+                        atm.getTaskSnapshot(task.taskId, false, false)
+                    }
+                }
+                look?.takeIf { it.isRealSnapshot() }
             }
     } catch (e: RuntimeException) {
         Log.w(TAG, "No recent look of $pkg", e)

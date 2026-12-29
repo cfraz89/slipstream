@@ -39,9 +39,9 @@ interface IActivityTaskManager {
     fun takeTaskSnapshot(taskId: Int, updateCache: Boolean): TaskSnapshot?
     /** Android 13. */
     fun takeTaskSnapshot(taskId: Int): TaskSnapshot?
-    /** The one Android keeps for the phone's recents. Android 14 to 16. */
+    /** The one Android keeps for the phone's recents. Android 14 QPR2 to 16. */
     fun getTaskSnapshot(taskId: Int, lowResolution: Boolean): TaskSnapshot?
-    /** Android 13. */
+    /** Android 13 to 14 QPR1. */
     fun getTaskSnapshot(taskId: Int, lowResolution: Boolean, takeIfNeeded: Boolean): TaskSnapshot?
     fun getRecentTasks(max: Int, flags: Int, userId: Int): ParceledListSlice
 
