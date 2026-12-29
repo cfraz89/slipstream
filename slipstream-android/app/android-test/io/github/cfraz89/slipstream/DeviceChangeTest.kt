@@ -37,19 +37,25 @@ class DeviceChangeTest {
         }
     }
 
+    /** Its activities', as Android names them. */
+    private fun states(app: String) = home.sh("dumpsys activity activities").split("* Hist ").drop(1)
+        .filter { " $app/" in it.lineSequence().first() }
+        .map { it.substringAfter(" state=").substringBefore(' ') }.toSet()
+
     @Test
     fun theDashIsOpenOverAnAppThatEndedBetweenSessions() {
         val app = home.otherApp()
         DeviceDisplay.switchTo(home.context, app)
         home.waitFor("$app in front") { Dash.front == app && !HomeDash.isOpen }
+        // It may have been stopped on the phone.
+        home.waitFor("$app to resume") { states(app) == setOf("RESUMED") }
         val pid = home.sh("pidof $app").trim()
         home.onDevice(WIDTH, HEIGHT, between = {
             // Android drops an app that ends before it has saved its state.
-            home.waitFor("$app to stop") {
-                home.sh("dumpsys activity activities").substringAfter(" $app/").substringAfter(" state=").startsWith("STOPPED")
-            }
+            home.waitFor("$app to stop") { states(app) == setOf("STOPPED") }
             home.sh("su 0 kill -9 $pid")
-            home.waitFor("$app to end") { home.sh("pidof $app").trim() != pid }
+            // Android notices a moment after the process has gone.
+            home.waitFor("Android to see $app end") { "$pid:$app/" !in home.sh("dumpsys activity processes") }
         }) {
             home.waitFor("the dash over all of it") { home.showsAt(Rect(0, 0, WIDTH, HEIGHT)) }
             home.waitFor("$app under it") { Dash.front == app }
