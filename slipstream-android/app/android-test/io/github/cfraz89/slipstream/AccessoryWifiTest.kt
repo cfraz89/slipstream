@@ -29,8 +29,11 @@ class AccessoryWifiTest {
 
     private class Outcome : AccessoryWifi.Result {
         val told = CompletableFuture<String>()
+        @Volatile var mac: String? = null
+            private set
 
-        override fun joined(iface: String, mac: String) {
+        override fun joined(iface: String, mac: String?) {
+            this.mac = mac
             told.complete("joined")
         }
 
@@ -53,6 +56,21 @@ class AccessoryWifiTest {
         if (!shellMaySwitch) assertEquals(PrimaryJoin.UNAVAILABLE, Shell.joinPrimary(EMULATORS, token = 1))
         assertEquals("joined", join(EMULATORS))
         assertEquals(shellMaySwitch, wifi.primary)
+    }
+
+    @Test
+    fun thePhonesAddressOutlastsTheServer() {
+        val with = Outcome()
+        assertEquals("joined", join(EMULATORS, with))
+        assertEquals(AddressReading.REAL, AddressReading.of(with.mac))
+        instrumentation.runOnMainSync { wifi.leave() }
+        shellDone()
+
+        phone.sh("pkill -f 'slipstream-serve[r]'")
+        phone.waitFor("the server to stop") { !Shell.available() }
+        val without = Outcome()
+        assertEquals("joined", join(EMULATORS, without))
+        assertEquals(with.mac, without.mac)
     }
 
     @Test
@@ -119,8 +137,7 @@ class AccessoryWifiTest {
 
     private fun early(details: WifiDetails) = instrumentation.runOnMainSync { wifi.joinEarly(details) }
 
-    private fun join(details: WifiDetails): String {
-        val outcome = Outcome()
+    private fun join(details: WifiDetails, outcome: Outcome = Outcome()): String {
         handler.post { wifi.join(details, null, outcome) }
         phone.waitFor("the join", timeoutMs = 40_000) {
             approve()

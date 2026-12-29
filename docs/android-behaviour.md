@@ -201,7 +201,10 @@ The process restart check does not exercise a phone reboot.
   session carries on over Wi-Fi without it. After the session it reconnects as before.
 - [ ] Without a real address, a failed authentication says the address couldn't be read.
 - [x] The device is told the phone's real Wi-Fi address on its network, from the first source that
-  has it. A placeholder counts as not having it. [MacLookupTest]
+  has it, the last being the one it had there before. A placeholder counts as not having it.
+  [MacLookupTest], [SavedWifiTest], [AccessoryWifiTest]
+- [ ] Without a real Wi-Fi address the device is told the placeholder, which some accept. If it doesn't
+  stream, the error says the address couldn't be read.
 - [x] The phone's Wi-Fi switches over to the device's. Where Android won't let the shell do that, as
   on 13 and 14, Slipstream joins alongside the phone's network and Android asks to approve it.
   [PrimaryJoinTest], [AccessoryWifiTest]
