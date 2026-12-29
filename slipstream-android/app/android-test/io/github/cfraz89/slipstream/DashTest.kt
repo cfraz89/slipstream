@@ -1,5 +1,6 @@
 package io.github.cfraz89.slipstream
 
+import android.graphics.Color
 import android.graphics.Rect
 import android.media.AudioManager
 import android.view.KeyEvent.KEYCODE_BACK
@@ -160,6 +161,18 @@ class DashTest {
     }
 
     @Test
+    fun anAppOnlyOpenedOnThePhoneHasItsSnapshot() {
+        val app = home.otherApp()
+        home.sh("am start -W --display 0 -n ${home.launcher(app).flattenToString()}")
+        home.waitFor("$app on the phone") { home.sh("dumpsys activity activities").lines().any { "ResumedActivity" in it && app in it } }
+        // Recents' is taken as it's left.
+        Thread.sleep(SETTLE_MS)
+        home.sh("input -d 0 keyevent KEYCODE_HOME")
+        home.waitFor("the phone's snapshot of $app", 10_000) { HomeDash.snapshot(app) != null }
+        assertNull("it's on the display", home.bounds(app))
+    }
+
+    @Test
     fun goingPastTheLastMenuReturnsToTheApp() {
         openFirstFavourite()
         press(KEYCODE_HOME)
@@ -223,6 +236,23 @@ class DashTest {
         } finally {
             PhoneTheme.choose(home.context, Theme.SYSTEM)
             home.sh("cmd uimode night no")
+        }
+    }
+
+    @Test
+    fun theDashAndBarsAreDrawnInTheTheme() {
+        val status = Rect(0, 0, WIDTH, HomeBars.current!!.dashTop)
+        try {
+            for (theme in listOf(Theme.LIGHT, Theme.DARK, Theme.LIGHT)) {
+                PhoneTheme.show(home.context, theme)
+                for ((what, window) in mapOf("dash" to whole, "status bar" to status)) {
+                    home.waitFor("the $what in $theme", 5_000) {
+                        home.drawnAt(window)?.let { Color.luminance(it) > 0.5f } == (theme == Theme.LIGHT)
+                    }
+                }
+            }
+        } finally {
+            PhoneTheme.giveBack(home.context)
         }
     }
 

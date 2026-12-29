@@ -1,5 +1,6 @@
 package io.github.cfraz89.slipstream.hidden
 
+import android.app.ActivityManager.RecentTaskInfo
 import android.content.AttributionSource
 import android.content.ComponentName
 import android.content.Context
@@ -38,15 +39,25 @@ interface IActivityTaskManager {
     fun takeTaskSnapshot(taskId: Int, updateCache: Boolean): TaskSnapshot?
     /** Android 13. */
     fun takeTaskSnapshot(taskId: Int): TaskSnapshot?
+    /** The one Android keeps for the phone's recents. Android 14 to 16. */
+    fun getTaskSnapshot(taskId: Int, lowResolution: Boolean): TaskSnapshot?
+    /** Android 13. */
+    fun getTaskSnapshot(taskId: Int, lowResolution: Boolean, takeIfNeeded: Boolean): TaskSnapshot?
+    fun getRecentTasks(max: Int, flags: Int, userId: Int): ParceledListSlice
 
     /** Takes an ITaskStackListener, as does [unregisterTaskStackListener]. */
     fun registerTaskStackListener(listener: Any)
     fun unregisterTaskStackListener(listener: Any)
 }
 
+interface ParceledListSlice {
+    fun getList(): List<RecentTaskInfo>
+}
+
 /** From Android 17. */
 interface TaskSnapshotManager {
     fun takeTaskSnapshot(taskId: Int, updateCache: Boolean): TaskSnapshot?
+    fun getTaskSnapshot(taskId: Int, resolution: Int): TaskSnapshot?
 
     interface Statics {
         fun getInstance(): TaskSnapshotManager

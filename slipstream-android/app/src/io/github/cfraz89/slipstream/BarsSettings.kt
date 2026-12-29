@@ -109,7 +109,7 @@ private val Navbar.Edge.normal: Offset
 /** Between the centres of a bar's pills. */
 private val PILL_PITCH = 72.dp
 
-private val MODULE_FRAME = Color.White.copy(alpha = 0.16f)
+private val moduleFrame @Composable get() = BarColors.themed.foreground.copy(alpha = 0.16f)
 
 /** A dashed border inside the bounds, rounded to [corner]. */
 private fun Modifier.dashedOutline(color: Color, corner: Dp) = drawBehind {
@@ -234,7 +234,7 @@ class BarsSettings(private val context: Context) {
                 with(LocalDensity.current) {
                     if (statusModules.isNotEmpty()) {
                         Box(
-                            Modifier.fillMaxWidth().height((statusHeight * scale).toDp()).background(Color(Navbar.BACKGROUND))
+                            Modifier.fillMaxWidth().height((statusHeight * scale).toDp()).background(BarColors.themed.background)
                                 .clearAndSetSemantics { contentDescription = "Status bar preview" },
                         ) {
                             shown.Modules(status, statusModules)
@@ -247,7 +247,7 @@ class BarsSettings(private val context: Context) {
                                 Modifier.align(alignment).padding((margin * scale).toDp())
                                     .size((rect.width() * scale).toDp(), (rect.height() * scale).toDp())
                                     .clip(RoundedCornerShape((Navbar.corner(thickness) * scale).toDp()))
-                                    .background(Color(Navbar.BACKGROUND))
+                                    .background(BarColors.themed.background)
                                     .clearAndSetSemantics { contentDescription = "Navbar preview, ${placed.title}" },
                             ) { shown.Modules(bar, navbarModules) }
                         }
@@ -321,12 +321,16 @@ class BarsSettings(private val context: Context) {
                 Column(
                     Modifier.offset { IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) }
                         .offset((-52).dp, (-72).dp).width(104.dp)
-                        .background(if (remove) MaterialTheme.colorScheme.error else Color(Navbar.BACKGROUND), RoundedCornerShape(16.dp))
+                        .background(if (remove) MaterialTheme.colorScheme.error else BarColors.themed.background, RoundedCornerShape(16.dp))
                         .padding(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Sample(shown, bar, held.slot.part, Modifier.fillMaxWidth().height(32.dp))
-                    Text(if (remove) "Remove" else held.slot.part.title, color = Color.White, style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        if (remove) "Remove" else held.slot.part.title,
+                        color = if (remove) MaterialTheme.colorScheme.onError else BarColors.themed.foreground,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
                 }
             }
         }
@@ -695,11 +699,11 @@ class BarsSettings(private val context: Context) {
         val slots = slots(kind)
         val preview = proposed(kind)
         Box(
-            modifier.clip(RoundedCornerShape(20.dp)).background(Color(Navbar.BACKGROUND))
+            modifier.clip(RoundedCornerShape(20.dp)).background(BarColors.themed.background)
                 .onGloballyPositioned { strips[kind] = Bounds(it.positionInRoot(), it.size.toSize()) },
             contentAlignment = Alignment.Center,
         ) {
-            if (preview.isEmpty()) Text("Drop here", Modifier.rotate(if (vertical) 90f else 0f), color = Color.White)
+            if (preview.isEmpty()) Text("Drop here", Modifier.rotate(if (vertical) 90f else 0f), color = BarColors.themed.foreground)
             Cells(vertical, preview.size) { i, tile ->
                 val slot = preview[i]
                 // Concentric with the strip's corners.
@@ -707,8 +711,8 @@ class BarsSettings(private val context: Context) {
                 val framed = tile.padding(4.dp)
                 when {
                     slot == active -> Box(framed.border(2.dp, MaterialTheme.colorScheme.inversePrimary, frame))
-                    slot.part == Navbar.Part.SPACER -> Box(framed.border(1.dp, MODULE_FRAME, frame))
-                    else -> Sample(shown, bar, slot.part, framed.border(1.dp, MODULE_FRAME, frame).padding(2.dp))
+                    slot.part == Navbar.Part.SPACER -> Box(framed.border(1.dp, moduleFrame, frame))
+                    else -> Sample(shown, bar, slot.part, framed.border(1.dp, moduleFrame, frame).padding(2.dp))
                 }
             }
             // Keep the touch targets still as the preview makes room.
@@ -771,11 +775,11 @@ class BarsSettings(private val context: Context) {
                                 .lift(Slot(part)).clickable { save(modules.with(into, modules.shown(into) + part)) }.padding(8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Box(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(8.dp)).background(Color(Navbar.BACKGROUND))) {
+                            Box(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(8.dp)).background(BarColors.themed.background)) {
                                 Sample(shown, bar, part, Modifier.fillMaxSize().padding(end = 16.dp))
                                 Icon(
                                     painterResource(R.drawable.ic_sl_add), "Add",
-                                    Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).size(14.dp), tint = Color.White,
+                                    Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).size(14.dp), tint = BarColors.themed.foreground,
                                 )
                             }
                             val title = when (part) {
@@ -806,11 +810,11 @@ class BarsSettings(private val context: Context) {
             if (part == Navbar.Part.SPACER) {
                 Box(Modifier.fillMaxSize().padding(8.dp).border(1.dp, Color.Gray, RoundedCornerShape(8.dp)))
             } else if (part == Navbar.Part.TASKBAR && remember { ShortcutStore.all(context).isEmpty() }) {
-                Icon(painterResource(R.drawable.ic_sl_shortcuts), null, tint = Color.White)
+                Icon(painterResource(R.drawable.ic_sl_shortcuts), null, tint = BarColors.themed.foreground)
             } else if (part == Navbar.Part.TEMPERATURE && shown.temperature == null) {
-                Icon(painterResource(R.drawable.ic_sl_thermometer), null, tint = Color.White)
+                Icon(painterResource(R.drawable.ic_sl_thermometer), null, tint = BarColors.themed.foreground)
             } else if (part == Navbar.Part.MODE && shown.pad == null) {
-                Icon(painterResource(io.github.cfraz89.slipstream.R.drawable.ic_sl_dpad), null, tint = Color.White)
+                Icon(painterResource(io.github.cfraz89.slipstream.R.drawable.ic_sl_dpad), null, tint = BarColors.themed.foreground)
             } else {
                 CompositionLocalProvider(LocalBarScale provides scale) { shown.Module(bar, part) }
             }

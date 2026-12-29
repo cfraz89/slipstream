@@ -1,7 +1,8 @@
 package io.github.cfraz89.slipstream
 
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescriptionExactly
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.APP
@@ -20,7 +21,8 @@ class RemoteNavbarTest {
     @get:Rule(order = 0) val home = HomeDisplay()
     @get:Rule(order = 1) val screen = createEmptyComposeRule()
 
-    private fun tap(button: String) = screen.onNodeWithContentDescription(button).performClick()
+    /** Exactly, as the device's dash names its buttons too. */
+    private fun tap(button: String) = screen.onNode(hasContentDescriptionExactly(button) and hasClickAction()).performClick()
 
     @Test
     fun itWorksTheDeviceWithItsNavbarOff() {

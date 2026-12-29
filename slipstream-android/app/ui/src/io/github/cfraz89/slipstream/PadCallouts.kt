@@ -35,8 +35,11 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** What a button does, and [more] for its other presses, e.g. "Hold: Dash". */
-data class PadLabel(val text: String, val more: List<String> = emptyList())
+/** What a button does, and [more] for its other presses, e.g. "Hold: Hide dash". */
+data class PadLabel(val text: String, val more: List<String> = emptyList()) {
+    /** All on one line. */
+    val line get() = (listOf(text) + more).joinToString(" · ")
+}
 
 /** [line] joins a button to its label, and [overPad] is that line where it crosses the pad. */
 data class CalloutLook(val pad: PadColors, val line: Color, val overPad: Color, val dot: Color, val text: TextStyle, val more: TextStyle)

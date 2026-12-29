@@ -55,7 +55,8 @@ internal fun AppPreview(item: DashItem, ratio: Float, modifier: Modifier, onClic
                     val bitmap = loaded.getOrNull()
                     Box(Modifier.fillMaxSize(), Alignment.Center) {
                         when {
-                            bitmap != null -> Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            // One from the phone is another shape; its top says most.
+                            bitmap != null -> Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize(), Alignment.TopCenter, ContentScale.Crop)
                             loaded !is Loadable.Loading -> DrawableImage((shown.look as? ItemLook.App)?.icon, Modifier.size(ICON))
                         }
                     }

@@ -25,7 +25,7 @@ data class DashMode(
     val opener: PadPress?,
 )
 
-/** The device's buttons: in use is [modes]' [index], whose presses in the dash are [keys]. */
-data class DashPad(val illustration: Illustration, val modes: List<DashMode>, val index: Int, val keys: Map<DashKey, PadPress>) {
+/** The device's buttons: in use is [modes]' [index]. */
+data class DashPad(val illustration: Illustration, val modes: List<DashMode>, val index: Int) {
     val current get() = modes[index]
 }

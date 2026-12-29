@@ -69,7 +69,6 @@ import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toComposeRect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
@@ -137,6 +136,7 @@ private val HINT_ICON = 22.dp
 private val HINT_TEXT = 15.sp
 private val HINT_GAP = 20.dp
 private val HINT_ROW_GAP = 12.dp
+private const val HINT_ROWS = 3
 
 /** Where the menus' labels go. */
 private enum class TabLook(val beside: Boolean, val size: Float, val gap: Dp, val inset: Dp) {
@@ -196,7 +196,7 @@ fun PhoneDashPanel(modifier: Modifier = Modifier) {
     CompositionLocalProvider(LocalDash provides PhoneDash) {
         BoxWithConstraints(Modifier.fillMaxSize().drawBehind { drawRect(background, alpha = entry.value.coerceIn(0f, 1f)) }.then(modifier)) {
             val side = if (maxWidth > maxHeight) Side.LEFT else Side.BOTTOM
-            DashPanel(HomeBars.Dock(side, Color.Transparent.toArgb()), 0.dp, remember { Entry({ entry.value }, { entry.isRunning }) })
+            DashPanel(HomeBars.Dock(side, HomeBars.Tint(0, 0)), 0.dp, remember { Entry({ entry.value }, { entry.isRunning }) })
         }
     }
 }
@@ -239,7 +239,7 @@ internal fun DashPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
         ) {
             val hints = @Composable {
                 HomeDash.pad?.takeIf { dash.keyed }
-                    ?.let { Hints(it, place, closable, dock.side, Modifier.graphicsLayer { alpha = entry.alpha }) }
+                    ?.let { Hints(it, dock.side,Modifier.graphicsLayer { alpha = entry.alpha }) }
             }
             // Away from the menus.
             if (dock.side == Side.BOTTOM) hints()
@@ -255,38 +255,25 @@ internal fun DashPanel(dock: HomeBars.Dock, top: Dp, entry: Entry) {
     }
 }
 
-/** What [pad]'s buttons do at [place], with what opens the dash in a row above. */
+/** The mapping in use, in the words the mappings' page has for it. */
 @Composable
-private fun Hints(pad: DashPad, place: Place, closable: Boolean, side: Side, modifier: Modifier) {
-    val rows = DashHint.of(pad, place, LocalDash.current.keys().inside(place), closable)
-        .partition { it.second == DashHint.HOME }.toList().filter { it.isNotEmpty() }
+private fun Hints(pad: DashPad, side: Side, modifier: Modifier) {
     val align = if (side.vertical) Alignment.Start else Alignment.CenterHorizontally
-    Column(modifier.padding(vertical = HINT_ROW_GAP), Arrangement.spacedBy(HINT_ROW_GAP), align) {
-        for (row in rows) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(HINT_GAP, align), verticalArrangement = Arrangement.spacedBy(HINT_ROW_GAP)) {
-                for ((press, hint) in row) Hint(pad, press, hint)
+    val colors = padColors(Palette.textSecondary.copy(alpha = 0.35f)).copy(middle = Color.Transparent, lit = Palette.text)
+    val style = flatText(HINT_TEXT, color = Palette.textSecondary)
+    FlowRow(
+        modifier.padding(vertical = HINT_ROW_GAP),
+        Arrangement.spacedBy(HINT_GAP, align), Arrangement.spacedBy(HINT_ROW_GAP), Alignment.CenterVertically, maxLines = HINT_ROWS,
+    ) {
+        val places = pad.current.labels
+        for ((place, label) in places) {
+            Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                PlacePicture(pad.illustration, places.keys, place, colors, Modifier.size(HINT_ICON).semantics { contentDescription = place.title })
+                Text(label.line, style = style, maxLines = 1, softWrap = false)
             }
         }
+        for (button in pad.current.beside) Beside(button, colors, style)
     }
-}
-
-@Composable
-private fun Hint(pad: DashPad, press: PadPress, hint: DashHint) {
-    Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-        PressPicture(pad, press)
-        Text(stringResource(hint.title), style = flatText(HINT_TEXT, color = Palette.textSecondary), maxLines = 1, softWrap = false)
-    }
-}
-
-/** [press] as a picture of its button, or its name off the pad. */
-@Composable
-private fun PressPicture(pad: DashPad, press: PadPress) {
-    val style = flatText(HINT_TEXT, FontWeight.Bold)
-    val place = press.place ?: return Text(press.title, style = style, maxLines = 1, softWrap = false)
-    if (press.gesture == Gesture.HOLD) Text(stringResource(R.string.hint_hold), style = style, maxLines = 1)
-    val colors = padColors(Palette.textSecondary.copy(alpha = 0.35f)).copy(middle = Color.Transparent, lit = Palette.text)
-    PlacePicture(pad.illustration,pad.current.labels.keys, place, colors, Modifier.size(HINT_ICON).semantics { contentDescription = press.title })
-    if (press.gesture == Gesture.TWICE) Text(stringResource(R.string.hint_twice), style = style, maxLines = 1)
 }
 
 /** Where the menu bar at [bar] grows from: the navbar, else past its edge. */
@@ -302,12 +289,13 @@ private fun HomeBars.Dock.origin(bar: Rect): Rect = navbar?.let { (if (it.flatte
 @Composable
 private fun MenuBar(dock: HomeBars.Dock, look: TabLook, place: Place, closable: Boolean, entry: Entry, modifier: Modifier) {
     var bar by remember { mutableStateOf(Rect.Zero) }
+    val tint = Color(dock.tint.of(LocalDark.current))
     Box(
         modifier.onPlaced { bar = Rect(it.positionInRoot(), it.size.toSize()) }
             .drawBehind {
                 val at = lerp(dock.origin(bar), bar, entry.alpha).translate(-bar.topLeft)
                 val corner = lerp(dock.navbar?.corner ?: 0f, 0f, entry.alpha)
-                drawRoundRect(Color(dock.tint), at.topLeft, at.size, CornerRadius(corner), alpha = entry.alpha)
+                drawRoundRect(tint,at.topLeft, at.size, CornerRadius(corner), alpha = entry.alpha)
             }
             .graphicsLayer {
                 alpha = entry.alpha

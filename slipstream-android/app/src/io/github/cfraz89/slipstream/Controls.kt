@@ -78,10 +78,23 @@ data class Controls(val type: SwitchgearType, val modes: List<Mapping>) {
     /** What [mode] does by place, as the drawing has it. */
     fun labels(mode: Mapping): Map<PadPlace, PadLabel> = layout.pad.mapValues { (_, input) -> label(mode, input) }
 
-    fun label(mode: Mapping, input: Input) = PadLabel(
-        mode.action(input).title,
-        listOfNotNull(mode.doublePress[input]?.let { "Twice: ${it.title}" }, mode.longPress[input]?.let { "Hold: ${it.title}" }),
-    )
+    fun label(mode: Mapping, input: Input): PadLabel {
+        val inDash = dash(mode)
+        fun title(gesture: Gesture): String {
+            val action = mode.action(input, gesture)
+            return if (action != Action.DASH) action.title else when (inDash.action(input, gesture)) {
+                Action.DASH -> "Open/cycle dash"
+                else -> "Open/hide dash"
+            }
+        }
+        // Not the mode's, but what holding it does once it has opened the dash.
+        val hides = Action.CLOSE_DASH.title.takeIf { mode.action(input) == Action.DASH && inDash.longPress[input] == Action.CLOSE_DASH }
+        val held = if (input in mode.longPress) title(Gesture.HOLD) else hides
+        return PadLabel(
+            title(Gesture.PRESS),
+            listOfNotNull("Twice: ${title(Gesture.TWICE)}".takeIf { input in mode.doublePress }, held?.let { "Hold: $it" }),
+        )
+    }
 
     private companion object {
         val MOVES = setOf(Action.PREVIOUS, Action.NEXT, Action.UP, Action.DOWN, Action.LEFT, Action.RIGHT)

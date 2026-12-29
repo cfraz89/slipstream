@@ -19,6 +19,11 @@ enum class Side {
 
 /** Supplied by the app: bars home floats over its edges on one display; main thread. */
 object HomeBars {
+    /** A bar's background, by theme. */
+    data class Tint(val dark: Int, val light: Int) {
+        fun of(dark: Boolean) = if (dark) this.dark else light
+    }
+
     /**
      * A bar in a window of its own over home and its apps, blurring what's under it; [rect] and
      * [corner] in px. While [flattened], it fills [flat] instead, square, and opaque without blur
@@ -27,7 +32,7 @@ object HomeBars {
     class Panel(
         val rect: Rect,
         val corner: Float,
-        val tint: Int,
+        val tint: Tint,
         val flat: Rect? = null,
         val solid: Boolean = false,
         val flattened: State<Boolean> = mutableStateOf(false),
@@ -38,7 +43,7 @@ object HomeBars {
     )
 
     /** Where the dash's menus go: along [side], growing out of [navbar] where there is one. */
-    class Dock(val side: Side, val tint: Int, val navbar: Panel? = null)
+    class Dock(val side: Side, val tint: Tint, val navbar: Panel? = null)
 
     /** In px: [insets] keep clear of [panels], if any. */
     class Bars(

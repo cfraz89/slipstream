@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
@@ -21,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.toArgb
 import io.github.cfraz89.slipstream.launcher.Side
 import io.github.cfraz89.slipstream.launcher.Weather
 import kotlinx.coroutines.channels.awaitClose
@@ -41,7 +41,6 @@ object Navbar {
     /** Percent. */
     const val KEY_SIZE = "system_bar_size"
     private const val KEY_EDGE = "navbar_edge"
-    val BACKGROUND = Color.rgb(0x12, 0x14, 0x18)
 
     enum class Edge(val title: String) {
         /** [BOTTOM] of a portrait display, [LEFT] of a landscape one. */
@@ -342,8 +341,6 @@ object Navbar {
         temperature = temperature.updatedBy(Weather.now(context).map { "${it.temperature}${it.unit}" })
     }
 
-    val FOREGROUND = Color.rgb(0xe2, 0xe2, 0xe9)
-
     fun signalWidth(height: Int) = 4 * height * 0.075f + 3 * height * 0.045f
 
     fun batteryWidth(height: Int): Float {
@@ -371,7 +368,8 @@ object Navbar {
     }
 
     /** Returns its width. */
-    fun drawBattery(canvas: Canvas, right: Float, y: Float, height: Int, status: Status, color: Int): Float {
+    fun drawBattery(canvas: Canvas, right: Float, y: Float, height: Int, status: Status, colors: BarColors): Float {
+        val color = colors.foreground.toArgb()
         val bodyHeight = height * 0.32f
         val bodyWidth = bodyHeight * 1.9f
         val nub = bodyHeight * 0.14f
@@ -403,7 +401,7 @@ object Navbar {
                 lineTo(cx + h * 0.02f, y - h * 0.06f)
                 close()
             }
-            canvas.drawPath(bolt, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = BACKGROUND })
+            canvas.drawPath(bolt, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = colors.background.toArgb() })
             canvas.drawPath(bolt, Paint(outline).apply { strokeWidth = stroke * 0.8f })
         }
         return right - body.left + stroke / 2

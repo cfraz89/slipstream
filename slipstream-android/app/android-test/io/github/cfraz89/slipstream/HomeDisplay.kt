@@ -2,6 +2,7 @@ package io.github.cfraz89.slipstream
 
 import android.app.Activity
 import android.content.ComponentName
+import android.graphics.Bitmap
 import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.media.ImageReader
@@ -9,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.PixelCopy
 import android.view.WindowManager
 import android.view.inspector.WindowInspector
 import androidx.test.platform.app.InstrumentationRegistry
@@ -22,6 +24,8 @@ import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import org.junit.Assert.assertNotNull
 import org.junit.Assume.assumeTrue
 import org.junit.rules.ExternalResource
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -66,11 +70,22 @@ class HomeDisplay : ExternalResource() {
     }
 
     /** Whether one of home's windows over apps fills exactly [rect] of the display. */
-    fun showsAt(rect: Rect) = WindowInspector.getGlobalWindowViews().any {
+    fun showsAt(rect: Rect) = windowAt(rect) != null
+
+    private fun windowAt(rect: Rect) = WindowInspector.getGlobalWindowViews().firstOrNull {
         val at = IntArray(2).also(it::getLocationOnScreen)
         it.display?.displayId == HomeBars.current?.displayId && it.isShown &&
             (it.layoutParams as? WindowManager.LayoutParams)?.type == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY &&
             Rect(at[0], at[1], at[0] + it.width, at[1] + it.height) == rect
+    }
+
+    /** The colour drawn halfway down the left edge of home's window at [rect]; null without one. */
+    fun drawnAt(rect: Rect): Int? {
+        val window = windowAt(rect) ?: return null
+        val copied = LinkedBlockingQueue<PixelCopy.Result>()
+        PixelCopy.request(PixelCopy.Request.Builder.ofWindow(window).build(), { it.run() }, copied::add)
+        val copy = copied.poll(5, TimeUnit.SECONDS)?.takeIf { it.status == PixelCopy.SUCCESS } ?: return null
+        return copy.bitmap.copy(Bitmap.Config.ARGB_8888, false).getPixel(2, rect.height() / 2)
     }
 
     override fun before() {

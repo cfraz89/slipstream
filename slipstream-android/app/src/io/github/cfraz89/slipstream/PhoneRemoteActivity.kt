@@ -398,7 +398,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
     @OptIn(ExperimentalSharedTransitionApi::class)
     @Composable
-    private fun PhoneRemote() = LauncherTheme {
+    private fun PhoneRemote() = LauncherTheme(dark = true) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             run {
                 LaunchedEffect(connected) {

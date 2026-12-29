@@ -31,7 +31,7 @@
     <string name="play">Play</string>
     <string name="pause">Pause</string>
 
-    <string name="mapping">Mapping</string>
+    <string name="mapping">Switchgear mapping</string>
     <string name="theme">Theme</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
@@ -47,17 +47,4 @@
     <string name="mode_in_use">In use</string>
     <!-- E.g. "Hold middle for the dash". -->
     <string name="mode_opener">%1$s for the dash</string>
-
-    <!-- Each beside a picture of its button. -->
-    <string name="hint_next">Next</string>
-    <string name="hint_previous">Previous</string>
-    <string name="hint_select">Select</string>
-    <string name="hint_play">Play or pause</string>
-    <string name="hint_next_menu">Next menu</string>
-    <string name="hint_previous_menu">Previous menu</string>
-    <string name="hint_menus">Menus</string>
-    <string name="hint_done">Done</string>
-    <string name="hint_home">Home</string>
-    <string name="hint_twice">×2</string>
-    <string name="hint_hold">Hold</string>
 </resources>

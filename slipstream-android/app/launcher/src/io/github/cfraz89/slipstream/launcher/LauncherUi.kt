@@ -3,6 +3,7 @@ package io.github.cfraz89.slipstream.launcher
 import androidx.compose.animation.core.animateFloatAsState
 import io.github.cfraz89.slipstream.focusIndicator
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -10,10 +11,13 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
@@ -39,24 +43,30 @@ val Hud = FontFamily(
     Font(R.font.hud_semibold, FontWeight.SemiBold),
 )
 
-/** From res/values/colors.xml and res/color. */
+/** Of the [LauncherTheme]. */
+val LocalDark = staticCompositionLocalOf { true }
+
+/** From res/values/colors.xml and res/color, for [LocalDark]. */
 object Palette {
-    val background @Composable get() = colorResource(R.color.background)
-    val text @Composable get() = colorResource(R.color.text_primary)
-    val textSecondary @Composable get() = colorResource(R.color.text_secondary)
-    val accent @Composable get() = colorResource(R.color.accent)
-    val onAccent @Composable get() = colorResource(R.color.on_accent)
-    val tonal @Composable get() = colorResource(R.color.tonal)
-    val onTonal @Composable get() = colorResource(R.color.on_tonal)
-    val card @Composable get() = colorResource(R.color.slot)
-    val ripple @Composable get() = colorResource(R.color.ripple)
+    val background @Composable get() = pick(R.color.background, R.color.background_light)
+    val text @Composable get() = pick(R.color.text_primary, R.color.text_primary_light)
+    val textSecondary @Composable get() = pick(R.color.text_secondary, R.color.text_secondary_light)
+    val accent @Composable get() = pick(R.color.accent, R.color.accent_light)
+    val onAccent @Composable get() = pick(R.color.on_accent, R.color.on_accent_light)
+    val tonal @Composable get() = pick(R.color.tonal, R.color.tonal_light)
+    val onTonal @Composable get() = pick(R.color.on_tonal, R.color.on_tonal_light)
+    val card @Composable get() = pick(R.color.slot, R.color.slot_light)
+    val ripple @Composable get() = pick(R.color.ripple, R.color.ripple_light)
+
+    @Composable
+    private fun pick(dark: Int, light: Int) = colorResource(if (LocalDark.current) dark else light)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun LauncherTheme(content: @Composable () -> Unit) {
+fun LauncherTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) = CompositionLocalProvider(LocalDark provides dark) {
     MaterialExpressiveTheme(
-        colorScheme = darkColorScheme(
+        colorScheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
             primary = Palette.accent,
             onPrimary = Palette.onAccent,
             secondaryContainer = Palette.tonal,
@@ -71,7 +81,7 @@ fun LauncherTheme(content: @Composable () -> Unit) {
     )
 }
 
-/** Shadowed to stay legible on light wallpapers. */
+/** Shadowed, or haloed when dark, to stay legible on any wallpaper. */
 @Composable
 fun hudText(size: TextUnit, weight: FontWeight = FontWeight.Medium, color: Color = Palette.text) =
     TextStyle(
@@ -79,7 +89,7 @@ fun hudText(size: TextUnit, weight: FontWeight = FontWeight.Medium, color: Color
         fontWeight = weight,
         fontSize = size,
         color = color,
-        shadow = Shadow(Color(0x99000000), Offset(0f, 1f), 6f),
+        shadow = if (LocalDark.current) Shadow(Color(0x99000000), Offset(0f, 1f), 6f) else Shadow(Color(0x99ffffff), blurRadius = 6f),
     )
 
 @Composable

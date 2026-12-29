@@ -3,7 +3,6 @@ package io.github.cfraz89.slipstream
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.graphics.drawable.Drawable
 
 /** The launcher's shortcuts, then the display's other open apps. */
@@ -12,7 +11,6 @@ object Taskbar {
     const val ICON = 0.85f
     /** Along the bar per app, of the navbar's thickness. */
     const val PITCH = 1.2f
-    val PILL = Color.rgb(0x26, 0x2a, 0x31)
 
     /**
      * The launcher's shortcuts as components, then the open apps of [recent] (top first) not among

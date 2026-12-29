@@ -22,6 +22,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MotionScheme
@@ -38,6 +39,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
@@ -228,11 +230,12 @@ class HomeActivity : ComponentActivity() {
             )
             Box(
                 Modifier.matchParentSize().background(
-                    Brush.verticalGradient(
-                        0f to Color(0x66000000),
-                        0.5f to Color(0x73000000),
-                        1f to Color(0xBF000000),
-                    ),
+                    if (LocalDark.current) {
+                        Brush.verticalGradient(0f to Color(0x66000000), 0.5f to Color(0x73000000), 1f to Color(0xBF000000))
+                    } else {
+                        // More of it, as the text over it is dark and wallpapers may be too.
+                        Palette.background.let { Brush.verticalGradient(0f to it.copy(alpha = 0.55f), 0.5f to it.copy(alpha = 0.6f), 1f to it.copy(alpha = 0.8f)) }
+                    },
                 ),
             )
         }
@@ -241,7 +244,6 @@ class HomeActivity : ComponentActivity() {
     /** Over everything on the display while [HomeDash.isOpen]. Returns what closes its window. */
     private fun dash(bars: HomeBars.Bars, screen: Rect, blur: Int): () -> Unit {
         val background = GradientDrawable()
-        val shade = getColor(R.color.background)
         val dialog = panelDialog(background)
         val top = (bars.dashTop / resources.displayMetrics.density).dp
         dialog.setContentView(
@@ -264,14 +266,15 @@ class HomeActivity : ComponentActivity() {
                                 nowPlaying.stop()
                             }
                         }
-                        LaunchedEffect(Unit) {
+                        val shade = Palette.background.toArgb()
+                        LaunchedEffect(shade) {
                             snapshotFlow { entry.value.coerceIn(0f, 1f) to HomeDash.covered }.collect { (shown, covered) ->
                                 val dim = when {
                                     !covered -> SHADE_HOME
                                     windowManager.isCrossWindowBlurEnabled -> SHADE
                                     else -> SHADE_UNBLURRED
                                 }
-                                background.setColor((shade and 0xffffff) or ((dim * shown * 255).roundToInt() shl 24))
+                                dialog.shade(background, shade, (dim * shown * 255).roundToInt())
                                 dialog.window?.setBackgroundBlurRadius((blur * shown).roundToInt())
                             }
                         }
@@ -328,7 +331,7 @@ class HomeActivity : ComponentActivity() {
         val frame = FrameLayout(dialog.context).apply { addView(content) }
         dialog.setContentView(frame)
         val flat = panel.flat
-        val tintAlpha = android.graphics.Color.alpha(panel.tint)
+        var tint = panel.tint.of(resources.configuration.isNightModeActive)
         var shape = if (panel.flattened.value) 1f else 0f
         var collapse = if (panel.collapsed.value) 1f else 0f
         var presence = if (panel.hidden.value) 0f else 1f
@@ -338,8 +341,8 @@ class HomeActivity : ComponentActivity() {
             background.cornerRadius = panel.corner * (1 - shape) * (1 - collapse)
             // An app shows through only blurred, and around the grip.
             val overApp = if (blurs && !panel.solid) (SHADE_BAR * 255).roundToInt() else 255
-            val alpha = lerp(0, lerp(lerp(tintAlpha, overApp, shape), 0, collapse), presence)
-            background.setColor((panel.tint and 0xffffff) or (alpha shl 24))
+            val alpha = lerp(0, lerp(lerp(android.graphics.Color.alpha(tint), overApp, shape), 0, collapse), presence)
+            dialog.shade(background, tint, alpha)
             frame.alpha = abs(2f * collapse - 1f) * presence
             dialog.window?.setBackgroundBlurRadius(if (collapse > 0) 0 else lerp(0, blur, presence))
             val inset = 1f - collapse
@@ -350,6 +353,11 @@ class HomeActivity : ComponentActivity() {
             dialog.place(panel.grip?.let { interpolate(expanded, it, collapse) } ?: expanded)
         }
         content.setContent {
+            val themed = panel.tint.of(isSystemInDarkTheme())
+            LaunchedEffect(themed) {
+                tint = themed
+                place()
+            }
             val hidden = panel.hidden.value
             val fade = remember { Animatable(presence) }
             LaunchedEffect(hidden) {
@@ -432,6 +440,12 @@ class HomeActivity : ComponentActivity() {
             )
             setGravity(Gravity.TOP or Gravity.START)
         }
+    }
+
+    /** [background] in [color] at [alpha]. A new colour alone doesn't redraw the window. */
+    private fun ComponentDialog.shade(background: GradientDrawable, color: Int, alpha: Int) {
+        background.setColor((color and 0xffffff) or (alpha shl 24))
+        window?.decorView?.invalidate()
     }
 
     private fun ComponentDialog.place(rect: Rect) {

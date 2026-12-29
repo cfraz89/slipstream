@@ -108,8 +108,6 @@ object BarWindow {
     private const val GLYPH = 0.65f
     /** The dash's button, as large as the taskbar's icons. */
     private const val MARK = 0.92f
-    /** Behind a button whose panel is open. */
-    private const val ON = 0xff3a3f4a
     /** A held app icon's size. */
     private const val PRESSED_SCALE = 0.85f
     /** Before the taskbar's pill, of the navbar's thickness. */
@@ -137,7 +135,8 @@ object BarWindow {
     private const val SWIPE_DP = 40
     /** Over home, blurred behind. */
     private const val TINT = 0.6f
-    val tint = Color(Navbar.BACKGROUND).copy(alpha = TINT).toArgb()
+    val tint = HomeBars.Tint(dark = tint(BarColors.DARK), light = tint(BarColors.LIGHT))
+    private fun tint(colors: BarColors) = colors.background.copy(alpha = TINT).toArgb()
     private val main = Handler(Looper.getMainLooper())
 
     /** Blocks. */
@@ -272,6 +271,8 @@ object BarWindow {
     class Shown(private val settings: Context, private val place: Place) {
         private val device = place as? Place.Device
         private val preview = !place.live
+        /** The phone remote is dark in any theme. */
+        private val colors @Composable get() = if (place is Place.Phone) BarColors.DARK else BarColors.themed
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         private val state = State(::modules, settings)
         private val grip = GripReveal(scope)
@@ -303,14 +304,14 @@ object BarWindow {
         @Composable
         fun Content(bar: Navbar.Bar, view: Rect) {
             Box(Modifier.fillMaxSize()) {
-                Box(Modifier.at(bar, view).background(Color(Navbar.BACKGROUND))) { Panel(bar, collapsed = false) }
+                Box(Modifier.at(bar, view).background(colors.background)) { Panel(bar, collapsed = false) }
             }
         }
 
         /** [bar] alone, filling its window, or its grip. */
         @Composable
         fun Panel(bar: Navbar.Bar, collapsed: Boolean) {
-            val ripple = RippleConfiguration(Color(Navbar.FOREGROUND), RippleAlpha(0.3f, 0.2f, 0.15f, 0.3f))
+            val ripple = RippleConfiguration(colors.foreground,RippleAlpha(0.3f, 0.2f, 0.15f, 0.3f))
             CompositionLocalProvider(LocalRippleConfiguration provides ripple) {
                 if (collapsed && bar.kind == Navbar.Kind.NAVBAR) {
                     Grip(bar)
@@ -346,9 +347,9 @@ object BarWindow {
                 val thin = (bar.thickness * GRIP_THICKNESS).dp()
                 Box(
                     (if (bar.vertical) Modifier.size(thin, long) else Modifier.size(long, thin))
-                        // Seen on light apps too.
-                        .border((bar.thickness * GRIP_OUTLINE).dp(), Color(Navbar.BACKGROUND).copy(alpha = GRIP_ALPHA), CircleShape)
-                        .background(Color(Navbar.FOREGROUND).copy(alpha = GRIP_ALPHA), CircleShape),
+                        // Seen on light and dark apps.
+                        .border((bar.thickness * GRIP_OUTLINE).dp(), colors.background.copy(alpha = GRIP_ALPHA), CircleShape)
+                        .background(colors.foreground.copy(alpha = GRIP_ALPHA), CircleShape),
                 )
             }
         }
@@ -439,7 +440,9 @@ object BarWindow {
             val stacked = bar.vertical
             val iconHeight = (h * LocalBarScale.current).roundToInt()
             val status = state.status
-            val text = TextStyle(color = Color(Navbar.FOREGROUND), fontSize = (h * if (stacked) 0.3f else 0.36f).sp())
+            val colors = colors
+            val ink = colors.foreground
+            val text = TextStyle(color = ink,fontSize = (h * if (stacked) 0.3f else 0.36f).sp())
             when (part) {
                 Navbar.Part.BUTTONS -> {
                     val buttons: @Composable () -> Unit = {
@@ -452,7 +455,6 @@ object BarWindow {
                 }
                 Navbar.Part.MODE -> pad?.let { pad ->
                     Button(bar, h, { Modes.next(settings, Dash.front) }, modifier) {
-                        val ink = Color(Navbar.FOREGROUND)
                         PadPicture(
                             pad.illustration, pad.current.labels.keys, pad.current.moves,
                             PadColors(ink.copy(alpha = MODE_BODY), Color.Transparent, ink, ink, ink),
@@ -469,7 +471,7 @@ object BarWindow {
                     }
                     Canvas(Modifier.width(Navbar.signalWidth(h.toInt()).dp()).height((h * 0.4f).dp())) {
                         drawIntoCanvas {
-                            Navbar.drawSignal(it.nativeCanvas, size.width, size.height / 2, iconHeight, status?.signal, Navbar.FOREGROUND)
+                            Navbar.drawSignal(it.nativeCanvas, size.width, size.height / 2, iconHeight, status?.signal, ink.toArgb())
                         }
                     }
                 }
@@ -477,7 +479,7 @@ object BarWindow {
                     val icon: @Composable () -> Unit = {
                         Canvas(Modifier.width(Navbar.batteryWidth(h.toInt()).dp()).height((h * 0.36f).dp())) {
                             if (status != null) drawIntoCanvas {
-                                Navbar.drawBattery(it.nativeCanvas, size.width, size.height / 2, iconHeight, status, Navbar.FOREGROUND)
+                                Navbar.drawBattery(it.nativeCanvas, size.width, size.height / 2, iconHeight, status, colors)
                             }
                         }
                     }
@@ -503,7 +505,7 @@ object BarWindow {
 
         @Composable
         private fun Glyph(h: Float, icon: Int, label: String) =
-            Icon(painterResource(icon), label, Modifier.size((h * GLYPH).dp()), tint = Color(Navbar.FOREGROUND))
+            Icon(painterResource(icon), label, Modifier.size((h * GLYPH).dp()), tint = colors.foreground)
 
         /** Touched across the whole bar; ripples on a circle round its [icon], which is filled while [on]. */
         @Composable
@@ -523,7 +525,7 @@ object BarWindow {
                     .clickable(source, null) { tap(view, action) },
                 contentAlignment = Alignment.Center,
             ) {
-                val fill by animateColorAsState(if (on) Color(ON) else Color.Transparent, label = "on")
+                val fill by animateColorAsState(if (on) colors.on else Color.Transparent, label = "on")
                 Box(Modifier.size(h.dp()).clip(CircleShape).background(fill).indication(source, ripple()), contentAlignment = Alignment.Center) { icon() }
             }
         }
@@ -562,7 +564,7 @@ object BarWindow {
                 }
                 if (apps.isEmpty()) return@BoxWithConstraints
                 val pill = (if (bar.vertical) Modifier.padding(top = gap.dp()) else Modifier.padding(start = gap.dp()))
-                    .clip(RoundedCornerShape(50)).background(Color(Taskbar.PILL))
+                    .clip(RoundedCornerShape(50)).background(colors.pill)
                     .then(
                         when {
                             !scrolls -> Modifier

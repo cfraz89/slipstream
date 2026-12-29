@@ -67,9 +67,10 @@ The process restart check does not exercise a phone reboot.
   menu. A dial comes with only Navigation, as it can't go left or right. [MappingsTest]
 - [x] Its menus are Shortcuts, Apps, Notifications, Media and Settings. It always opens on Shortcuts. The next menu after the last closes it over an app, else
   they go round. [DashNavigationTest], [DashTest]
-- [x] At the bottom, or the top with the menu bar at the bottom, is what each of the device's buttons
-  does, with which opens the dash, as Home, in a row above. A press on the pad is shown over a
-  separate button, which a device may declare without having. [DashHintTest], [MappingsTest]
+- [x] At the bottom, or the top with the menu bar at the bottom, is the mapping in use, in the same
+  words as on the Switchgear mapping page wherever the dash is. What opens the dash is Open/cycle
+  dash where it also changes menu, else Open/hide dash, with Hold: Hide dash where holding it does.
+  [MappingsTest]
 - [x] Its buttons follow the mode. In Navigation the middle goes to the next menu, right selects,
   left is Back, and holding the middle closes it. As a D-pad left and right change menu, the middle
   selects, and what opened it closes it. Without left and right, what opens it goes to the next menu,
@@ -81,8 +82,8 @@ The process restart check does not exercise a phone reboot.
   [DashNavigationTest], [DashTest]
 - [x] Shortcuts starts on the last app used of those listed but the one in front, else the first
   other, so opening the dash then selecting swaps apps. [DashNavigationTest], [DashTest]
-- [x] Beside the shortcuts is how the highlighted app last looked on the display, or its icon where
-  it isn't open there or forbids screenshots. [DashTest]
+- [x] Beside the shortcuts is how the highlighted app last looked on the display, else in the phone's
+  recents, or its icon where it's in neither or forbids screenshots. [DashTest]
 - [x] The highlight follows its item as lists change. [DashNavigationTest]
 - [x] Media is a player: up is the previous track, select plays or pauses and down is the next
   track, with no highlight. With nothing playing, play asks Android for the last player.
@@ -90,16 +91,16 @@ The process restart check does not exercise a phone reboot.
 - [x] Notifications are grouped as on the phone, each conversation on its own. One saying a single
   thing opens; others expand to their messages, Open, and Mark as read or Dismiss.
   [NotificationGroupTest]
-- [x] Settings has Mapping, for a device with buttons, Theme, Scale and Disconnect. Select goes into
-  one, starting on what's in use, and Back or choosing returns to its row. Theme and Disconnect
-  open under their rows; Mapping is a page. The navbar's Back leaves one before closing the dash.
+- [x] Settings has Switchgear mapping, for a device with buttons, Theme, Scale and Disconnect. Select
+  goes into one, starting on what's in use, and Back or choosing returns to its row. Theme and
+  Disconnect open under their rows; Switchgear mapping is a page. The navbar's Back leaves one before closing the dash.
   [DashNavigationTest], [DashTest], [PhoneDashTest]
-- [x] Mapping shows each mode with what every button does in it. Choosing one goes back to the app
+- [x] Switchgear mapping shows each mode with what every button does in it. Choosing one goes back to the app
   and names the mode. [DashNavigationTest], [DashTest]
 - [x] Theme is Light, Dark or System, kept per device. Android has no theme per display, so it's the
   phone's too until the session ends, when the phone gets its setting back, schedules included,
-  unless it was changed on the phone meanwhile. The dash and bars are always dark.
-  [QuickSettingsTest], [DashTest]
+  unless it was changed on the phone meanwhile. The dash, home and bars follow it, and the phone
+  remote stays dark. [QuickSettingsTest], [DashTest], [PhoneDashTest]
 - [x] Scale is the device's, from 0.25× to 3×: up is larger and down smaller, in steps of 0.25,
   until select or Back. The dash stays where it is as the display reopens at the new scale.
   [QuickSettingsTest], [DashNavigationTest], [DashTest]
@@ -126,7 +127,7 @@ The process restart check does not exercise a phone reboot.
 - [x] The CFMoto starts in Navigation, its factory mapping: up and down step, left is Back, right is
   Select and the middle opens the dash at once. In D-pad, arrows are arrows, the middle selects,
   and held for 0.6 s opens the dash. [MappingsTest], [PressesTest]
-- [x] The mode changes in the dash's Settings, under Mapping, or with the bar's Button mode module. Apps
+- [x] The mode changes in the dash's Settings, under Switchgear mapping, or with the bar's Button mode module. Apps
   start in the first mode and keep the last one used, and coming to one with another mode names it.
   Android Auto always uses the first. [MappingsTest]
 - [x] Built-in mappings can't be changed, renamed or removed, only copied. Adding a mapping asks
@@ -355,7 +356,6 @@ The process restart check does not exercise a phone reboot.
 [IllustrationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/IllustrationTest.kt
 [NotificationGroupTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NotificationGroupTest.kt
 [MappingsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/MappingsTest.kt
-[DashHintTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DashHintTest.kt
 [DashNavigationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DashNavigationTest.kt
 [DashTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DashTest.kt
 [OpeningTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/OpeningTest.kt

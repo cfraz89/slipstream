@@ -48,10 +48,10 @@ enum class Action(val title: String, val group: ActionGroup?, val key: Int? = nu
     SELECT("Select", ActionGroup.NAVIGATION, KeyEvent.KEYCODE_DPAD_CENTER),
     BACK("Back", ActionGroup.NAVIGATION, KeyEvent.KEYCODE_BACK),
 
-    UP("Up arrow", ActionGroup.ARROWS, KeyEvent.KEYCODE_DPAD_UP),
-    DOWN("Down arrow", ActionGroup.ARROWS, KeyEvent.KEYCODE_DPAD_DOWN),
-    LEFT("Left arrow", ActionGroup.ARROWS, KeyEvent.KEYCODE_DPAD_LEFT),
-    RIGHT("Right arrow", ActionGroup.ARROWS, KeyEvent.KEYCODE_DPAD_RIGHT),
+    UP("Up", ActionGroup.ARROWS, KeyEvent.KEYCODE_DPAD_UP),
+    DOWN("Down", ActionGroup.ARROWS, KeyEvent.KEYCODE_DPAD_DOWN),
+    LEFT("Left", ActionGroup.ARROWS, KeyEvent.KEYCODE_DPAD_LEFT),
+    RIGHT("Right", ActionGroup.ARROWS, KeyEvent.KEYCODE_DPAD_RIGHT),
 
     /** Pressed again there, it goes to the next menu. */
     DASH("Dash", ActionGroup.SLIPSTREAM, detail = "Apps, notifications, media and mappings"),
@@ -116,7 +116,7 @@ enum class Action(val title: String, val group: ActionGroup?, val key: Int? = nu
     BUTTON_SELECT("Select button", ActionGroup.GAMEPAD, KeyEvent.KEYCODE_BUTTON_SELECT),
 
     /** Only in [Controls.dash]. */
-    CLOSE_DASH("Close dash", null),
+    CLOSE_DASH("Hide dash", null),
 
     NONE("Nothing", null);
 

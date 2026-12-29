@@ -449,13 +449,15 @@ object DisplayStills {
     /** Bumped per still, so readers recompose. */
     private val versions = shared { mutableStateMapOf<String, Int>() }
 
-    /** Per mode, which draw different screens. Taken ahead of a capture, as the mode may change during one. */
+    /** Per mode and theme, which draw different screens. Taken ahead of a capture, as they may change during one. */
     fun key(context: Context, id: String, panel: Pair<Int, Int>): String {
         val mode = if (SlipstreamMode.isOn(ProfileContext(context, id))) "" else AA_SUFFIX
-        return "$id$mode@${panel.first}x${panel.second}"
+        val theme = if (context.resources.configuration.isNightModeActive) "" else LIGHT_SUFFIX
+        return "$id$mode@${panel.first}x${panel.second}$theme"
     }
 
     private const val AA_SUFFIX = "-aa"
+    private const val LIGHT_SUFFIX = "-light"
 
     /** External, so adb can read them. */
     private fun dir(context: Context) = File(context.externalCacheDir ?: context.cacheDir, "stills")

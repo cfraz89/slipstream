@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
@@ -62,6 +63,8 @@ private const val PICTURE = 0.75f
 private const val SETTING_ICON = 0.42f
 /** A tick, arrow or sign. */
 private const val SETTING_MARK = 0.36f
+/** A setting's title's room, of its value's. */
+private const val TITLE_SHARE = 1.35f
 
 internal val ITEM_CORNER = 20.dp
 /** Between segments, as Material's lists have. */
@@ -282,7 +285,7 @@ private fun SettingRow(look: ItemLook.Setting, on: Boolean, row: Dp, modifier: M
     val colors = highlight(on)
     SettingFrame(setting, colors, row, modifier.tappable(RoundedCornerShape(ITEM_CORNER, ITEM_CORNER, bottom, bottom), onClick = onClick)) {
         if (value != null) Text(
-            value, Modifier.padding(horizontal = 8.dp).weight(1f), textAlign = TextAlign.End,
+            value, Modifier.padding(start = 8.dp, end = 4.dp).weight(1f), textAlign = TextAlign.End,
             style = flatText((row.value * 0.28f).sp, color = colors.content.copy(alpha = 0.85f)), maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Icon(
@@ -340,8 +343,8 @@ private fun SettingFrame(setting: QuickSetting, colors: Highlight, row: Dp, modi
         }
         Spacer(Modifier.width(row * ROW_PADDING))
         Text(
-            stringResource(setting.title), Modifier.weight(1f),
-            style = flatText((row.value * 0.33f).sp, FontWeight.SemiBold, colors.content), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            stringResource(setting.title), Modifier.weight(TITLE_SHARE),
+            style = flatText((row.value * 0.33f).sp, FontWeight.SemiBold, colors.content), maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
         end()
     }
@@ -412,19 +415,16 @@ private fun ModeCard(look: ItemLook.Mode, on: Boolean, modifier: Modifier, onCli
         }
         if (look.mode.beside.isNotEmpty()) {
             FlowRow(Modifier.padding(top = 8.dp), Arrangement.spacedBy(16.dp), Arrangement.spacedBy(4.dp), maxLines = 2) {
-                for (button in look.mode.beside) Beside(button, padColors, colors.content.copy(alpha = 0.85f))
+                for (button in look.mode.beside) Beside(button, padColors, flatText(16.sp, color = colors.content.copy(alpha = 0.85f)))
             }
         }
     }
 }
 
 @Composable
-private fun Beside(button: DashButton, key: PadColors, color: Color) {
+internal fun Beside(button: DashButton, key: PadColors, style: TextStyle) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         KeyPicture(button.mark, false, key, Modifier.size(36.dp, 26.dp).semantics { contentDescription = button.title })
-        Text(
-            (listOf(button.label.text) + button.label.more).joinToString(" · "),
-            style = flatText(16.sp, color = color), maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
+        Text(button.label.line, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

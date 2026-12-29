@@ -140,17 +140,11 @@ object Dash {
     fun pad(context: Context, controls: Controls, mode: Mapping): DashPad? {
         val address = Mappings.activeAddress(context)
         if (address != null && Mappings.switchgear(context, address) is DeviceSwitchgear.None) return null
-        val dash = controls.dash(mode)
-        val modes = controls.modes.map { m ->
+        val modes =controls.modes.map { m ->
             val beside = controls.layout.beside.map { DashButton(it.title, it.mark,controls.label(m, it)) }
             DashMode(m.id, m.name, controls.labels(m), beside, controls.moves(m), controls.opener(m))
         }
-        return DashPad(
-            controls.type.illustration, modes, controls.modes.indexOfFirst { it.id == mode.id },
-            Action.entries.reversed().mapNotNull { action ->
-                key(action)?.let { key -> controls.press(dash, action)?.let { key to it } }
-            }.toMap(),
-        )
+        return DashPad(controls.type.illustration, modes, controls.modes.indexOfFirst { it.id == mode.id })
     }
 
     private fun settle(was: Boolean, covered: Boolean) = synchronized(HomeDash) {

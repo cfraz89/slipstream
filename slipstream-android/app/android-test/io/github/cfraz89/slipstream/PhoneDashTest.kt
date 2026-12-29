@@ -1,6 +1,8 @@
 package io.github.cfraz89.slipstream
 
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
@@ -12,7 +14,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.APP
 import io.github.cfraz89.slipstream.launcher.HomeDash
@@ -20,6 +24,7 @@ import io.github.cfraz89.slipstream.launcher.PhoneDash
 import io.github.cfraz89.slipstream.launcher.Place
 import io.github.cfraz89.slipstream.launcher.QuickSetting
 import io.github.cfraz89.slipstream.launcher.Section
+import io.github.cfraz89.slipstream.launcher.Theme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,14 +98,30 @@ class PhoneDashTest {
     }
 
     @Test
+    fun itStaysDarkInTheLightTheme() {
+        try {
+            PhoneTheme.show(context, Theme.LIGHT)
+            onRemote {
+                holdMiddle()
+                val layouts = mutableListOf<TextLayoutResult>()
+                screen.onNodeWithText("Shortcuts", useUnmergedTree = true)
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                assertTrue(layouts.single().layoutInput.style.color.luminance() > 0.5f)
+            }
+        } finally {
+            PhoneTheme.giveBack(context)
+        }
+    }
+
+    @Test
     fun aSettingOpensAndBackLeavesItByTouch() = onRemote {
         holdMiddle()
         screen.onNode(hasText("Settings") and tab).performClick()
         val mapping = Place.Within(Section.SETTINGS, QuickSetting.MAPPING.name)
-        val title = hasContentDescription("Back") and hasText("Mapping")
+        val title = hasContentDescription("Back") and hasText("Switchgear mapping")
         for (back in listOf({ PhoneDash.back() }, { screen.onNode(title).performClick() })) {
             home.waitFor("settings") { runCatching { screen.onNodeWithText("Disconnect").assertExists() }.isSuccess }
-            screen.onNodeWithText("Mapping").performClick()
+            screen.onNodeWithText("Switchgear mapping").performClick()
             assertEquals(mapping, PhoneDash.place)
             home.waitFor("the mappings") { runCatching { screen.onNodeWithText("In use").assertExists() }.isSuccess }
             back()

@@ -3,7 +3,6 @@ package io.github.cfraz89.slipstream
 import android.app.Application
 import io.github.cfraz89.slipstream.launcher.Gesture
 import io.github.cfraz89.slipstream.launcher.HomeDash
-import io.github.cfraz89.slipstream.launcher.DashKey
 import io.github.cfraz89.slipstream.launcher.PadPress
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -41,7 +40,10 @@ class MappingsTest {
         assertEquals(PadPress("Hold middle", PadPlace.MIDDLE, Gesture.HOLD), controls.opener(dpad))
         assertEquals(setOf(PadPlace.UP, PadPlace.DOWN), controls.moves(navigation))
         assertEquals(PadPlace.entries.toSet() - PadPlace.MIDDLE, controls.moves(dpad))
-        assertEquals(PadLabel("Select", listOf("Hold: Dash")), controls.labels(dpad)[PadPlace.MIDDLE])
+        assertEquals(PadLabel("Open/cycle dash", listOf("Hold: Hide dash")), controls.labels(navigation)[PadPlace.MIDDLE])
+        assertEquals(PadLabel("Select", listOf("Hold: Open/hide dash")), controls.labels(dpad)[PadPlace.MIDDLE])
+        assertEquals(PadLabel("Previous item"), controls.labels(navigation)[PadPlace.UP])
+        assertEquals(PadLabel("Up"), controls.labels(dpad)[PadPlace.UP])
     }
 
     @Test
@@ -51,26 +53,6 @@ class MappingsTest {
         assertEquals(listOf(Action.UP, Action.SELECT, Action.DOWN, Action.BACK, Action.DASH), controls.does(navigation))
         assertEquals(listOf(Action.UP, Action.RIGHT, Action.DOWN, Action.LEFT, Action.SELECT), controls.does(dpad))
         for (mode in listOf(navigation, dpad)) assertEquals(mapOf(Input.VOICE to Action.CLOSE_DASH), mode.longPress)
-    }
-
-    @Test
-    fun theDashKnowsThePressForEachOfItsKeys() {
-        val controls = Mappings.controls(context, cfmoto("00:00:00:00:01:09"))
-        fun titles(mode: Mapping) = Dash.pad(context, controls, mode)!!.keys.mapValues { it.value.title }
-        assertEquals(
-            mapOf(
-                DashKey.UP to "Up", DashKey.DOWN to "Down", DashKey.IN to "Right", DashKey.OUT to "Left", DashKey.NEXT_MENU to "Middle",
-                DashKey.CLOSE to "Hold middle",
-            ),
-            titles(controls.modes[0]),
-        )
-        assertEquals(
-            mapOf(
-                DashKey.UP to "Up", DashKey.DOWN to "Down", DashKey.PREVIOUS_MENU to "Left", DashKey.NEXT_MENU to "Right",
-                DashKey.IN to "Middle", DashKey.CLOSE to "Hold middle",
-            ),
-            titles(controls.modes[1]),
-        )
     }
 
     @Test
@@ -94,17 +76,11 @@ class MappingsTest {
         val mode = controls.modes.single()
         assertEquals("Navigation", mode.name)
         assertEquals(PadPress("Press twice", PadPlace.MIDDLE, Gesture.TWICE), controls.opener(mode))
-        assertEquals(PadLabel("Select", listOf("Twice: Dash")), controls.labels(mode)[PadPlace.MIDDLE])
+        assertEquals(PadLabel("Select", listOf("Twice: Open/cycle dash")), controls.labels(mode)[PadPlace.MIDDLE])
         val dash = controls.dash(mode)
         assertEquals(Action.SELECT, dash.action(Input.SELECT))
         assertEquals(Action.DASH, dash.doublePress[Input.SELECT])
-        assertEquals(
-            mapOf(
-                DashKey.UP to PadPress("Turn left", PadPlace.LEFT), DashKey.DOWN to PadPress("Turn right", PadPlace.RIGHT),
-                DashKey.IN to PadPress("Press", PadPlace.MIDDLE), DashKey.NEXT_MENU to PadPress("Press twice", PadPlace.MIDDLE, Gesture.TWICE),
-            ),
-            Dash.pad(context, controls, mode)!!.keys,
-        )
+        assertEquals(Action.UP to Action.DOWN, dash.action(Input.UP) to dash.action(Input.DOWN))
         // Held, where that's the only way to the next menu.
         val held = Mapping.Custom("held", "Held", longPress = mapOf(Input.SELECT to Action.DASH))
         assertEquals(mapOf(Input.SELECT to Action.DASH), controls.dash(held).longPress)

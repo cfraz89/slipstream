@@ -107,6 +107,11 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         /** So an app that won't stay open isn't started over and over. */
         const val REOPEN_MS = 5_000L
         const val IMMERSIVE_MS = 1_000L
+        const val MAX_RECENTS = 100
+        /** UserHandle.USER_CURRENT. */
+        const val USER_CURRENT = -2
+        /** TaskSnapshotManager.RESOLUTION_HIGH. */
+        const val RESOLUTION_HIGH = 1
         /** "Window{hash u0 pkg/activity}". */
         val WINDOW_PACKAGE = Regex("""Window\{\w+ u\d+ ([\w.]+)/""")
         const val DEVICE_DROP_MS = 10_000L
@@ -591,10 +596,28 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     }
 
     override fun snapshot(pkg: String): HardwareBuffer? {
-        val task = task(displayId ?: return null) { it.baseActivity?.packageName == pkg } ?: return null
-        if (task.isVisible) keepLook(task)
-        val look = looks[task.taskId] ?: return null
+        val task = displayId?.let { id -> task(id) { it.baseActivity?.packageName == pkg } }
+        if (task?.isVisible == true) keepLook(task)
+        val look = task?.let { looks[it.taskId] } ?: recentLook(pkg) ?: return null
         return if (Build.VERSION.SDK_INT > Build.VERSION_CODES.BAKLAVA) look.wrapToBitmap()?.hardwareBuffer else look.getHardwareBuffer()
+    }
+
+    /** From the phone's recents, which outlive the app and a restart. */
+    private fun recentLook(pkg: String): TaskSnapshot? = try {
+        val atm = ActivityTaskManager.getService()
+        atm.getRecentTasks(MAX_RECENTS, android.app.ActivityManager.RECENT_IGNORE_UNAVAILABLE,USER_CURRENT).getList()
+            .filter { it.baseIntent.component?.packageName == pkg }
+            .firstNotNullOfOrNull { task ->
+                when {
+                    Build.VERSION.SDK_INT > Build.VERSION_CODES.BAKLAVA ->
+                        TaskSnapshotManager.getInstance().getTaskSnapshot(task.taskId, RESOLUTION_HIGH)
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> atm.getTaskSnapshot(task.taskId, false)
+                    else -> atm.getTaskSnapshot(task.taskId, false, false)
+                }?.takeIf { it.isRealSnapshot() }
+            }
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "No recent look of $pkg", e)
+        null
     }
 
     /** By task id. Android's are only of apps its transitions covered. */
