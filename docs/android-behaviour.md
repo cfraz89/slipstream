@@ -298,6 +298,11 @@ The process restart check does not exercise a phone reboot.
 - [x] Supports Android Auto, on each device's page, shows what was detected, or that nothing has been
   yet. Setting it replaces that, and detection never changes it back. Off, an enabled device doesn't
   need the block, and a disabled one isn't left to Android Auto. [DeviceAndroidAutoTest], [TurnTest]
+- [x] A paired device's name in Android's Bluetooth settings follows the one it's given here, once
+  Bluetooth and the server are up. Clearing it puts the device's own name back, and a device paired
+  again is named again. A name changed in Android's settings stays until this one changes. [BluetoothNamesTest]
+- [ ] **Device** Naming a device renames it in Android's Bluetooth settings, and clearing the name
+  puts its own back.
 - [x] A device is unset until the user enables or disables it: its switch shows off, CarPlay stays
   up for it and enabling it is offered. [DeviceAndroidAutoTest], [TurnTest]
 - [x] It's another device's turn once one links that isn't enabled and takes Android Auto, or that the
@@ -451,6 +456,7 @@ The process restart check does not exercise a phone reboot.
 [AccessoryWifiTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/AccessoryWifiTest.kt
 [SavedWifiTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SavedWifiTest.kt
 [PrimaryJoinTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PrimaryJoinTest.kt
+[BluetoothNamesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/BluetoothNamesTest.kt
 [PressesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PressesTest.kt
 [QuickSettingsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/QuickSettingsTest.kt
 [RefreshedTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/RefreshedTest.kt

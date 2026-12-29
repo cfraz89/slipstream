@@ -1,8 +1,10 @@
 package io.github.cfraz89.slipstream
 
+import android.annotation.SuppressLint
 import android.app.AppOpsManager
 import android.app.WallpaperManager
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothStatusCodes
 import android.content.AttributionSource
@@ -727,13 +729,19 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         task(id) { true }?.takeIf { it.baseActivity?.packageName == app }?.let(::raiseOverHome)
     }
 
-    override fun disconnectDevice(address: String) = onDevice(address, "disconnect") { it.disconnect() }
+    override fun disconnectDevice(address: String) = onDevice(address, "disconnect") { Hidden.wrap<HiddenBluetoothDevice>(it).disconnect() }
 
-    override fun connectDevice(address: String) =
-        onDevice(address, "connect") { if (it.isConnected()) BluetoothStatusCodes.SUCCESS else it.connect() }
+    override fun connectDevice(address: String) = onDevice(address, "connect") {
+        val device = Hidden.wrap<HiddenBluetoothDevice>(it)
+        if (device.isConnected()) BluetoothStatusCodes.SUCCESS else device.connect()
+    }
 
-    private fun onDevice(address: String, what: String, call: (HiddenBluetoothDevice) -> Int): Boolean = try {
-        val status = shellAdapter()?.let { call(Hidden.wrap(it.getRemoteDevice(address))) }
+    /** No [name] is its own one: Android 17 throws on a null alias. */
+    @SuppressLint("MissingPermission")
+    override fun nameDevice(address: String, name: String?) = onDevice(address, "name") { it.setAlias(name ?: it.name) }
+
+    private fun onDevice(address: String, what: String, call: (BluetoothDevice) -> Int): Boolean = try {
+        val status = shellAdapter()?.let { call(it.getRemoteDevice(address)) }
         if (status != BluetoothStatusCodes.SUCCESS) Log.w(TAG, "Couldn't $what $address: ${status ?: "no adapter"}")
         status == BluetoothStatusCodes.SUCCESS
     } catch (e: Exception) {

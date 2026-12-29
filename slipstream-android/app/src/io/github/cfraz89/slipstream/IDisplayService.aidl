@@ -178,6 +178,9 @@ interface IDisplayService {
     /** Sets {@link #nightMode}. False on failure. */
     boolean setNightMode(String mode) = 69;
 
+    /** Sets the phone's name for a paired device, null for the device's own; false where it can't. */
+    boolean nameDevice(String address, String name) = 70;
+
     /** Shizuku's teardown call. */
     void destroy() = 16777114;
 }

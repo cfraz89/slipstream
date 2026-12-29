@@ -214,6 +214,8 @@ object Shell {
 
     fun connectDevice(address: String): Boolean = withService(false) { it.connectDevice(address) }
 
+    fun nameDevice(address: String, name: String?): Boolean = withService(false) { it.nameDevice(address, name) }
+
     fun interfaceMac(iface: String): String? =
         withService(null) { s -> s.interfaceMac(iface)?.takeIf { MAC.matches(it) } }
 

@@ -303,7 +303,7 @@ object Profiles {
     private fun namesDevice(target: String) = target.isNotEmpty() && target.lowercase() !in setOf("any", "auto")
 
     /** Null while Bluetooth can't be read. */
-    private fun bonded(context: Context): Set<BluetoothDevice>? {
+    fun bonded(context: Context): Set<BluetoothDevice>? {
         if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return null
         return context.getSystemService(BluetoothManager::class.java)?.adapter?.takeIf { it.isEnabled }?.bondedDevices
     }

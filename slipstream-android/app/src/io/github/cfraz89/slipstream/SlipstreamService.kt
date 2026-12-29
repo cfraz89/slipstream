@@ -409,6 +409,7 @@ class SlipstreamService : Service() {
 
     private fun checkSetup() {
         changed()
+        BluetoothNames.update(applicationContext)
         val issues = SetupIssue.of(this)
         setupWatch.recheckIn(SETUP_RECHECK_MS.takeIf { SetupIssue.recheck(issues) })
         setupIssues = setupIssues.updatedBy(issues.map(SetupIssue::blocking))
