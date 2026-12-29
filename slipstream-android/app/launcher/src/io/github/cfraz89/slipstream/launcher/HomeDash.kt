@@ -32,7 +32,7 @@ sealed interface ItemLook {
 
     data class Setting(val setting: QuickSetting) : ItemLook
     data class ThemeChoice(val theme: Theme, val current: Boolean) : ItemLook
-    data class Choice(val title: Int, val icon: Int) : ItemLook
+    data class Choice(val title: Int, val icon: Int, val destructive: Boolean) : ItemLook
 
     /** [HomeDash.settings]'s, moved by its [Step]s. */
     data object Scale : ItemLook

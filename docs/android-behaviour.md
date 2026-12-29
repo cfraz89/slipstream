@@ -28,6 +28,9 @@ a disposable Google APIs image and reinstall Slipstream.
 - [x] Home, the notification and the tile only say Ready to connect while both Bluetooth services
   are up. Until then they say it's starting, or list the setup issue in the way.
   [HomeStateTest], [NoticeTest]
+- [x] Ready to connect has the known devices under it, each with its icon, the enabled first and the
+  disabled dimmed. The notification lists them once expanded, up to five rows with the rest counted,
+  and names the enabled ones on its one line before. [HomeStateTest], [HintNotificationTest]
 - [x] Setup is checked as Bluetooth, permissions, developer settings, the network, the server or
   Android Auto change. With nothing to set up there are no other checks; a fix Android doesn't
   announce is looked for every few seconds while it's needed. [SetupWatchTest], [SetupIssueTest]
@@ -97,9 +100,9 @@ The process restart check does not exercise a phone reboot.
   thing opens on the device; others expand to their messages, Open, and Mark as read or Dismiss.
   Clear all dismisses them all. A group's summary goes with the last of it.
   [NotificationGroupTest], [DashListenerTest]
-- [x] Settings has the device's, Switchgear mapping, for one with buttons, Scale and Disconnect, then
-  the profile's, Theme. Each has a page, and all but Disconnect show what's in use, by name and
-  pictured. Changes made in the phone's settings show at once. Select goes into one, starting on what's in use, and Back or choosing
+- [x] Settings has the device's, Switchgear mapping, for one with buttons, and Scale, then the
+  profile's, Theme, and a red Disconnect button at the bottom. Each has a page, and all but
+  Disconnect show what's in use, by name and a symbol, Scale's a letter beside one at 1×. Changes made in the phone's settings show at once. Select goes into one, starting on what's in use, and Back or choosing
   returns to its row. The navbar's Back leaves one before closing the dash.
   [DashNavigationTest], [DashTest], [PhoneDashTest]
 - [x] Switchgear mapping shows each mode with what every button does in it. Choosing one goes back to the app
@@ -114,7 +117,7 @@ The process restart check does not exercise a phone reboot.
   1.5 s after the last step, and the dash stays where it is as it reopens.
   [QuickSettingsTest], [DashNavigationTest], [DashTest], [PhoneDashTest]
 - [x] Disconnect asks first. [DashTest]
-- [ ] **Device** Check each theme's picture is in its colours, System's half in each, and the scale's
+- [ ] **Device** Check each theme's swatch is in its colours, System's half in each, and the scale's
   bar springs to each step. Disconnect from the dash.
 - [ ] **Device** Resume a real player once Android has dropped it.
 - [ ] **Device** With the navbar on each edge and off, check that over an app the taskbar's icons fly to
@@ -359,6 +362,7 @@ The process restart check does not exercise a phone reboot.
 - [ ] **Phone and device** Connect, verify live video and input, disconnect and reconnect.
   Check the session display turns off between connections. Repeat after a phone reboot.
 
+[HintNotificationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HintNotificationTest.kt
 [AndroidAutoBlockTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/AndroidAutoBlockTest.kt
 [ShellAudioTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ShellAudioTest.kt
 [ShellBlockTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ShellBlockTest.kt

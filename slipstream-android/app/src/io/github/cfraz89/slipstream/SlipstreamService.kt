@@ -379,15 +379,13 @@ class SlipstreamService : Service() {
         val notice = Notice.of(session != null, applicationInfo.loadLabel(packageManager), status) {
             val pausedFor = Bluetooth.pausedFor.takeIf { ::bluetooth.isInitialized && bluetooth.paused }
             Home.state(
-                this, status.text, status.retryable, pausedFor, setupIssues, Listening.current, Home.enabledDevices(this),
+                this, status.text, status.retryable, pausedFor, setupIssues, Listening.current, Home.devices(this),
                 disconnected = NearbyDevices.disconnected(NearbyDevices.all)?.name,
             )
         }
         if (notice == shown) return
         shown = notice
-        val text = notice.text
-        notification.setContentTitle(notice.title).setContentText(text?.substringBefore('\n'))
-            .setStyle(text?.takeIf { '\n' in it }?.let { Notification.BigTextStyle().bigText(it) })
+        notification.setHint(this, notice.title, notice.hint)
             .setActions(
                 *notice.actions.map {
                     when (it) {

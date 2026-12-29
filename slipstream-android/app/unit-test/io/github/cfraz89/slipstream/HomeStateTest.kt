@@ -28,9 +28,12 @@ class HomeStateTest {
         pairing: String? = null,
         listening: Loadable<Unit> = Loadable.Loaded(Unit),
         disconnected: String? = null,
+        devices: List<HomeDevice> = listOf(dash),
     ) = Home.state(
-        context, status, retryable, device.takeIf { paused }, setup, listening, listOf("Dash"), enabled, pairing, disconnected,
+        context, status, retryable, device.takeIf { paused }, setup, listening, devices, enabled, pairing, disconnected,
     )
+
+    private val dash = HomeDevice("Dash", DeviceIcon.BIKE, enabled = true)
 
     private val stopped = Loadable.Failed(UserError("Slipstream stopped", "Android stopped it"))
 
@@ -45,8 +48,21 @@ class HomeStateTest {
     }
 
     @Test
-    fun aDeviceDisconnectedByHandIsntWaitedFor() {
-        assertEquals("Waiting for Dash", state().hint)
+    fun theKnownDevicesAreListedWithTheEnabledFirst() {
+        Devices.setEnabled(context, "00:11:22:33:44:01", "Car", false)
+        Devices.setEnabled(context, "00:11:22:33:44:02", "CFMOTO", true)
+        val devices = Home.devices(context)
+        assertEquals(listOf(HomeDevice("CFMOTO", DeviceIcon.BIKE, true), HomeDevice("Car", DeviceIcon.CAR, false)), devices)
+        val hint = state(devices = devices).hint as Hint.Known
+        assertEquals(devices, hint.devices)
+        assertEquals("CFMOTO", hint.summary)
+        assertEquals("No devices enabled", Hint.Known(devices.drop(1)).summary)
+        assertEquals(Hint.Text("No known devices"), state(devices = emptyList()).hint)
+    }
+
+    @Test
+    fun aDeviceDisconnectedByHandIsSaidInstead() {
+        assertEquals(Hint.Known(listOf(dash)), state().hint)
         assertEquals(
             HomeState(HomeMode.WAITING, SlipstreamService.WAITING, "Disconnected from Dash"),
             state(disconnected = "Dash"),

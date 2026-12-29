@@ -11,8 +11,24 @@ enum class HomeAction(val label: String, val icon: Int?) {
     RETRY("Retry", null),
 }
 
+/** A device listed on home, disabled unless [enabled]. */
+data class HomeDevice(val title: String, val icon: DeviceIcon, val enabled: Boolean)
+
+/** Under home's headline. */
+sealed interface Hint {
+    data class Text(val text: String) : Hint
+
+    /** The devices Slipstream knows, at least one. */
+    data class Known(val devices: List<HomeDevice>) : Hint {
+        /** On one line. */
+        val summary get() = devices.filter { it.enabled }.joinToString { it.title }.ifEmpty { "No devices enabled" }
+    }
+}
+
 /** The phone remote's home outside a session; the service notification mirrors it. */
-data class HomeState(val mode: HomeMode, val headline: String, val hint: String?) {
+data class HomeState(val mode: HomeMode, val headline: String, val hint: Hint?) {
+    constructor(mode: HomeMode, headline: String, hint: String) : this(mode, headline, Hint.Text(hint))
+
     val action: HomeAction?
         get() = when (mode) {
             HomeMode.PAUSED -> HomeAction.RESUME
@@ -24,7 +40,9 @@ data class HomeState(val mode: HomeMode, val headline: String, val hint: String?
 enum class NoticeAction { DISCONNECT, RESUME, RETRY, STOP }
 
 /** The service notification's content. */
-data class Notice(val title: CharSequence, val text: String?, val actions: List<NoticeAction>) {
+data class Notice(val title: CharSequence, val hint: Hint?, val actions: List<NoticeAction>) {
+    constructor(title: CharSequence, text: String, actions: List<NoticeAction>) : this(title, Hint.Text(text), actions)
+
     companion object {
         /** In a session, [app]'s name over the [status]; otherwise [home]'s headline and hint, or the status while it loads. */
         fun of(session: Boolean, app: CharSequence, status: Status, home: () -> HomeState): Notice {
@@ -62,7 +80,7 @@ object Home {
         pausedFor: BluetoothDevice?,
         setup: Loadable<List<String>>,
         listening: Loadable<Unit>,
-        devices: List<String>,
+        devices: List<HomeDevice>,
         enabled: Boolean = true,
         pairing: String? = null,
         disconnected: String? = null,
@@ -77,12 +95,12 @@ object Home {
         pairing != null -> HomeState(HomeMode.CONNECTING, "Pairing with $pairing", null)
         !setup.getOrNull().isNullOrEmpty() -> HomeState(HomeMode.WAITING, "Setup needed", setup.getOrNull().orEmpty().joinToString("\n"))
         listening is Loadable.Loading -> HomeState(HomeMode.LOADING, SlipstreamService.STARTING, null)
-        else -> HomeState(HomeMode.WAITING, status, disconnected?.let { "Disconnected from $it" } ?: waiting(devices))
+        else -> HomeState(HomeMode.WAITING, status, disconnected?.let { Hint.Text("Disconnected from $it") } ?: known(devices))
     }
 
     private fun failure(error: Throwable) = when (error) {
         is UserError -> HomeState(HomeMode.FAILED, error.title, error.reason)
-        else -> HomeState(HomeMode.FAILED, "Slipstream failed", error.message)
+        else -> HomeState(HomeMode.FAILED, "Slipstream failed", error.message?.let(Hint::Text))
     }
 
     private fun name(device: BluetoothDevice): String = try {
@@ -96,11 +114,9 @@ object Home {
         return if (Bluetooth.pausedOnAndroidAuto) "$title using Android Auto" else "Allowing Android Auto on $title"
     }
 
-    private fun waiting(devices: List<String>): String = when (devices.size) {
-        0 -> "No devices enabled"
-        1 -> "Waiting for ${devices[0]}"
-        else -> "Waiting for one of:\n" + devices.joinToString("\n")
-    }
+    private fun known(devices: List<HomeDevice>) = if (devices.isEmpty()) Hint.Text("No known devices") else Hint.Known(devices)
 
-    fun enabledDevices(context: Context): List<String> = Devices.all(context).filter { it.enabled }.map { it.title }
+    /** The enabled first. */
+    fun devices(context: Context): List<HomeDevice> =
+        Devices.all(context).map { HomeDevice(it.title, it.shownIcon, it.enabled) }.sortedByDescending { it.enabled }
 }

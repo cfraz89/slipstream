@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -77,7 +78,8 @@ private const val DAY_MS = 24 * HOUR_MS
 internal fun ItemLook.gap(row: Dp) = when (this) {
     is ItemLook.GroupAction -> SEGMENT_GAP
     ItemLook.ClearAll -> 16.dp
-    is ItemLook.App, is ItemLook.Group, is ItemLook.Media, is ItemLook.Mode, is ItemLook.Setting, is ItemLook.ThemeChoice,
+    is ItemLook.Setting -> if (setting == QuickSetting.DISCONNECT) 24.dp else row / 10
+    is ItemLook.App, is ItemLook.Group, is ItemLook.Media, is ItemLook.Mode, is ItemLook.ThemeChoice,
     is ItemLook.Choice, ItemLook.Scale, is ItemLook.Step, is ItemLook.PageTitle -> row / 10
 }
 
@@ -85,11 +87,17 @@ internal fun ItemLook.gap(row: Dp) = when (this) {
 internal class Highlight(val fill: Color, val content: Color)
 
 @Composable
-internal fun highlight(on: Boolean, plain: Color = Palette.card, plainContent: Color = Palette.text): Highlight {
-    val fill by animateColorAsState(if (on) Palette.accent else plain, dashMotion.fastEffectsSpec(), label = "fill")
-    val content by animateColorAsState(if (on) Palette.onAccent else plainContent, dashMotion.fastEffectsSpec(), label = "content")
+internal fun highlight(
+    on: Boolean, plain: Color = Palette.card, plainContent: Color = Palette.text,
+    lit: Color = Palette.accent, litContent: Color = Palette.onAccent,
+): Highlight {
+    val fill by animateColorAsState(if (on) lit else plain, dashMotion.fastEffectsSpec(), label = "fill")
+    val content by animateColorAsState(if (on) litContent else plainContent, dashMotion.fastEffectsSpec(), label = "content")
     return Highlight(fill, content)
 }
+
+@Composable
+internal fun destructive(on: Boolean) = MaterialTheme.colorScheme.run { highlight(on, errorContainer, onErrorContainer, error, onError) }
 
 /** Grows out from its start as the dash opens. */
 private fun Modifier.enters(entry: Entry) = graphicsLayer {

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,18 +34,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -59,13 +55,12 @@ import kotlin.math.roundToInt
 private const val ICON = 0.42f
 /** A tick, arrow or sign. */
 private const val MARK = 0.36f
-/** With a picture. */
-private const val PICTURE_ROW = 1.25f
-/** Of its height. */
-private const val PICTURE_WIDTH = 1.5f
+private const val PICTURE = 0.6f
+/** With a value under its title. */
+private const val PICTURE_ROW = 1.2f
+private const val LETTERS = 0.5f
 private const val SCALE_CARD = 3.4f
 
-private val PICTURE_CORNER = 12.dp
 private val SCALE_TRACK = 56.dp
 private val SCALE_TRACK_CORNER = 16.dp
 private val SCALE_THUMB = DpSize(72.dp, 4.dp)
@@ -81,12 +76,23 @@ internal fun SettingRow(look: ItemLook.Setting, on: Boolean, row: Dp, modifier: 
     fun Pictured(value: String, picture: @Composable (Modifier) -> Unit) =
         PictureRow(title, value, colors, row, modifier, onClick, picture) { Chevron(colors, row) }
     when (look.setting) {
-        QuickSetting.MAPPING -> if (pad != null) Pictured(pad.current.name) {
-            Box(it.background(Palette.background), Alignment.Center) { ModeGlyph(pad.current, Palette.text, Modifier.fillMaxHeight(0.8f).aspectRatio(1f)) }
+        QuickSetting.MAPPING -> if (pad != null) Pictured(pad.current.name) { ModeGlyph(pad.current, colors.content, it) }
+        QuickSetting.SCALE -> if (settings != null) Pictured(settings.scale.label()) { ScaleLetters(settings.scale, colors.content, row * LETTERS, it) }
+        QuickSetting.THEME -> if (settings != null) Pictured(stringResource(settings.theme.title)) { ThemeSwatch(settings.theme, colors.content, it) }
+        QuickSetting.DISCONNECT -> DisconnectButton(title, look.setting.icon, destructive(on), row, modifier, onClick)
+    }
+}
+
+@Composable
+private fun DisconnectButton(title: String, icon: Int, colors: Highlight, row: Dp, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.fillMaxWidth(), Alignment.Center) {
+        Row(
+            Modifier.height(row).tappable(CircleShape, onClick = onClick).background(colors.fill).padding(start = row * 0.35f, end = row * 0.45f),
+            Arrangement.spacedBy(row * ROW_PADDING / 2), Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(icon), null, Modifier.size(row * ICON), tint = colors.content)
+            Text(title, style = flatText((row.value * 0.33f).sp, FontWeight.SemiBold, colors.content), maxLines = 1)
         }
-        QuickSetting.SCALE -> if (settings != null) Pictured(settings.scale.label()) { SmallRows(settings.scale.percent / 100f, it) }
-        QuickSetting.THEME -> if (settings != null) Pictured(stringResource(settings.theme.title)) { ThemePicture(settings.theme, it) }
-        QuickSetting.DISCONNECT -> IconRow(title, look.setting.icon, colors, row, modifier, onClick) { Chevron(colors, row) }
     }
 }
 
@@ -95,24 +101,18 @@ private fun Chevron(colors: Highlight, row: Dp) =
     Icon(painterResource(UiR.drawable.ic_sl_chevron), null, Modifier.size(row * MARK), tint = colors.content.copy(alpha = 0.85f))
 
 @Composable
-internal fun ChoiceRow(look: ItemLook.Choice, on: Boolean, row: Dp, modifier: Modifier, onClick: () -> Unit) =
-    IconRow(stringResource(look.title), look.icon, highlight(on), row, modifier, onClick)
-
-@Composable
-private fun IconRow(
-    title: String, icon: Int, colors: Highlight, row: Dp, modifier: Modifier, onClick: () -> Unit, end: @Composable () -> Unit = {},
-) {
+internal fun ChoiceRow(look: ItemLook.Choice, on: Boolean, row: Dp, modifier: Modifier, onClick: () -> Unit) {
+    val colors = if (look.destructive) destructive(on) else highlight(on)
     Row(
         modifier.fillMaxWidth().height(row).tappable(RoundedCornerShape(ITEM_CORNER), onClick = onClick).background(colors.fill)
             .padding(horizontal = row * ROW_PADDING),
         Arrangement.spacedBy(row * ROW_PADDING), Alignment.CenterVertically,
     ) {
-        Icon(painterResource(icon), null, Modifier.size(row * ICON), tint = colors.content)
+        Icon(painterResource(look.icon), null, Modifier.size(row * ICON), tint = colors.content)
         Text(
-            title, Modifier.weight(1f),
+            stringResource(look.title), Modifier.weight(1f),
             style = flatText((row.value * 0.33f).sp, FontWeight.SemiBold, colors.content), maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        end()
     }
 }
 
@@ -122,18 +122,15 @@ private fun PictureRow(
     title: String, value: String?, colors: Highlight, row: Dp, modifier: Modifier, onClick: () -> Unit,
     picture: @Composable (Modifier) -> Unit, end: @Composable () -> Unit,
 ) {
-    val height = row * PICTURE_ROW
-    val inset = ITEM_CORNER - PICTURE_CORNER
-    val shape = RoundedCornerShape(PICTURE_CORNER)
+    // Centred where a ChoiceRow's icon is, and the titles in line.
+    val beside = row * (ROW_PADDING - (PICTURE - ICON) / 2)
     Row(
-        modifier.fillMaxWidth().height(height).tappable(RoundedCornerShape(ITEM_CORNER), onClick = onClick).background(colors.fill)
-            .padding(start = inset, top = inset, bottom = inset, end = row * ROW_PADDING),
-        Arrangement.spacedBy(row * ROW_PADDING), Alignment.CenterVertically,
+        modifier.fillMaxWidth().height(if (value == null) row else row * PICTURE_ROW)
+            .tappable(RoundedCornerShape(ITEM_CORNER), onClick = onClick).background(colors.fill).padding(start = beside, end = row * ROW_PADDING),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        picture(
-            Modifier.fillMaxHeight().width((height - inset * 2) * PICTURE_WIDTH).clip(shape).border(1.dp, colors.content.copy(alpha = 0.3f), shape),
-        )
-        Column(Modifier.weight(1f)) {
+        picture(Modifier.padding(end = beside).size(row * PICTURE))
+        Column(Modifier.weight(1f).padding(end = row * ROW_PADDING)) {
             Text(
                 title, style = flatText((row.value * 0.33f).sp, FontWeight.SemiBold, colors.content),
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -150,7 +147,7 @@ private fun PictureRow(
 @Composable
 internal fun HeadingText(heading: Heading, row: Dp, modifier: Modifier) = Text(
     listOfNotNull(stringResource(heading.title), heading.of).joinToString(" · "),
-    modifier.padding(start = ITEM_CORNER - PICTURE_CORNER, bottom = 8.dp),
+    modifier.padding(start = row * ROW_PADDING, bottom = 8.dp),
     style = flatText((row.value * 0.26f).sp, FontWeight.SemiBold, Palette.textSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis,
 )
 
@@ -165,11 +162,10 @@ internal fun PageTitle(look: ItemLook.PageTitle, row: Dp, modifier: Modifier, on
     }
 }
 
-/** With the dash drawn small in its colours. */
 @Composable
 internal fun ThemeCard(look: ItemLook.ThemeChoice, on: Boolean, row: Dp, modifier: Modifier, onClick: () -> Unit) {
     val colors = highlight(on)
-    PictureRow(stringResource(look.theme.title), null, colors, row, modifier, onClick, { ThemePicture(look.theme, it) }) {
+    PictureRow(stringResource(look.theme.title), null, colors, row, modifier, onClick, { ThemeSwatch(look.theme, colors.content, it) }) {
         if (look.current) Icon(
             painterResource(UiR.drawable.ic_sl_tick), stringResource(R.string.mode_in_use), Modifier.size(row * MARK),
             tint = if (on) colors.content else Palette.accent,
@@ -183,61 +179,41 @@ private val upperLeft = GenericShape { size, _ ->
     close()
 }
 
-/** System's is half of each. */
+/** Its background and accent, System's half of each, edged in [edge]. */
 @Composable
-fun ThemePicture(theme: Theme, modifier: Modifier) {
-    Box(modifier) {
-        if (theme != Theme.LIGHT) CompositionLocalProvider(LocalDark provides true) { SmallDash(Modifier.fillMaxSize()) }
+fun ThemeSwatch(theme: Theme, edge: Color, modifier: Modifier) {
+    Box(modifier.clip(CircleShape).border(1.5.dp, edge.copy(alpha = 0.4f), CircleShape)) {
+        if (theme != Theme.LIGHT) CompositionLocalProvider(LocalDark provides true) { Disc(Modifier.fillMaxSize()) }
         if (theme != Theme.DARK) CompositionLocalProvider(LocalDark provides false) {
-            SmallDash(if (theme == Theme.SYSTEM) Modifier.fillMaxSize().clip(upperLeft) else Modifier.fillMaxSize())
+            Disc(if (theme == Theme.SYSTEM) Modifier.fillMaxSize().clip(upperLeft) else Modifier.fillMaxSize())
         }
     }
 }
 
-/** Of a small dash's height, from one row to the next. */
-private const val SMALL_PITCH = 1 / 3.4f
-
-private fun DrawScope.pill(x: Float, y: Float, width: Float, height: Float, color: Color) =
-    drawRoundRect(color, Offset(x, y), Size(width, height), CornerRadius(height * 0.35f))
-
-/** The [index]th at [pitch], its words [length] long. */
-private fun DrawScope.smallRow(index: Int, pitch: Float, length: Float, fill: Color, content: Color) {
-    val height = pitch * 0.8f
-    val margin = pitch * 0.3f
-    val top = margin + pitch * index
-    pill(margin, top, size.width - margin * 2, height, fill)
-    drawCircle(content, height * 0.2f, Offset(margin + height * 0.6f, top + height / 2))
-    pill(margin + height * 1.1f, top + height * 0.39f, length, height * 0.22f, content)
-}
-
-/** Two rows, the first highlighted, over the menu bar. */
 @Composable
-private fun SmallDash(modifier: Modifier) {
-    val (background, card, accent) = Triple(Palette.background, Palette.card, Palette.accent)
-    val (text, onAccent, tonal) = Triple(Palette.text, Palette.onAccent, Palette.tonal)
-    Canvas(modifier.background(background)) {
-        val pitch = size.height * SMALL_PITCH
-        val height = pitch * 0.8f
-        smallRow(0, pitch, size.width * 0.45f, accent, onAccent)
-        smallRow(1, pitch, size.width * 0.33f, card, text)
-        val bar = pitch * 2.3f + height / 2
-        pill(size.width / 2 - height * 0.75f, bar - height * 0.3f, height * 1.5f, height * 0.6f, tonal)
-        for (side in listOf(-1, 1)) drawCircle(text.copy(alpha = 0.6f), height * 0.16f, Offset(size.width * (0.5f + side * 0.3f), bar))
+private fun Disc(modifier: Modifier) {
+    val (background, accent) = Palette.background to Palette.accent
+    Canvas(modifier) {
+        drawCircle(background)
+        drawCircle(accent, size.minDimension * 0.25f)
     }
 }
 
-/** As many as fit at [scale]. */
+/** A letter at 1×, dimmed, beside one at the [scale]: the larger is [largest]. */
 @Composable
-private fun SmallRows(scale: Float, modifier: Modifier) {
-    val (background, card, accent) = Triple(Palette.background, Palette.card, Palette.accent)
-    val (text, onAccent) = Palette.text to Palette.onAccent
-    val shown by animateFloatAsState(scale, dashMotion.defaultSpatialSpec(), label = "scale")
-    Canvas(modifier.background(background)) {
-        // A spring may overshoot the smallest.
-        val pitch = size.height * SMALL_PITCH * shown.coerceAtLeast(0.2f)
-        for (i in 0..(size.height / pitch).toInt()) {
-            val length = pitch * (if (i % 2 == 0) 1.8f else 1.3f)
-            smallRow(i, pitch, length, if (i == 0) accent else card, if (i == 0) onAccent else text)
+private fun ScaleLetters(scale: DashScale, color: Color, largest: Dp, modifier: Modifier = Modifier) {
+    val shown by animateFloatAsState(scale.percent / 100f, dashMotion.defaultSpatialSpec(), label = "scale")
+    // A spring may overshoot the smallest.
+    val times = shown.coerceAtLeast(0.1f)
+    Box(modifier, Alignment.Center) {
+        Row(
+            Modifier.wrapContentSize(unbounded = true).clearAndSetSemantics {},
+            Arrangement.spacedBy(largest * 0.08f),
+        ) {
+            for ((size, alpha) in listOf(1f to 0.45f, times to 1f)) Text(
+                "A", Modifier.alignByBaseline(),
+                style = flatText((largest.value * size / maxOf(1f, times)).sp, FontWeight.SemiBold, color.copy(alpha = alpha)), maxLines = 1,
+            )
         }
     }
 }
@@ -253,10 +229,10 @@ internal fun ScaleCard(steps: List<DashItem>, row: Dp, modifier: Modifier, onTou
         modifier.fillMaxWidth().height(row * SCALE_CARD).clip(RoundedCornerShape(ITEM_CORNER)).background(Palette.card).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            scale.label(), Modifier.weight(1f), style = flatText((row.value * 0.75f).sp, FontWeight.SemiBold),
-            textAlign = TextAlign.Center, maxLines = 1,
-        )
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            ScaleLetters(scale, Palette.text, row, Modifier.height(row * 1.4f))
+            Text(scale.label(), style = flatText((row.value * 0.5f).sp, FontWeight.SemiBold), maxLines = 1)
+        }
         ScaleBar(scale, Modifier.fillMaxHeight().width(SCALE_THUMB.width))
         Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.SpaceBetween, Alignment.CenterHorizontally) {
             for (step in steps) {

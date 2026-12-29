@@ -144,12 +144,15 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
                 ItemLook.Setting(QuickSetting.SCALE), listOf(larger, smaller),
             )
         }
-        val confirm = DashItem(ItemKey(":confirm"), ItemLook.Choice(R.string.confirm, UiR.drawable.ic_sl_power)) { HomeDash.disconnect() }
-        val cancel = DashItem(ItemKey(":cancel", closes = false), ItemLook.Choice(R.string.cancel, UiR.drawable.ic_sl_close))
+        val confirm = DashItem(ItemKey(":confirm"), ItemLook.Choice(R.string.confirm, UiR.drawable.ic_sl_power, destructive = true)) {
+            HomeDash.disconnect()
+        }
+        val cancel = DashItem(ItemKey(":cancel", closes = false), ItemLook.Choice(R.string.cancel, UiR.drawable.ic_sl_close, destructive = false))
         fun List<DashItem>.under(title: Int, of: String?) =
             mapIndexed { i, item -> if (i == 0) item.copy(heading = Heading(title, of)) else item }
-        return listOfNotNull(mapping, scale, choices(QuickSetting.DISCONNECT, confirm.key.name, listOf(confirm, cancel)))
-            .under(R.string.device, settings?.device) + listOfNotNull(theme).under(R.string.profile, settings?.profile)
+        return listOfNotNull(mapping, scale).under(R.string.device, settings?.device) +
+            listOfNotNull(theme).under(R.string.profile, settings?.profile) +
+            choices(QuickSetting.DISCONNECT, confirm.key.name, listOf(confirm, cancel))
     }
 
     private fun notifications(): List<DashItem> {

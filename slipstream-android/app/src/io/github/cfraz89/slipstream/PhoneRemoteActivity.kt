@@ -107,6 +107,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import io.github.cfraz89.slipstream.aa.AndroidAuto
 import io.github.cfraz89.slipstream.ui.R as UiR
@@ -186,7 +187,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private var shownRemote by mutableStateOf(false)
     private val listeningPref by lazy { PrefState(Profiles.global(this)) { SlipstreamMode.isListening(this) } }
     private val listening get() = listeningPref.value
-    private val enabledDevicesPref by lazy { PrefState(Profiles.global(this)) { Home.enabledDevices(this) } }
+    private val devicesPref by lazy { PrefState(Profiles.global(this)) { Home.devices(this) } }
     /** Counts the switch's flips, each of which pulses from the logo. */
     private var toggles by mutableIntStateOf(0)
     private val snackbars = SnackbarHostState()
@@ -563,7 +564,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private fun Connect(shared: Shared) {
         val home = Home.state(
             this, SessionStatus.current.text, SessionStatus.current.retryable, Bluetooth.pausedFor,
-            setup.map { steps -> SetupIssue.blocking(steps.map { it.issue }) }, Listening.current, enabledDevicesPref.value, listening,
+            setup.map { steps -> SetupIssue.blocking(steps.map { it.issue }) }, Listening.current, devicesPref.value, listening,
             NearbyDevices.pairing(NearbyDevices.all)?.let { Devices.title(this, it.address, it.name) },
             NearbyDevices.disconnected(NearbyDevices.all)?.let { Devices.title(this, it.address, it.name) },
         )
@@ -673,7 +674,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private fun Waiting(home: HomeState, shared: Shared) {
         if (home.mode == HomeMode.FAILED) {
             ErrorCard(
-                home.headline, home.hint,
+                home.headline, (home.hint as? Hint.Text)?.text,
                 onReport = { report(home.headline) },
                 onRetry = { SlipstreamMode.retry(this) },
                 Modifier.shared(shared, STATUS),
@@ -704,12 +705,29 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
         // Setup issues get their own card below.
         val hint = home.hint.takeIf { setup.getOrNull().orEmpty().none { it.issue.blocks } }
-        AnimatedContent(hint, transitionSpec = { labelFade() }, label = "hint") { text ->
-            if (text != null) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Spacer(Modifier.height(16.dp))
-                    Text(text, style = hudCaption().copy(color = onSurfaceVariant), textAlign = TextAlign.Center)
-                }
+        AnimatedContent(hint, transitionSpec = { labelFade() }, label = "hint") { shown ->
+            when (shown) {
+                is Hint.Text -> Text(
+                    shown.text, Modifier.padding(top = 16.dp),
+                    style = hudCaption().copy(color = onSurfaceVariant), textAlign = TextAlign.Center,
+                )
+                is Hint.Known -> KnownDevices(shown.devices)
+                null -> {}
+            }
+        }
+    }
+
+    @Composable
+    private fun KnownDevices(devices: List<HomeDevice>) {
+        Column(Modifier.padding(top = 24.dp), Arrangement.spacedBy(12.dp)) {
+            for (device in devices) Row(
+                Modifier.alpha(if (device.enabled) 1f else 0.5f).semantics(mergeDescendants = true) {
+                    if (!device.enabled) stateDescription = "Disabled"
+                },
+                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(device.icon.res), null, Modifier.size(24.dp), tint = onSurface)
+                Text(device.title, style = hudText(18.sp, FontWeight.Medium, onSurface))
             }
         }
     }
