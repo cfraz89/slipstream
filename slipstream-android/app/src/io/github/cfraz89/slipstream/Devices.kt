@@ -15,7 +15,8 @@ enum class DeviceUse {
 /**
  * A device Slipstream has seen, with [name] as last seen and [label] as the user named it. [icon]
  * is the user's pick; [identity] is how it identified itself over iAP2. [screen] is its view's size as
- * last streamed to. [androidAuto]: takes it, as set or seen; null until either.
+ * last streamed to. [androidAuto]: takes it, as set or seen; null until either. [sound]: where the
+ * phone's plays.
  */
 data class KnownDevice(
     val address: String,
@@ -26,11 +27,14 @@ data class KnownDevice(
     val identity: String? = null,
     val screen: Pair<Int, Int>? = null,
     val androidAuto: Boolean? = null,
+    val sound: SoundOutput = SoundOutput.DEVICE,
 ) {
     val enabled: Boolean get() = use == DeviceUse.ENABLED
     val title: String get() = label ?: name
     val shownIcon: DeviceIcon get() = icon ?: DeviceIcon.guess(listOfNotNull(name, identity).joinToString(" "))
 }
+
+enum class SoundOutput(val title: String) { DEVICE("Device"), PHONE("Phone") }
 
 /** Which devices may connect: only those the user has enabled. */
 object Devices {
@@ -79,6 +83,9 @@ object Devices {
     fun identified(context: Context, address: String, name: String, identity: String) {
         edit(context, address, name) { it.copy(identity = identity) }
     }
+
+    fun sound(context: Context, address: String): SoundOutput =
+        read(context).firstOrNull { it.address.equals(address, ignoreCase = true) }?.sound ?: SoundOutput.DEVICE
 
     /** [KnownDevice.androidAuto]. */
     fun androidAuto(context: Context, address: String): Boolean? =
@@ -135,6 +142,7 @@ object Devices {
                     d.optString("identity").ifEmpty { null },
                     if (d.has("width") && d.has("height")) d.getInt("width") to d.getInt("height") else null,
                     if (d.has(ANDROID_AUTO)) d.getBoolean(ANDROID_AUTO) else null,
+                    SoundOutput.entries.firstOrNull { it.name == d.optString("sound") } ?: SoundOutput.DEVICE,
                 )
             }.toList()
         } catch (e: Exception) {
@@ -164,7 +172,7 @@ object Devices {
         for (d in devices) {
             val json = JSONObject().put("name", d.name).put("label", d.label)
                 .put("icon", d.icon?.name).put("identity", d.identity)
-                .put(ANDROID_AUTO, d.androidAuto)
+                .put(ANDROID_AUTO, d.androidAuto).put("sound", d.sound.name)
             if (d.use != DeviceUse.UNSET) json.put("enabled", d.enabled)
             d.screen?.let { (w, h) -> json.put("width", w).put("height", h) }
             o.put(d.address, json)

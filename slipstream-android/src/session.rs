@@ -17,7 +17,7 @@ use libslipstream::carplay_ctrl::wait_for_carplay_ctrl_probe;
 use libslipstream::carplay_init::{
     Accessory, CarplayInit, DeviceIdentity, TouchEvent, WifiCredentials,
 };
-use libslipstream::media_audio::{MediaPlayer, MediaSource};
+use libslipstream::media_audio::{MediaPlayer, MediaSource, Output};
 use tokio::net::UnixStream;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
@@ -104,6 +104,7 @@ pub struct SessionCtl {
     audio: Mutex<CapturedAudio>,
     dropped_audio_chunks: AtomicU64,
     playing: watch::Sender<bool>,
+    output: watch::Sender<Output>,
     pub cancel: CancellationToken,
 }
 
@@ -187,6 +188,10 @@ impl SessionCtl {
 
     pub fn media_playing(&self, playing: bool) {
         self.playing.send_if_modified(|was| std::mem::replace(was, playing) != playing);
+    }
+
+    pub fn output_to(&self, output: Output) {
+        self.output.send_if_modified(|was| std::mem::replace(was, output) != output);
     }
 
     pub fn audio_capture_status(&self, result: Result<(), String>) {
@@ -464,6 +469,7 @@ pub async fn run(
             ctl: ctl.clone(),
         }),
         playing: ctl.playing.subscribe(),
+        output: ctl.output.subscribe(),
     };
 
     let (video_tx, video_rx) = mpsc::channel::<EncodedFrame>(4);

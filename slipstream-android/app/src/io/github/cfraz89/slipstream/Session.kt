@@ -2,6 +2,7 @@ package io.github.cfraz89.slipstream
 
 import android.graphics.Rect
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Handler
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -55,6 +56,8 @@ class Session(
     private var stream: ScreenStream? = null
     private var audioCapture: ShellAudioCapture? = null
     private val playback = MediaPlayback(context, handler) { Native.mediaPlaying(handle, it) }
+    private val settings = Profiles.global(context)
+    private val settingsChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> sendSoundOutput() }
     @Volatile private var touch: Touch? = null
     @Volatile private var identity: DeviceIdentity? = null
     /** Video started at some point. */
@@ -80,7 +83,12 @@ class Session(
         pump("slipstream-iap-rx", channel.input, FileOutputStream(ours.fileDescriptor), ours)
         pump("slipstream-iap-tx", FileInputStream(ours.fileDescriptor), socket.outputStream, ours)
         handle = Native.startSession(this, pair[1].detachFd(), name, address, codec)
+        settings.registerOnSharedPreferenceChangeListener(settingsChanged)
+        sendSoundOutput()
     }
+
+    private fun sendSoundOutput() =
+        Native.soundOnPhone(handle, Devices.sound(context, socket.remoteDevice.address) == SoundOutput.PHONE)
 
     private fun pump(name: String, input: InputStream, out: OutputStream, ours: ParcelFileDescriptor) {
         val thread = Thread({
@@ -347,6 +355,7 @@ class Session(
         streaming(false)
         status("Session ended")
         val cleanup = Runnable {
+            settings.unregisterOnSharedPreferenceChangeListener(settingsChanged)
             playback.stop()
             audioCapture?.stop()
             audioCapture = null

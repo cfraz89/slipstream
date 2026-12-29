@@ -80,6 +80,10 @@ object Native {
     @JvmStatic
     external fun mediaPlaying(handle: Long, playing: Boolean)
 
+    /** Where the user wants the phone's sound: the device until told. */
+    @JvmStatic
+    external fun soundOnPhone(handle: Long, onPhone: Boolean)
+
     @JvmStatic
     external fun audioCaptureReady(handle: Long, started: Boolean, reason: String?)
 

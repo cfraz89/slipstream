@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -193,6 +194,25 @@ fun DeviceSettings(context: Context, device: KnownDevice, onRenamed: (String) ->
             IconChooser(device.shownIcon) { icon ->
                 Devices.edit(context, device.address, device.name) { it.copy(icon = icon) }
                 onChange()
+            }
+        }
+        Section("Sound") {
+            ConnectedChoice(
+                SoundOutput.entries, device.sound,
+                { sound ->
+                    Devices.edit(context, device.address, device.name) { it.copy(sound = sound) }
+                    onChange()
+                },
+                Modifier.fillMaxWidth(),
+                fill = true,
+            ) { sound ->
+                val icon = when (sound) {
+                    SoundOutput.DEVICE -> device.shownIcon.res
+                    SoundOutput.PHONE -> UiR.drawable.ic_sl_phone
+                }
+                Icon(painterResource(icon), null, Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                Text(sound.title)
             }
         }
     }
