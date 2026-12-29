@@ -52,8 +52,8 @@ object Updates {
         val notes: String,
         val apk: String,
     ) {
-        /** In place of an install with this versionCode, which is the oldest build it can be swapped for. */
-        fun replaces(versionCode: Long): Boolean = build != null && build >= versionCode
+        /** In place of an install that can be swapped for builds from [oldest] on. */
+        fun replaces(oldest: Long): Boolean = build != null && build >= oldest
     }
 
     sealed interface Install {
@@ -93,7 +93,7 @@ object Updates {
 
     /** Whether Android would put [release] in place of this one, keeping its data. */
     fun replaceable(context: Context, release: Release): Boolean =
-        release.replaces(context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode)
+        release.replaces(context.resources.getInteger(R.integer.oldest_swappable).toLong())
 
     /** The installed version, build and commit, for showing. */
     fun label(context: Context): String {

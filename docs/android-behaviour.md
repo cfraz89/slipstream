@@ -264,7 +264,7 @@ The process restart check does not exercise a phone reboot.
   update. [UpdatesListTest]
 - [x] A version's page shows its changes, and Install unless it's the installed one. A failed check
   says so. [VersionsScreenTest]
-- [x] Any build from 1000 on can be installed over any other, keeping settings. Older ones offer a
+- [x] Any build from 200 on can be installed over any other, keeping settings. Older ones offer a
   download, as Android refuses them until Slipstream is uninstalled. [UpdatesListTest],
   [OlderBuildTest], [VersionsScreenTest]
 - [ ] **Phone** Open an older version from Updates, read its changes and install it, with and without
