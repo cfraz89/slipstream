@@ -19,6 +19,7 @@ enum class SetupIssue(val text: String, val blocks: Boolean = true, private val 
     SETTINGS_REFUSED("Can't keep Slipstream's service running", blocks = false, announced = false),
     INPUT_BLOCKED("Touch and buttons blocked", blocks = false, announced = false),
     BLOCK_REFUSED("Can't block wireless Android Auto", blocks = false, announced = false),
+    BLOCK_DISABLES("Android Auto can take the device", blocks = false),
     ANDROID_AUTO_MISSING("Android Auto not installed"),
     ANDROID_AUTO_SERVER("Android Auto server not running", announced = false),
     PERMISSIONS("Slipstream needs permissions", announced = false),
@@ -66,7 +67,8 @@ enum class SetupIssue(val text: String, val blocks: Boolean = true, private val 
             if (served && ServerStarter.settingsRefused(context)) issues += SETTINGS_REFUSED
             if (SlipstreamMode.isOn(context)) {
                 if (served && Shell.inputBlocked()) issues += INPUT_BLOCKED
-                if (served && BlockAndroidAutoSwitch.refused(context)) issues += BLOCK_REFUSED
+                // What a device takes can't be read with Bluetooth off.
+                if (served && bluetoothOn(context)) AndroidAutoBlocker.issue(context)?.let { issues += it }
             } else {
                 if (!AndroidAuto.installed(context)) {
                     issues += ANDROID_AUTO_MISSING

@@ -1,7 +1,6 @@
 package io.github.cfraz89.slipstream
 
 import android.app.Application
-import android.bluetooth.BluetoothManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -15,21 +14,21 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], application = Application::class)
 class HomeStateTest {
     private val context get() = RuntimeEnvironment.getApplication()
-    private val device by lazy {
-        context.getSystemService(BluetoothManager::class.java)!!.adapter.getRemoteDevice("00:11:22:33:44:55")
-    }
+    private val left = Turn.AndroidAuto("00:11:22:33:44:55", linked = true, projecting = false)
 
     private fun state(
         status: String = SlipstreamService.WAITING,
         retryable: Boolean = false,
         paused: Boolean = false,
+        projecting: Boolean = false,
         setup: Loadable<List<String>> = Loadable.Loaded(emptyList()),
         enabled: Boolean = true,
         pairing: String? = null,
         listening: Loadable<Unit> = Loadable.Loaded(Unit),
         disconnected: String? = null,
     ) = Home.state(
-        context, status, retryable, device.takeIf { paused }, setup, listening, listOf("Dash"), enabled, pairing, disconnected,
+        context, status, retryable, left.copy(projecting = projecting).takeIf { paused }, setup, listening, listOf("Dash"),
+        enabled, pairing, disconnected,
     )
 
     private val stopped = Loadable.Failed(UserError("Slipstream stopped", "Android stopped it"))
@@ -65,9 +64,10 @@ class HomeStateTest {
 
     @Test
     fun aRetryableStatusFailsWithRetry() {
-        val home = state("Couldn't connect", retryable = true)
-        assertEquals(HomeState(HomeMode.FAILED, "Couldn't connect", null), home)
-        assertEquals(HomeAction.RETRY, home.action)
+        assertEquals(
+            HomeState(HomeMode.FAILED, "Couldn't connect", null, HomeAction.RETRY),
+            state("Couldn't connect", retryable = true),
+        )
     }
 
     @Test
@@ -105,16 +105,23 @@ class HomeStateTest {
     }
 
     @Test
-    fun refusedBlockOnlyWarns() {
-        assertEquals(state(), state(setup = Loadable.Loaded(SetupIssue.blocking(listOf(SetupIssue.BLOCK_REFUSED)))))
+    fun anUnblockedAndroidAutoOnlyWarns() {
+        val issues = listOf(SetupIssue.BLOCK_REFUSED, SetupIssue.BLOCK_DISABLES)
+        assertEquals(state(), state(setup = Loadable.Loaded(SetupIssue.blocking(issues))))
     }
 
     @Test
-    fun pausedOffersResume() {
-        val home = state(paused = true)
-        assertEquals(HomeMode.PAUSED, home.mode)
-        assertEquals(HomeAction.RESUME, home.action)
+    fun aDeviceLeftToAndroidAutoOffersSlipstream() {
+        Devices.setEnabled(context, left.address, "Dash", false)
+        assertEquals(
+            HomeState(HomeMode.PAUSED, "Leaving ${left.address} to Android Auto", null, HomeAction.USE_SLIPSTREAM),
+            state(paused = true),
+        )
+        assertEquals("${left.address} using Android Auto", state(paused = true, projecting = true).headline)
     }
+
+    @Test
+    fun aDeviceWithoutCarPlayDoesnt() = assertNull(state(paused = true).action)
 
     @Test
     fun notListeningYetIsStarting() {
@@ -123,9 +130,10 @@ class HomeStateTest {
 
     @Test
     fun failingToListenIsAnErrorWithRetry() {
-        val home = state(listening = stopped)
-        assertEquals(HomeState(HomeMode.FAILED, "Slipstream stopped", "Android stopped it"), home)
-        assertEquals(HomeAction.RETRY, home.action)
+        assertEquals(
+            HomeState(HomeMode.FAILED, "Slipstream stopped", "Android stopped it", HomeAction.RETRY),
+            state(listening = stopped),
+        )
     }
 
     /** Bluetooth off or missing permissions, say. */
@@ -138,12 +146,12 @@ class HomeStateTest {
     @Test
     fun precedence() {
         assertEquals(HomeMode.OFF, state(enabled = false, listening = stopped).mode)
-        assertEquals("Slipstream stopped", state("x", true, true, issues("A"), pairing = "p", listening = stopped).headline)
-        assertEquals(HomeMode.LOADING, state("x", true, true, Loadable.Loading, enabled = false, pairing = "p").mode)
-        assertEquals(HomeMode.OFF, state("x", true, true, issues("A"), enabled = false, pairing = "p").mode)
-        assertEquals(HomeMode.PAUSED, state("x", true, true, issues("A"), pairing = "p").mode)
-        assertEquals(HomeMode.FAILED, state("x", true, false, issues("A"), pairing = "p").mode)
-        assertEquals(HomeState(HomeMode.CONNECTING, "x", null), state("x", false, false, issues("A"), pairing = "p"))
+        assertEquals("Slipstream stopped", state("x", true, true, setup = issues("A"), pairing = "p", listening = stopped).headline)
+        assertEquals(HomeMode.LOADING, state("x", true, true, setup = Loadable.Loading, enabled = false, pairing = "p").mode)
+        assertEquals(HomeMode.OFF, state("x", true, true, setup = issues("A"), enabled = false, pairing = "p").mode)
+        assertEquals(HomeMode.PAUSED, state("x", true, true, setup = issues("A"), pairing = "p").mode)
+        assertEquals(HomeMode.FAILED, state("x", true, false, setup = issues("A"), pairing = "p").mode)
+        assertEquals(HomeState(HomeMode.CONNECTING, "x", null), state("x", false, false, setup = issues("A"), pairing = "p"))
         assertEquals(HomeState(HomeMode.CONNECTING, "Pairing with p", null), state(setup = issues("A"), pairing = "p"))
     }
 }

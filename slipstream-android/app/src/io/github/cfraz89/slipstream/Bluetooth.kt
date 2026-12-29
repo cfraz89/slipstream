@@ -40,6 +40,7 @@ class Bluetooth(
     /** The device opened an iAP channel. */
     private val onOpened: (BluetoothSocket) -> Unit,
     private val onSpoken: (IapChannel) -> Unit,
+    private val inSession: () -> Boolean,
     /** Links, bonds, services, the adapter or Android Auto changed. */
     private val onChanged: () -> Unit,
 ) {
@@ -78,20 +79,8 @@ class Bluetooth(
             remotesShown = if (shown) remotesShown + 1 else maxOf(0, remotesShown - 1)
         }
 
-        /** A linked disabled Android Auto device, left to Android Auto with our CarPlay records withdrawn. */
-        var pausedFor by shared { mutableStateOf<BluetoothDevice?>(null) }
+        var turn by shared { mutableStateOf<Turn>(Turn.Slipstream) }
             private set
-        /** Paused while Android Auto projects to it. */
-        var pausedOnAndroidAuto by shared { mutableStateOf(false) }
-            private set
-        /** Unpaused by the user, until it unlinks. */
-        @Volatile private var unpaused: String? = null
-
-        fun unpause() {
-            unpaused = pausedFor?.address
-            pausedFor = null
-            pausedOnAndroidAuto = false
-        }
 
         val ANDROID_AUTO: UUID = UUID.fromString("4de17a00-52cb-11e6-bdf4-0800200c9a66")
         /** How long a device found by a scan keeps the records up. */
@@ -99,12 +88,48 @@ class Bluetooth(
         /** How long the pause outlasts the link or Android Auto; relinking to our records, a device dials CarPlay. */
         private const val HOLD_MS = 60_000L
 
-        private val CAR_CONNECTION = Uri.parse("content://androidx.car.app.connection")
+        private const val CAR_CONNECTION = "content://androidx.car.app.connection"
         private const val CAR_CONNECTION_PROJECTION = 2
         /** The Car App Library's, for [CAR_CONNECTION]. */
         private const val CAR_CONNECTION_UPDATED = "androidx.car.app.connection.action.CAR_CONNECTION_UPDATED"
         /** Without a change in themselves. */
         private val PASSING = setOf(BluetoothDevice.ACTION_FOUND, BluetoothDevice.ACTION_PAIRING_REQUEST)
+
+        /** Android Auto projecting natively, over USB too, through the Car App Library's provider. */
+        fun projecting(context: Context): Boolean {
+            if (AndroidAuto.active) return false
+            return try {
+                context.contentResolver.query(Uri.parse(CAR_CONNECTION), arrayOf("CarConnectionState"), null, null, null)?.use {
+                    it.moveToFirst() && it.getInt(0) == CAR_CONNECTION_PROJECTION
+                } == true
+            } catch (e: Exception) {
+                false
+            }
+        }
+
+        /**
+         * Pinned to the phone: the app's own contexts follow it onto the session's [VirtualDevices] one,
+         * whose id Bluetooth refuses once that's closed.
+         */
+        private fun adapterOf(context: Context): BluetoothAdapter =
+            (if (Build.VERSION.SDK_INT >= 34) context.createDeviceContext(Context.DEVICE_ID_DEFAULT) else context)
+                .getSystemService(BluetoothManager::class.java).adapter
+
+        /** What the device at [address] last listed; none without the permission. */
+        private fun services(adapter: BluetoothAdapter, address: String): List<UUID> = try {
+            adapter.getRemoteDevice(address).uuids.orEmpty().map { it.uuid }
+        } catch (e: SecurityException) {
+            emptyList()
+        }
+
+        fun takesAndroidAuto(context: Context, address: String) =
+            TakesAndroidAuto.of(Devices.androidAuto(context, address), services(adapterOf(context), address))
+
+        fun name(context: Context, address: String): String = try {
+            adapterOf(context).getRemoteDevice(address).name ?: address
+        } catch (e: SecurityException) {
+            address
+        }
 
         fun hostsIap(uuids: Array<out Parcelable>?): Boolean =
             uuids?.any { it is ParcelUuid && it.uuid == IAP_ACCESSORY } == true
@@ -117,13 +142,7 @@ class Bluetooth(
         }
     }
 
-    /**
-     * Pinned to the phone: the app's own contexts follow it onto the session's [VirtualDevices] one,
-     * whose id Bluetooth refuses once that's closed.
-     */
-    private val adapter: BluetoothAdapter =
-        (if (Build.VERSION.SDK_INT >= 34) context.createDeviceContext(Context.DEVICE_ID_DEFAULT) else context)
-            .getSystemService(BluetoothManager::class.java).adapter
+    private val adapter: BluetoothAdapter = adapterOf(context)
     @Volatile private var lastLinked: BluetoothDevice? = null
     private var onDeviceLinked: (BluetoothDevice) -> Unit = {}
 
@@ -153,7 +172,7 @@ class Bluetooth(
     private val channels = ConcurrentHashMap<BluetoothSocket, Opener>()
     /** Closed to stop their threads. */
     private val servers = ConcurrentHashMap.newKeySet<BluetoothServerSocket>()
-    /** Car devices with a link up, paired or not. */
+    /** Devices with a link up, paired or not. */
     private val links = ConcurrentHashMap.newKeySet<String>()
     /** When a scan last found a CarPlay device that isn't disabled. */
     @Volatile private var sightedAt = 0L
@@ -167,7 +186,7 @@ class Bluetooth(
         }
     /** The hold survives restarts. */
     private val holds = HoldStore(context.getSharedPreferences("pause", Context.MODE_PRIVATE))
-    /** The paused device that last unlinked. */
+    /** The device left to Android Auto that last unlinked. */
     @Volatile private var held: Hold? = holds.read()
 
     private fun hold(hold: Hold?) {
@@ -186,22 +205,25 @@ class Bluetooth(
         Listening.set(context, Listening.of(listening.values))
     }
 
+    private fun inRange(address: String): InRange {
+        val services = services(adapter, address)
+        return InRange(
+            address,
+            Standing.of(Devices.use(context, address), services),
+            TakesAndroidAuto.of(Devices.androidAuto(context, address), services),
+        )
+    }
+
     private fun sightingLeft() = sightedAt + SIGHTING_MS - SystemClock.elapsedRealtime()
 
     /** How long until [refreshRecord] is due with nothing else changing. */
     fun refreshIn(): Long? =
         sightingLeft().takeIf { it > 0 } ?: held?.takeUnless { projecting }?.let { it.until - System.currentTimeMillis() }
 
-    /** Only while no other device, linked or found, isn't disabled. [projected] until now. */
-    private fun pauseFor(projected: Boolean): BluetoothDevice? {
-        if (projected) held?.let { hold(it.next(System.currentTimeMillis(), true, HOLD_MS)) }
-        if (sightingLeft() > 0) return null
-        held?.let { val next = it.next(System.currentTimeMillis(), projecting, HOLD_MS); if (next != it) hold(next) }
-        if (BlockAndroidAutoSwitch.blocking(context)) return null
-        val candidates = pausable(links.toList(), held?.address) { Devices.disabled(context, it) }
-        return candidates.map(adapter::getRemoteDevice).firstOrNull {
-            it.address != unpaused && (Devices.androidAuto(context, it.address) || advertisesAndroidAuto(it.uuids))
-        }
+    /** [projected] at the last look or now, so a hold runs from when Android Auto stops. */
+    private fun nextTurn(projected: Boolean): Turn {
+        held?.let { val next = it.next(System.currentTimeMillis(), projected, HOLD_MS); if (next != it) hold(next) }
+        return Turn.of(links.map(::inRange), held?.let { inRange(it.address) }, inSession() || sightingLeft() > 0, projecting)
     }
 
     private fun advertisesAndroidAuto(uuids: Array<out Parcelable>?) =
@@ -213,34 +235,25 @@ class Bluetooth(
 
     @Volatile private var projecting = false
 
-    /** Android Auto projecting to a device natively, through the Car App Library's provider. */
-    private fun nativeAndroidAuto(): Boolean {
-        if (AndroidAuto.active) return false
-        return try {
-            context.contentResolver.query(CAR_CONNECTION, arrayOf("CarConnectionState"), null, null, null)?.use {
-                it.moveToFirst() && it.getInt(0) == CAR_CONNECTION_PROJECTION
-            } == true
-        } catch (e: Exception) {
-            false
-        }
-    }
-
-    /** Withdraws or restores the records to match [pauseFor]. */
+    /** Settles whose [turn] it is, and withdraws or restores the records to match. */
     @Synchronized
     fun refreshRecord() {
-        val now = nativeAndroidAuto()
-        if (now != projecting) Log.i(TAG, "Android Auto ${if (now) "projecting" else "stopped"}; linked $links")
-        val projected = projecting && !now
+        val now = projecting(context)
+        if (now != projecting) Log.i(TAG, "Android Auto ${if (now) "projecting" else "stopped"}; linked $links, held ${held?.address}")
+        val projected = projecting || now
         projecting = now
-        if (projecting) links.forEach { Devices.sawAndroidAuto(context, it, "projected") }
-        val device = pauseFor(projected)
-        if (device?.address != pausedFor?.address) pausedFor = device
-        val onAndroidAuto = device != null && projecting
-        if (onAndroidAuto != pausedOnAndroidAuto) pausedOnAndroidAuto = onAndroidAuto
-        val wanted = device == null
+        // It drops its link as it starts projecting over WiFi.
+        if (projecting) (links + listOfNotNull(held?.address)).forEach { Devices.sawAndroidAuto(context, it, "projected") }
+        val next = nextTurn(projected)
+        if (next != turn) {
+            Log.i(TAG, "Turn: $next")
+            turn = next
+            AndroidAutoBlocker.refresh(context)
+        }
+        val wanted = next.paused == null
         if (wanted == recordUp) return
         recordUp = wanted
-        Log.i(TAG, if (wanted) "Restoring our CarPlay records" else "Pausing for ${device!!.address}, a disabled Android Auto device")
+        Log.i(TAG, if (wanted) "Restoring our CarPlay records" else "Withdrawing our CarPlay records")
         if (!wanted) {
             for (server in servers) {
                 try {
@@ -284,8 +297,9 @@ class Bluetooth(
             override fun onServiceConnected(which: Int, proxy: BluetoothProfile) {
                 try {
                     for (device in proxy.connectedDevices) {
-                        if (!isTarget(device)) continue
-                        links.add(device.address)
+                        val target = isTarget(device)
+                        if (target || advertisesAndroidAuto(device.uuids)) links.add(device.address)
+                        if (!target) continue
                         noteAndroidAuto(device)
                         if (Devices.disabled(context, device.address)) {
                             onDeviceLinked(device)
@@ -330,8 +344,7 @@ class Bluetooth(
             running = false
             closeChannels()
         }
-        pausedFor = null
-        pausedOnAndroidAuto = false
+        turn = Turn.Slipstream
         try {
             context.unregisterReceiver(receiver)
         } catch (ignored: IllegalArgumentException) {
@@ -672,9 +685,8 @@ class Bluetooth(
                 BluetoothDevice.ACTION_ACL_CONNECTED, BluetoothDevice.ACTION_ACL_DISCONNECTED -> device?.let {
                     if (intent.action == BluetoothDevice.ACTION_ACL_DISCONNECTED) {
                         links.remove(it.address)
-                        if (it.address == unpaused) unpaused = null
-                        if (it.address == pausedFor?.address) hold(Hold(it.address, System.currentTimeMillis() + HOLD_MS))
-                    } else if (isTarget(it) || ServiceProbe.isCar(it.bluetoothClass?.deviceClass)) {
+                        if (it.address == (turn as? Turn.AndroidAuto)?.address) hold(Hold(it.address, System.currentTimeMillis() + HOLD_MS))
+                    } else if (isTarget(it) || ServiceProbe.isCar(it.bluetoothClass?.deviceClass) || advertisesAndroidAuto(it.uuids)) {
                         links.add(it.address)
                         noteAndroidAuto(it)
                     }
@@ -751,6 +763,8 @@ class Bluetooth(
                             (uuids?.contentToString() ?: "none"),
                     )
                     if (advertisesAndroidAuto(uuids)) Devices.sawAndroidAuto(context, device.address, "advertised")
+                    // They decide whether it needs Android Auto blocked.
+                    if (Devices.enabled(context, device.address)) SetupNews.changed()
                     if (device.address == probing?.address) {
                         handler.removeCallbacks(probeTimeout)
                         probing = null
