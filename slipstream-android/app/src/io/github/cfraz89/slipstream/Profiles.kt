@@ -317,7 +317,7 @@ object Profiles {
         return (bonded + assigned.map { it.address.uppercase() to it.name })
             .distinctBy { it.first }
             .filter { (address, _) -> (profileOf(context, address) ?: default(context)).id !in disabled }
-            .map { (address, name) -> KnownDevice(address, name, true) }
+            .map { (address, name) -> KnownDevice(address, name, DeviceUse.ENABLED) }
     }
 
     private fun write(context: Context, profiles: List<Profile>) {
