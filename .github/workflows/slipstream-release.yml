@@ -52,8 +52,8 @@ jobs:
           dev=false
           # Set when the build's version isn't versionName.
           override=""
-          # Builds from 1000 share a versionCode, so Android swaps any for any (gradle/slipstream/build.gradle.kts).
-          build=$((1000 + GITHUB_RUN_NUMBER))
+          # Builds from 200 share a versionCode, so Android swaps any for any (gradle/slipstream/build.gradle.kts).
+          build=$((200 + GITHUB_RUN_NUMBER))
           if [[ "$GITHUB_REF" == refs/tags/slipstream-test-* ]]; then
             name=${GITHUB_REF_NAME#slipstream-test-}
             [[ "$name" =~ ^[a-z0-9-]+\.[0-9]+$ ]] || { echo "$GITHUB_REF_NAME isn't slipstream-test-<name>.<n>" >&2; exit 1; }

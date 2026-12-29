@@ -88,7 +88,7 @@ class VersionsScreenTest {
         Updates.page = {
             listOf(
                 release("slipstream-dev-1", installed, "This one"),
-                release("slipstream-dev-1000", "Slipstream 0.0.2-dev (build 1000)", "Quicker joins"),
+                release("slipstream-dev-200", "Slipstream 0.0.2-dev (build 200)","Quicker joins"),
                 release("slipstream-v0.0.1", "Slipstream 0.0.1", "First release"),
             )
         }
@@ -98,7 +98,7 @@ class VersionsScreenTest {
     @Test
     fun anOlderBuildShowsItsChangesAndInstalls() {
         openUpdatesWithVersions()
-        open("v0.0.2-dev · build 1000")
+        open("v0.0.2-dev · build 200")
         shown("Quicker joins")
         screen.onNodeWithText("Download").assertDoesNotExist()
         apks.soTimeout = 20_000
