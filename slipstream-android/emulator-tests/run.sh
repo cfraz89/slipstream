@@ -3,7 +3,7 @@
 # `run.sh APK OLDER_APK TEST_APK SCENARIOS_APK [suite...]`: suites `scenarios` (app/scenarios), `app`
 # (app/android-test), a scenario Class[#method], or app:Class[#method]; scenarios and app by default.
 # OLDER_APK has a lower build number and the same key.
-# After a failure, the device's log, windows and screen go in $REPORT, if set.
+# After a failure, the device's log, ANRs, windows and screen go in $REPORT, if set.
 set -uo pipefail
 
 apk=$1 older_apk=$2 test_apk=$3 scenarios_apk=$4
@@ -121,6 +121,7 @@ if [ ${#failed[@]} -gt 0 ]; then
     if [ -n "${REPORT:-}" ]; then
         mkdir -p "$REPORT"
         "$adb" logcat -d -v threadtime >"$REPORT/logcat.txt"
+        "$adb" shell dumpsys dropbox --print data_app_anr >"$REPORT/anr.txt"
         "$adb" shell dumpsys activity activities >"$REPORT/activities.txt"
         "$adb" shell dumpsys window >"$REPORT/windows.txt"
         "$adb" exec-out screencap -p >"$REPORT/screen.png"
