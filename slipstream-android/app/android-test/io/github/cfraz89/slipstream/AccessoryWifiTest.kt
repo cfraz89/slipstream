@@ -154,10 +154,14 @@ class AccessoryWifiTest {
     }
 
     private fun approve() {
-        instrumentation.uiAutomation.rootInActiveWindow
-            ?.findAccessibilityNodeInfosByViewId("android:id/button1")
-            ?.firstOrNull { it.isEnabled }
-            ?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        val dialog = instrumentation.uiAutomation.rootInActiveWindow ?: return
+        val buttons = try {
+            dialog.findAccessibilityNodeInfosByViewId("android:id/button1")
+        } catch (_: NullPointerException) {
+            // Android's debuggable builds throw where the window closes during the search.
+            return
+        }
+        buttons.firstOrNull { it.isEnabled }?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
 
     private companion object {

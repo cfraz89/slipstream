@@ -120,7 +120,7 @@ if [ ${#failed[@]} -gt 0 ]; then
     "$adb" logcat -d -b crash -v time | grep -A12 "FATAL EXCEPTION" | tail -60 >&2
     if [ -n "${REPORT:-}" ]; then
         mkdir -p "$REPORT"
-        "$adb" logcat -d -v threadtime >"$REPORT/logcat.txt"
+        "$adb" logcat -d -b default,events -v threadtime >"$REPORT/logcat.txt"
         "$adb" shell dumpsys dropbox --print data_app_anr >"$REPORT/anr.txt"
         "$adb" shell dumpsys activity activities >"$REPORT/activities.txt"
         "$adb" shell dumpsys window >"$REPORT/windows.txt"
