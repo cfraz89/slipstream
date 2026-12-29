@@ -1,11 +1,13 @@
 package io.github.cfraz89.slipstream.scenarios
 
+import android.Manifest
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import io.github.cfraz89.slipstream.scenarios.Device.PERMISSIONS
 import io.github.cfraz89.slipstream.scenarios.Device.PKG
 import io.github.cfraz89.slipstream.scenarios.Device.SERVER_ISSUES
+import io.github.cfraz89.slipstream.scenarios.Device.SETTINGS_REFUSED
 import io.github.cfraz89.slipstream.scenarios.Device.WIRELESS_DEBUGGING
 import io.github.cfraz89.slipstream.scenarios.Device.apkPath
 import io.github.cfraz89.slipstream.scenarios.Device.assertServerIssue
@@ -41,7 +43,8 @@ class ServerTest : Scenario() {
         connectedServer()
         assertFalse("refused", "Refused" in logs())
         openApp()
-        SetupTest.REQUIRED.forEach { waitFor("$it granted") { granted(it) } }
+        (SetupTest.REQUIRED + Manifest.permission.WRITE_SECURE_SETTINGS).forEach { waitFor("$it granted") { granted(it) } }
+        awaitGone(SETTINGS_REFUSED)
         (SERVER_ISSUES + PERMISSIONS).forEach { awaitGone(it) }
         assertFalse("a permission dialog", ui.hasObject(By.pkg(SetupTest.CONTROLLER)))
     }

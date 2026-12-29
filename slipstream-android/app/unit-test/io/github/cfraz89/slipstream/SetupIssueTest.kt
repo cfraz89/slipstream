@@ -18,6 +18,9 @@ class SetupIssueTest {
     fun aMissingServerIsTriedAgain() = assertTrue(recheck(SetupIssue.BLUETOOTH_OFF, SetupIssue.SERVER_STOPPED))
 
     @Test
+    fun aRefusedGrantIsTriedAgain() = assertTrue(recheck(SetupIssue.SETTINGS_REFUSED))
+
+    @Test
     fun anUnfinishedCheckIsRepeated() {
         assertTrue(SetupIssue.recheck(Loadable.Loading))
         assertTrue(SetupIssue.recheck(Loadable.Failed(IllegalStateException())))
