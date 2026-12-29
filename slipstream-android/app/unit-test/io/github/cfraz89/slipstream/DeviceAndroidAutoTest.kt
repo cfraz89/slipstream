@@ -40,9 +40,22 @@ class DeviceAndroidAutoTest {
     }
 
     @Test
-    fun settingItOnAnUnlistedDeviceLeavesItDisabled() {
+    fun settingItOnAnUnlistedDeviceLeavesItUnset() {
         Devices.setAndroidAuto(context, dash, "Dash", true)
         assertEquals(true, supported())
-        assertEquals(false, Devices.enabled(context, dash))
+        assertEquals(DeviceUse.UNSET, Devices.use(context, dash))
+    }
+
+    @Test
+    fun aSeenDeviceIsUnsetUntilTheUserChooses() {
+        assertNull(Devices.use(context, dash))
+        Devices.seen(context, dash, "Dash")
+        assertEquals(DeviceUse.UNSET, Devices.use(context, dash))
+        assertEquals(true, Devices.disabled(context, dash))
+        Devices.setEnabled(context, dash, "Dash", false)
+        Devices.seen(context, dash, "Dash 2")
+        assertEquals(DeviceUse.DISABLED, Devices.use(context, dash))
+        Devices.setEnabled(context, dash, "Dash", true)
+        assertEquals(DeviceUse.ENABLED, Devices.use(context, dash))
     }
 }

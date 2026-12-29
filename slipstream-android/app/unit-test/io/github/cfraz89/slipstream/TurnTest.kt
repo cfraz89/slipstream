@@ -10,12 +10,12 @@ import org.junit.Test
 class TurnTest {
     private val handsFree = UUID.fromString("0000111e-0000-1000-8000-00805f9b34fb")
 
-    private fun device(name: String, enabled: Boolean?, vararg services: UUID, takes: Boolean? = null) =
-        InRange(name, Standing.of(enabled, services.toList()), TakesAndroidAuto.of(takes, services.toList()))
+    private fun device(name: String, use: DeviceUse?, vararg services: UUID, takes: Boolean? = null) =
+        InRange(name, Standing.of(use, services.toList()), TakesAndroidAuto.of(takes, services.toList()))
 
-    private val enabled = device("enabled", true, Bluetooth.IAP_ACCESSORY, Bluetooth.ANDROID_AUTO)
-    private val disabled = device("disabled", false, Bluetooth.IAP_ACCESSORY, Bluetooth.ANDROID_AUTO)
-    private val silent = device("silent", false)
+    private val enabled = device("enabled", DeviceUse.ENABLED, Bluetooth.IAP_ACCESSORY, Bluetooth.ANDROID_AUTO)
+    private val disabled = device("disabled", DeviceUse.DISABLED, Bluetooth.IAP_ACCESSORY, Bluetooth.ANDROID_AUTO)
+    private val silent = device("silent", DeviceUse.DISABLED)
     private val androidAutoOnly = device("aa", null, handsFree, Bluetooth.ANDROID_AUTO)
     private val intercom = device("intercom", null, handsFree)
 
@@ -23,7 +23,7 @@ class TurnTest {
         Turn.of(linked.toList(), held, busy, projecting)
 
     private fun left(device: InRange, linked: Boolean = true, projecting: Boolean = false) =
-        Turn.AndroidAuto(device.address, device.takes, linked, projecting)
+        Turn.AndroidAuto(device.address, linked, projecting)
 
     @Test
     fun aDeviceTakesAndroidAutoIfKnownToOrListed() {
@@ -57,21 +57,32 @@ class TurnTest {
 
     /** Blocked, it could never be seen to take Android Auto. */
     @Test
-    fun soIsOneNotKnownToTakeItButUnsurely() {
+    fun soIsOneNotKnownToTakeIt() {
         assertEquals(left(silent), turn(silent))
         assertEquals(left(disabled), turn(silent, disabled))
     }
 
+    /** CarPlay stays up for it while it's offered. */
     @Test
-    fun onlyASureOnePauses() {
+    fun anUnsetDeviceIsLeftOnlyIfKnownToTakeIt() {
+        assertEquals(Turn.Slipstream, turn(device("new", DeviceUse.UNSET)))
+        assertEquals(Turn.Slipstream, turn(device("new", DeviceUse.UNSET, Bluetooth.IAP_ACCESSORY)))
+        val takes = device("new", DeviceUse.UNSET, takes = true)
+        assertEquals(left(takes), turn(takes))
+    }
+
+    @Test
+    fun anyDeviceLeftToItPauses() {
         assertNull(Turn.Slipstream.paused)
-        assertNull(turn(silent).paused)
+        assertEquals(left(silent), turn(silent).paused)
         assertEquals(left(disabled), turn(disabled).paused)
     }
 
     @Test
-    fun aDisabledDeviceWithoutAndroidAutoIsnt() =
-        assertEquals(Turn.Slipstream, turn(device("dash", false, Bluetooth.IAP_ACCESSORY)))
+    fun aDisabledDeviceWithoutAndroidAutoIsnt() {
+        assertEquals(Turn.Slipstream, turn(device("dash", DeviceUse.DISABLED, Bluetooth.IAP_ACCESSORY)))
+        assertEquals(Turn.Slipstream, turn(device("dash", DeviceUse.DISABLED, takes = false)))
+    }
 
     @Test
     fun aDeviceWithOnlyAndroidAutoIsLeftToIt() = assertEquals(left(androidAutoOnly), turn(androidAutoOnly))

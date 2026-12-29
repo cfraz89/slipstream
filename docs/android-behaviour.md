@@ -183,15 +183,19 @@ The process restart check does not exercise a phone reboot.
 - [x] Supports Android Auto, on each device's page, shows what was detected, or that nothing has been
   yet. Setting it replaces that, and detection never changes it back. Off, an enabled device doesn't
   need the block, and a disabled one isn't left to Android Auto. [DeviceAndroidAutoTest], [TurnTest]
-- [x] It's another device's turn once one links that isn't enabled and takes Android Auto, or is
-  listed and may. An enabled device or one being paired comes first, a session isn't interrupted, and
+- [x] A device is unset until the user enables or disables it: its switch shows off, CarPlay stays
+  up for it and enabling it is offered. [DeviceAndroidAutoTest], [TurnTest]
+- [x] It's another device's turn once one links that isn't enabled and takes Android Auto, or that the
+  user disabled and may. An enabled device or one being paired comes first, a session isn't interrupted, and
   an intercom changes nothing. [TurnTest]
 - [ ] **Left to Android Auto** With a device enabled, link a disabled one that takes Android Auto. The
   block lifts, Android Auto restarts and projects to it within about 20 s, and home says so. With Android
   Auto running over USB, it isn't restarted. The block returns a minute after the device has gone.
 - [ ] **Use Slipstream** On a device left to Android Auto, it enables the device, ends Android Auto's
   session and connects. A device without CarPlay doesn't offer it.
-- [x] Slipstream withdraws its CarPlay records only for a device sure to take Android Auto. It stays
+- [ ] **Device that doesn't come back** Reset to connect it, a device that hasn't linked again in 15 s
+  is dialled once. Home is back to Ready to connect 15 s after that.
+- [x] Slipstream withdraws its CarPlay records while a device is left to Android Auto. It stays
   left to it until its hold expires. Projection renews the hold and the stored hold survives an app
   restart. [TurnTest], [HoldTest], [HoldStoreTest]
 - [x] Where Android denies the shell MANAGE_APP_OPS_MODES, Android Auto is disabled as an app instead,

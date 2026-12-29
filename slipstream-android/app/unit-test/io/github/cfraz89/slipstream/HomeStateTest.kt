@@ -14,7 +14,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], application = Application::class)
 class HomeStateTest {
     private val context get() = RuntimeEnvironment.getApplication()
-    private val left = Turn.AndroidAuto("00:11:22:33:44:55", TakesAndroidAuto.YES, linked = true, projecting = false)
+    private val left = Turn.AndroidAuto("00:11:22:33:44:55", linked = true, projecting = false)
 
     private fun state(
         status: String = SlipstreamService.WAITING,

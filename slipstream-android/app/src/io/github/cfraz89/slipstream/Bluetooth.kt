@@ -206,11 +206,10 @@ class Bluetooth(
     }
 
     private fun inRange(address: String): InRange {
-        val listed = Devices.known(context, address)
         val services = services(adapter, address)
         return InRange(
             address,
-            Standing.of(if (listed) Devices.enabled(context, address) else null, services),
+            Standing.of(Devices.use(context, address), services),
             TakesAndroidAuto.of(Devices.androidAuto(context, address), services),
         )
     }

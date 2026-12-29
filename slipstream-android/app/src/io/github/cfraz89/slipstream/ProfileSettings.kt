@@ -53,7 +53,7 @@ fun listedDevices(context: Context): List<KnownDevice> {
     val known = Devices.all(context)
     return known + pairedDevices(context)
         .filter { (_, address) -> known.none { it.address.equals(address, ignoreCase = true) } }
-        .map { (name, address) -> KnownDevice(address, name, false) }
+        .map { (name, address) -> KnownDevice(address, name) }
 }
 
 @Composable
