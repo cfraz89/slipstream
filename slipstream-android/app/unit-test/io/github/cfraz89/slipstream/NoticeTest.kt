@@ -26,7 +26,7 @@ class NoticeTest {
 
     @Test
     fun aFailureOffersRetryAndStop() {
-        val home = HomeState(HomeMode.FAILED, "Couldn't connect", null)
+        val home = HomeState(HomeMode.FAILED, "Couldn't connect", null, HomeAction.RETRY)
         assertEquals(listOf(NoticeAction.RETRY, NoticeAction.STOP), notice(home, Status("Couldn't connect", true)).actions)
     }
 
@@ -38,8 +38,9 @@ class NoticeTest {
     }
 
     @Test
-    fun pausedOffersResume() {
-        assertEquals(listOf(NoticeAction.RESUME), notice(HomeState(HomeMode.PAUSED, "Paused", "x")).actions)
+    fun aDeviceLeftToAndroidAutoOffersSlipstreamAndStop() {
+        val home = HomeState(HomeMode.PAUSED, "Leaving Dash to Android Auto", null, HomeAction.USE_SLIPSTREAM)
+        assertEquals(listOf(NoticeAction.USE_SLIPSTREAM, NoticeAction.STOP), notice(home).actions)
     }
 
     @Test

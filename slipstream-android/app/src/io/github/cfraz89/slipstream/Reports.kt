@@ -37,6 +37,9 @@ object Reports {
         }
         SentryAndroid.init(app) { options ->
             options.dsn = app.getString(R.string.sentry_dsn)
+            // By default the versionCode, which builds share.
+            options.release = "${app.packageName}@${Updates.installed(app)}+${Updates.build(app)}"
+            options.dist = "${Updates.build(app)}"
             options.isSendDefaultPii = false
             options.maxBreadcrumbs = 200
             options.maxAttachmentSize = MAX_ATTACHMENT
