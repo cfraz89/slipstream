@@ -55,7 +55,7 @@ class SoundOutputTest {
         Devices.edit(context, ADDRESS, "Test device") { it.copy(takesSound = false) }
         onItsPage {
             screen.onNodeWithText("Device doesn't support sound").assertExists()
-            screen.onNodeWithText("Phone").performScrollTo().assertIsOn()
+            screen.onNodeWithText("Phone").performScrollTo().performClick().assertIsOn()
             screen.onNodeWithText("Device").assertIsOff().assertIsNotEnabled()
         }
         // Kept for a device that takes it later.
