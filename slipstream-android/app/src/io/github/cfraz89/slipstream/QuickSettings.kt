@@ -53,7 +53,7 @@ object QuickSettings {
     fun connect(context: Context) {
         HomeDash.changeTheme = { PhoneTheme.choose(context, Profiles.currentId(context), it) }
         HomeDash.changeSound = { output ->
-            device(context)?.let { device -> Devices.edit(context, device.address, device.name) { it.copy(sound = output) } }
+            device(context)?.let { device -> Devices.edit(context, device.address, device.name) { it.picking(output) } }
         }
         HomeDash.changeScale = { change -> changeScale(context, change) }
         HomeDash.disconnect = {
