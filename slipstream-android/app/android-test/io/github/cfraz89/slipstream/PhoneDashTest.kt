@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.APP
@@ -125,7 +126,7 @@ class PhoneDashTest {
         val mapping = Place.Within(Section.SETTINGS, QuickSetting.MAPPING.name)
         val title = hasContentDescription("Back") and hasText("Switchgear mapping")
         for (back in listOf({ PhoneDash.back() }, { screen.onNode(title).performClick() })) {
-            home.waitFor("settings") { runCatching { screen.onNodeWithText("Disconnect").assertExists() }.isSuccess }
+            home.waitFor("settings") { runCatching { screen.onNodeWithText("Scale").assertExists() }.isSuccess }
             screen.onNodeWithText("Switchgear mapping").performClick()
             assertEquals(mapping, PhoneDash.place)
             home.waitFor("the mappings") { runCatching { screen.onNodeWithText("In use").assertExists() }.isSuccess }
@@ -133,6 +134,8 @@ class PhoneDashTest {
             assertTrue(PhoneDash.place is Place.OnItem)
         }
         screen.waitForIdle()
+        // From the middle, as the menu bar covers the list's end.
+        screen.onNode(hasScrollToNodeAction()).performTouchInput { swipeUp(startY = centerY) }
         screen.onNodeWithText("Disconnect").performClick()
         screen.onNodeWithText("Cancel").performClick()
         assertTrue(PhoneDash.isOpen)
