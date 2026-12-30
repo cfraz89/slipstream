@@ -23,6 +23,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarVisuals
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -107,7 +108,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import io.github.cfraz89.slipstream.aa.AndroidAuto
 import io.github.cfraz89.slipstream.ui.R as UiR
@@ -148,10 +148,13 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         var failure by shared { mutableStateOf<Failure?>(null) }
             private set
 
-        class Failure(val message: String, val atUptimeMs: Long)
+        /** [address] is the device it's about, whose row shows it. */
+        class Failure(val message: String, val address: String?, private val atUptimeMs: Long) {
+            val freshFor get() = atUptimeMs + FAILURE_FRESH_MS - SystemClock.uptimeMillis()
+        }
 
-        fun failed(message: String) {
-            failure = Failure(message, SystemClock.uptimeMillis())
+        fun failed(message: String, address: String? = null) {
+            failure = Failure(message, address, SystemClock.uptimeMillis())
         }
 
         /** Shows the connection screen in place of the remote. */
@@ -630,7 +633,12 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             }
         }
         LaunchedEffect(failure) {
-            val shown = failure?.takeIf { SystemClock.uptimeMillis() - it.atUptimeMs < FAILURE_FRESH_MS } ?: return@LaunchedEffect
+            val shown = failure?.takeIf { it.freshFor > 0 } ?: return@LaunchedEffect
+            if (shown.address != null) {
+                delay(shown.freshFor)
+                failure = null
+                return@LaunchedEffect
+            }
             snackbars.currentSnackbarData?.dismiss()
             snackbars.showSnackbar(FailureVisuals(shown.message))
         }
@@ -681,16 +689,39 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 Hud,
             )
         } else {
-            Headline(home, shared)
+            val devices = devices(home)
+            Headline(home, shared, hint = devices.isEmpty())
+            if (devices.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                DeviceRows(tones, devices, ::act)
+            }
         }
-        Spacer(Modifier.height(48.dp))
+        Spacer(Modifier.height(24.dp))
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
             Actions(home)
         }
     }
 
+    /** Setup issues have the devices' place until they're fixed. */
+    private fun devices(home: HomeState): List<DeviceRow> {
+        val connecting = home.mode == HomeMode.CONNECTING
+        if (!connecting && home.mode != HomeMode.WAITING || setup.getOrNull().orEmpty().any { it.issue.blocks }) return emptyList()
+        val nearby = NearbyDevices.all
+        return DeviceRow.of(
+            devicesPref.value,
+            nearby,
+            DeviceRow.Connecting(SessionStatus.current.address ?: NearbyDevices.pairing(nearby)?.address).takeIf { connecting },
+            failure?.takeIf { it.freshFor > 0 }?.let { failed -> failed.address?.let { DeviceRow.Failure(it, failed.message) } },
+        )
+    }
+
+    private fun act(device: DeviceRow, action: DeviceAction) = when (action) {
+        DeviceAction.PAIR -> NearbyDevices.all.firstOrNull { it.address.equals(device.address, ignoreCase = true) }?.let(::pair) ?: Unit
+        DeviceAction.CONNECT, DeviceAction.RETRY, DeviceAction.RECONNECT, DeviceAction.ENABLE -> enableDevice(device.address)
+    }
+
     @Composable
-    private fun Headline(home: HomeState, shared: Shared) {
+    private fun Headline(home: HomeState, shared: Shared, hint: Boolean) {
         AnimatedContent(
             home.headline,
             Modifier.shared(shared, STATUS),
@@ -704,51 +735,20 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             )
         }
         // Setup issues get their own card below.
-        val hint = home.hint.takeIf { setup.getOrNull().orEmpty().none { it.issue.blocks } }
-        AnimatedContent(hint, transitionSpec = { labelFade() }, label = "hint") { shown ->
-            when (shown) {
-                is Hint.Text -> Text(
-                    shown.text, Modifier.padding(top = 16.dp),
+        val text = (home.hint as? Hint.Text)?.text?.takeIf { hint && setup.getOrNull().orEmpty().none { it.issue.blocks } }
+        AnimatedContent(text, transitionSpec = { labelFade() }, label = "hint") { shown ->
+            if (shown != null) {
+                Text(
+                    shown, Modifier.padding(top = 16.dp),
                     style = hudCaption().copy(color = onSurfaceVariant), textAlign = TextAlign.Center,
                 )
-                is Hint.Known -> KnownDevices(shown.devices)
-                null -> {}
             }
         }
     }
 
-    @Composable
-    private fun KnownDevices(devices: List<HomeDevice>) {
-        Column(Modifier.padding(top = 24.dp), Arrangement.spacedBy(12.dp)) {
-            for (device in devices) Row(
-                Modifier.alpha(if (device.enabled) 1f else 0.5f).semantics(mergeDescendants = true) {
-                    if (!device.enabled) stateDescription = "Disabled"
-                },
-                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-            ) {
-                Icon(painterResource(device.icon.res), null, Modifier.size(24.dp), tint = onSurface)
-                Text(device.title, style = hudText(18.sp, FontWeight.Medium, onSurface))
-            }
-        }
-    }
-
-    /** The notices, button and cards below the hint. */
+    /** The button and cards below the devices. */
     @Composable
     private fun Actions(home: HomeState) {
-        for (nearby in NearbyDevices.offered(NearbyDevices.all, home.mode == HomeMode.WAITING)) {
-            val name = Devices.title(this@PhoneRemoteActivity, nearby.address, nearby.name)
-            when (nearby.state) {
-                NearbyDevice.State.DISABLED ->
-                    Notice("$name (Disabled)", "Connect", icon = deviceIcon(nearby.address, name), muted = true) {
-                        enableDevice(nearby.address)
-                    }
-                NearbyDevice.State.DISCONNECTED ->
-                    Notice(name, "Reconnect", icon = deviceIcon(nearby.address, name)) { enableDevice(nearby.address) }
-                NearbyDevice.State.UNPAIRED ->
-                    Notice(name, "Pair and connect", icon = deviceIcon(nearby.address, name)) { pair(nearby) }
-                NearbyDevice.State.PAIRING -> {}
-            }
-        }
         // Retry is on the error card.
         if (home.action == HomeAction.USE_SLIPSTREAM) {
             Pill(HomeAction.USE_SLIPSTREAM.label, icon = HomeAction.USE_SLIPSTREAM.icon) {
@@ -826,16 +826,12 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    private fun deviceIcon(address: String, name: String): Int =
-        (Devices.all(this).firstOrNull { it.address.equals(address, ignoreCase = true) }?.shownIcon ?: DeviceIcon.guess(name)).res
-
     /** With [action], [onTap] is its button's; else the whole notice's. */
     @Composable
     private fun Notice(
         text: String,
         action: String? = null,
         icon: Int = UiR.drawable.ic_sl_bluetooth,
-        muted: Boolean = false,
         onTap: (() -> Unit)? = null,
     ) {
         Row(
@@ -846,8 +842,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val tint = if (muted) onSurfaceVariant.copy(alpha = 0.6f) else onPrimaryContainer
-            Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(22.dp))
+            Icon(painterResource(icon), null, tint = onPrimaryContainer, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(12.dp))
             Text(text, style = hudText(16.sp, FontWeight.Medium, onPrimaryContainer), modifier = Modifier.weight(1f))
             if (action != null && onTap != null) {
@@ -1093,7 +1088,7 @@ class PhoneRemotePreviewActivity : PhoneRemoteActivity() {
 @Composable
 private fun Modifier.screenPadding() = windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
 
-private val PULSE = 280.dp
+private val PULSE = 200.dp
 private val PULSE_LOGO = 96.dp
 private val PAUSE_GLYPH = 56.dp
 /** So the narrowest of its shapes still clears the logo's ring. */

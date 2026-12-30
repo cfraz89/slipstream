@@ -32,7 +32,7 @@ class HomeStateTest {
         enabled, pairing, disconnected,
     )
 
-    private val dash = HomeDevice("Dash", DeviceIcon.BIKE, enabled = true)
+    private val dash = HomeDevice("00:11:22:33:44:00", "Dash", DeviceIcon.BIKE, enabled = true)
 
     private val stopped = Loadable.Failed(UserError("Slipstream stopped", "Android stopped it"))
 
@@ -51,7 +51,13 @@ class HomeStateTest {
         Devices.setEnabled(context, "00:11:22:33:44:01", "Car", false)
         Devices.setEnabled(context, "00:11:22:33:44:02", "CFMOTO", true)
         val devices = Home.devices(context)
-        assertEquals(listOf(HomeDevice("CFMOTO", DeviceIcon.BIKE, true), HomeDevice("Car", DeviceIcon.CAR, false)), devices)
+        assertEquals(
+            listOf(
+                HomeDevice("00:11:22:33:44:02", "CFMOTO", DeviceIcon.BIKE, true),
+                HomeDevice("00:11:22:33:44:01", "Car", DeviceIcon.CAR, false),
+            ),
+            devices,
+        )
         val hint = state(devices = devices).hint as Hint.Known
         assertEquals(devices, hint.devices)
         assertEquals("CFMOTO", hint.summary)

@@ -26,7 +26,7 @@ class HintNotificationTest {
 
     private fun Notification.text() = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
 
-    private fun device(name: String, enabled: Boolean = true) = HomeDevice(name, DeviceIcon.BIKE, enabled)
+    private fun device(name: String, enabled: Boolean = true) = HomeDevice(name, name, DeviceIcon.BIKE, enabled)
 
     @Suppress("DEPRECATION")
     private fun rows(notification: Notification) =

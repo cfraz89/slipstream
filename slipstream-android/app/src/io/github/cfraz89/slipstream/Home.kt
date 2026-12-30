@@ -11,7 +11,7 @@ enum class HomeAction(val label: String, val icon: Int?) {
 }
 
 /** A device listed on home, disabled unless [enabled]. */
-data class HomeDevice(val title: String, val icon: DeviceIcon, val enabled: Boolean)
+data class HomeDevice(val address: String, val title: String, val icon: DeviceIcon, val enabled: Boolean)
 
 /** Under home's headline. */
 sealed interface Hint {
@@ -110,5 +110,5 @@ object Home {
 
     /** The enabled first. */
     fun devices(context: Context): List<HomeDevice> =
-        Devices.all(context).map { HomeDevice(it.title, it.shownIcon, it.enabled) }.sortedByDescending { it.enabled }
+        Devices.all(context).map { HomeDevice(it.address, it.title, it.shownIcon, it.enabled) }.sortedByDescending { it.enabled }
 }

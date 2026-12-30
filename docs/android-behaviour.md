@@ -28,9 +28,16 @@ a disposable Google APIs image and reinstall Slipstream.
 - [x] Home, the notification and the tile only say Ready to connect while both Bluetooth services
   are up. Until then they say it's starting, or list the setup issue in the way.
   [HomeStateTest], [NoticeTest]
-- [x] Ready to connect has the known devices under it, each with its icon, the enabled first and the
-  disabled dimmed. The notification lists them once expanded, up to five rows with the rest counted,
-  and names the enabled ones on its one line before. [HomeStateTest], [HintNotificationTest]
+- [x] Ready to connect has the devices under it, each once and each a button: the enabled under
+  Auto-connect, then the disabled, then new ones nearby. A tap connects, reconnects, enables or pairs.
+  [DeviceRowTest], [DeviceRowsTest]
+- [x] The devices stay while one connects, with progress on its row and the rest inert. A failure is on
+  its device's row for a minute, with Try again. [DeviceRowTest], [DeviceRowsTest]
+- [ ] **Device** With an enabled device on but not connecting, tap it: it connects. With it off, its row
+  says No answer after 15 s.
+- [x] The notification lists the known devices once expanded, the disabled dimmed, up to five rows with
+  the rest counted, and names the enabled ones on its one line before. [HomeStateTest],
+  [HintNotificationTest]
 - [x] Setup is checked as Bluetooth, permissions, developer settings, the network, the server or
   Android Auto change. With nothing to set up there are no other checks; a fix Android doesn't
   announce is looked for every few seconds while it's needed. [SetupWatchTest], [SetupIssueTest]
@@ -299,8 +306,8 @@ The process restart check does not exercise a phone reboot.
 
 ## Devices and streaming
 
-- [x] The waiting card offers every nearby disabled or unpaired device. Disabled devices have
-  distinct notification identities and connect actions. [NearbyDevicesTest], [DeviceNoticeTest]
+- [x] Home offers every nearby disabled or unpaired device. Disabled devices have distinct
+  notification identities and connect actions. [DeviceRowTest], [NearbyDevicesTest], [DeviceNoticeTest]
 - [x] Slipstream scans only while its screen is open. [ListeningServiceTest]
 - [x] A scan only asks for services of nearby devices that could be a CarPlay device, by class and
   name. Phones, computers, toys and nameless unclassified devices are left alone. [ServiceProbeTest]
@@ -460,6 +467,8 @@ The process restart check does not exercise a phone reboot.
 [TurnTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/TurnTest.kt
 [DeviceAndroidAutoTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeviceAndroidAutoTest.kt
 [HomeLayoutTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeLayoutTest.kt
+[DeviceRowTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeviceRowTest.kt
+[DeviceRowsTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DeviceRowsTest.kt
 [HomeStateTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeStateTest.kt
 [AaPictureTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/aa/AaPictureTest.kt
 [LoadableTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/LoadableTest.kt

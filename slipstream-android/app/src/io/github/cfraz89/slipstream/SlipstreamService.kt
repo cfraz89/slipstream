@@ -234,7 +234,7 @@ class SlipstreamService : Service() {
             gaveUpOn = null
             waitingSince = now()
             offerWait = OFFER_WAIT_MS
-            if (session == null) status("${shown(device)} connected")
+            if (session == null) status("${shown(device)} connected", device = device)
             joinEarly(device)
             cancelRelink()
             cancelDial()
@@ -331,7 +331,14 @@ class SlipstreamService : Service() {
         offerWait = OFFER_WAIT_MS
         // A device that offered while disabled won't offer again on this link.
         waitingSince = now() - offerWait
-        if (bluetooth.isLinked(device)) renewLink(device) else bluetooth.dial(device)
+        if (bluetooth.isLinked(device)) return renewLink(device)
+        cancelRelink()
+        status("Connecting to ${shown(device)}", device = device)
+        bluetooth.dial(device)
+        awaitLink(device) {
+            PhoneRemoteActivity.failed("No answer", device.address)
+            status(WAITING)
+        }
     }
 
     private fun disconnect() {
@@ -363,9 +370,9 @@ class SlipstreamService : Service() {
     }
 
     /** [retryable] adds a Retry action. */
-    fun status(text: String, retryable: Boolean = false) {
+    fun status(text: String, retryable: Boolean = false, device: BluetoothDevice? = sessionDevice) {
         Log.i(TAG, "Status: $text")
-        SessionStatus.current = Status(text, retryable)
+        SessionStatus.current = Status(text, retryable, device?.address)
         storeStatus(text, retryable)
         show()
     }
@@ -490,7 +497,7 @@ class SlipstreamService : Service() {
             status(if (session != null) "Already in a session" else WAITING)
             return
         }
-        status("Trying ${shown(device)} again")
+        status("Trying ${shown(device)} again", device = device)
         waitingSince = now()
         cancelRelink()
         holdScanning()
@@ -579,16 +586,16 @@ class SlipstreamService : Service() {
         holdScanning()
         offerWait = minOf(offerWait * 2, OFFER_WAIT_MAX_MS)
         val dial = {
-            status("Connecting to ${shown(device)}")
+            status("Connecting to ${shown(device)}", device = device)
             bluetooth.dial(device) { unused(device) }
         }
         if (cyclesLeft == 0 || bluetooth.renewing) return dial()
-        status("Resetting connection to ${shown(device)}")
+        status("Resetting connection to ${shown(device)}", device = device)
         reset(device) { renewed ->
             if (session != null) return@reset
             if (!renewed) return@reset dial()
             cyclesLeft--
-            status("Connecting to ${shown(device)}")
+            status("Connecting to ${shown(device)}", device = device)
             // Android reports a reconnect as started, not whether it linked. Dialling links it too.
             awaitLink(device, if (bluetooth.reconnects(device)) RELINK_SETTLE_MS else 0) {
                 if (Profiles.accepts(this, device.address) && !holdsOff(device)) bluetooth.dial(device)
@@ -607,7 +614,7 @@ class SlipstreamService : Service() {
 
     private fun dialLinked(device: BluetoothDevice) {
         if (session != null || holdsOff(device) || bluetooth.dialledIn(device) || blocked(device)) return
-        status("Connecting to ${shown(device)}")
+        status("Connecting to ${shown(device)}", device = device)
         bluetooth.dial(device) { unused(device) }
     }
 
@@ -621,7 +628,7 @@ class SlipstreamService : Service() {
         if (session != null || holdsOff(device) || bluetooth.dialledIn(device)) return
         bluetooth.closeChannels()
         giveUpEarly(device.address)
-        PhoneRemoteActivity.failed("Couldn't connect to ${shown(device)}")
+        PhoneRemoteActivity.failed("Couldn't connect", device.address)
         waitingSince = now()
         holdScanning()
         if (!failed(device) && Profiles.accepts(this, device.address)) relinkAfterSession(device)
@@ -658,7 +665,7 @@ class SlipstreamService : Service() {
         offerWait = OFFER_WAIT_MS
         val device = socket.remoteDevice
         holdScanning()
-        status("Connecting to ${shown(device)}")
+        status("Connecting to ${shown(device)}", device = device)
         Profiles.connecting(this, device.address, name(device))
         val address = BluetoothAddress.read(this)
         Reports.log("Phone's Bluetooth address: ${address.summary()}")
@@ -672,7 +679,7 @@ class SlipstreamService : Service() {
                 else -> "${shown(device)} failed CarPlay authentication"
             }
             if (!ended.streamed && ended.error != null && ended.error != STOPPED) {
-                PhoneRemoteActivity.failed(unauthenticated ?: ended.failure ?: "Couldn't connect to ${shown(device)}")
+                PhoneRemoteActivity.failed(unauthenticated ?: ended.failure ?: "Couldn't connect", device.address)
             }
             session = null
             sessionDevice = null
@@ -705,7 +712,7 @@ class SlipstreamService : Service() {
             started.start(bluetooth.name(), address.real ?: bluetooth.placeholderAddress(), codec())
         } catch (e: IOException) {
             Log.e(TAG, "Could not start a session", e)
-            PhoneRemoteActivity.failed("Couldn't connect to ${shown(device)}")
+            PhoneRemoteActivity.failed("Couldn't connect", device.address)
             bluetooth.closeChannels()
             session = null
             sessionDevice = null
@@ -720,13 +727,13 @@ class SlipstreamService : Service() {
         while (relinks.isNotEmpty() && now() - relinks.first() >= RELINK_WINDOW_MS) relinks.removeFirst()
         val limit = if (relinks.size < MAX_RELINKS) 0L else relinks.first() + RELINK_WINDOW_MS - now()
         val delay = maxOf(limit, wait)
-        if (limit > wait) status("Trying ${shown(device)} again in ${(limit + 999) / 1000} s") else if (wait > 0) status(WAITING)
+        if (limit > wait) status("Trying ${shown(device)} again in ${(limit + 999) / 1000} s", device = device) else if (wait > 0) status(WAITING)
         cancelRelink()
         val relink = Runnable {
             pendingRelink = null
             if (session != null) return@Runnable
             relinks.addLast(now())
-            status("Resetting connection to ${shown(device)}")
+            status("Resetting connection to ${shown(device)}", device = device)
             relink(device)
         }
         pendingRelink = relink

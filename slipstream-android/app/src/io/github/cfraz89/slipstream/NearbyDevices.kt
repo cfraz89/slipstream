@@ -65,10 +65,6 @@ object NearbyDevices {
         }
     }
 
-    /** The card's, only while waiting for a connection; pairing shows in the headline instead. */
-    fun offered(devices: List<NearbyDevice>, waiting: Boolean) =
-        if (waiting) devices.filter { it.state != NearbyDevice.State.PAIRING } else emptyList()
-
     /** For the headline. */
     fun pairing(devices: List<NearbyDevice>) = devices.firstOrNull { it.state == NearbyDevice.State.PAIRING }
 
