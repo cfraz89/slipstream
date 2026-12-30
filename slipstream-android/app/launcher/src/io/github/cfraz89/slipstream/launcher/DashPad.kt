@@ -29,11 +29,10 @@ data class BasicHint(val basic: Basic, val places: Set<PadPlace>, val how: Strin
 enum class NavigationOrientations {
     NONE, VERTICAL, HORIZONTAL, BOTH;
 
-    /** The dash's menu bar runs the way they change menu, else along [screen]. */
-    fun side(screen: Side) = when (this) {
-        VERTICAL -> if (screen.vertical) screen else Side.LEFT
-        HORIZONTAL, BOTH -> if (screen.vertical) Side.BOTTOM else screen
-        NONE -> screen
+    fun side(dock: Side, landscape: Boolean) = when {
+        landscape || this == VERTICAL -> if (dock.vertical) dock else Side.LEFT
+        this != NONE && dock.vertical -> Side.BOTTOM
+        else -> dock
     }
 }
 

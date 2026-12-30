@@ -51,9 +51,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -103,7 +106,6 @@ import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import androidx.window.core.layout.WindowSizeClass
-import androidx.window.core.layout.WindowSizeClass.Companion.HEIGHT_DP_MEDIUM_LOWER_BOUND
 import androidx.window.core.layout.WindowSizeClass.Companion.WIDTH_DP_EXPANDED_LOWER_BOUND
 import androidx.window.core.layout.computeWindowSizeClass
 import io.github.cfraz89.slipstream.DrawableImage
@@ -140,6 +142,7 @@ private val TAB_ICON = 26.dp
 private val TAB_PILL_WIDTH = 64.dp
 private val TAB_PILL_HEIGHT = 34.dp
 private val TAB_LABEL_HEIGHT = 22.dp
+private val TAB_TOUCH = 48.dp
 /** With no labels. */
 private val RAIL_WIDTH = 80.dp
 private val RAIL_ICON = 34.dp
@@ -152,16 +155,14 @@ private val BASIC_TEXT = 20.sp
 
 /** Where the menus' labels go. */
 private enum class TabLook(val beside: Boolean, val size: Float, val gap: Dp, val inset: Dp) {
-    /** The menus in the middle have named them. */
     HIDDEN(false, 16f, 0.dp, 0.dp),
     UNDER(false, 16f, 0.dp, 0.dp),
-    BESIDE(true, 16f, 6.dp, 2.dp),
     WIDE(true, 20f, 8.dp, 8.dp);
 
     companion object {
-        fun of(side: Side, orientations: NavigationOrientations, window: WindowSizeClass) = when {
+        fun of(side: Side, orientations: NavigationOrientations, window: WindowSizeClass, railHeight: Dp) = when {
             orientations == NavigationOrientations.VERTICAL -> HIDDEN
-            side.vertical -> if (window.isHeightAtLeastBreakpoint(HEIGHT_DP_MEDIUM_LOWER_BOUND)) UNDER else BESIDE
+            side.vertical -> if (railHeight >= (TAB_PILL_HEIGHT + TAB_LABEL_HEIGHT) * Section.entries.size) UNDER else HIDDEN
             window.isWidthAtLeastBreakpoint(WIDTH_DP_EXPANDED_LOWER_BOUND) -> WIDE
             else -> UNDER
         }
@@ -214,9 +215,8 @@ fun PhoneDashPanel(modifier: Modifier = Modifier) {
     BackHandler(open) { PhoneDash.back() }
     val background = Palette.background
     CompositionLocalProvider(LocalDash provides PhoneDash) {
-        BoxWithConstraints(Modifier.fillMaxSize().drawBehind { drawRect(background, alpha = entry.value.coerceIn(0f, 1f)) }.then(modifier)) {
-            val side = if (maxWidth > maxHeight) Side.LEFT else Side.BOTTOM
-            DashPanel(HomeBars.Dock(side, HomeBars.Tint(0, 0)), 0.dp, remember { Entry { entry.value } }, closable = true)
+        Box(Modifier.fillMaxSize().drawBehind { drawRect(background, alpha = entry.value.coerceIn(0f, 1f)) }.then(modifier)) {
+            DashPanel(HomeBars.Dock(Side.BOTTOM, HomeBars.Tint(0, 0)), 0.dp, remember { Entry { entry.value } }, closable = true)
         }
     }
 }
@@ -225,13 +225,12 @@ fun PhoneDashPanel(modifier: Modifier = Modifier) {
 @Composable
 internal fun DashPanel(dock: HomeBars.Dock, top: Dp, entry: Entry, closable: Boolean) {
     val orientations = HomeDash.pad?.current?.navigationOrientations?.takeIf { LocalDash.current.keyed } ?: NavigationOrientations.NONE
-    val along = HomeBars.Dock(orientations.side(dock.side), dock.tint, dock.navbar)
-    SharedTransitionLayout(Modifier.fillMaxSize()) { DashPanel(this, along, orientations, top, entry, closable) }
+    SharedTransitionLayout(Modifier.fillMaxSize()) { DashPanel(this, dock, orientations, top, entry, closable) }
 }
 
 @Composable
 private fun DashPanel(
-    shared: SharedTransitionScope, dock: HomeBars.Dock, orientations: NavigationOrientations, top: Dp, entry: Entry, closable: Boolean,
+    shared: SharedTransitionScope, navbarDock: HomeBars.Dock, orientations: NavigationOrientations, top: Dp, entry: Entry, closable: Boolean,
 ) {
     val dash = LocalDash.current
     // Kept as it was while it closes.
@@ -239,7 +238,9 @@ private fun DashPanel(
     dash.place?.let { place = it }
     val onMenu = dash.keyed && place is Place.OnMenu
     val presence = animateFloatAsState(if (onMenu) 0f else 1f, dashMotion.defaultEffectsSpec(), label = "presence")
-    val chosen = highlight(onMenu, Palette.tonal, Palette.onTonal)
+    val chosen = MaterialTheme.colorScheme.run {
+        highlight(onMenu, tertiaryContainer, onTertiaryContainer, tertiary, onTertiary)
+    }
     val pill = rememberPill(shared, chosen.fill)
     val onOutside = { if (closable) dash.close() }
     val touches = if (dash.keyed) Modifier.pointerInput(Unit) {
@@ -249,44 +250,49 @@ private fun DashPanel(
         }
     } else Modifier
     BoxWithConstraints(Modifier.fillMaxSize().then(touches).clickable(remember { MutableInteractionSource() }, null, onClick = onOutside)) {
-        val look = TabLook.of(dock.side, orientations, WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(maxWidth.value, maxHeight.value))
+        val side = orientations.side(navbarDock.side, landscape = maxWidth > maxHeight)
+        val dock = HomeBars.Dock(side, navbarDock.tint, navbarDock.navbar)
+        val menuStart = BAR_END + if (closable) CLOSE + CLOSE_INSET * 2 else 0.dp
+        val railHeight = maxHeight - top - menuStart - BAR_END
+        val window = WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(maxWidth.value, maxHeight.value)
+        val look = TabLook.of(side, orientations, window, railHeight)
         val thickness = when {
             look == TabLook.HIDDEN -> RAIL_WIDTH
-            dock.side.vertical -> BAR_WIDTH
+            side.vertical -> BAR_WIDTH
             look.beside -> BAR_HEIGHT_WIDE
             else -> BAR_HEIGHT
         }
         val ratio = maxWidth / maxHeight
         val clear = Modifier.absolutePadding(
-            left = if (dock.side == Side.LEFT) thickness else 0.dp,
-            top = if (dock.side == Side.TOP) top + thickness else top,
-            right = if (dock.side == Side.RIGHT) thickness else 0.dp,
-            bottom = if (dock.side == Side.BOTTOM) thickness else 0.dp,
+            left = if (side == Side.LEFT) thickness else 0.dp,
+            top = if (side == Side.TOP) top + thickness else top,
+            right = if (side == Side.RIGHT) thickness else 0.dp,
+            bottom = if (side == Side.BOTTOM) thickness else 0.dp,
         )
-        val edge = when (dock.side) {
+        val edge = when (side) {
             Side.LEFT -> AbsoluteAlignment.CenterLeft
             Side.TOP -> Alignment.TopCenter
             Side.RIGHT -> AbsoluteAlignment.CenterRight
             Side.BOTTOM -> Alignment.BottomCenter
         }
-        val along = if (dock.side.vertical) Modifier.fillMaxHeight().width(thickness) else Modifier.fillMaxWidth().height(thickness)
+        val along = if (side.vertical) Modifier.fillMaxHeight().width(thickness) else Modifier.fillMaxWidth().height(thickness)
         val basics = @Composable { inMiddle: Boolean ->
             if (dash.keyed) Basics(Modifier.sharedIn(shared, "basics", inMiddle == onMenu).graphicsLayer { alpha = entry.alpha })
         }
         Column(
             clear.fillMaxSize().padding(horizontal = MARGIN),
-            horizontalAlignment = if (dock.side.vertical) Alignment.Start else Alignment.CenterHorizontally,
+            horizontalAlignment = if (side.vertical) Alignment.Start else Alignment.CenterHorizontally,
         ) {
             // By the menus.
-            if (dock.side == Side.TOP) basics(false)
+            if (side == Side.TOP) basics(false)
             BoxWithConstraints(
                 Modifier.weight(1f).widthIn(max = if (place.section == Section.SHORTCUTS) SPLIT_MAX else LIST_MAX)
                     .graphicsLayer { alpha = presence.value }.then(if (onMenu) Modifier.clearAndSetSemantics {} else Modifier),
             ) {
                 val row = (maxHeight / ROWS / PITCH).coerceIn(ROW_MIN, ROW_MAX)
-                Sections(place, dock.side, row, ratio, entry)
+                Sections(place, side, row, ratio, entry)
             }
-            if (dock.side != Side.TOP) basics(false)
+            if (side != Side.TOP) basics(false)
         }
         AnimatedContent(
             onMenu, Modifier.fillMaxSize().padding(top = top),
@@ -297,11 +303,11 @@ private fun DashPanel(
             if (inMiddle) {
                 MiddleMenu(place.section, dock, entry, menus, onOutside) { basics(true) }
             } else {
-                Box(Modifier.fillMaxSize()) { MenuBar(dock, look, place.section, closable, entry, menus, Modifier.align(edge).then(along)) }
+                Box(Modifier.fillMaxSize()) { MenuBar(dock, look, place.section, menuStart, entry, menus, Modifier.align(edge).then(along)) }
             }
         }
         if (closable) {
-            Box(Modifier.align(edge).padding(top = top).then(along).padding(BAR_END), if (dock.side.vertical) Alignment.TopCenter else Alignment.CenterStart) {
+            Box(Modifier.align(edge).padding(top = top).then(along).padding(BAR_END), if (side.vertical) Alignment.TopCenter else Alignment.CenterStart) {
                 Close(entry)
             }
         }
@@ -356,12 +362,11 @@ internal fun Modifier.backdrop(dock: HomeBars.Dock, corner: () -> Dp, entry: Ent
 
 /** Its background reaches the display's edges. */
 @Composable
-private fun MenuBar(dock: HomeBars.Dock, look: TabLook, section: Section, closable: Boolean, entry: Entry, menus: SharedMenus, modifier: Modifier) {
+private fun MenuBar(dock: HomeBars.Dock, look: TabLook, section: Section, start: Dp, entry: Entry, menus: SharedMenus, modifier: Modifier) {
     // Between its buttons it takes no touches for what's behind.
     Box(modifier.clickable(remember { MutableInteractionSource() }, null) {}) {
         menus.Backdrop(dock, 0.dp, entry, Modifier.matchParentSize())
-        val close = if (closable) CLOSE + CLOSE_INSET * 2 else 0.dp
-        val clear = if (dock.side.vertical) PaddingValues(top = BAR_END + close, bottom = BAR_END) else PaddingValues(start = BAR_END + close, end = BAR_END)
+        val clear = if (dock.side.vertical) PaddingValues(top = start, bottom = BAR_END) else PaddingValues(start = start, end = BAR_END)
         Tabs(
             section, dock.side.vertical, look, menus,
             Modifier.padding(clear).graphicsLayer {
@@ -401,7 +406,13 @@ private fun Tabs(section: Section, vertical: Boolean, look: TabLook, menus: Shar
         // The pill comes from another tab under that one's icon.
         fun Modifier.under(menu: Section) = zIndex(if (menu == section) -1f else 0f)
         if (vertical) {
-            Column { for (menu in all) Tab(menu, menu == section, look, label, menus, Modifier.under(menu).weight(1f)) }
+            val scrolls = maxHeight < TAB_TOUCH * all.size
+            Column(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier) {
+                for (menu in all) {
+                    val cell = Modifier.under(menu)
+                    Tab(menu, menu == section, look, label, menus, if (scrolls) cell.height(TAB_TOUCH) else cell.weight(1f))
+                }
+            }
         } else {
             Row { for (menu in all) Tab(menu, menu == section, look, label, menus, Modifier.under(menu).weight(1f)) }
         }

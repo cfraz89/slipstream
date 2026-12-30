@@ -91,13 +91,17 @@ The process restart check does not exercise a phone reboot.
 - [x] Where a crash took home off the display, the next session starts it again. [DeviceChangeTest]
 - [x] It fills the display but for the status bar. Over an app the navbar fades out under it and is back
   as it closes. There's no navbar on home. [NavbarLookTest], [DashTest]
-- [x] Its menu bar goes along the navbar's edge, or where Auto puts it with the navbar off. Its
-  background reaches the display's edges. [HomeLayoutTest]
-- [x] With a mapping that only moves up and down or steps through items, as in Navigation, it goes down the side
-  on any display: the left, unless the navbar is on the right. With one that moves left and right, as a D-pad, it goes
-  along the bottom, or the top with the navbar there. [MappingsTest]
-- [x] The menus' labels are under their icons, or beside them down the side of a display of compact
-  height or along one of expanded width. [DeviceChangeTest]
+- [x] On landscape screens the menu bar runs down the left side, or down the right if the navbar
+  is there. Its background reaches the display's edges. [HomeLayoutTest], [MappingsTest], [DeviceChangeTest]
+- [ ] **Device** Check the selected tab uses the theme's tertiary colour.
+- [x] On portrait screens, a mapping that steps through menus, as in Navigation, puts the bar down
+  the side. A mapping that changes menus with left and right, as in D-pad, puts it along the
+  bottom, or the top with the navbar there. Without a mapping, the bar follows the navbar's
+  edge, or the bottom when it is off. The phone's dash uses the left in landscape and the bottom
+  in portrait. [MappingsTest]
+- [x] Vertical tabs put their labels under the icons when the status bar and Close leave room.
+  Shorter rails show icons alone. Horizontal tabs put labels beside the icons on expanded
+  widths and underneath otherwise. [DeviceChangeTest]
 - [ ] **Device** With a mapping that only moves up and down, the bar down the side has icons alone. The large list in
   the middle has the labels.
 - [x] Until its type is chosen, a device with up and down but not left and right is taken for a
