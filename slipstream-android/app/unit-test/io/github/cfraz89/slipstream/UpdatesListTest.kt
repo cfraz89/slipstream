@@ -13,6 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /** The versions each channel lists, from GitHub's releases. */
@@ -106,9 +107,11 @@ class UpdatesListTest {
 
     @Test
     fun buildsFromTheSharedVersionCodeOnAreSwappable() {
-        fun replaces(tag: String) = releases.first { it.tag == tag }.replaces(1000)
-        assertTrue(replaces("slipstream-dev-1009"))
-        assertFalse(replaces("slipstream-v0.9.2.1"))
-        assertFalse(Updates.releases(listOf(json("slipstream-dev", "Slipstream 0.10.0-dev (build 163)", 1))).single().replaces(1000))
+        val oldest = RuntimeEnvironment.getApplication().resources.getInteger(R.integer.oldest_swappable).toLong()
+        fun replaces(title: String) = Updates.releases(listOf(json("slipstream-dev", title, 1))).single().replaces(oldest)
+        assertTrue(replaces("Slipstream 0.10.0-dev (build 268)"))
+        assertTrue(replaces("Slipstream 0.10.0-dev (build 200)"))
+        assertFalse(replaces("Slipstream 0.10.0-dev (build 165)"))
+        assertFalse(replaces("Slipstream 0.9.2.1"))
     }
 }

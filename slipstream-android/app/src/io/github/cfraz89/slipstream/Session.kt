@@ -33,6 +33,8 @@ class Session(
         private const val STILL_SCALE = 0.5f
         /** The core's error when the stream's socket closes, whichever end closed it. */
         private const val SOCKET_CLOSED = "Screen socket closed by accessory"
+        /** What Android gives apps for the phone's WiFi address. */
+        private const val HIDDEN_MAC = "02:00:00:00:00:00"
 
         /** Set while video is up, for settings changes. */
         @Volatile var current: Session? = null
@@ -152,9 +154,11 @@ class Session(
         val saved = SavedWifi(context)
         val address = socket.remoteDevice.address
         val result = object : AccessoryWifi.Result {
-            override fun joined(iface: String, mac: String) {
+            override fun joined(iface: String, mac: String?) {
                 status("Starting the stream")
-                Native.wifiJoined(handle, iface, mac)
+                // Some devices stream to the placeholder; others hang up, the CFMOTO doing either.
+                if (mac == null) failure = "Couldn't read this phone's Wi-Fi address"
+                Native.wifiJoined(handle, iface, mac ?: HIDDEN_MAC)
                 ServerStarter.startOverAccessoryWifi(context)
                 // An early join is only ever the phone's main network.
                 if (wifi.primary) saved.save(address, details)

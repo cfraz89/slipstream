@@ -132,7 +132,7 @@ _gradle +tasks:
     # The latest CI build's number, so the app offers the next one.
     if [ -z "${SLIPSTREAM_BUILD:-}" ]; then
         run=$(gh run list -R cfraz89/slipstream -w slipstream-release.yml -L 1 --json number --jq '.[0].number' 2>/dev/null || true)
-        export SLIPSTREAM_BUILD=${run:+$((1000 + run))}
+        export SLIPSTREAM_BUILD=${run:+$((200 + run))}
     fi
     if [ -z "${SLIPSTREAM_VERSION:-}" ]; then
         version=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' slipstream-android/gradle/slipstream/build.gradle.kts)

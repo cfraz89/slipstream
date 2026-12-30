@@ -29,6 +29,7 @@ object Device {
     const val SERVER_STOPPED = "Slipstream's service not running"
     val SERVER_ISSUES = listOf(DEVELOPER_OPTIONS, WIRELESS_DEBUGGING, NOT_PAIRED, SERVER_STOPPED)
     const val PERMISSIONS = "Slipstream needs permissions"
+    const val SETTINGS_REFUSED = "Can't keep Slipstream's service running"
 
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     val ui: UiDevice by lazy {
@@ -68,6 +69,15 @@ object Device {
 
     /** The app's and the server's, both tagged slipstream. */
     fun logs(): String = sh("logcat -d -s slipstream").substringAfter(mark, "")
+
+    /** Whether Android dropped any of the app's lines since [mark], as it can when busy; liblog then logs how many. */
+    fun logsDropped(): Boolean {
+        val pid = sh("pidof $PKG").trim()
+        return sh("logcat -d -b main,events -v threadtime -s slipstream liblog").substringAfter(mark, "").lineSequence()
+            .any { " liblog " in it && it.trim().split(WHITESPACE).getOrNull(2) == pid }
+    }
+
+    private val WHITESPACE = Regex("\\s+")
 
     fun awaitLog(text: String, timeoutMs: Long = 20_000) = try {
         waitFor("\"$text\" in the log", timeoutMs) { text in logs() }

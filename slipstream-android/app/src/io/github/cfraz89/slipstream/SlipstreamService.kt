@@ -501,7 +501,7 @@ class SlipstreamService : Service() {
     }
 
     /** Runs [missing] if [device] hasn't come back, as it may be off or out of range. */
-    private fun awaitLink(device: BluetoothDevice, missing: () -> Unit) {
+    private fun awaitLink(device: BluetoothDevice, wait: Long = RELINK_SETTLE_MS, missing: () -> Unit) {
         linkWait?.let(handler::removeCallbacks)
         linkWait = Runnable {
             if (session == null && gaveUpOn == null && pendingRelink == null && !held() &&
@@ -509,7 +509,7 @@ class SlipstreamService : Service() {
             ) {
                 missing()
             }
-        }.also { handler.postDelayed(it, RELINK_SETTLE_MS) }
+        }.also { handler.postDelayed(it, wait) }
     }
 
     /** Catches up with a change; on any thread. */
@@ -588,7 +588,7 @@ class SlipstreamService : Service() {
             cyclesLeft--
             status("Connecting to ${shown(device)}")
             // Android reports a reconnect as started, not whether it linked. Dialling links it too.
-            awaitLink(device) {
+            awaitLink(device, if (bluetooth.reconnects(device)) RELINK_SETTLE_MS else 0) {
                 if (Profiles.accepts(this, device.address) && !holdsOff(device)) bluetooth.dial(device)
                 awaitLink(device) { status(WAITING) }
             }

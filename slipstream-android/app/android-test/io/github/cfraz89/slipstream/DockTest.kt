@@ -52,8 +52,8 @@ class DockTest {
     fun aFullscreenTaskOfTheDockedAppIsDockedToo() {
         home.awaitDocked()
         val page = "$DOCKED/$DOCKED.Settings\$NetworkDashboardActivity"
-        // NEW_TASK | MULTIPLE_TASK, fullscreen.
-        home.sh("am start --display ${Shell.displayId} --windowingMode 1 -f 0x18000000 -n '$page'")
+        // NEW_TASK | MULTIPLE_TASK, fullscreen; -W as Android is slow to close one still opening.
+        home.sh("am start -W --display ${Shell.displayId} --windowingMode 1 -f 0x18000000 -n '$page'")
         try {
             home.waitFor(page) { home.taskVisible(page) }
             home.awaitDocked()

@@ -1,12 +1,7 @@
 package io.github.cfraz89.slipstream
 
 import android.content.Context
-import android.util.AtomicFile
-import android.util.Log
-import org.json.JSONException
 import org.json.JSONObject
-import java.io.File
-import java.io.IOException
 
 /** What it takes to join a device's AP. */
 class WifiDetails(val ssid: String, passphrase: String?) {
@@ -21,58 +16,38 @@ class WifiDetails(val ssid: String, passphrase: String?) {
     override fun toString() = "WifiDetails($ssid)"
 }
 
-/**
- * Each device's WiFi as last joined, by Bluetooth address. In a file of its own, as log bundles
- * list the settings, and out of Android's backups.
- */
+/** Each device's WiFi as last joined, by Bluetooth address. */
 class SavedWifi(context: Context) {
-    private val file = AtomicFile(File(context.noBackupFilesDir, "wifi.json"))
+    private val file = PrivateJson(context, "wifi.json")
 
-    fun of(address: String): WifiDetails? = synchronized(LOCK) {
-        read().optJSONObject(address.uppercase())?.let { WifiDetails(it.getString(SSID), it.optString(PASSPHRASE)) }
+    fun of(address: String): WifiDetails? = details(file.read(), address)
+
+    fun save(address: String, wifi: WifiDetails) = file.edit { all ->
+        val changed = details(all, address) != wifi
+        if (changed) all.put(address.uppercase(), JSONObject().put(SSID, wifi.ssid).put(PASSPHRASE, wifi.passphrase))
+        changed
     }
 
-    fun save(address: String, wifi: WifiDetails) = synchronized(LOCK) {
-        if (of(address) != wifi) {
-            write(read().put(address.uppercase(), JSONObject().put(SSID, wifi.ssid).put(PASSPHRASE, wifi.passphrase)))
-        }
-    }
-
-    fun forget(address: String) = synchronized(LOCK) {
-        val all = read()
-        if (all.remove(address.uppercase()) != null) write(all)
-    }
-
-    private fun read(): JSONObject = try {
-        if (file.baseFile.exists()) JSONObject(String(file.readFully())) else JSONObject()
-    } catch (e: IOException) {
-        Log.w(TAG, "Saved WiFi unreadable", e)
-        JSONObject()
-    } catch (ignored: JSONException) {
-        // Its message quotes the file.
-        Log.w(TAG, "Saved WiFi malformed")
-        JSONObject()
-    }
-
-    private fun write(all: JSONObject) {
-        try {
-            val out = file.startWrite()
-            try {
-                out.write(all.toString().toByteArray())
-                file.finishWrite(out)
-            } catch (e: IOException) {
-                file.failWrite(out)
-                throw e
-            }
-        } catch (e: IOException) {
-            Log.w(TAG, "Couldn't save the WiFi", e)
-        }
-    }
+    fun forget(address: String) = file.edit { it.remove(address.uppercase()) != null }
 
     private companion object {
-        const val TAG = "slipstream"
         const val SSID = "ssid"
         const val PASSPHRASE = "passphrase"
-        val LOCK = Any()
+
+        fun details(all: JSONObject, address: String): WifiDetails? =
+            all.optJSONObject(address.uppercase())?.let { WifiDetails(it.getString(SSID), it.optString(PASSPHRASE)) }
+    }
+}
+
+/** The phone's last real address on each network, by SSID: Android keeps a random one for each. */
+class SavedMacs(context: Context) {
+    private val file = PrivateJson(context, "wifi_macs.json")
+
+    fun of(ssid: String): String? = file.read().optString(ssid).ifEmpty { null }
+
+    fun save(ssid: String, mac: String) = file.edit { all ->
+        val changed = all.optString(ssid) != mac
+        if (changed) all.put(ssid, mac)
+        changed
     }
 }
