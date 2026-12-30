@@ -62,10 +62,14 @@ object Updates {
     sealed interface Install {
         data object Idle : Install
 
-        /** [progress] from 0 to 1; null when the size is unknown. */
-        data class Downloading(val progress: Float?) : Install
+        sealed interface Running : Install {
+            val release: Release
+        }
 
-        data object Installing : Install
+        /** [progress] from 0 to 1; null when the size is unknown. */
+        data class Downloading(override val release: Release, val progress: Float?) : Running
+
+        data class Installing(override val release: Release) : Running
     }
 
     var install by shared { mutableStateOf<Install>(Install.Idle) }
@@ -138,13 +142,13 @@ object Updates {
     fun install(context: Context, release: Release) {
         val app = context.applicationContext
         if (installing) return
-        install = Install.Downloading(null)
+        install = Install.Downloading(release, null)
         Thread({ installNow(app, release) }, "slipstream-install").start()
     }
 
     private fun installNow(context: Context, release: Release) {
         try {
-            val apk = download(context, release.apk)
+            val apk = download(context, release)
             // Through the shell server it needs no prompt, and reopens once replaced.
             if (Shell.install(apk, context.packageName)) return
             session(context, apk)
@@ -168,9 +172,9 @@ object Updates {
         apk.delete()
     }
 
-    private fun download(context: Context, url: String): File {
+    private fun download(context: Context, release: Release): File {
         val file = File(context.cacheDir, "update.apk")
-        val connection = URL(url).openConnection() as HttpURLConnection
+        val connection = URL(release.apk).openConnection() as HttpURLConnection
         connection.connectTimeout = TIMEOUT_MS
         connection.readTimeout = TIMEOUT_MS
         try {
@@ -185,14 +189,14 @@ object Updates {
                         if (read < 0) break
                         out.write(buffer, 0, read)
                         done += read
-                        if (total > 0) install = Install.Downloading(done.toFloat() / total)
+                        if (total > 0) install = Install.Downloading(release, done.toFloat() / total)
                     }
                 }
             }
         } finally {
             connection.disconnect()
         }
-        install = Install.Installing
+        install = Install.Installing(release)
         return file
     }
 
@@ -227,10 +231,18 @@ object Updates {
         // Notes as HTML.
         connection.setRequestProperty("Accept", "application/vnd.github.html+json")
         return try {
+            refusal(connection.responseCode, connection.getHeaderField("X-RateLimit-Remaining"))?.let { throw IOException(it) }
             JSONArray(connection.inputStream.bufferedReader().readText()).objects()
         } finally {
             connection.disconnect()
         }
+    }
+
+    /** Why GitHub's answer has no releases, or null where it does; [remaining] is what's left of its hourly limit. */
+    fun refusal(status: Int, remaining: String?): String? = when {
+        status == 200 -> null
+        status == 429 || status == 403 && remaining == "0" -> "Too many checks from this network. Try again within the hour."
+        else -> "GitHub answered with error $status"
     }
 
     private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }

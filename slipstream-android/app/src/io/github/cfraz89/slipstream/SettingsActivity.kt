@@ -23,6 +23,10 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.ColumnScope
 import android.text.Html
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.heightIn
@@ -86,7 +90,12 @@ import androidx.compose.animation.core.EaseInCubic
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.togetherWith
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
@@ -158,6 +167,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         private const val VERSION = "version/{$ARG_ID}"
         /** From the edge of Updates' cards and rows to their text. */
         private val UPDATES_INSET = 24.dp
+        private val PROGRESS_SIZE = 160.dp
         /** Change lines in an update's card. */
         private const val CHANGES_SHOWN = 4
         /** A profile id to open straight into; back then closes settings. */
@@ -794,7 +804,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                     fontStyle = FontStyle.Italic,
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                Loaded(newer, Modifier.fillMaxWidth()) { if (it == null) UpToDate() else UpdateCard(it) }
+                Loaded(newer, Modifier.fillMaxWidth()) { if (it == null) TickCard("Up to date") else UpdateCard(it) }
             }
             segments(versions.getOrNull().orEmpty().filter { it != newer.getOrNull() }, { it.tag }) { VersionRow(it) }
             if (versions is Loadable.Failed) {
@@ -847,7 +857,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
-    private fun UpToDate() {
+    private fun TickCard(text: String) {
         SectionCard(
             MaterialTheme.colorScheme.surfaceContainer,
             Modifier.padding(bottom = 24.dp),
@@ -863,7 +873,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                         tint = MaterialTheme.colorScheme.onPrimary,
                     )
                 }
-                Text("Up to date", style = MaterialTheme.typography.headlineSmallEmphasized)
+                Text(text, style = MaterialTheme.typography.headlineSmallEmphasized)
             }
         }
     }
@@ -872,11 +882,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     @Composable
     private fun UpdateCard(release: Updates.Release) {
         val content = MaterialTheme.colorScheme.onPrimaryContainer
-        SectionCard(
-            MaterialTheme.colorScheme.primaryContainer,
-            Modifier.padding(bottom = 24.dp),
-            padding = PaddingValues(UPDATES_INSET),
-        ) {
+        InstallCard(release, Modifier.padding(bottom = 24.dp)) {
             Text(
                 "Update available", Modifier.padding(bottom = 4.dp),
                 style = MaterialTheme.typography.headlineMediumEmphasized, color = content,
@@ -895,23 +901,74 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = content),
                     border = BorderStroke(1.dp, content),
                 ) { Text("Details", style = MaterialTheme.typography.titleMedium) }
-                Button(
-                    { Updates.install(this@SettingsActivity, release) },
-                    Modifier.weight(1f).heightIn(min = 56.dp),
-                    enabled = !Updates.installing,
-                    colors = ButtonDefaults.buttonColors(
-                        disabledContainerColor = content.copy(alpha = 0.12f), disabledContentColor = content,
-                    ),
-                ) { Text(installLabel(), style = MaterialTheme.typography.titleMedium) }
+                InstallButton("Update", release, Modifier.weight(1f))
             }
         }
     }
 
-    private fun installLabel(): String = when (val install = Updates.install) {
-        Updates.Install.Idle -> "Update"
-        is Updates.Install.Downloading ->
-            listOfNotNull("Downloading", install.progress?.let { "${(it * 100).toInt()}%" }).joinToString(" ")
-        Updates.Install.Installing -> "Installing"
+    /** [content], or how [release]'s install is going. */
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    @Composable
+    private fun InstallCard(release: Updates.Release, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+        val running = (Updates.install as? Updates.Install.Running)?.takeIf { it.release.tag == release.tag }
+        val motion = MaterialTheme.motionScheme
+        SectionCard(MaterialTheme.colorScheme.primaryContainer, modifier, PaddingValues(UPDATES_INSET)) {
+            AnimatedContent(
+                running,
+                transitionSpec = {
+                    fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.defaultEffectsSpec()) using
+                        SizeTransform { _, _ -> motion.defaultSpatialSpec() }
+                },
+                contentKey = { it != null },
+                label = "install",
+            ) { if (it == null) Column(content = content) else InstallProgress(it) }
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    @Composable
+    private fun InstallProgress(install: Updates.Install.Running) {
+        val content = MaterialTheme.colorScheme.onPrimaryContainer
+        val primary = MaterialTheme.colorScheme.primary
+        val track = content.copy(alpha = 0.12f)
+        val stroke = Stroke(with(LocalDensity.current) { 8.dp.toPx() }, cap = StrokeCap.Round)
+        // The default waves are for a ring a third of the size.
+        val wave = 44.dp
+        val progress = (install as? Updates.Install.Downloading)?.progress
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.padding(vertical = 8.dp).size(PROGRESS_SIZE), contentAlignment = Alignment.Center) {
+                val ring = Modifier.size(PROGRESS_SIZE)
+                when {
+                    install is Updates.Install.Installing -> Loader(size = PROGRESS_SIZE, color = primary)
+                    progress == null -> CircularWavyProgressIndicator(ring, primary, track, stroke, stroke, wavelength = wave)
+                    else -> {
+                        val shown by animateFloatAsState(progress, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "progress")
+                        CircularWavyProgressIndicator({ shown }, ring, primary, track, stroke, stroke, wavelength = wave)
+                        Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.displaySmallEmphasized, color = content)
+                    }
+                }
+            }
+            Text(
+                if (install is Updates.Install.Installing) "Installing" else "Downloading",
+                Modifier.padding(top = 16.dp, bottom = 4.dp),
+                style = MaterialTheme.typography.headlineSmallEmphasized, color = content,
+            )
+            Text(install.release.name, style = MaterialTheme.typography.titleMedium, color = content)
+        }
+    }
+
+    /** Disabled while another installs. */
+    @Composable
+    private fun InstallButton(label: String, release: Updates.Release, modifier: Modifier) {
+        val content = MaterialTheme.colorScheme.onPrimaryContainer
+        Button(
+            { Updates.install(this, release) },
+            modifier.heightIn(min = 56.dp),
+            enabled = !Updates.installing,
+            colors = ButtonDefaults.buttonColors(
+                disabledContainerColor = content.copy(alpha = 0.12f), disabledContentColor = content.copy(alpha = 0.38f),
+            ),
+        ) { Text(label, style = MaterialTheme.typography.titleMedium) }
     }
 
     /** [release]'s notes, a line each. */
@@ -972,22 +1029,31 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
 
     @Composable
     private fun VersionDetails(release: Updates.Release) {
-        val context = this
         when {
-            Updates.isInstalled(context, release) -> TabNote("Installed")
-            Updates.installing -> Loader()
-            Updates.replaceable(context, release) ->
-                FilledButton("Install", R.drawable.ic_sl_update) { Updates.install(context, release) }
-            else -> {
-                TabNote("Android won't install a version this old over a newer one. Uninstall Slipstream first, which clears its settings.")
-                FilledButton("Download", R.drawable.ic_sl_update) {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.apk)))
-                }
+            Updates.isInstalled(this, release) -> TickCard("Installed")
+            Updates.replaceable(this, release) -> InstallCard(release, Modifier.padding(bottom = 24.dp)) {
+                val newer = (release.build ?: 0) > Updates.build(this@SettingsActivity)
+                CardTitle(
+                    if (newer) "Update available" else "Earlier version", "Keeps your settings",
+                    MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                InstallButton("Install", release, Modifier.fillMaxWidth())
+            }
+            else -> SectionCard(
+                MaterialTheme.colorScheme.surfaceContainer, Modifier.padding(bottom = 24.dp), PaddingValues(UPDATES_INSET),
+            ) {
+                CardTitle(
+                    "Too old to go back to",
+                    "Android won't install this over a newer version. Uninstall Slipstream first, which clears its settings.",
+                    MaterialTheme.colorScheme.onSurface,
+                )
+                Button(
+                    { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.apk))) },
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                ) { Text("Download", style = MaterialTheme.typography.titleMedium) }
             }
         }
-        // 24dp in all, with the note's padding or the button's touch target.
-        val above = if (Updates.isInstalled(context, release)) 24.dp - HEADING_GAP else 20.dp
-        Heading("Changes", Modifier.padding(top = above, bottom = HEADING_GAP))
+        Heading("Changes", Modifier.padding(start = UPDATES_INSET, end = UPDATES_INSET, bottom = HEADING_GAP))
         SectionCard(MaterialTheme.colorScheme.surfaceContainer, padding = PaddingValues(UPDATES_INSET)) {
             val links = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary))
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1001,6 +1067,13 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                 }
             }
         }
+    }
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    @Composable
+    private fun CardTitle(title: String, note: String, color: Color) {
+        Text(title, Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.headlineSmallEmphasized, color = color)
+        Text(note, Modifier.padding(bottom = 24.dp), style = MaterialTheme.typography.bodyLarge, color = color)
     }
 
     private fun paragraphs(text: AnnotatedString): List<AnnotatedString> =

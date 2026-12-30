@@ -161,6 +161,8 @@ The process restart check does not exercise a phone reboot.
   update. [UpdatesListTest]
 - [x] Updates checks every channel when opened, and again from its action bar.
   [VersionsScreenTest]
+- [x] Installing shows the download's progress in place of the button, for that version only.
+  [VersionsScreenTest]
 - [x] A version's page shows its changes, and Install unless it's the installed one. A failed check
   says so. [VersionsScreenTest]
 - [x] Any build from 200 on can be installed over any other, keeping settings. Older ones offer a
