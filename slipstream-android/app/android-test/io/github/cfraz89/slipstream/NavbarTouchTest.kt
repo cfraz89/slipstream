@@ -71,9 +71,7 @@ class NavbarTouchTest {
     }
 
     private fun showsAt(rect: Rect) = WindowInspector.getGlobalWindowViews().any {
-        val at = IntArray(2).also(it::getLocationOnScreen)
-        it.display?.displayId == HomeBars.current?.displayId && it.isShown &&
-            Rect(at[0], at[1], at[0] + it.width, at[1] + it.height) == rect
+        it.display?.displayId == HomeBars.current?.displayId && it.isShown && it.windowFrame() == rect
     }
 
     private companion object {

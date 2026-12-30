@@ -7,6 +7,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.View
+import android.view.WindowManager
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
@@ -17,6 +19,12 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assume.assumeTrue
 import org.junit.rules.ExternalResource
 import java.util.concurrent.atomic.AtomicInteger
+
+/** A root view's window, by its layout params: Android 14's getLocationOnScreen can be stale. */
+fun View.windowFrame(): Rect {
+    val at = layoutParams as WindowManager.LayoutParams
+    return Rect(at.x, at.y, at.x + width, at.y + height)
+}
 
 /**
  * Home on a display opened as a session opens it, from the shell server's display service in this

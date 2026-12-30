@@ -35,10 +35,8 @@ class DeviceChangeTest {
     /** Windows over home that are neither all of it, its bars nor a pane's corner. */
     private fun rings(): List<Rect> {
         val bars = HomeBars.current ?: return emptyList()
-        return WindowInspector.getGlobalWindowViews().filter { it.display?.displayId == bars.displayId && it.isShown }.map {
-            val at = IntArray(2).also(it::getLocationOnScreen)
-            Rect(at[0], at[1], at[0] + it.width, at[1] + it.height)
-        }.filter { it != bars.view && bars.panels.none { panel -> panel.rect == it } &&minOf(it.width(), it.height()) > CORNER }
+        return WindowInspector.getGlobalWindowViews().filter { it.display?.displayId == bars.displayId && it.isShown }.map { it.windowFrame() }
+            .filter { it != bars.view && bars.panels.none { panel -> panel.rect == it } && minOf(it.width(), it.height()) > CORNER }
     }
 
     private companion object {
