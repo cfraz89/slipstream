@@ -460,7 +460,7 @@ object BarWindow {
                     Button(bar, h, { Modes.next(settings, Dash.front) }, modifier) {
                         ModeGlyph(
                             pad.current, ink,
-                            Modifier.size((h * MODE_SIZE).dp()).semantics { contentDescription = "Buttons: ${pad.current.name}" },
+                            Modifier.size((h * MODE_SIZE).dp()).semantics { contentDescription = "${part.title}: ${pad.current.name}" },
                         )
                     }
                 }
@@ -556,7 +556,7 @@ object BarWindow {
                 val room = with(LocalDensity.current) { (if (bar.vertical) maxHeight else maxWidth).toPx() } / scale - gap
                 val scrolls = place is Place.Phone
                 val capacity = if (scrolls) Int.MAX_VALUE else maxOf(0, (room / pitch).toInt())
-                LaunchedEffect(capacity) { state.capacity = capacity }
+                LaunchedEffect(state, capacity) { state.capacity = capacity }
                 val apps = if (preview) {
                     remember(capacity) { Taskbar.arrange(emptyList(), ShortcutStore.all(settings), emptyList(), capacity) }
                 } else {

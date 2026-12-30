@@ -252,8 +252,8 @@ private fun RemoteRows(scene: RemoteScene, rows: List<List<RemoteControl>>, modi
 @Composable
 private fun RemoteNavbar(scene: RemoteScene, vertical: Boolean) {
     val live = scene.press != null
-    // Anew with other modules, so a change in settings shows at once.
-    val bars = remember(scene.navbar, live) { BarWindow.Shown(scene.context, BarWindow.Place.Phone(live)) }
+    val profile = Profiles.currentId(scene.context)
+    val bars = remember(scene.context, profile, live) { BarWindow.Shown(scene.context, BarWindow.Place.Phone(live)) }
     DisposableEffect(bars) { onDispose { bars.close() } }
     BoxWithConstraints(
         (if (vertical) Modifier.fillMaxHeight().width(NAVBAR) else Modifier.fillMaxWidth().height(NAVBAR))
@@ -271,17 +271,6 @@ private fun Tile(scene: RemoteScene, control: RemoteControl, width: Dp) {
     val tones = scene.tones
     when (control) {
         RemoteControl.NAVBAR -> RemoteNavbar(scene, vertical = false)
-        RemoteControl.NAV -> {
-            val size = minOf(NAV_MAX, (width - 20.dp) / 2)
-            Row(horizontalArrangement = Arrangement.spacedBy(size * 0.18f)) {
-                KeyButton(scene, KeyEvent.KEYCODE_BACK, R.drawable.ic_sl_nav_back, "Back", size, tones.tertiaryContainer, tones.onTertiaryContainer)
-                KeyButton(
-                    scene, KeyEvent.KEYCODE_HOME,
-                    R.drawable.ic_sl_waves, "Dash",
-                    size, tones.tertiaryContainer, tones.onTertiaryContainer,
-                )
-            }
-        }
         RemoteControl.MEDIA -> {
             val scale = minOf(1f, width / MEDIA_WIDTH)
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp * scale), verticalAlignment = Alignment.CenterVertically) {
@@ -387,5 +376,3 @@ private val NAVBAR_PADDING = 2.dp
 val SCREEN_PADDING = 24.dp
 /** The media keys at full size: two 64 dp, one 80 dp, two 20 dp gaps. */
 private val MEDIA_WIDTH = 248.dp
-/** As big as the media keys' play button. */
-private val NAV_MAX = 80.dp

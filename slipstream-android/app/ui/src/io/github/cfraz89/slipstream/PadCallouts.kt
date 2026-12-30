@@ -48,11 +48,20 @@ data class CalloutLook(val pad: PadColors, val line: Color, val overPad: Color, 
  * Where an [illustration] and its labels go in [width] by [height] px, with [above] over the top line for its label and
  * [below] under the bottom ones. The illustration is [scale] of the largest that fits.
  */
-private class CalloutPlan(private val illustration: Illustration, val width: Float, val height: Float, above: Float, below: Float, scale: Float) {
+private class CalloutPlan(
+    private val illustration: Illustration,
+    val width: Float,
+    val height: Float,
+    above: Float,
+    below: Float,
+    scale: Float,
+    showLabels: Boolean,
+) {
     private val high = above
     private val low = height - below
     val centre = Offset(width / 2, height / 2)
-    val radius = min(height / 2, width * PAD_WIDTH / 2) * scale
+    private val padWidth = if (showLabels) width * LABELLED_PAD_WIDTH else width
+    val radius = min(height, padWidth) / 2 * scale
 
     fun line(callout: Callout) = when (callout.row) {
         Callout.Row.TOP -> high
@@ -87,7 +96,7 @@ private class CalloutPlan(private val illustration: Illustration, val width: Flo
     val titleRoom get() = centre.x - radius * TITLE_CLEAR
 
     private companion object {
-        const val PAD_WIDTH = 0.42f
+        const val LABELLED_PAD_WIDTH = 0.42f
         /** Of the radius, past the top button. */
         const val TITLE_CLEAR = 0.45f
     }
@@ -106,6 +115,7 @@ fun PadCallouts(
     modifier: Modifier = Modifier,
     scale: Float = 1f,
     touch: ButtonTouch<PadPlace>? = null,
+    showLabels: Boolean = true,
     title:@Composable () -> Unit = {},
 ) {
     val density = LocalDensity.current
@@ -113,13 +123,14 @@ fun PadCallouts(
     val gap = with(density) { GAP.toPx() }
     val touched = if (touch == null) 0f else with(density) { TOUCH.toPx() }
     val places = labels.keys
-    val callouts = places.map { illustration.parts.getValue(it).callout }
+    val visibleLabels = if (showLabels) labels else emptyMap()
+    val callouts = visibleLabels.keys.map { illustration.parts.getValue(it).callout }
     val above = maxOf(lines(look.text.fontSize, 1) + gap, touched)
     val below = lines(
         look.more.fontSize,
-        labels.values.zip(callouts).maxOfOrNull { (label, callout) -> if (callout.row == Callout.Row.BOTTOM) label.more.size else 0 } ?: 0,
+        visibleLabels.values.zip(callouts).maxOfOrNull { (label, callout) -> if (callout.row == Callout.Row.BOTTOM) label.more.size else 0 } ?: 0,
     ) + gap
-    fun plan(width: Float, height: Float) = CalloutPlan(illustration, width, height, above, below, scale)
+    fun plan(width: Float, height: Float) = CalloutPlan(illustration, width, height, above, below, scale, showLabels)
     Layout(
         contents = listOf<@Composable () -> Unit>(
             { Box { title() } },
@@ -132,8 +143,8 @@ fun PadCallouts(
                     },
                 )
             },
-            { for ((place, label) in labels) CalloutLabel(place, illustration.parts.getValue(place), label, place in lit, look, touch) },
-            { for ((place, label) in labels) More(illustration.parts.getValue(place).callout.side, label, look) },
+            { for ((place, label) in visibleLabels) CalloutLabel(place, illustration.parts.getValue(place), label, place in lit, look, touch) },
+            { for ((place, label) in visibleLabels) More(illustration.parts.getValue(place).callout.side, label, look) },
         ),
         modifier = modifier.drawBehind {
             val plan = plan(size.width, size.height)

@@ -118,7 +118,7 @@ object Navbar {
         BUTTONS("system_bar_buttons", "Navigation buttons"),
         TASKBAR("taskbar", "Taskbar"),
         /** The switchgear's mode, for a device with a choice of them. */
-        MODE("navbar_mode", "Button mode"),
+        MODE("navbar_mode", "Switchgear mapping"),
         SIGNAL("system_bar_signal", "Mobile signal"),
         BATTERY("system_bar_battery", "Phone battery"),
         TEMPERATURE("system_bar_temperature", "Ambient temperature"),

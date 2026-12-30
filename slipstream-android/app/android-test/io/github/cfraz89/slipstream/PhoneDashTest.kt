@@ -5,6 +5,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -71,6 +73,19 @@ class PhoneDashTest {
         home.waitFor(until, 5_000) { done() }
         button("Middle").performTouchInput { up() }
         screen.waitForIdle()
+    }
+
+    @Test
+    fun mappingIndicatorsCanBeHiddenAndShown() = onRemote {
+        val toggle = screen.onNodeWithContentDescription("Mapping labels")
+        toggle.assertIsOn()
+        button("Middle").assertExists()
+        toggle.performClick()
+        toggle.assertIsOff()
+        button("Middle").assertDoesNotExist()
+        toggle.performClick()
+        toggle.assertIsOn()
+        button("Middle").assertExists()
     }
 
     @Test

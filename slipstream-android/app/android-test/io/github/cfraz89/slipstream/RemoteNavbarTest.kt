@@ -3,6 +3,7 @@ package io.github.cfraz89.slipstream
 import android.view.Display
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasContentDescriptionExactly
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -54,7 +55,7 @@ class RemoteNavbarTest {
                 screen.waitForIdle()
                 screen.mainClock.advanceTimeBy(NAMED_MS)
                 val before = HomeDash.pad!!.current.name
-                tap("Buttons: $before")
+                tap("Switchgear mapping: $before")
                 home.waitFor("another mode") { HomeDash.pad!!.current.name != before }
                 val name = HomeDash.pad!!.current.name
                 fun named() = screen.onAllNodesWithText(name).fetchSemanticsNodes()
@@ -66,6 +67,42 @@ class RemoteNavbarTest {
         } finally {
             Modes.choose(context, APP, Mapping.DPAD.id)
             PhoneDash.close()
+            RemoteControl.setRows(context, rows)
+            Navbar.setModules(context, modules)
+            home.reconnect()
+        }
+    }
+
+    @Test
+    fun editingModulesKeepsTheAppsInTheTaskbar() {
+        val context = home.context
+        val modules = Navbar.modules(context)
+        val rows = RemoteControl.rows(context)
+        val parts = listOf(Navbar.Part.BUTTONS, Navbar.Part.TASKBAR)
+        val navbar = modules.turned(Navbar.Kind.NAVBAR, false).with(Navbar.Kind.NAVBAR, parts)
+        Navbar.setModules(context, navbar)
+        RemoteControl.setRows(context, listOf(listOf(RemoteControl.NAVBAR)))
+        try {
+            home.reconnect()
+            onRemote {
+                val label = context.packageManager.run { getApplicationLabel(getApplicationInfo(APP, 0)).toString() }
+                val app = screen.onNode(hasContentDescriptionExactly(label) and hasClickAction())
+                home.waitFor("the favourites") { Dash.favourites.isNotEmpty() }
+                app.assertExists()
+                val mode = screen.onNode(
+                    (hasContentDescription("Switchgear mapping: ", substring = true) or
+                        hasContentDescription("Buttons: ", substring = true)) and hasClickAction(),
+                )
+                for (edited in listOf(parts + Navbar.Part.MODE, parts)) {
+                    screen.runOnIdle {
+                        Navbar.setModules(context, navbar.with(Navbar.Kind.NAVBAR, edited))
+                        Modes.next(context, null)
+                    }
+                    if (Navbar.Part.MODE in edited) mode.assertExists() else mode.assertDoesNotExist()
+                    app.assertExists()
+                }
+            }
+        } finally {
             RemoteControl.setRows(context, rows)
             Navbar.setModules(context, modules)
             home.reconnect()
