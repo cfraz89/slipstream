@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -32,6 +33,7 @@ class DeviceRowsTest {
         HomeDevice("AA:BB:CC:DD:EE:02", "Car", DeviceIcon.CAR, enabled = false),
     )
 
+    private var detected by mutableStateOf(emptySet<String>())
     private var connecting by mutableStateOf<DeviceRow.Connecting?>(null)
 
     @Test
@@ -44,7 +46,7 @@ class DeviceRowsTest {
             instrumentation.runOnMainSync {
                 activity.setContent {
                     LauncherTheme {
-                        DeviceRows(RemoteTones(activity), DeviceRow.of(devices, emptyList(), connecting, null)) { device, action ->
+                        DeviceRows(RemoteTones(activity), DeviceRow.of(devices, emptyList(), detected, connecting, null)) { device, action ->
                             tapped += device.title to action
                         }
                     }
@@ -54,6 +56,10 @@ class DeviceRowsTest {
             screen.onNodeWithText("Bike").assertHasClickAction().performClick()
             screen.onNodeWithText("Car").performClick()
             assertEquals(listOf("Bike" to DeviceAction.CONNECT, "Car" to DeviceAction.ENABLE), tapped)
+
+            screen.onNodeWithText("Nearby").assertDoesNotExist()
+            detected = setOf(devices[0].address)
+            screen.waitUntil(5_000) { screen.onAllNodes(hasText("Bike") and hasText("Nearby")).fetchSemanticsNodes().size == 1 }
 
             connecting = DeviceRow.Connecting(devices[0].address)
             screen.waitUntil(5_000) { screen.onAllNodes(hasStateDescription("Connecting")).fetchSemanticsNodes().size == 1 }

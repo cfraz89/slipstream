@@ -79,6 +79,7 @@ class RemoteTones(context: Context) {
     val tertiaryContainer = tone(R.color.sl_tertiary_container)
     val onTertiaryContainer = tone(R.color.sl_on_tertiary_container)
     val primary = tone(R.color.sl_primary)
+    val onPrimary = tone(R.color.sl_on_primary)
     val sheet = tone(R.color.sl_surface_container_high)
 }
 

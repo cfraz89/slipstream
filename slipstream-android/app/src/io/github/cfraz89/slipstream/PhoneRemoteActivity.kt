@@ -642,6 +642,10 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             snackbars.currentSnackbarData?.dismiss()
             snackbars.showSnackbar(FailureVisuals(shown.message))
         }
+        LaunchedEffect(Sightings.all) {
+            delay(Sightings.staleIn(Sightings.all, SystemClock.elapsedRealtime()) ?: return@LaunchedEffect)
+            Sightings.expire(SystemClock.elapsedRealtime())
+        }
         Box(Modifier.fillMaxSize().screenPadding().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
             SnackbarHost(snackbars) { data ->
                 if (data.visuals is FailureVisuals) {
@@ -710,6 +714,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         return DeviceRow.of(
             devicesPref.value,
             nearby,
+            Bluetooth.links + Sightings.fresh(Sightings.all, SystemClock.elapsedRealtime()).keys,
             DeviceRow.Connecting(SessionStatus.current.address ?: NearbyDevices.pairing(nearby)?.address).takeIf { connecting },
             failure?.takeIf { it.freshFor > 0 }?.let { failed -> failed.address?.let { DeviceRow.Failure(it, failed.message) } },
         )

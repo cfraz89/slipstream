@@ -59,6 +59,7 @@ private fun DeviceButton(tones: RemoteTones, device: DeviceRow, onTap: (DeviceAc
     val colors = MaterialTheme.colorScheme
     val (container, content) = when {
         offer?.action == DeviceAction.RETRY -> colors.errorContainer to colors.onErrorContainer
+        device.section == DeviceSection.AUTO && device.detected -> tones.primary to tones.onPrimary
         device.section == DeviceSection.AUTO -> tones.primaryContainer to tones.onPrimaryContainer
         else -> tones.sheet to tones.onSurface
     }

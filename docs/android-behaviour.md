@@ -33,6 +33,9 @@ a disposable Google APIs image and reinstall Slipstream.
   [DeviceRowTest], [DeviceRowsTest]
 - [x] The devices stay while one connects, with progress on its row and the rest inert. A failure is on
   its device's row for a minute, with Try again. [DeviceRowTest], [DeviceRowsTest]
+- [x] A known device says Nearby while it has a Bluetooth link, and for a minute after a scan finds it,
+  and an enabled one is brighter too. The rows keep their order, and one that isn't detected says
+  nothing. [DeviceRowTest], [DeviceRowsTest], [SightingsTest]
 - [ ] **Device** With an enabled device on but not connecting, tap it: it connects. With it off, its row
   says No answer after 15 s.
 - [x] The notification lists the known devices once expanded, the disabled dimmed, up to five rows with
@@ -469,6 +472,7 @@ The process restart check does not exercise a phone reboot.
 [HomeLayoutTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeLayoutTest.kt
 [DeviceRowTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeviceRowTest.kt
 [DeviceRowsTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DeviceRowsTest.kt
+[SightingsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SightingsTest.kt
 [HomeStateTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeStateTest.kt
 [AaPictureTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/aa/AaPictureTest.kt
 [LoadableTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/LoadableTest.kt
