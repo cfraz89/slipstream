@@ -22,6 +22,11 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.ColumnScope
+import android.text.Html
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.launch
@@ -56,6 +61,10 @@ import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.Image
 import androidx.compose.material3.ButtonDefaults
@@ -147,6 +156,10 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         private const val LOGGING = "logging"
         private const val UPDATES = "updates"
         private const val VERSION = "version/{$ARG_ID}"
+        /** From the edge of Updates' cards and rows to their text. */
+        private val UPDATES_INSET = 24.dp
+        /** Change lines in an update's card. */
+        private const val CHANGES_SHOWN = 4
         /** A profile id to open straight into; back then closes settings. */
         const val EXTRA_PROFILE = "io.github.cfraz89.slipstream.settings.PROFILE"
         /** Likewise a device's address. */
@@ -759,70 +772,177 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         var channel by remember { mutableStateOf(Updates.channel(context)) }
         val all = remember(Updates.checks) { Updates.all() }
         val versions = remember(all, channel) { with(Updates) { all.map { it.on(channel) } } }
-        LaunchedEffect(Unit) {
-            Updates.recheck()
-            Updates.all()
-        }
-        LazyPage({ TopBar("Updates", ::back) }) {
+        val newer = versions.map { with(Updates) { it.newerThan(build(context)) } }
+        LaunchedEffect(Unit) { Updates.recheck() }
+        LazyPage({ TopBar("Updates", ::back) { RecheckButton() } }) {
             item {
-                TabNote("Installed: ${Updates.label(context)}")
-                ChannelCard(channel) { picked ->
-                    Updates.setChannel(context, picked)
-                    channel = picked
-                    revision++
-                }
-                Spacer(Modifier.height(16.dp))
-                SegmentedList { NewestRow(versions.map { with(Updates) { it.newerThan(build(context)) } }, channel) }
+                InstalledCard()
+                // 24dp to the buttons, whose touch targets reach 4dp past them.
+                Spacer(Modifier.height(20.dp))
+                ConnectedChoice(
+                    Updates.Channel.entries, channel,
+                    { picked ->
+                        Updates.setChannel(context, picked)
+                        channel = picked
+                        revision++
+                    },
+                    Modifier.fillMaxWidth(), fill = true,
+                ) { Text(it.label) }
+                Text(
+                    channel.summary,
+                    Modifier.padding(start = UPDATES_INSET, end = UPDATES_INSET, top = 8.dp, bottom = HEADING_GAP),
+                    fontStyle = FontStyle.Italic,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Loaded(newer, Modifier.fillMaxWidth()) { if (it == null) UpToDate() else UpdateCard(it) }
             }
-            val listed = versions.getOrNull().orEmpty()
-            if (listed.isEmpty()) return@LazyPage
-            item { Heading("Versions", Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = HEADING_GAP)) }
-            segments(listed, { it.tag }) { release ->
-                ListItem(
-                    onClick = { nav?.navigate("version/${Uri.encode(release.tag)}") },
-                    supportingContent = { Text(if (Updates.isInstalled(context, release)) "Installed" else published(release)) },
-                    trailingContent = { Chevron() },
-                    shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(),
-                ) { Text(listOfNotNull("v${release.version}", release.build?.let { "build $it" }).joinToString(" · ")) }
+            segments(versions.getOrNull().orEmpty().filter { it != newer.getOrNull() }, { it.tag }) { VersionRow(it) }
+            if (versions is Loadable.Failed) {
+                item {
+                    ErrorCard(
+                        "Couldn't check for updates", versions.error.message,
+                        onReport = {
+                            reportTitle = "Couldn't check for updates"
+                            reporting = true
+                        },
+                        onRetry = Updates::recheck,
+                    )
+                }
             }
         }
     }
 
     @Composable
-    private fun ChannelCard(channel: Updates.Channel, onPick: (Updates.Channel) -> Unit) {
-        SectionCard(MaterialTheme.colorScheme.surfaceContainer, padding = PaddingValues(16.dp)) {
-            ConnectedChoice(Updates.Channel.entries, channel, onPick, Modifier.fillMaxWidth(), fill = true) { Text(it.label) }
+    private fun RecheckButton() {
+        if (Updates.checking) {
+            Loader(Modifier.size(48.dp), size = 32.dp)
+        } else {
+            Tooltipped("Check for updates") {
+                IconButton(Updates::recheck) { Icon(painterResource(R.drawable.ic_sl_refresh), "Check for updates") }
+            }
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    @Composable
+    private fun InstalledCard() {
+        SectionCard(MaterialTheme.colorScheme.surfaceContainer, padding = PaddingValues(UPDATES_INSET)) {
+            Heading("Installed", Modifier.padding(bottom = 8.dp))
             Text(
-                channel.summary,
-                Modifier.padding(top = 12.dp, start = 4.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                "v${Updates.installed(this@SettingsActivity)}",
+                Modifier.padding(bottom = 12.dp),
+                style = MaterialTheme.typography.headlineSmallEmphasized,
+                color = MaterialTheme.colorScheme.primary,
             )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOfNotNull(
+                    "Build ${Updates.build(this@SettingsActivity)}",
+                    Updates.commit(this@SettingsActivity)?.let { "Commit $it" },
+                ).forEach {
+                    Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
-    private fun NewestRow(newer: Loadable<Updates.Release?>, channel: Updates.Channel) {
-        val (headline, supporting) = when (newer) {
-            Loadable.Loading -> "Checking" to "On ${channel.label}"
-            is Loadable.Failed -> "Couldn't check" to "On ${channel.label}"
-            is Loadable.Loaded -> newer.value?.let { "v${it.version} · build ${it.build}" to "Available on ${channel.label}" }
-                ?: ("Up to date" to "Newest on ${channel.label}")
-        }
-        ListItem(
-            leadingContent = { GlyphBadge(R.drawable.ic_sl_update) },
-            supportingContent = { Text(supporting) },
-            trailingContent = {
-                Loaded(newer, size = 32.dp) { found ->
-                    when {
-                        found == null -> {}
-                        Updates.installing -> Loader(size = 32.dp)
-                        else -> Button({ Updates.install(this, found) }) { Text("Update") }
-                    }
+    private fun UpToDate() {
+        SectionCard(
+            MaterialTheme.colorScheme.surfaceContainer,
+            Modifier.padding(bottom = 24.dp),
+            padding = PaddingValues(UPDATES_INSET),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(56.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_sl_tick), null, Modifier.size(32.dp),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                    )
                 }
+                Text("Up to date", style = MaterialTheme.typography.headlineSmallEmphasized)
+            }
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    @Composable
+    private fun UpdateCard(release: Updates.Release) {
+        val content = MaterialTheme.colorScheme.onPrimaryContainer
+        SectionCard(
+            MaterialTheme.colorScheme.primaryContainer,
+            Modifier.padding(bottom = 24.dp),
+            padding = PaddingValues(UPDATES_INSET),
+        ) {
+            Text(
+                "Update available", Modifier.padding(bottom = 4.dp),
+                style = MaterialTheme.typography.headlineMediumEmphasized, color = content,
+            )
+            Text(release.name, style = MaterialTheme.typography.titleMedium, color = content)
+            val changes = remember(release) { changes(release) }
+            Column(Modifier.padding(top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                (changes.take(CHANGES_SHOWN) + listOfNotNull((changes.size - CHANGES_SHOWN).takeIf { it > 0 }?.let { "$it more" })).forEach {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = content, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    { nav?.navigate("version/${Uri.encode(release.tag)}") },
+                    Modifier.heightIn(min = 56.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = content),
+                    border = BorderStroke(1.dp, content),
+                ) { Text("Details", style = MaterialTheme.typography.titleMedium) }
+                Button(
+                    { Updates.install(this@SettingsActivity, release) },
+                    Modifier.weight(1f).heightIn(min = 56.dp),
+                    enabled = !Updates.installing,
+                    colors = ButtonDefaults.buttonColors(
+                        disabledContainerColor = content.copy(alpha = 0.12f), disabledContentColor = content,
+                    ),
+                ) { Text(installLabel(), style = MaterialTheme.typography.titleMedium) }
+            }
+        }
+    }
+
+    private fun installLabel(): String = when (val install = Updates.install) {
+        Updates.Install.Idle -> "Update"
+        is Updates.Install.Downloading ->
+            listOfNotNull("Downloading", install.progress?.let { "${(it * 100).toInt()}%" }).joinToString(" ")
+        Updates.Install.Installing -> "Installing"
+    }
+
+    /** [release]'s notes, a line each. */
+    private fun changes(release: Updates.Release): List<String> =
+        Html.fromHtml(release.notes, Html.FROM_HTML_MODE_COMPACT).lines().map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** Named, dated, and with its first change. */
+    @Composable
+    private fun VersionRow(release: Updates.Release) {
+        val installed = Updates.isInstalled(this, release)
+        val change = remember(release) { changes(release).firstOrNull() }
+        ListItem(
+            onClick = { nav?.navigate("version/${Uri.encode(release.tag)}") },
+            supportingContent = change?.let {
+                { Text(it, Modifier.padding(top = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis) }
             },
+            trailingContent = { Chevron() },
+            contentPadding = PaddingValues(horizontal = UPDATES_INSET, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
             shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(),
-        ) { Text(headline) }
+        ) {
+            Row(Modifier.fillMaxWidth()) {
+                Text(release.name, Modifier.weight(1f).alignByBaseline(), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (installed) "Installed" else published(release),
+                    Modifier.alignByBaseline(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (installed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 
     private fun published(release: Updates.Release): String =
@@ -832,8 +952,8 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     private fun VersionScreen(tag: String) {
         val found = remember(Updates.checks) { Updates.all() }.map { all -> all.firstOrNull { it.tag == tag } }
         val release = found.getOrNull()
-        val subtitle = release?.let { listOfNotNull(it.build?.let { n -> "Build $n" }, published(it)).joinToString(" · ") }
-        Page({ TopBar(release?.let { "v${it.version}" } ?: "Version", ::back, subtitle) }) {
+        val subtitle = release?.let { listOf("v${it.version}", published(it)).filter { part -> part != it.name }.joinToString(" · ") }
+        Page({ TopBar(release?.name ?: "Version", ::back, subtitle) }) {
             Loaded(
                 found, Modifier.fillMaxWidth(),
                 failed = { error ->
@@ -843,10 +963,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                             reportTitle = "Couldn't load this version"
                             reporting = true
                         },
-                        onRetry = {
-                            Updates.recheck()
-                            Updates.all()
-                        },
+                        onRetry = Updates::recheck,
                     )
                 },
             ) { if (it == null) TabNote("No longer available") else VersionDetails(it) }
@@ -868,15 +985,28 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                 }
             }
         }
-        Heading("Changes", Modifier.padding(top = 24.dp, bottom = HEADING_GAP))
-        SectionCard(MaterialTheme.colorScheme.surfaceContainer, padding = PaddingValues(16.dp)) {
+        // 24dp in all, with the note's padding or the button's touch target.
+        val above = if (Updates.isInstalled(context, release)) 24.dp - HEADING_GAP else 20.dp
+        Heading("Changes", Modifier.padding(top = above, bottom = HEADING_GAP))
+        SectionCard(MaterialTheme.colorScheme.surfaceContainer, padding = PaddingValues(UPDATES_INSET)) {
             val links = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary))
-            Text(
-                remember(release, links) { AnnotatedString.fromHtml(release.notes, links) },
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                remember(release, links) { paragraphs(AnnotatedString.fromHtml(release.notes, links)) }.forEachIndexed { i, text ->
+                    val listed = text.paragraphStyles.any { it.item.textIndent != null }
+                    Text(
+                        text,
+                        Modifier.padding(top = if (i > 0 && !listed) 12.dp else 0.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
         }
     }
+
+    private fun paragraphs(text: AnnotatedString): List<AnnotatedString> =
+        (text.paragraphStyles.flatMap { listOf(it.start, it.end) } + 0 + text.length).distinct().sorted()
+            .zipWithNext { start, end -> text.subSequence(start, start + text.text.substring(start, end).trimEnd().length) }
+            .filter { it.isNotEmpty() }
 
     @Composable
     private fun LoggingScreen() {
