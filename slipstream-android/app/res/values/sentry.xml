@@ -5,4 +5,8 @@
     <string name="sentry_dsn" translatable="false"></string>
     <!-- HEAD's short hash, also set at build time. -->
     <string name="git_commit" translatable="false"></string>
+    <!-- CI's build number, likewise. -->
+    <integer name="build">0</integer>
+    <!-- The oldest build Android would swap for this one, likewise. -->
+    <integer name="oldest_swappable">0</integer>
 </resources>

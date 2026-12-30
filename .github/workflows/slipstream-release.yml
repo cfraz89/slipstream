@@ -1,8 +1,8 @@
 # Slipstream built in slipstream-android/Containerfile, signed with the release key and published as a
 # GitHub release, where the app's update check picks it up. Started by pushing a slipstream-v<versionName> tag:
-# `just slipstream-release stable`. A push to main replaces the slipstream-dev pre-release; the `beta` stream
-# rebuilds a dev build as a <version>-beta.<n> pre-release, keeping its build number. Any other stream
-# publishes a pushed commit as a pre-release the app never offers, without the emulator tests. Run by
+# `just slipstream-release stable`. A push to main publishes a slipstream-dev-<build> pre-release and moves
+# slipstream-dev to it; the `beta` stream rebuilds a dev build as a <version>-beta.<n> pre-release,
+# keeping its build number. Any other stream publishes a pushed commit as a pre-release the app never offers, without the emulator tests. Run by
 # hand, it only builds, the APK kept as the run's artifact.
 #
 # Secrets: SLIPSTREAM_KEYSTORE (release.jks, base64), SLIPSTREAM_KEYSTORE_PASS, SENTRY_DSN, and
@@ -52,8 +52,8 @@ jobs:
           dev=false
           # Set when the build's version isn't versionName.
           override=""
-          # The versionCode. The 100 clears the hand-set ones, up to 20; Android refuses a lower one than installed.
-          build=$((100 + GITHUB_RUN_NUMBER))
+          # Builds from 200 share a versionCode, so Android swaps any for any (gradle/slipstream/build.gradle.kts).
+          build=$((200 + GITHUB_RUN_NUMBER))
           if [[ "$GITHUB_REF" == refs/tags/slipstream-test-* ]]; then
             name=${GITHUB_REF_NAME#slipstream-test-}
             [[ "$name" =~ ^[a-z0-9-]+\.[0-9]+$ ]] || { echo "$GITHUB_REF_NAME isn't slipstream-test-<name>.<n>" >&2; exit 1; }
@@ -215,6 +215,19 @@ jobs:
           BUILD: ${{ steps.version.outputs.build }}
         run: |
           cp target/Slipstream-$VERSION.apk target/Slipstream.apk
+          title="Slipstream $VERSION (build $BUILD)"
+          # The app's changes since the last dev build published before this commit.
+          last=$(git describe --tags --abbrev=0 --match 'slipstream-dev*' HEAD^ || true)
+          notes=""
+          if [ -n "$last" ]; then
+            notes=$(git log --no-merges --format='- %s' "$last..HEAD" -- slipstream-android libslipstream)
+          fi
+          notes=${notes:-- $(git log -1 --format=%s)}
+          # Kept; there already when a run is repeated.
+          gh release view "slipstream-dev-$BUILD" >/dev/null 2>&1 \
+            || gh release create "slipstream-dev-$BUILD" target/Slipstream.apk --target "$GITHUB_SHA" --prerelease \
+              --title "$title" --notes "$notes"
+          # Always the latest.
           gh release delete slipstream-dev --cleanup-tag --yes || true
           gh release create slipstream-dev target/Slipstream.apk --target "$GITHUB_SHA" --prerelease \
-            --title "Slipstream $VERSION (build $BUILD)" --notes "Latest build of main: $(git log -1 --format=%s)"
+            --title "$title" --notes "$notes"

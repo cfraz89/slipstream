@@ -88,12 +88,10 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         const val REPEAT_TIMEOUT_MS = 400L
         const val REPEAT_DELAY_MS = 50L
 
-        const val PRIMARY_JOIN_MS = 30_000L
-        const val PRIMARY_RETRY_MS = 8_000L
         /** Above the 50 where Android counts a network bad and looks elsewhere. */
         const val CONNECTED_SCORE = 60
-        const val PRIMARY_POLL_MS = 500L
         const val WIFI_ON_MS = 5_000L
+        const val WIFI_ON_POLL_MS = 500L
         const val ASSISTANT_WAIT_MS = 3_000L
         const val FIT_MS = 250L
         /** So an app that won't stay open isn't started over and over. */
@@ -104,9 +102,6 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         const val ACTIVITY_TYPE_STANDARD = 1
         const val WINDOWING_MODE_FULLSCREEN = 1
         const val WINDOWING_MODE_FREEFORM = 5
-        const val DEVICE_DROP_MS = 10_000L
-        /** Lets the device reconnect first, as it would on its own. */
-        const val DEVICE_SETTLE_MS = 2_000L
         const val OP_LINGER_MS = 60_000L
         const val OP_RESTORE_MS = 250L
         const val BLOCKED_OP = "BLUETOOTH_CONNECT"
@@ -177,6 +172,11 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     }
 
     private val displayId get() = display?.display?.displayId
+
+    override fun captureAudio(sampleRate: Int, channels: Int): ParcelFileDescriptor? =
+        context?.let { ShellAudio.capture(it, sampleRate, channels) }
+
+    override fun releaseAudio() = ShellAudio.release()
 
     override fun systemLog(part: Int): ParcelFileDescriptor? {
         val suffix = SYSTEM_LOG_SUFFIXES.getOrNull(part) ?: return null
@@ -505,14 +505,15 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
 
     /** A docked app closed (by back, say) opens again in its dock, while home shows. */
     private fun reopenClosed(visible: Set<String>, top: RootTaskInfo?) {
-        val homeShows = top?.baseActivity?.flattenToString() == home ||
-            Docking.docked(top?.baseActivity?.packageName, docks.keys, undocked)
         val now = SystemClock.uptimeMillis()
-        Docking.toReopen(docks.keys.toList(), undocked, visible, homeShows, launched, now, REOPEN_MS).forEach { app ->
-            open(app)
+        Docking.toReopen(docks.keys.toList(), undocked, visible, homeShows(top), launched, now, REOPEN_MS).forEach { app ->
+            open(app, onlyOverHome = true)
             launched[app] = now
         }
     }
+
+    private fun homeShows(top: RootTaskInfo?) = top?.baseActivity?.flattenToString() == home ||
+        Docking.docked(top?.baseActivity?.packageName, docks.keys, undocked)
 
     /** For [top]'s apps, at most every [IMMERSIVE_MS]; the others [running] stay as last seen. */
     private fun refreshImmersive(top: RootTaskInfo?, running: Set<String>) {
@@ -674,12 +675,21 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         val id = displayId ?: return null
         return try {
             ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(id)
-                .filter { it.isVisible }
+                // No task event follows the drawing.
+                .filter { it.visible }
                 .firstNotNullOfOrNull { it.topActivity?.packageName }
         } catch (e: RuntimeException) {
             Log.w(TAG, "No top app for display $id", e)
             null
         }
+    }
+
+    private var topWatch: TopWatch? = null
+
+    @Synchronized
+    override fun watchTop(listener: ITopListener?) {
+        topWatch?.stop()
+        topWatch = listener?.let { TopWatch(repeater, ::topPackage, it) }?.also { it.start() }
     }
 
     /** Moves the app's tasks over first, or the launch would resume it on the phone. */
@@ -722,10 +732,12 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     }
 
     /** Raises the app's task here if it has one: a VirtualDevice display refuses relaunching it in freeform. */
-    private fun open(component: String) {
+    private fun open(component: String, onlyOverHome: Boolean = false) {
         val id = displayId ?: return
         val target = resolve(component) ?: return
         val app = ComponentName.unflattenFromString(target)?.packageName ?: return
+        // Resolving is slow enough for another app to open.
+        if (onlyOverHome && !homeShows(task(id) { it.isVisible })) return
         moveOver(app, id)
         val task = task(id) { it.baseActivity?.packageName == app && it.baseActivity?.flattenToString() != home }
         val now = SystemClock.uptimeMillis()
@@ -743,38 +755,18 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         )
     }
 
-    /** Drops [address]'s link and reconnects it, which restarts the device's iAP offers. Blocks. */
-    override fun reconnectDevice(address: String): Boolean {
-        fun fail(why: String, e: Exception? = null): Boolean {
-            Log.w(TAG, "Couldn't reconnect $address: $why", e)
-            return false
-        }
-        val adapter = try {
-            shellAdapter()
-        } catch (e: Exception) {
-            return fail("no adapter", e)
-        } ?: return fail("no adapter")
-        val device = Hidden.wrap<HiddenBluetoothDevice>(adapter.getRemoteDevice(address))
-        try {
-            if (device.disconnect() != BluetoothStatusCodes.SUCCESS) return fail("disconnect refused")
-            val dropped = SystemClock.uptimeMillis() + DEVICE_DROP_MS
-            while (device.isConnected()) {
-                if (SystemClock.uptimeMillis() > dropped) return fail("link didn't drop")
-                Thread.sleep(PRIMARY_POLL_MS)
-            }
-            Log.i(TAG, "Dropped $address's link")
-            Thread.sleep(DEVICE_SETTLE_MS)
-            if (device.isConnected()) {
-                Log.i(TAG, "$address reconnected itself")
-            } else if (device.connect() != BluetoothStatusCodes.SUCCESS) {
-                return fail("connect refused")
-            }
-            return true
-        } catch (e: RuntimeException) {
-            return fail("refused", e)
-        } catch (e: InterruptedException) {
-            return false
-        }
+    override fun disconnectDevice(address: String) = onDevice(address, "disconnect") { it.disconnect() }
+
+    override fun connectDevice(address: String) =
+        onDevice(address, "connect") { if (it.isConnected()) BluetoothStatusCodes.SUCCESS else it.connect() }
+
+    private fun onDevice(address: String, what: String, call: (HiddenBluetoothDevice) -> Int): Boolean = try {
+        val status = shellAdapter()?.let { call(Hidden.wrap(it.getRemoteDevice(address))) }
+        if (status != BluetoothStatusCodes.SUCCESS) Log.w(TAG, "Couldn't $what $address: ${status ?: "no adapter"}")
+        status == BluetoothStatusCodes.SUCCESS
+    } catch (e: Exception) {
+        Log.w(TAG, "Couldn't $what $address", e)
+        false
     }
 
     /** Bluetooth's service lookup is only set up in app processes. */
@@ -933,7 +925,10 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     }
 
     override fun grant(pkg: String, permissions: Array<String>) {
-        for (permission in permissions) run("pm", "grant", pkg, permission)
+        for (permission in permissions) {
+            val refusal = run("pm", "grant", pkg, permission).trim()
+            if (refusal.isNotEmpty()) Log.w(TAG, "Couldn't grant $permission: $refusal")
+        }
     }
 
     override fun wifiMac(ssid: String?): String? = try {
@@ -968,55 +963,40 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
 
     /**
      * Joins the device's AP as the primary network, with network switching locked and autojoin
-     * off so it's never joined outside a session.
+     * off so Android never joins it itself.
      */
-    override fun joinPrimary(ssid: String, passphrase: String?): String = switchOver(ssid, passphrase).name
-
-    private fun switchOver(ssid: String, passphrase: String?): PrimaryJoin {
+    override fun joinPrimary(ssid: String, passphrase: String?): Boolean {
         // Apps targeting Q+ can't enable WiFi.
         if ("Wifi is disabled" in run("cmd", "wifi", "status")) {
             Log.i(TAG, "Turning WiFi on")
             run("cmd", "wifi", "set-wifi-enabled", "enabled")
             val on = SystemClock.uptimeMillis() + WIFI_ON_MS
             while ("Wifi is disabled" in run("cmd", "wifi", "status") && SystemClock.uptimeMillis() < on) {
-                SystemClock.sleep(PRIMARY_POLL_MS)
+                SystemClock.sleep(WIFI_ON_POLL_MS)
             }
         }
         run("cmd", "wifi", "set-network-selection-config", "enabled", "enabled", "-a", "2")
         // Rides out a crowded channel: a missed ARP reply or a weak spell doesn't drop the AP.
         run("cmd", "wifi", "set-ipreach-disconnect", "disabled")
-        fun connect() = if (passphrase.isNullOrEmpty()) {
+        val asked = if (passphrase.isNullOrEmpty()) {
             run("cmd", "wifi", "connect-network", ssid, "open", "-d")
         } else {
             run("cmd", "wifi", "connect-network", ssid, "wpa2", passphrase, "-d")
         }
-        val asked = connect()
         if (PrimaryJoin.refused(asked)) {
             // Reports drop lines naming the command, as they may hold the password.
             Log.w(TAG, "Android won't let the shell switch WiFi to $ssid")
             leavePrimary(null)
-            return PrimaryJoin.UNAVAILABLE
+            return false
         }
         if ("Connection failed" in asked) Log.w(TAG, "Android couldn't start connecting to $ssid")
-        val connected = "Wifi is connected to \"$ssid\""
-        val deadline = SystemClock.uptimeMillis() + PRIMARY_JOIN_MS
-        var askedAt = SystemClock.uptimeMillis()
-        while (SystemClock.uptimeMillis() < deadline) {
-            if (connected in run("cmd", "wifi", "status")) {
-                run("cmd", "wifi", "set-connected-score", CONNECTED_SCORE.toString())
-                return PrimaryJoin.JOINED
-            }
-            // A rejected association gets the AP blocklisted; asking again clears that.
-            if (SystemClock.uptimeMillis() - askedAt >= PRIMARY_RETRY_MS) {
-                Log.i(TAG, "Not on $ssid yet; asking again")
-                connect()
-                askedAt = SystemClock.uptimeMillis()
-            }
-            SystemClock.sleep(PRIMARY_POLL_MS)
-        }
-        Log.w(TAG, "WiFi not switched over to $ssid after ${PRIMARY_JOIN_MS}ms")
-        leavePrimary(ssid)
-        return PrimaryJoin.TIMED_OUT
+        return true
+    }
+
+    override fun onPrimary(ssid: String): Boolean {
+        val on = PrimaryJoin.on(ssid, run("cmd", "wifi", "status"))
+        if (on) run("cmd", "wifi", "set-connected-score", CONNECTED_SCORE.toString())
+        return on
     }
 
     override fun leavePrimary(ssid: String?) {

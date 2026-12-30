@@ -46,15 +46,22 @@ jobs:
           key: slipstream-${{ hashFiles('Cargo.lock', 'slipstream-android/**/*.kts', 'slipstream-android/gradle/libs.versions.toml', 'slipstream-android/gradle.properties') }}
           restore-keys: slipstream-
 
-      # Signed with a debug key made for the run.
+      # Signed with a debug key made for the run, kept in ANDROID_USER_HOME for both builds.
       - name: Build
         run: |
           mkdir -p ~/.gradle ~/.cargo
-          docker run --rm --user $(id -u):$(id -g) -e HOME=/tmp \
-            -v $PWD:/src -w /src/slipstream-android \
-            -v ~/.gradle:/gradle -e GRADLE_USER_HOME=/gradle -v ~/.cargo:/cargo -e CARGO_HOME=/cargo \
-            slipstream-android-build gradle --no-daemon -q -Pemulator \
-            :slipstream:assembleDebug :slipstream:assembleDebugAndroidTest :scenarios:assembleDebug :slipstream:testDebugUnitTest
+          build() {
+            docker run --rm --user $(id -u):$(id -g) -e HOME=/tmp \
+              -v $PWD:/src -w /src/slipstream-android -e SLIPSTREAM_BUILD -e SLIPSTREAM_VERSION \
+              -v ~/.gradle:/gradle -e GRADLE_USER_HOME=/gradle -e ANDROID_USER_HOME=/gradle/android \
+              -v ~/.cargo:/cargo -e CARGO_HOME=/cargo \
+              slipstream-android-build gradle --no-daemon -q -Pemulator "$@"
+          }
+          apks=target/gradle/slipstream/outputs/apk
+          SLIPSTREAM_BUILD=1 SLIPSTREAM_VERSION=0.0.1-older build :slipstream:assembleDebug
+          mkdir -p $apks/older
+          cp $apks/debug/slipstream-debug.apk $apks/older/slipstream-older.apk
+          build :slipstream:assembleDebug :slipstream:assembleDebugAndroidTest :scenarios:assembleDebug :slipstream:testDebugUnitTest
 
       - uses: actions/upload-artifact@v4
         with:
@@ -62,6 +69,7 @@ jobs:
           if-no-files-found: error
           path: |
             target/gradle/slipstream/outputs/apk/debug/slipstream-debug.apk
+            target/gradle/slipstream/outputs/apk/older/slipstream-older.apk
             target/gradle/slipstream/outputs/apk/androidTest/debug/slipstream-debug-androidTest.apk
             target/gradle/scenarios/outputs/apk/debug/scenarios-debug.apk
 
@@ -99,6 +107,7 @@ jobs:
           script: >-
             API=${{ matrix.api }} REPORT=target/report slipstream-android/emulator-tests/run.sh
             target/gradle/slipstream/outputs/apk/debug/slipstream-debug.apk
+            target/gradle/slipstream/outputs/apk/older/slipstream-older.apk
             target/gradle/slipstream/outputs/apk/androidTest/debug/slipstream-debug-androidTest.apk
             target/gradle/scenarios/outputs/apk/debug/scenarios-debug.apk
 

@@ -17,6 +17,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
+import java.time.Instant
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -66,7 +67,13 @@ class UpdatesInstallTest {
         InstallOutcome.send(PackageInstaller.STATUS_FAILURE_ABORTED)
     }
 
-    private fun url(path: String) = "http://127.0.0.1:${server.address.port}$path"
+    private fun install(path: String) = Updates.install(
+        context,
+        Updates.Release(
+            "slipstream-v1.0", "1.0", 1, Updates.Channel.STABLE, Instant.EPOCH, notes = "",
+            apk = "http://127.0.0.1:${server.address.port}$path",
+        ),
+    )
 
     private fun until(timeoutMs: Long = 10_000, check: () -> Boolean) {
         val end = System.currentTimeMillis() + timeoutMs
@@ -89,15 +96,15 @@ class UpdatesInstallTest {
 
     @Test
     fun installStartsDownloading() {
-        Updates.install(context, Updates.Release("1.0", 1, url("/update.apk")))
+        install("/update.apk")
         assertEquals(Install.Downloading(null), Updates.install)
         assertTrue(Updates.installing)
     }
 
     @Test
     fun installWhileInstallingIsIgnored() {
-        Updates.install(context, Updates.Release("1.0", 1, url("/update.apk")))
-        Updates.install(context, Updates.Release("2.0", 2, url("/other.apk")))
+        install("/update.apk")
+        install("/other.apk")
         release.countDown()
         until { Updates.install == Install.Installing }
         assertEquals(listOf("/update.apk"), requests.toList())
@@ -105,7 +112,7 @@ class UpdatesInstallTest {
 
     @Test
     fun downloadProgressesThenInstalls() {
-        Updates.install(context, Updates.Release("1.0", 1, url("/update.apk")))
+        install("/update.apk")
         release.countDown()
         until { Updates.install == Install.Installing }
         val progress = states.filterIsInstance<Install.Downloading>().mapNotNull { it.progress }
@@ -116,7 +123,7 @@ class UpdatesInstallTest {
 
     @Test
     fun aFailedDownloadReturnsToIdle() {
-        Updates.install(context, Updates.Release("1.0", 1, url("/missing.apk")))
+        install("/missing.apk")
         release.countDown()
         until { Updates.install == Install.Idle }
     }
@@ -126,7 +133,7 @@ class UpdatesInstallTest {
         for (status in listOf(
             PackageInstaller.STATUS_SUCCESS, PackageInstaller.STATUS_FAILURE, PackageInstaller.STATUS_FAILURE_ABORTED,
         )) {
-            Updates.install(context, Updates.Release("1.0", 1, url("/update.apk")))
+            install("/update.apk")
             release.countDown()
             until { Updates.install == Install.Installing }
             InstallOutcome.send(status)

@@ -34,7 +34,7 @@ class WirelessPairingTest : Scenario() {
     @Test
     fun pairAndRestart() {
         tapPair()
-        awaitLog("Opened wireless debugging")
+        awaitLog("Opened wireless debugging", LIST_WALK_MS)
         awaitLog("Opened the pairing dialog")
         awaitLog("Server connected")
 

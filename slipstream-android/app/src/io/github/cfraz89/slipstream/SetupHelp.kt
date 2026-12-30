@@ -90,6 +90,19 @@ object SetupHelp {
         listOf("Tap Turn on.", "Or in Developer options, turn on USB debugging."),
     )
 
+    val settingsRefused = Help(
+        "Let Slipstream keep its service running",
+        "This phone stops Slipstream from keeping USB debugging and wireless debugging on. Its service can " +
+            "stop when Wi-Fi changes, even mid-ride, and won't start by itself after a restart.",
+        listOf(
+            "Tap Open to open Developer options.",
+            "Turn on USB debugging.",
+            "On realme, OPPO and OnePlus, turn on Disable permission monitoring.",
+            "On Xiaomi, turn on USB debugging (Security settings).",
+            "If this warning stays, restart the phone.",
+        ),
+    )
+
     val inputBlocked = Help(
         "Turn on USB debugging (Security settings)",
         "Xiaomi's HyperOS and MIUI block Slipstream from passing touches and switchgear presses to the " +
@@ -110,7 +123,18 @@ object SetupHelp {
             "On realme, OPPO and OnePlus, turn on Disable permission monitoring.",
             "On Xiaomi, turn on USB debugging (Security settings).",
             "If this warning stays, restart the phone.",
-            "To do without, turn off Block wireless Android Auto in Settings, under General.",
+        ),
+    )
+
+    val blockDisables = Help(
+        "Keep Android Auto off the device",
+        "Android Auto can take the device before CarPlay connects. This phone won't let Slipstream block " +
+            "only wireless Android Auto, but it can disable Android Auto until another device needs it.",
+        listOf(
+            "Tap Choose to disable Android Auto, or leave it on.",
+            "Settings has the same choice, under General.",
+            "To block only wireless Android Auto on realme, OPPO and OnePlus, turn on Disable permission " +
+                "monitoring in Developer options.",
         ),
     )
 

@@ -25,4 +25,12 @@ class PrimaryJoinTest {
         assertFalse(PrimaryJoin.refused("Connection initiated \n"))
         assertFalse(PrimaryJoin.refused("Connection failed\n"))
     }
+
+    @Test
+    fun onOnlyTheNetworkItsConnectedTo() {
+        val status = "Wifi is enabled\n==== Primary ClientModeManager instance ====\nWifi is connected to \"CFMOTO-1\"\n"
+        assertTrue(PrimaryJoin.on("CFMOTO-1", status))
+        assertFalse(PrimaryJoin.on("CFMOTO", status))
+        assertFalse(PrimaryJoin.on("CFMOTO-1", "Wifi is enabled\nWifi is not connected\n"))
+    }
 }

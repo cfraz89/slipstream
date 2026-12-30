@@ -7,6 +7,8 @@ import io.github.cfraz89.slipstream.scenarios.Device.PKG
 import io.github.cfraz89.slipstream.scenarios.Device.awaitLog
 import io.github.cfraz89.slipstream.scenarios.Device.freshInstall
 import io.github.cfraz89.slipstream.scenarios.Device.granted
+import io.github.cfraz89.slipstream.scenarios.Device.logs
+import io.github.cfraz89.slipstream.scenarios.Device.logsDropped
 import io.github.cfraz89.slipstream.scenarios.Device.mark
 import io.github.cfraz89.slipstream.scenarios.Device.openApp
 import io.github.cfraz89.slipstream.scenarios.Device.sh
@@ -53,6 +55,20 @@ class ListeningServiceTest : Scenario() {
         awaitListening(BROADCAST_MS)
     }
 
+    @Test
+    fun scansOnlyWhileOpen() {
+        grant(Manifest.permission.READ_MEDIA_IMAGES)
+        assertListens()
+        awaitLog(SCANNING)
+        sh("input keyevent KEYCODE_HOME")
+        Thread.sleep(SETTLE_MS)
+        mark()
+        Thread.sleep(SCAN_INTERVAL_MS)
+        assertFalse("scanned", SCANNING in logs())
+        openApp()
+        awaitLog(SCANNING)
+    }
+
     private fun grant(photos: String) = (BASE + photos).forEach {
         val result = sh("pm grant $PKG $it 2>&1")
         check(granted(it)) { "$it not granted: $result" }
@@ -61,7 +77,15 @@ class ListeningServiceTest : Scenario() {
     private fun assertListens() {
         mark()
         openApp()
-        awaitListening()
+        try {
+            awaitListening()
+        } catch (failure: AssertionError) {
+            if (!logsDropped()) throw failure
+            sh("am force-stop $PKG")
+            mark()
+            openApp()
+            awaitListening()
+        }
     }
 
     private fun awaitListening(timeoutMs: Long = 20_000) {
@@ -72,6 +96,9 @@ class ListeningServiceTest : Scenario() {
 
     private companion object {
         const val BROADCAST_MS = 60_000L
+        const val SCANNING = "Scanning for devices"
+        const val SCAN_INTERVAL_MS = 16_000L
+        const val SETTLE_MS = 2_000L
         val BASE = listOf(
             Manifest.permission.BLUETOOTH_CONNECT,
             Manifest.permission.BLUETOOTH_SCAN,

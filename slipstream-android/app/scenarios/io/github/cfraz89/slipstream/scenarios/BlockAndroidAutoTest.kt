@@ -10,7 +10,7 @@ import io.github.cfraz89.slipstream.scenarios.Device.freshInstall
 import io.github.cfraz89.slipstream.scenarios.Device.mark
 import io.github.cfraz89.slipstream.scenarios.Device.ok
 import io.github.cfraz89.slipstream.scenarios.Device.openApp
-import io.github.cfraz89.slipstream.scenarios.Device.setBlockAndroidAuto
+import io.github.cfraz89.slipstream.scenarios.Device.setDevice
 import io.github.cfraz89.slipstream.scenarios.Device.sh
 import io.github.cfraz89.slipstream.scenarios.Device.ui
 import io.github.cfraz89.slipstream.scenarios.Device.waitFor
@@ -21,7 +21,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** With the setting on, Android Auto is kept off Bluetooth while Slipstream listens, and only then. */
+/** With a device enabled, Android Auto is kept off Bluetooth while Slipstream listens, and only then. */
 @RunWith(AndroidJUnit4::class)
 class BlockAndroidAutoTest : Scenario() {
     @Before
@@ -38,11 +38,12 @@ class BlockAndroidAutoTest : Scenario() {
     }
 
     @Test
-    fun offByDefault() {
+    fun leftAloneWithNoDeviceEnabled() {
+        setDevice(enabled = false)
         connectedServer()
         openApp()
         waitFor("Slipstream to listen") { "isForeground=true" in sh("dumpsys activity services $PKG/.SlipstreamService") }
-        // The service blocks as it starts, and every 2 s after.
+        // The service blocks as it starts.
         Thread.sleep(5_000)
         assertFalse("blocked", blocked())
     }
@@ -78,7 +79,7 @@ class BlockAndroidAutoTest : Scenario() {
     }
 
     private fun listenBlocking() {
-        setBlockAndroidAuto()
+        setDevice(enabled = true)
         connectedServer()
         openApp()
         waitFor("Android Auto blocked") { blocked() }

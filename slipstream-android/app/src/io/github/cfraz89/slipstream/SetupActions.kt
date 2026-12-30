@@ -75,12 +75,16 @@ object SetupActions {
                 open(activity, Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
             }
         }
+        SetupIssue.SETTINGS_REFUSED -> SetupStep(issue, "Open", SetupHelp.settingsRefused) {
+            open(activity, Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+        }
         SetupIssue.INPUT_BLOCKED -> SetupStep(issue, "Open", SetupHelp.inputBlocked) {
             open(activity, Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
         }
         SetupIssue.BLOCK_REFUSED -> SetupStep(issue, "Open", SetupHelp.blockRefused) {
             open(activity, Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
         }
+        SetupIssue.BLOCK_DISABLES -> SetupStep(issue, "Choose", SetupHelp.blockDisables, mayDisable(activity)) {}
         SetupIssue.BLUETOOTH_OFF -> SetupStep(
             issue, "Turn on", SetupHelp.bluetooth,
             busy = System.currentTimeMillis() - bluetoothTappedAt < BLUETOOTH_MS,
@@ -114,6 +118,14 @@ object SetupActions {
         }
     }
 
+    private fun mayDisable(activity: Activity) = Ask(
+        "Disable Android Auto?",
+        "It's disabled while Slipstream waits for a device, over USB too. Slipstream enables it again " +
+            "for a device that uses it, or when Slipstream is off.",
+        "Disable", { AndroidAutoBlocker.setMayDisable(activity, true) },
+        "Leave on", { AndroidAutoBlocker.setMayDisable(activity, false) },
+    )
+
     private fun readCode(activity: Activity) = Ask(
         "Pair automatically",
         "Automatic pairing opens the pairing dialog and reads the code, so Slipstream's accessibility " +
@@ -145,7 +157,10 @@ object SetupActions {
                 activity.packageName, SettingsActivity.PERMISSIONS + OPTIONAL_PERMISSIONS,
                 if (listener) media.flattenToString() else null,
             )
-            if (grant) grantTried = true
+            if (grant) {
+                grantTried = true
+                SetupNews.changed()
+            }
             activity.runOnUiThread {
                 settingUp = false
                 done()

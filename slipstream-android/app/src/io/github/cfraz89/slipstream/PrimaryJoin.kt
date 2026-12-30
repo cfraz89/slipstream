@@ -1,16 +1,10 @@
 package io.github.cfraz89.slipstream
 
-/** How switching the phone's WiFi over to a device's AP went. */
-enum class PrimaryJoin {
-    JOINED,
-    TIMED_OUT,
+/** What Android's `cmd wifi` says about switching the phone's WiFi over to a device's AP. */
+object PrimaryJoin {
+    /** From connect-network's output: 13 and 14 keep it for root. */
+    fun refused(output: String) = "SecurityException" in output
 
-    /** No shell server, or Android refuses it: 13 and 14 keep connect-network for root. */
-    UNAVAILABLE,
-    ;
-
-    companion object {
-        /** From connect-network's output. */
-        fun refused(output: String) = "SecurityException" in output
-    }
+    /** From status's output. */
+    fun on(ssid: String, status: String) = "Wifi is connected to \"$ssid\"" in status
 }

@@ -2,6 +2,7 @@ package io.github.cfraz89.slipstream;
 
 import android.os.ParcelFileDescriptor;
 import android.view.Surface;
+import io.github.cfraz89.slipstream.ITopListener;
 
 /** {@link DisplayService}, run by Shizuku with the shell user's privileges. */
 interface IDisplayService {
@@ -38,10 +39,13 @@ interface IDisplayService {
     String wifiMac(String ssid) = 54;
 
     /**
-     * Switch the phone's WiFi over to {@code ssid}, with switching away locked while connected;
-     * a PrimaryJoin's name.
+     * Ask Android to switch the phone's WiFi over to {@code ssid}, with switching away locked while
+     * connected; false where it refuses.
      */
-    String joinPrimary(String ssid, String passphrase) = 10;
+    boolean joinPrimary(String ssid, String passphrase) = 63;
+
+    /** Whether the phone's primary WiFi is {@code ssid}. */
+    boolean onPrimary(String ssid) = 64;
 
     /** Forget {@code ssid} (if not null) and unlock switching, so the phone goes back. */
     void leavePrimary(String ssid) = 11;
@@ -97,8 +101,11 @@ interface IDisplayService {
     /** A global setting as the shell reads it, including those Android 17 hides from apps. */
     String globalSetting(String name) = 34;
 
-    /** Drops the device's link and reconnects it, keeping the bond; false where it can't. Blocks. */
-    boolean reconnectDevice(String address) = 37;
+    /** Starts dropping the device's link, keeping the bond; false where it can't. */
+    boolean disconnectDevice(String address) = 37;
+
+    /** Starts linking to the device, unless it's linked; false where it can't. */
+    boolean connectDevice(String address) = 65;
 
     /** True where the system refuses the shell's injected touches and keys. */
     boolean inputBlocked() = 38;
@@ -157,6 +164,18 @@ interface IDisplayService {
 
     /** What keeping the display took since the last call, for the log. */
     String workload() = 52;
+
+    /**
+     * The phone's audio output as PCM16; null if it can't be captured. Closing it pauses what's
+     * playing, unless after {@link #releaseAudio}.
+     */
+    ParcelFileDescriptor captureAudio(int sampleRate, int channels) = 58;
+
+    /** The phone plays its sound itself again. */
+    void releaseAudio() = 59;
+
+    /** Tells {@code listener} the display's top app, at first and as it changes; null stops. */
+    void watchTop(ITopListener listener) = 67;
 
     /** Shizuku's teardown call. */
     void destroy() = 16777114;
