@@ -52,6 +52,9 @@ object Updates {
         val notes: String,
         val apk: String,
     ) {
+        /** What sets it apart on its channel: dev builds share a version. */
+        val name = if (channel == Channel.DEV && build != null) "Build $build" else "v$version"
+
         /** In place of an install that can be swapped for builds from [oldest] on. */
         fun replaces(oldest: Long): Boolean = build != null && build >= oldest
     }
@@ -59,10 +62,14 @@ object Updates {
     sealed interface Install {
         data object Idle : Install
 
-        /** [progress] from 0 to 1; null when the size is unknown. */
-        data class Downloading(val progress: Float?) : Install
+        sealed interface Running : Install {
+            val release: Release
+        }
 
-        data object Installing : Install
+        /** [progress] from 0 to 1; null when the size is unknown. */
+        data class Downloading(override val release: Release, val progress: Float?) : Running
+
+        data class Installing(override val release: Release) : Running
     }
 
     var install by shared { mutableStateOf<Install>(Install.Idle) }
@@ -74,7 +81,17 @@ object Updates {
     var checks by shared { mutableIntStateOf(0) }
         private set
 
-    private val releases = Refreshed<Unit, List<Release>>("slipstream-update-check", CHECK_MS, { main { checks++ } }) { fetch() }
+    var checking by shared { mutableStateOf(false) }
+        private set
+
+    private val releases = Refreshed<Unit, List<Release>>("slipstream-update-check", CHECK_MS, { main { checks++ } }) {
+        checking = true
+        try {
+            fetch()
+        } finally {
+            checking = false
+        }
+    }
 
     fun channel(context: Context): Channel =
         Profiles.global(context).getString(CHANNEL, null)?.let { runCatching { Channel.valueOf(it) }.getOrNull() } ?: Channel.STABLE
@@ -95,11 +112,12 @@ object Updates {
     fun replaceable(context: Context, release: Release): Boolean =
         release.replaces(context.resources.getInteger(R.integer.oldest_swappable).toLong())
 
+    /** Null where it wasn't built from git. */
+    fun commit(context: Context): String? = context.getString(R.string.git_commit).ifEmpty { null }
+
     /** The installed version, build and commit, for showing. */
-    fun label(context: Context): String {
-        val commit = context.getString(R.string.git_commit)
-        return "v${installed(context)} · build ${build(context)}" + if (commit.isNotEmpty()) " · $commit" else ""
-    }
+    fun label(context: Context): String =
+        listOfNotNull("v${installed(context)}", "build ${build(context)}", commit(context)).joinToString(" · ")
 
     /** Every channel's; checks in the background when that's stale. */
     fun all(): Loadable<List<Release>> = releases.get(Unit)
@@ -114,20 +132,23 @@ object Updates {
     /** The newest above [build], of a list from [on]. */
     fun List<Release>.newerThan(build: Long): Release? = firstOrNull()?.takeIf { it.build != null && it.build > build }
 
-    /** Checks again on the next [all]. */
-    fun recheck() = releases.expire()
+    /** Checks again now, [all] giving the last result until it's done. */
+    fun recheck() {
+        releases.expire()
+        all()
+    }
 
     @Synchronized
     fun install(context: Context, release: Release) {
         val app = context.applicationContext
         if (installing) return
-        install = Install.Downloading(null)
+        install = Install.Downloading(release, null)
         Thread({ installNow(app, release) }, "slipstream-install").start()
     }
 
     private fun installNow(context: Context, release: Release) {
         try {
-            val apk = download(context, release.apk)
+            val apk = download(context, release)
             // Through the shell server it needs no prompt, and reopens once replaced.
             if (Shell.install(apk, context.packageName)) return
             session(context, apk)
@@ -151,9 +172,9 @@ object Updates {
         apk.delete()
     }
 
-    private fun download(context: Context, url: String): File {
+    private fun download(context: Context, release: Release): File {
         val file = File(context.cacheDir, "update.apk")
-        val connection = URL(url).openConnection() as HttpURLConnection
+        val connection = URL(release.apk).openConnection() as HttpURLConnection
         connection.connectTimeout = TIMEOUT_MS
         connection.readTimeout = TIMEOUT_MS
         try {
@@ -168,14 +189,14 @@ object Updates {
                         if (read < 0) break
                         out.write(buffer, 0, read)
                         done += read
-                        if (total > 0) install = Install.Downloading(done.toFloat() / total)
+                        if (total > 0) install = Install.Downloading(release, done.toFloat() / total)
                     }
                 }
             }
         } finally {
             connection.disconnect()
         }
-        install = Install.Installing
+        install = Install.Installing(release)
         return file
     }
 
@@ -210,10 +231,18 @@ object Updates {
         // Notes as HTML.
         connection.setRequestProperty("Accept", "application/vnd.github.html+json")
         return try {
+            refusal(connection.responseCode, connection.getHeaderField("X-RateLimit-Remaining"))?.let { throw IOException(it) }
             JSONArray(connection.inputStream.bufferedReader().readText()).objects()
         } finally {
             connection.disconnect()
         }
+    }
+
+    /** Why GitHub's answer has no releases, or null where it does; [remaining] is what's left of its hourly limit. */
+    fun refusal(status: Int, remaining: String?): String? = when {
+        status == 200 -> null
+        status == 429 || status == 403 && remaining == "0" -> "Too many checks from this network. Try again within the hour."
+        else -> "GitHub answered with error $status"
     }
 
     private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }

@@ -99,6 +99,16 @@ class UpdatesListTest {
     }
 
     @Test
+    fun githubsLimitIsToldFromOtherRefusals() {
+        val limited = "Too many checks from this network. Try again within the hour."
+        assertNull(Updates.refusal(200, "0"))
+        assertEquals(limited, Updates.refusal(403, "0"))
+        assertEquals(limited, Updates.refusal(429, null))
+        assertEquals("GitHub answered with error 403", Updates.refusal(403, "12"))
+        assertEquals("GitHub answered with error 500", Updates.refusal(500, null))
+    }
+
+    @Test
     fun onlyANewerBuildIsAnUpdate() {
         assertEquals("slipstream-dev-1012", releases.on(Channel.DEV).newerThan(1011)?.tag)
         assertNull(releases.on(Channel.DEV).newerThan(1012))

@@ -62,7 +62,7 @@ class UpdatesInstallTest {
     @After
     fun stop() {
         release.countDown()
-        until { Updates.install == Install.Idle || Updates.install == Install.Installing }
+        until { Updates.install !is Install.Downloading }
         server.stop(0)
         InstallOutcome.send(PackageInstaller.STATUS_FAILURE_ABORTED)
     }
@@ -97,7 +97,9 @@ class UpdatesInstallTest {
     @Test
     fun installStartsDownloading() {
         install("/update.apk")
-        assertEquals(Install.Downloading(null), Updates.install)
+        val install = Updates.install as Install.Downloading
+        assertEquals("slipstream-v1.0", install.release.tag)
+        assertEquals(null, install.progress)
         assertTrue(Updates.installing)
     }
 
@@ -106,7 +108,7 @@ class UpdatesInstallTest {
         install("/update.apk")
         install("/other.apk")
         release.countDown()
-        until { Updates.install == Install.Installing }
+        until { Updates.install is Install.Installing }
         assertEquals(listOf("/update.apk"), requests.toList())
     }
 
@@ -114,7 +116,7 @@ class UpdatesInstallTest {
     fun downloadProgressesThenInstalls() {
         install("/update.apk")
         release.countDown()
-        until { Updates.install == Install.Installing }
+        until { Updates.install is Install.Installing }
         val progress = states.filterIsInstance<Install.Downloading>().mapNotNull { it.progress }
         assertTrue("no progress in $states", progress.isNotEmpty())
         assertEquals(progress.sorted(), progress)
@@ -135,7 +137,7 @@ class UpdatesInstallTest {
         )) {
             install("/update.apk")
             release.countDown()
-            until { Updates.install == Install.Installing }
+            until { Updates.install is Install.Installing }
             InstallOutcome.send(status)
             assertEquals("after $status", Install.Idle, Updates.install)
         }
