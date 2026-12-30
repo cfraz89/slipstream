@@ -1,277 +1,224 @@
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 
 package io.github.cfraz89.slipstream
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.AnchoredDraggableState
-import androidx.compose.foundation.gestures.DraggableAnchors
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.anchoredDraggable
-import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import io.github.cfraz89.slipstream.launcher.hudText
-import io.github.cfraz89.slipstream.launcher.tappable
 import io.github.cfraz89.slipstream.ui.R as UiR
-import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val SHAPE = RoundedCornerShape(20.dp)
-/** For gloves. */
-private val ACTION_WIDTH = 68.dp
-private val GAP = 4.dp
-private val REVEALED = (ACTION_WIDTH + GAP) * 2
-private val PEEK = 40.dp
-private const val PEEK_DELAY_MS = 600L
-private const val PEEK_OUT_MS = 350
 private const val WAITING_ALPHA = 0.45f
 
-private enum class Swipe { CLOSED, OPEN }
+/** What a known device's sheet does. */
+class DeviceEdits(
+    val onAutoconnect: (DeviceRow, Boolean) -> Unit,
+    val onEdit: (DeviceRow) -> Unit,
+    val onRemove: (DeviceRow) -> Unit,
+)
 
-/** Home's devices: a tap does what each offers, and a swipe reveals Edit and Remove. */
+/** Home's devices: a tap does what each offers, and its menu button opens a sheet of [edits]. */
 @Composable
-fun DeviceRows(
-    tones: RemoteTones,
-    rows: List<DeviceRow>,
-    onEdit: (DeviceRow) -> Unit,
-    onRemove: (DeviceRow) -> Unit,
-    onTap: (DeviceRow, DeviceAction) -> Unit,
-) {
-    var lastOpened by remember { mutableStateOf<String?>(null) }
+fun DeviceRows(tones: RemoteTones, rows: List<DeviceRow>, edits: DeviceEdits, onTap: (DeviceRow, DeviceAction) -> Unit) {
+    var opened by remember { mutableStateOf<String?>(null) }
     var confirming by remember { mutableStateOf<DeviceRow?>(null) }
-    val peeks = rows.firstOrNull { it.kind is DeviceRow.Kind.Known }?.address
-    Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+    SegmentedList(Modifier.widthIn(max = 420.dp)) {
         for (device in rows) key(device.address) {
-            when (device.kind) {
-                DeviceRow.Kind.New -> DeviceButton(tones, device, Modifier.fillMaxWidth()) { onTap(device, it) }
-                is DeviceRow.Kind.Known -> SwipeableDevice(
-                    tones, device,
-                    peeks = device.address == peeks,
-                    superseded = lastOpened != device.address,
-                    onOpened = { lastOpened = device.address },
-                    onEdit = { onEdit(device) },
-                    onRemove = { confirming = device },
-                    onTap = { onTap(device, it) },
-                )
-            }
+            DeviceItem(tones, device, { opened = device.address }) { onTap(device, it) }
         }
     }
-    confirming?.let { device ->
-        RemoveDeviceDialog(device.title, { confirming = null }) { onRemove(device) }
-    }
-}
-
-/** Closes once [superseded] by another. */
-@Composable
-private fun SwipeableDevice(
-    tones: RemoteTones,
-    device: DeviceRow,
-    peeks: Boolean,
-    superseded: Boolean,
-    onOpened: () -> Unit,
-    onEdit: () -> Unit,
-    onRemove: () -> Unit,
-    onTap: (DeviceAction) -> Unit,
-) {
-    val density = LocalDensity.current
-    val revealed = with(density) { REVEALED.toPx() }
-    val swipe = remember(revealed) {
-        AnchoredDraggableState(
-            Swipe.CLOSED,
-            DraggableAnchors {
-                Swipe.CLOSED at 0f
-                Swipe.OPEN at -revealed
-            },
+    rows.firstOrNull { it.address == opened }?.let { device ->
+        DeviceSheet(
+            tones, device,
+            onDismiss = { opened = null },
+            onAutoconnect = { edits.onAutoconnect(device, it) },
+            onEdit = { edits.onEdit(device) },
+            onRemove = { confirming = device },
         )
     }
-    val scope = rememberCoroutineScope()
-    val close: () -> Unit = { scope.launch { swipe.animateTo(Swipe.CLOSED) } }
-    val opened by rememberUpdatedState(onOpened)
-    LaunchedEffect(swipe) {
-        snapshotFlow { swipe.settledValue }.collect { if (it == Swipe.OPEN) opened() }
-    }
-    LaunchedEffect(superseded) {
-        if (superseded && swipe.settledValue == Swipe.OPEN) swipe.animateTo(Swipe.CLOSED)
-    }
-    if (peeks) Peek(swipe, device.state is DeviceRow.State.Offers)
-
-    val moved by remember(swipe) { derivedStateOf { swipe.offset != 0f } }
-    val removing = device.state == DeviceRow.State.Removing
-    LaunchedEffect(removing) { if (removing) swipe.animateTo(Swipe.CLOSED) }
-    Box(
-        Modifier.fillMaxWidth().height(IntrinsicSize.Min)
-            .graphicsLayer {
-                clip = moved
-                shape = SHAPE
-            }
-            .anchoredDraggable(swipe, Orientation.Horizontal, enabled = !removing),
-    ) {
-        DeviceButton(
-            tones, device,
-            // Narrows, so the name stays in sight.
-            Modifier.layout { measurable, constraints ->
-                val width = constraints.maxWidth + swipe.offset.roundToInt()
-                val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
-                layout(width, placeable.height) { placeable.place(0, 0) }
-            }
-                .fillMaxHeight()
-                .semantics {
-                    if (!removing) {
-                        customActions = listOf(
-                            CustomAccessibilityAction("Edit") { onEdit(); true },
-                            CustomAccessibilityAction("Remove") { onRemove(); true },
-                        )
-                    }
-                },
-        ) { if (swipe.settledValue == Swipe.OPEN) close() else onTap(it) }
-        if (moved) {
-            Row(
-                Modifier.align(Alignment.CenterEnd).fillMaxHeight().offset { IntOffset((revealed + swipe.offset).roundToInt(), 0) },
-                Arrangement.spacedBy(GAP),
-            ) {
-                val colors = MaterialTheme.colorScheme
-                RowAction(UiR.drawable.ic_sl_edit, "Edit ${device.title}", tones.sheet, tones.onSurface) {
-                    close()
-                    onEdit()
-                }
-                RowAction(UiR.drawable.ic_sl_delete, "Remove ${device.title}", colors.errorContainer, colors.onErrorContainer) {
-                    close()
-                    onRemove()
-                }
-            }
-        }
-    }
-}
-
-/** Opens the row a little each time the screen opens, hinting at the swipe. */
-@Composable
-private fun Peek(swipe: AnchoredDraggableState<Swipe>, idle: Boolean) {
-    val lifecycle = LocalLifecycleOwner.current
-    val peek = with(LocalDensity.current) { PEEK.toPx() }
-    val idling by rememberUpdatedState(idle)
-    LaunchedEffect(swipe) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            delay(PEEK_DELAY_MS)
-            if (!idling || swipe.offset != 0f) return@repeatOnLifecycle
-            swipe.anchoredDrag {
-                animate(0f, -peek, animationSpec = tween(PEEK_OUT_MS)) { offset, _ -> dragTo(offset) }
-                animate(-peek, 0f, animationSpec = spring(dampingRatio = 0.6f, stiffness = 300f)) { offset, _ ->
-                    dragTo(offset.coerceAtMost(0f))
-                }
-            }
-        }
+    confirming?.let { device ->
+        RemoveDeviceDialog(device.title, { confirming = null }) { edits.onRemove(device) }
     }
 }
 
 @Composable
-private fun RowAction(icon: Int, label: String, container: Color, content: Color, onClick: () -> Unit) {
-    Box(
-        Modifier.width(ACTION_WIDTH).fillMaxHeight().tappable(SHAPE, onClick = onClick).background(container),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(painterResource(icon), label, Modifier.size(24.dp), tint = content)
-    }
-}
-
-@Composable
-private fun DeviceButton(tones: RemoteTones, device: DeviceRow, modifier: Modifier, onTap: (DeviceAction) -> Unit) {
+private fun DeviceItem(tones: RemoteTones, device: DeviceRow, onMenu: () -> Unit, onTap: (DeviceAction) -> Unit) {
     val offer = device.state as? DeviceRow.State.Offers
-    val colors = MaterialTheme.colorScheme
-    val (container, content) = when {
-        offer?.action == DeviceAction.RETRY -> colors.errorContainer to colors.onErrorContainer
-        device.kind == DeviceRow.Kind.New -> tones.sheet to tones.onSurface
-        device.detected -> tones.primary to tones.onPrimary
-        else -> tones.primaryContainer to tones.onPrimaryContainer
-    }
-    val background by animateColorAsState(container, label = "device")
     val busy = when (device.state) {
         DeviceRow.State.Connecting -> "Connecting"
         DeviceRow.State.Removing -> "Removing"
         is DeviceRow.State.Offers, DeviceRow.State.Waiting -> null
     }
-    Row(
-        modifier
-            .semantics(mergeDescendants = true) {
-                busy?.let { stateDescription = it }
-                offer?.let { onClick(it.action.label, null) }
+    val alpha = Modifier.alpha(if (device.state == DeviceRow.State.Waiting) WAITING_ALPHA else 1f)
+    ListItem(
+        onClick = { offer?.let { onTap(it.action) } },
+        enabled = offer != null,
+        modifier = Modifier.semantics {
+            busy?.let { stateDescription = it }
+            offer?.let { onClick(it.action.label, null) }
+        },
+        leadingContent = { DeviceBadge(tones, device, alpha) },
+        supportingContent = offer?.note?.let { note ->
+            {
+                val failed = offer.action == DeviceAction.RETRY
+                Text(note, style = text(14, FontWeight.Normal, if (failed) MaterialTheme.colorScheme.error else tones.onSurfaceVariant))
             }
-            .then(if (offer != null) Modifier.tappable(SHAPE) { onTap(offer.action) } else Modifier.clip(SHAPE))
-            .alpha(if (device.state == DeviceRow.State.Waiting) WAITING_ALPHA else 1f)
-            .background(background)
-            .heightIn(min = 64.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+        },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (busy != null) {
+                    LoadingIndicator(Modifier.size(36.dp), color = tones.primary)
+                } else {
+                    Row(alpha, Arrangement.spacedBy(12.dp)) {
+                        if (device.detected) {
+                            Icon(painterResource(UiR.drawable.ic_sl_nearby), "Nearby", Modifier.size(24.dp), tint = tones.primary)
+                        }
+                        if (device.kind == DeviceRow.Kind.Known(autoconnect = true)) {
+                            Icon(painterResource(UiR.drawable.ic_sl_autoconnect), "Autoconnect", Modifier.size(24.dp), tint = tones.onSurfaceVariant)
+                        }
+                    }
+                }
+                if (device.kind is DeviceRow.Kind.Known) {
+                    IconButton(onMenu, Modifier.size(56.dp), enabled = device.state != DeviceRow.State.Removing) {
+                        Icon(painterResource(UiR.drawable.ic_sl_more), "${device.title} options", tint = tones.onSurface)
+                    }
+                }
+            }
+        },
+        verticalAlignment = Alignment.CenterVertically,
+        // The menu button has padding of its own.
+        contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = if (device.kind is DeviceRow.Kind.Known) 0.dp else 16.dp, bottom = 8.dp),
+        shapes = ListItemDefaults.segmentShapes(), colors = itemColors(tones),
     ) {
-        Icon(painterResource(device.icon.res), null, Modifier.size(26.dp), tint = content)
-        Column(Modifier.weight(1f)) {
-            Text(
-                device.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = hudText(18.sp, FontWeight.SemiBold, content).copy(shadow = null),
-            )
-            offer?.note?.let {
-                Text(it, style = hudText(14.sp, FontWeight.Normal, content).copy(shadow = null))
-            }
+        Text(device.title, alpha, maxLines = 1, overflow = TextOverflow.Ellipsis, style = text(18, FontWeight.SemiBold, tones.onSurface))
+    }
+}
+
+/** Brighter while nearby. */
+@Composable
+private fun DeviceBadge(tones: RemoteTones, device: DeviceRow, modifier: Modifier = Modifier) {
+    val near = device.detected && device.kind is DeviceRow.Kind.Known
+    val container by animateColorAsState(if (near) tones.primary else tones.primaryContainer, label = "device")
+    Box(modifier.size(44.dp).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
+        Icon(
+            painterResource(device.icon.res), null, Modifier.size(26.dp),
+            tint = if (near) tones.onPrimary else tones.onPrimaryContainer,
+        )
+    }
+}
+
+@Composable
+private fun DeviceSheet(
+    tones: RemoteTones,
+    device: DeviceRow,
+    onDismiss: () -> Unit,
+    onAutoconnect: (Boolean) -> Unit,
+    onEdit: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    fun closeThen(action: () -> Unit) {
+        scope.launch { sheet.hide() }.invokeOnCompletion {
+            onDismiss()
+            action()
         }
-        when {
-            busy != null -> LoadingIndicator(Modifier.size(36.dp), color = content)
-            device.kind == DeviceRow.Kind.Known(autoconnect = true) ->
-                Icon(painterResource(UiR.drawable.ic_sl_autoconnect), "Autoconnect", Modifier.size(24.dp), tint = content)
+    }
+    val autoconnect = device.kind == DeviceRow.Kind.Known(autoconnect = true)
+    ModalBottomSheet(onDismiss, sheetState = sheet, containerColor = tones.surface, contentColor = tones.onSurface) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                DeviceBadge(tones, device)
+                Text(
+                    device.title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = text(22, FontWeight.SemiBold, tones.onSurface),
+                )
+            }
+            SegmentedList {
+                ListItem(
+                    checked = autoconnect,
+                    onCheckedChange = onAutoconnect,
+                    leadingContent = { SheetIcon(UiR.drawable.ic_sl_autoconnect, tones.onSurfaceVariant) },
+                    trailingContent = {
+                        Switch(
+                            autoconnect, null,
+                            colors = SwitchDefaults.colors(checkedThumbColor = tones.onPrimary, checkedTrackColor = tones.primary),
+                        )
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                    shapes = ListItemDefaults.segmentShapes(), colors = itemColors(tones),
+                ) { SheetLabel("Autoconnect", tones.onSurface) }
+                SheetAction(tones, UiR.drawable.ic_sl_edit, "Edit", tones.onSurface) { closeThen(onEdit) }
+                SheetAction(tones, UiR.drawable.ic_sl_delete, "Remove", MaterialTheme.colorScheme.error) { closeThen(onRemove) }
+            }
         }
     }
 }
+
+@Composable
+private fun SheetAction(tones: RemoteTones, icon: Int, label: String, color: Color, onClick: () -> Unit) = ListItem(
+    onClick = onClick,
+    leadingContent = { SheetIcon(icon, color) },
+    verticalAlignment = Alignment.CenterVertically,
+    shapes = ListItemDefaults.segmentShapes(), colors = itemColors(tones),
+) { SheetLabel(label, color) }
+
+@Composable
+private fun SheetIcon(icon: Int, tint: Color) = Icon(painterResource(icon), null, Modifier.size(24.dp), tint = tint)
+
+/** Tall enough for gloves. */
+@Composable
+private fun SheetLabel(label: String, color: Color) =
+    Text(label, Modifier.fillMaxWidth().padding(vertical = 8.dp), style = text(18, FontWeight.Medium, color))
+
+@Composable
+private fun itemColors(tones: RemoteTones) = ListItemDefaults.colors(
+    containerColor = tones.sheet, disabledContainerColor = tones.sheet, selectedContainerColor = tones.sheet,
+)
+
+@Composable
+private fun text(size: Int, weight: FontWeight, color: Color) = hudText(size.sp, weight, color).copy(shadow = null)

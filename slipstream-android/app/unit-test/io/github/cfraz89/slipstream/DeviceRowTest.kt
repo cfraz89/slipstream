@@ -40,20 +40,10 @@ class DeviceRowTest {
     }
 
     @Test
-    fun aDetectedDeviceSaysSoWhereItIs() {
+    fun aDetectedDeviceStaysWhereItIs() {
         val rows = rows(detected = setOf(bench.address.lowercase(), car.address))
         assertEquals(listOf("Bike", "Bench", "Car"), rows.map { it.title })
         assertEquals(listOf(false, true, true), rows.map { it.detected })
-        assertEquals(
-            listOf(Offers(DeviceAction.CONNECT), Offers(DeviceAction.CONNECT, "Nearby"), Offers(DeviceAction.CONNECT, "Nearby")),
-            states(rows),
-        )
-    }
-
-    @Test
-    fun aDisconnectedDeviceStillThereSaysNearby() {
-        val rows = rows(nearby(bike.address, NearbyDevice.State.DISCONNECTED), detected = setOf(bike.address))
-        assertEquals(Offers(DeviceAction.RECONNECT, "Nearby"), rows[0].state)
     }
 
     @Test

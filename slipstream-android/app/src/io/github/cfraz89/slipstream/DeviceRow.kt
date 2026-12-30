@@ -58,30 +58,27 @@ data class DeviceRow(
             val known = devices.map { device ->
                 val found = nearby.firstOrNull { it.address.equals(device.address, ignoreCase = true) }?.state
                 val failed = failure?.takeIf { it.address.equals(device.address, ignoreCase = true) }
-                val here = detected.any { it.equals(device.address, ignoreCase = true) }
                 DeviceRow(
-                    device.address, device.title, device.icon, Kind.Known(device.enabled), here,
-                    state(device.address) { offer(found, here, failed) },
+                    device.address, device.title, device.icon, Kind.Known(device.enabled),
+                    detected.any { it.equals(device.address, ignoreCase = true) },
+                    state(device.address) { offer(found, failed) },
                 )
             }
             val found = nearby.filter { new -> devices.none { it.address.equals(new.address, ignoreCase = true) } }.map {
                 DeviceRow(
                     it.address, it.name, DeviceIcon.guess(it.name), Kind.New,
                     detected = true,
-                    state(it.address) { offer(it.state, detected = true, failed = null) },
+                    state(it.address) { offer(it.state, failed = null) },
                 )
             }
             return known + found
         }
 
-        private fun offer(nearby: NearbyDevice.State?, detected: Boolean, failed: Failure?): State.Offers {
-            val here = "Nearby".takeIf { detected }
-            return when {
-                nearby == NearbyDevice.State.UNPAIRED -> State.Offers(DeviceAction.PAIR, "Tap to pair")
-                nearby == NearbyDevice.State.DISCONNECTED -> State.Offers(DeviceAction.RECONNECT, here ?: "Disconnected")
-                failed != null -> State.Offers(DeviceAction.RETRY, failed.message)
-                else -> State.Offers(DeviceAction.CONNECT, here)
-            }
+        private fun offer(nearby: NearbyDevice.State?, failed: Failure?) = when {
+            nearby == NearbyDevice.State.UNPAIRED -> State.Offers(DeviceAction.PAIR, "Tap to pair")
+            nearby == NearbyDevice.State.DISCONNECTED -> State.Offers(DeviceAction.RECONNECT, "Disconnected")
+            failed != null -> State.Offers(DeviceAction.RETRY, failed.message)
+            else -> State.Offers(DeviceAction.CONNECT)
         }
     }
 }

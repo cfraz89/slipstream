@@ -28,21 +28,20 @@ a disposable Google APIs image and reinstall Slipstream.
 - [x] Home, the notification and the tile only say Ready to connect while both Bluetooth services
   are up. Until then they say it's starting, or list the setup issue in the way.
   [HomeStateTest], [NoticeTest]
-- [x] Ready to connect has the devices under it, each once and each a button: those with
-  Autoconnect, which have its icon, then those with it off, then new ones nearby. A tap connects, or
-  pairs a new one. [DeviceRowTest], [DeviceRowsTest]
-- [x] Swiping a known device left reveals Edit and Remove, on one device at a time; a tap on it closes
-  them. The first one slides a little each time home opens. Screen readers have both as actions. [DeviceRowsTest]
-- [ ] **Swipe** With gloves on, swipe a device open, tap Edit, come back and tap the device: it connects.
+- [x] Ready to connect has a list of the devices under it, each once: those with Autoconnect, which have
+  its icon, then those with it off, then new ones nearby. A tap connects, or pairs a new one.
+  [DeviceRowTest], [DeviceRowsTest]
+- [x] A known device's menu button opens a sheet with Autoconnect, Edit and Remove. [DeviceRowsTest]
+- [ ] **Sheet** With gloves on, open a device's sheet, turn Autoconnect off and on, and tap Edit: its
+  settings open, showing it on.
 - [x] Connecting a device with Autoconnect off leaves it off. The device may connect until it's
   disconnected, fails to connect, or has been gone 30 s. [DevicesTest], [UntilGoneTest], [TurnTest]
 - [ ] **Autoconnect off** Tap such a device: it connects, and comes back by itself after a brief dropout.
-  Disconnect it, or switch it off for a minute and on again: it stays unconnected, and says it's nearby.
+  Disconnect it, or switch it off for a minute and on again: it stays unconnected, with the nearby icon.
 - [x] The devices stay while one connects, with progress on its row and the rest inert. A failure is on
   its device's row for a minute, and a tap tries again. [DeviceRowTest], [DeviceRowsTest]
-- [x] A known device says Nearby while it has a Bluetooth link, and for a minute after a scan finds it,
-  and is brighter too. The rows keep their order, and one that isn't detected says
-  nothing. [DeviceRowTest], [DeviceRowsTest], [SightingsTest]
+- [x] A known device has the nearby icon, and a brighter badge, while it has a Bluetooth link and for a
+  minute after a scan finds it. The rows keep their order. [DeviceRowTest], [DeviceRowsTest], [SightingsTest]
 - [ ] **Device** With a device on but not connecting, tap it: it connects. With it off, its row
   says No answer after 15 s.
 - [x] Removing a device, from home or its page's top bar, asks first, then forgets its settings and leaves

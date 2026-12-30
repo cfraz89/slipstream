@@ -363,6 +363,10 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private fun editDevice(address: String) =
         startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_DEVICE, address))
 
+    private fun autoconnect(device: DeviceRow, on: Boolean) {
+        Devices.all(this).firstOrNull { it.address == device.address }?.let { setAutoconnect(this, it, on) }
+    }
+
     private var removing by mutableStateOf<String?>(null)
 
     private fun remove(device: DeviceRow) {
@@ -702,7 +706,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             Headline(home, shared, hint = devices.isEmpty())
             if (devices.isNotEmpty()) {
                 Spacer(Modifier.height(16.dp))
-                DeviceRows(tones, devices, { editDevice(it.address) }, ::remove, ::act)
+                DeviceRows(tones, devices, DeviceEdits(::autoconnect, { editDevice(it.address) }, ::remove), ::act)
             }
         }
         Spacer(Modifier.height(24.dp))
