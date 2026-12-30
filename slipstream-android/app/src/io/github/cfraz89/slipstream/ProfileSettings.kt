@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -200,6 +201,26 @@ fun DeviceSettings(
             IconChooser(device.shownIcon) { icon ->
                 Devices.edit(context, device.address, device.name) { it.copy(icon = icon) }
                 onChange()
+            }
+        }
+        Section("Sound", "Device doesn't support sound".takeIf { SoundOutput.DEVICE !in device.soundOutputs }) {
+            ConnectedChoice(
+                SoundOutput.entries, device.soundOutput,
+                { sound ->
+                    Devices.edit(context, device.address, device.name) { it.picking(sound) }
+                    onChange()
+                },
+                Modifier.fillMaxWidth(),
+                fill = true,
+                enabled = { it in device.soundOutputs },
+            ) { sound ->
+                val icon = when (sound) {
+                    SoundOutput.DEVICE -> device.shownIcon.res
+                    SoundOutput.PHONE -> UiR.drawable.ic_sl_phone
+                }
+                Icon(painterResource(icon), null, Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                Text(sound.title)
             }
         }
         Section("Profile") {
@@ -381,9 +402,12 @@ private val CARD_PADDING = 12.dp
 private val CARD_NAME = 48.dp
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun Section(title: String, note: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(HEADING_GAP)) {
-        Heading(title, Modifier)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Heading(title, Modifier)
+            note?.let { HeadingNote(it, Modifier) }
+        }
         content()
     }
 }

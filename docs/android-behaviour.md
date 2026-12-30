@@ -290,6 +290,13 @@ The process restart check does not exercise a phone reboot.
   sound, where it plays on.
 - [ ] **Device takes the sound** With the phone's music on the device, switch to its radio. The
   music pauses, and stays paused until played again. After a short interruption it resumes.
+- [x] Each device's settings choose where the phone's sound goes, the device unless changed, and it's
+  kept. Where the device can't play it, Phone shows as picked and Device can't be, once it has
+  connected. [SoundOutputTest]
+- [ ] **Sound on the phone** With music on the device, set its Sound to Phone. About a second later the
+  music plays on from the phone, or its headset, at the phone's volume, and the device's radio is back.
+  Set it to Device, and the music moves back. Reconnect with Phone set: nothing plays on the device, and
+  disconnecting doesn't pause the music.
 - [ ] **Two devices** Check each nearby device has its own button and each disabled device
   has a separate notification. Act on one and check the other stays available.
 - [ ] **Phone and device** Connect, verify live video and input, disconnect and reconnect.
@@ -297,6 +304,7 @@ The process restart check does not exercise a phone reboot.
 
 [AndroidAutoBlockTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/AndroidAutoBlockTest.kt
 [ShellAudioTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ShellAudioTest.kt
+[SoundOutputTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/SoundOutputTest.kt
 [ShellBlockTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ShellBlockTest.kt
 [AttemptsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/AttemptsTest.kt
 [BlockAndroidAutoTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/BlockAndroidAutoTest.kt

@@ -11,6 +11,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.concurrent.thread
 
 /** The shell server's ways of blocking Android Auto, the fallback included. */
 @RunWith(AndroidJUnit4::class)
@@ -41,5 +42,22 @@ class ShellBlockTest {
         assertTrue("still listed", AndroidAuto.installed(phone.context))
         assertTrue(Shell.unblockAndroidAuto(AndroidAutoBlock.DISABLE))
         assertTrue(AndroidAuto.enabled(phone.context))
+    }
+
+    /** The delays span the block taking hold and the server returning. */
+    @Test
+    fun blockedAgainAfterAResetWhileBlocking() {
+        for (delayMs in List(8) { 0L..5L }.flatten()) {
+            val reset = thread {
+                Thread.sleep(delayMs)
+                Shell.setAppOp(AndroidAuto.PACKAGE, "BLUETOOTH_CONNECT", true)
+            }
+            assertEquals(true, Shell.blockAndroidAuto(AndroidAutoBlock.BLUETOOTH, holder))
+            reset.join()
+            phone.waitFor("Android Auto blocked, reset after $delayMs ms", 3_000) {
+                "ignore" in phone.sh("appops get --uid ${AndroidAuto.PACKAGE} BLUETOOTH_CONNECT").lines().first()
+            }
+            assertTrue(Shell.unblockAndroidAuto(AndroidAutoBlock.BLUETOOTH))
+        }
     }
 }

@@ -128,6 +128,18 @@ class HomeDisplay : ExternalResource() {
         old?.close()
     }
 
+    /** [block] with widgets on both sides, as a docked app reopening takes home's keys on Android 13 and 14. */
+    fun undocked(block: () -> Unit) {
+        Prefs.setSide(context, 0, Prefs.OVERVIEW)
+        try {
+            replace()
+            block()
+        } finally {
+            Prefs.setSide(context, 0, DOCKED)
+            replace()
+        }
+    }
+
     /** [block] while settings' preview has the display, then home again. */
     fun preview(block: () -> Unit) {
         val old = surface
