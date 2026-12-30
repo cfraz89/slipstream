@@ -101,6 +101,12 @@ class SlipstreamService : Service() {
         /** [action] on the device at [address]. */
         fun intent(context: Context, action: String, address: String): Intent =
             Intent(context, SlipstreamService::class.java).setAction(action).putExtra(EXTRA_ADDRESS, address)
+
+        /** For notifications. Extras don't tell pending intents apart, so the request code does. */
+        fun connect(context: Context, address: String): PendingIntent = PendingIntent.getService(
+            context, address.uppercase().hashCode(), intent(context, ACTION_CONNECT, address),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
     }
 
     private val thread = HandlerThread("slipstream")
@@ -331,10 +337,6 @@ class SlipstreamService : Service() {
         manager.createNotificationChannel(
             NotificationChannel(OFFER_CHANNEL, "New devices", NotificationManager.IMPORTANCE_HIGH),
         )
-        val connect = PendingIntent.getService(
-            this, notice.tag.hashCode(), intent(this, ACTION_CONNECT, notice.address),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
         manager.notify(
             notice.tag,
             OFFER_ID,
@@ -344,7 +346,7 @@ class SlipstreamService : Service() {
                 .setContentText(notice.text)
                 .setOnlyAlertOnce(true)
                 .setAutoCancel(true)
-                .setContentIntent(connect)
+                .setContentIntent(connect(this, notice.address))
                 .build(),
         )
     }

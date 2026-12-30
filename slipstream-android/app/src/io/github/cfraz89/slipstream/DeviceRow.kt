@@ -8,28 +8,27 @@ enum class DeviceAction(val label: String) {
     PAIR("Pair"),
 }
 
-enum class DeviceSection(val title: String) {
-    AUTO("Autoconnect"),
-    MANUAL("Autoconnect off"),
-    NEARBY("Nearby"),
-}
-
 /** A device on home, which is a button while it [State.Offers] something. */
 data class DeviceRow(
     val address: String,
     val title: String,
     val icon: DeviceIcon,
-    val section: DeviceSection,
+    val kind: Kind,
     /** False doesn't mean it's away; see [Sightings]. */
     val detected: Boolean,
     val state: State,
 ) {
-    /** A new one has no settings yet. */
-    val editable get() = section != DeviceSection.NEARBY
+    sealed interface Kind {
+        data class Known(val autoconnect: Boolean) : Kind
+
+        /** Nothing to edit or remove yet. */
+        data object New : Kind
+    }
 
     sealed interface State {
         data class Offers(val action: DeviceAction, val note: String? = null) : State
         data object Connecting : State
+        data object Removing : State
 
         /** While another connects. */
         data object Waiting : State
@@ -46,10 +45,12 @@ data class DeviceRow(
             devices: List<HomeDevice>,
             nearby: List<NearbyDevice>,
             detected: Set<String>,
-            connecting: Connecting?,
-            failure: Failure?,
+            connecting: Connecting? = null,
+            failure: Failure? = null,
+            removing: String? = null,
         ): List<DeviceRow> {
             fun state(address: String, offer: () -> State.Offers) = when {
+                address.equals(removing, ignoreCase = true) -> State.Removing
                 connecting == null -> offer()
                 address.equals(connecting.address, ignoreCase = true) -> State.Connecting
                 else -> State.Waiting
@@ -59,17 +60,15 @@ data class DeviceRow(
                 val failed = failure?.takeIf { it.address.equals(device.address, ignoreCase = true) }
                 val here = detected.any { it.equals(device.address, ignoreCase = true) }
                 DeviceRow(
-                    device.address, device.title, device.icon,
-                    if (device.enabled) DeviceSection.AUTO else DeviceSection.MANUAL,
-                    here,
+                    device.address, device.title, device.icon, Kind.Known(device.enabled), here,
                     state(device.address) { offer(found, here, failed) },
                 )
             }
             val found = nearby.filter { new -> devices.none { it.address.equals(new.address, ignoreCase = true) } }.map {
                 DeviceRow(
-                    it.address, it.name, DeviceIcon.guess(it.name), DeviceSection.NEARBY,
+                    it.address, it.name, DeviceIcon.guess(it.name), Kind.New,
                     detected = true,
-                    state(it.address) { offer(it.state, detected = false, failed = null) },
+                    state(it.address) { offer(it.state, detected = true, failed = null) },
                 )
             }
             return known + found
@@ -78,7 +77,7 @@ data class DeviceRow(
         private fun offer(nearby: NearbyDevice.State?, detected: Boolean, failed: Failure?): State.Offers {
             val here = "Nearby".takeIf { detected }
             return when {
-                nearby == NearbyDevice.State.UNPAIRED -> State.Offers(DeviceAction.PAIR, here)
+                nearby == NearbyDevice.State.UNPAIRED -> State.Offers(DeviceAction.PAIR, "Tap to pair")
                 nearby == NearbyDevice.State.DISCONNECTED -> State.Offers(DeviceAction.RECONNECT, here ?: "Disconnected")
                 failed != null -> State.Offers(DeviceAction.RETRY, failed.message)
                 else -> State.Offers(DeviceAction.CONNECT, here)

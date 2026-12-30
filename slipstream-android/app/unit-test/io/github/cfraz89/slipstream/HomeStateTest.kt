@@ -60,18 +60,16 @@ class HomeStateTest {
         )
         val hint = state(devices = devices).hint as Hint.Known
         assertEquals(devices, hint.devices)
-        assertEquals("CFMOTO", hint.summary)
-        assertEquals("Autoconnect off", Hint.Known(devices.drop(1)).summary)
+        assertEquals("CFMOTO, Car", hint.summary)
         assertEquals(Hint.Text("No known devices"), state(devices = emptyList()).hint)
     }
 
     @Test
-    fun aDeviceDisconnectedByHandIsSaidInstead() {
+    fun aDeviceDisconnectedByHandIsSaidOverTheList() {
         assertEquals(Hint.Known(listOf(dash)), state().hint)
-        assertEquals(
-            HomeState(HomeMode.WAITING, SlipstreamService.WAITING, "Disconnected from Dash"),
-            state(disconnected = "Dash"),
-        )
+        val hint = state(disconnected = "Dash").hint as Hint.Known
+        assertEquals("Disconnected from Dash", hint.summary)
+        assertEquals(listOf(dash), hint.devices)
     }
 
     @Test

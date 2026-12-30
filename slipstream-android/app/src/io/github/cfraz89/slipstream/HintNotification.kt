@@ -2,6 +2,7 @@ package io.github.cfraz89.slipstream
 
 import android.app.Notification
 import android.content.Context
+import android.view.View
 import android.widget.RemoteViews
 
 /** As many as fit a notification's height, with a last row for the rest. */
@@ -19,16 +20,17 @@ fun Notification.Builder.setHint(context: Context, title: CharSequence, hint: Hi
     }
 }
 
-/** Android drops icons from a notification's text, so these are views. */
+/** Each connects on a tap. */
 private fun known(context: Context, title: CharSequence, devices: List<HomeDevice>): RemoteViews {
     val list = RemoteViews(context.packageName, R.layout.known_devices)
     list.setTextViewText(R.id.title, title)
     val shown = if (devices.size > KNOWN_ROWS) devices.take(KNOWN_ROWS - 1) else devices
     for (device in shown) {
-        val row = RemoteViews(context.packageName, if (device.enabled) R.layout.known_device else R.layout.known_device_disabled)
+        val row = RemoteViews(context.packageName, R.layout.known_device)
         row.setImageViewResource(R.id.icon, device.icon.res)
         row.setTextViewText(R.id.name, device.title)
-        if (!device.enabled) row.setContentDescription(R.id.name, "${device.title}, Autoconnect off")
+        row.setViewVisibility(R.id.autoconnect, if (device.enabled) View.VISIBLE else View.GONE)
+        row.setOnClickPendingIntent(R.id.known_device, SlipstreamService.connect(context, device.address))
         list.addView(R.id.known_devices, row)
     }
     if (shown.size < devices.size) {

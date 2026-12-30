@@ -464,7 +464,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             val removed = withContext(Dispatchers.IO) { removeDevice(this@SettingsActivity, device.address) }
             removing = false
             when {
-                !removed -> notify("Couldn't unpair ${device.title}. Unpair it in Bluetooth settings first.", SnackbarDuration.Long)
+                !removed -> notify(cantUnpair(device.title),SnackbarDuration.Long)
                 nav?.currentBackStackEntry?.arguments?.getString(ARG_ID) == device.address -> back()
             }
             revision++

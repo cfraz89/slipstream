@@ -29,27 +29,31 @@ a disposable Google APIs image and reinstall Slipstream.
   are up. Until then they say it's starting, or list the setup issue in the way.
   [HomeStateTest], [NoticeTest]
 - [x] Ready to connect has the devices under it, each once and each a button: those with
-  Autoconnect, then those with it off, then new ones nearby. A tap connects, or pairs a new one, and
-  Edit beside it opens the device's settings. [DeviceRowTest], [DeviceRowsTest]
+  Autoconnect, which have its icon, then those with it off, then new ones nearby. A tap connects, or
+  pairs a new one. [DeviceRowTest], [DeviceRowsTest]
+- [x] Swiping a known device left reveals Edit and Remove, on one device at a time; a tap on it closes
+  them. The first one slides a little each time home opens. Screen readers have both as actions. [DeviceRowsTest]
+- [ ] **Swipe** With gloves on, swipe a device open, tap Edit, come back and tap the device: it connects.
 - [x] Connecting a device with Autoconnect off leaves it off. The device may connect until it's
   disconnected, fails to connect, or has been gone 30 s. [DevicesTest], [UntilGoneTest], [TurnTest]
 - [ ] **Autoconnect off** Tap such a device: it connects, and comes back by itself after a brief dropout.
   Disconnect it, or switch it off for a minute and on again: it stays unconnected, and says it's nearby.
 - [x] The devices stay while one connects, with progress on its row and the rest inert. A failure is on
-  its device's row for a minute, with Try again. [DeviceRowTest], [DeviceRowsTest]
+  its device's row for a minute, and a tap tries again. [DeviceRowTest], [DeviceRowsTest]
 - [x] A known device says Nearby while it has a Bluetooth link, and for a minute after a scan finds it,
-  and one with Autoconnect is brighter too. The rows keep their order, and one that isn't detected says
+  and is brighter too. The rows keep their order, and one that isn't detected says
   nothing. [DeviceRowTest], [DeviceRowsTest], [SightingsTest]
 - [ ] **Device** With a device on but not connecting, tap it: it connects. With it off, its row
   says No answer after 15 s.
-- [x] Removing a device, from its page's top bar, asks first, then forgets its settings and leaves the
-  other devices'. [DevicesTest], [RemoveDeviceTest]
-- [ ] **Remove** Remove a device from its settings: it's gone from Android's paired devices and from
+- [x] Removing a device, from home or its page's top bar, asks first, then forgets its settings and leaves
+  the other devices'. [DevicesTest], [DeviceRowsTest], [RemoveDeviceTest]
+- [ ] **Remove** Remove a device from home, and another from its settings: it's gone from Android's paired devices and from
   Slipstream's, and home offers to pair it again while it's discoverable. Remove one in a session, and
   the session ends first.
-- [x] The notification lists the known devices once expanded, those without Autoconnect dimmed, up to five
-  rows with the rest counted, and names those with it on its one line before. [HomeStateTest],
-  [HintNotificationTest]
+- [x] The notification lists the known devices once expanded, with the icon on those with Autoconnect, up
+  to five rows with the rest counted. A tap on one connects it. Its one line before names them, or says
+  which was disconnected by hand. [HomeStateTest], [HintNotificationTest]
+- [ ] **Notification** Expand it and tap a device: it connects, without opening the app.
 - [x] Setup is checked as Bluetooth, permissions, developer settings, the network, the server or
   Android Auto change. With nothing to set up there are no other checks; a fix Android doesn't
   announce is looked for every few seconds while it's needed. [SetupWatchTest], [SetupIssueTest]

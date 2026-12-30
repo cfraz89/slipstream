@@ -62,7 +62,7 @@ private fun OverrideRow(context: Context, device: KnownDevice) {
     Box {
         ListItem(
             onClick = { open = true },
-            leadingContent = { GlyphBadge(device.shownIcon.res, muted = !device.enabled) },
+            leadingContent = { GlyphBadge(device.shownIcon.res) },
             supportingContent = { Text(chosen.title) },
             trailingContent = { Icon(painterResource(UiR.drawable.ic_sl_expand), null) },
             shapes = ListItemDefaults.segmentShapes(),

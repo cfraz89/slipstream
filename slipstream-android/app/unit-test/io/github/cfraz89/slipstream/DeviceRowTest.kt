@@ -1,7 +1,9 @@
 package io.github.cfraz89.slipstream
 
+import io.github.cfraz89.slipstream.DeviceRow.Kind
 import io.github.cfraz89.slipstream.DeviceRow.State.Connecting
 import io.github.cfraz89.slipstream.DeviceRow.State.Offers
+import io.github.cfraz89.slipstream.DeviceRow.State.Removing
 import io.github.cfraz89.slipstream.DeviceRow.State.Waiting
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -25,9 +27,8 @@ class DeviceRowTest {
     @Test
     fun anyKnownDeviceConnectsWithOrWithoutAutoconnect() {
         val rows = rows()
-        assertEquals(listOf(DeviceSection.AUTO, DeviceSection.AUTO, DeviceSection.MANUAL), rows.map { it.section })
+        assertEquals(listOf(Kind.Known(true), Kind.Known(true), Kind.Known(false)), rows.map { it.kind })
         assertEquals(List(3) { Offers(DeviceAction.CONNECT) }, states(rows))
-        assertEquals(List(3) { true }, rows.map { it.editable })
     }
 
     @Test
@@ -59,14 +60,22 @@ class DeviceRowTest {
     fun aNewDeviceNearbyOffersPairing() {
         val new = rows(nearby("AA:BB:CC:DD:EE:04", NearbyDevice.State.UNPAIRED)).last()
         assertEquals("Found", new.title)
-        assertEquals(DeviceSection.NEARBY, new.section)
-        assertEquals(Offers(DeviceAction.PAIR), new.state)
-        assertEquals(false, new.editable)
+        assertEquals(Kind.New, new.kind)
+        assertEquals(Offers(DeviceAction.PAIR, "Tap to pair"), new.state)
     }
 
     @Test
     fun aKnownDeviceThatLostItsPairingOffersIt() {
-        assertEquals(Offers(DeviceAction.PAIR), rows(nearby(bike.address, NearbyDevice.State.UNPAIRED)).first().state)
+        assertEquals(
+            Offers(DeviceAction.PAIR, "Tap to pair"),
+            rows(nearby(bike.address, NearbyDevice.State.UNPAIRED)).first().state,
+        )
+    }
+
+    @Test
+    fun aDeviceBeingRemovedOffersNothing() {
+        val rows = DeviceRow.of(listOf(bike, car), emptyList(), emptySet(), removing = car.address)
+        assertEquals(listOf(Offers(DeviceAction.CONNECT), Removing), states(rows))
     }
 
     @Test

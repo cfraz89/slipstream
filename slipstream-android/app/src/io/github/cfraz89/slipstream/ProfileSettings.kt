@@ -63,16 +63,9 @@ fun DevicesList(devices: List<KnownDevice>, onOpen: (String) -> Unit) {
         val name = device.name.takeIf { it != device.title }
         ListItem(
             onClick = { onOpen(device.address) },
-            leadingContent = { GlyphBadge(device.shownIcon.res, muted = !device.enabled) },
+            leadingContent = { GlyphBadge(device.shownIcon.res) },
             supportingContent = name?.let { { Text(it) } },
-            trailingContent = {
-                val colors = MaterialTheme.colorScheme
-                Icon(
-                    painterResource(UiR.drawable.ic_sl_check),
-                    if (device.enabled) "Autoconnect on" else "Autoconnect off",
-                    tint = if (device.enabled) colors.primary else colors.onSurface.copy(alpha = 0.38f),
-                )
-            },
+            trailingContent = if (!device.enabled) null else ({ Icon(painterResource(UiR.drawable.ic_sl_autoconnect), "Autoconnect") }),
             shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(),
         ) { Text(device.title) }
     }
@@ -465,21 +458,24 @@ fun RemoveDeviceButton(device: KnownDevice, removing: Boolean, onRemove: () -> U
             Icon(painterResource(UiR.drawable.ic_sl_delete), "Remove device")
         }
     }
-    if (confirming) {
-        AlertDialog(
-            onDismissRequest = { confirming = false },
-            title = { Text("Remove ${device.title}?") },
-            text = { Text("Unpairs it and forgets its settings") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirming = false
-                    onRemove()
-                }) { Text("Remove") }
-            },
-            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } },
-        )
-    }
+    if (confirming) RemoveDeviceDialog(device.title, { confirming = false }, onRemove)
 }
+
+@Composable
+fun RemoveDeviceDialog(title: String, onDismiss: () -> Unit, onRemove: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("Remove $title?") },
+    text = { Text("Unpairs it and forgets its settings") },
+    confirmButton = {
+        TextButton(onClick = {
+            onDismiss()
+            onRemove()
+        }) { Text("Remove") }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+)
+
+fun cantUnpair(title: String) = "Couldn't unpair $title. Unpair it in Bluetooth settings first."
 
 /** For the top bar. Not for the default. */
 @Composable

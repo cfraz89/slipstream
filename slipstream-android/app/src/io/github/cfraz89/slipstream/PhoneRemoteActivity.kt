@@ -23,8 +23,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarVisuals
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.PaddingValues
@@ -361,6 +363,17 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private fun editDevice(address: String) =
         startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_DEVICE, address))
 
+    private var removing by mutableStateOf<String?>(null)
+
+    private fun remove(device: DeviceRow) {
+        removing = device.address
+        lifecycleScope.launch {
+            val removed = withContext(Dispatchers.IO) { removeDevice(this@PhoneRemoteActivity, device.address) }
+            removing = null
+            if (!removed) failed(cantUnpair(device.title))
+        }
+    }
+
     /** After a grant. */
     private fun recheck() {
         if (preview) return
@@ -689,7 +702,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             Headline(home, shared, hint = devices.isEmpty())
             if (devices.isNotEmpty()) {
                 Spacer(Modifier.height(16.dp))
-                DeviceRows(tones, devices, { editDevice(it.address) }, ::act)
+                DeviceRows(tones, devices, { editDevice(it.address) }, ::remove, ::act)
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -709,6 +722,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             Bluetooth.links + Sightings.fresh(Sightings.all, SystemClock.elapsedRealtime()).keys,
             DeviceRow.Connecting(SessionStatus.current.address ?: NearbyDevices.pairing(nearby)?.address).takeIf { connecting },
             failure?.takeIf { it.freshFor > 0 }?.let { failed -> failed.address?.let { DeviceRow.Failure(it, failed.message) } },
+            removing,
         )
     }
 

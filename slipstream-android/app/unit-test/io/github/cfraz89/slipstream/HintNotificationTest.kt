@@ -2,18 +2,21 @@ package io.github.cfraz89.slipstream
 
 import android.app.Application
 import android.app.Notification
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -35,20 +38,34 @@ class HintNotificationTest {
     private fun View.name() = (findViewById<TextView>(R.id.name) ?: this as TextView).text.toString()
 
     @Test
-    fun expandedItListsTheKnownDevicesWithTheirIconsAndTheDisabledDimmed() {
+    fun expandedItListsTheKnownDevicesWithTheirIconsAndMarksAutoconnect() {
         val notification = shown(Hint.Known(listOf(device("Dash"), device("Bench", enabled = false))))
-        assertEquals("Dash", notification.text())
+        assertEquals("Dash, Bench", notification.text())
         val rows = rows(notification)
         assertEquals(listOf("Ready to connect", "Dash", "Bench"), rows.map { it.name() })
         val devices = rows.drop(1)
         devices.forEach { assertNotNull(it.findViewById<ImageView>(R.id.icon).drawable) }
-        assertEquals(listOf(1f, 0.5f), devices.map { it.alpha })
+        assertEquals(listOf(View.VISIBLE, View.GONE), devices.map { it.findViewById<View>(R.id.autoconnect).visibility })
+    }
+
+    @Test
+    fun eachDeviceConnectsOnATap() {
+        val rows = rows(shown(Hint.Known(listOf(device("Dash"), device("Bench", enabled = false))))).drop(1)
+        val connected = rows.map {
+            it.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            val sent = shadowOf(context).nextStartedService
+            assertEquals(SlipstreamService.ACTION_CONNECT, sent.action)
+            sent.getStringExtra(SlipstreamService.EXTRA_ADDRESS)
+        }
+        assertEquals(listOf("Dash", "Bench"), connected)
     }
 
     @Test
     fun moreThanFitAreCounted() {
         val rows = rows(shown(Hint.Known(('A'..'G').map { device("$it") })))
         assertEquals(listOf("A", "B", "C", "D", "3 more"), rows.drop(1).map { it.name() })
+        assertFalse(rows.last().hasOnClickListeners())
     }
 
     /** A session's can't be promoted with a view of its own. */

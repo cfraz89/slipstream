@@ -18,9 +18,9 @@ sealed interface Hint {
     data class Text(val text: String) : Hint
 
     /** The devices Slipstream knows, at least one. */
-    data class Known(val devices: List<HomeDevice>) : Hint {
+    data class Known(val devices: List<HomeDevice>, val disconnected: String? = null) : Hint {
         /** On one line. */
-        val summary get() = devices.filter { it.enabled }.joinToString { it.title }.ifEmpty { "Autoconnect off" }
+        val summary get() = disconnected?.let { "Disconnected from $it" } ?: devices.joinToString { it.title }
     }
 }
 
@@ -87,7 +87,7 @@ object Home {
         pairing != null -> HomeState(HomeMode.CONNECTING, "Pairing with $pairing", null)
         !setup.getOrNull().isNullOrEmpty() -> HomeState(HomeMode.WAITING, "Setup needed", setup.getOrNull().orEmpty().joinToString("\n"))
         listening is Loadable.Loading -> HomeState(HomeMode.LOADING, SlipstreamService.STARTING, null)
-        else -> HomeState(HomeMode.WAITING, status, disconnected?.let { Hint.Text("Disconnected from $it") } ?: known(devices))
+        else -> HomeState(HomeMode.WAITING, status, known(devices, disconnected))
     }
 
     private fun failure(error: Throwable) = when (error) {
@@ -106,7 +106,8 @@ object Home {
         )
     }
 
-    private fun known(devices: List<HomeDevice>) = if (devices.isEmpty()) Hint.Text("No known devices") else Hint.Known(devices)
+    private fun known(devices: List<HomeDevice>, disconnected: String?) =
+        if (devices.isEmpty()) Hint.Text("No known devices") else Hint.Known(devices, disconnected)
 
     /** Those with Autoconnect first. */
     fun devices(context: Context): List<HomeDevice> =
