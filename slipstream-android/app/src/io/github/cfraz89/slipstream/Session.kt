@@ -142,6 +142,11 @@ class Session(
         )
     }
 
+    override fun takesSound(takes: Boolean) {
+        val address = socket.remoteDevice.address
+        Devices.edit(context, address, address) { it.copy(takesSound = takes) }
+    }
+
     /** After a mid-session profile switch. */
     fun profileChanged() {
         identity?.let { Mappings.identified(context, it) }

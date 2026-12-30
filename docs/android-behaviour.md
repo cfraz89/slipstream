@@ -287,7 +287,8 @@ The process restart check does not exercise a phone reboot.
 - [ ] **Device takes the sound** With the phone's music on the device, switch to its radio. The
   music pauses, and stays paused until played again. After a short interruption it resumes.
 - [x] Each device's settings choose where the phone's sound goes, the device unless changed, and it's
-  kept. [SoundOutputTest]
+  kept. Where the device can't play it, Phone shows as picked and Device can't be, once it has
+  connected. [SoundOutputTest]
 - [ ] **Sound on the phone** With music on the device, set its Sound to Phone. About a second later the
   music plays on from the phone, or its headset, at the phone's volume, and the device's radio is back.
   Set it to Device, and the music moves back. Reconnect with Phone set: nothing plays on the device, and

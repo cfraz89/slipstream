@@ -18,6 +18,9 @@ object Native {
 
         fun joinWifi(ssid: String, passphrase: String?, bssid: String?)
 
+        /** Whether the device can play the phone's sound. */
+        fun takesSound(takes: Boolean)
+
         /** Capture the phone's media audio in this format, answering through [audioCaptureReady]. */
         fun startAudio(sampleRate: Int, channels: Int)
 

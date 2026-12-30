@@ -52,6 +52,8 @@ pub trait Platform: Send + Sync + 'static {
     fn identified(&self, accessory: &Accessory);
     /// Join the accessory's AP, answering through [`SessionCtl::wifi_joined`].
     fn join_wifi(&self, creds: &WifiCredentials);
+    /// Whether the accessory offers a format for the phone's sound.
+    fn takes_sound(&self, takes: bool);
     /// Ask the platform to capture media playback, if it isn't already, and feed samples to
     /// [`SessionCtl::push_audio`].
     fn start_audio(&self, audio: &MediaAudioConfig);
@@ -460,6 +462,7 @@ pub async fn run(
         dpi: conn.dpi.unwrap_or(0.0),
     };
     tracing::info!(?video, "Streaming to the accessory");
+    platform.takes_sound(conn.media_audio.is_some());
 
     let media = MediaSource {
         player: Arc::new(PhonePlayer {
