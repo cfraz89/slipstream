@@ -456,6 +456,21 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         )
     }
 
+    private var removing by mutableStateOf(false)
+
+    private fun remove(device: KnownDevice) {
+        removing = true
+        lifecycleScope.launch {
+            val removed = withContext(Dispatchers.IO) { removeDevice(this@SettingsActivity, device.address) }
+            removing = false
+            when {
+                !removed -> notify("Couldn't unpair ${device.title}. Unpair it in Bluetooth settings first.", SnackbarDuration.Long)
+                nav?.currentBackStackEntry?.arguments?.getString(ARG_ID) == device.address -> back()
+            }
+            revision++
+        }
+    }
+
     @Composable
     private fun DeviceScreen(address: String) {
         val context = this
@@ -467,7 +482,13 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         var mapping by rememberSaveable(address) { mutableStateOf<String?>(null) }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                key(revision, address) { read()?.let { TopBar(title.trim().ifEmpty { it.name }, ::back) } }
+                key(revision, address) {
+                    read()?.let { device ->
+                        TopBar(title.trim().ifEmpty { device.name }, ::back) {
+                            RemoveDeviceButton(device, removing) { remove(device) }
+                        }
+                    }
+                }
                 EditorTabs(DeviceTab.entries, tab, { it.title }, { it.icon }) { tab = it }
                 key(revision, address, tab) {
                     read()?.let { device ->

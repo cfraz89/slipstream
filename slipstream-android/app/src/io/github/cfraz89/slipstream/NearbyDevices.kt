@@ -7,10 +7,10 @@ import androidx.compose.runtime.setValue
 /** A device the connection screen can act on. */
 data class NearbyDevice(val address: String, val name: String, val state: State) {
     enum class State {
-        /** Known but not allowed; it asked to connect. */
+        /** Known, without Autoconnect; it asked to connect. */
         DISABLED,
 
-        /** By hand; see [Disconnected]. */
+        /** By hand, and held off [UntilGone]. */
         DISCONNECTED,
 
         /** Found nearby, not paired. */

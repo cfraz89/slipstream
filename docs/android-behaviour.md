@@ -28,18 +28,27 @@ a disposable Google APIs image and reinstall Slipstream.
 - [x] Home, the notification and the tile only say Ready to connect while both Bluetooth services
   are up. Until then they say it's starting, or list the setup issue in the way.
   [HomeStateTest], [NoticeTest]
-- [x] Ready to connect has the devices under it, each once and each a button: the enabled under
-  Auto-connect, then the disabled, then new ones nearby. A tap connects, reconnects, enables or pairs.
-  [DeviceRowTest], [DeviceRowsTest]
+- [x] Ready to connect has the devices under it, each once and each a button: those with
+  Autoconnect, then those with it off, then new ones nearby. A tap connects, or pairs a new one, and
+  Edit beside it opens the device's settings. [DeviceRowTest], [DeviceRowsTest]
+- [x] Connecting a device with Autoconnect off leaves it off. The device may connect until it's
+  disconnected, fails to connect, or has been gone 30 s. [DevicesTest], [UntilGoneTest], [TurnTest]
+- [ ] **Autoconnect off** Tap such a device: it connects, and comes back by itself after a brief dropout.
+  Disconnect it, or switch it off for a minute and on again: it stays unconnected, and says it's nearby.
 - [x] The devices stay while one connects, with progress on its row and the rest inert. A failure is on
   its device's row for a minute, with Try again. [DeviceRowTest], [DeviceRowsTest]
 - [x] A known device says Nearby while it has a Bluetooth link, and for a minute after a scan finds it,
-  and an enabled one is brighter too. The rows keep their order, and one that isn't detected says
+  and one with Autoconnect is brighter too. The rows keep their order, and one that isn't detected says
   nothing. [DeviceRowTest], [DeviceRowsTest], [SightingsTest]
-- [ ] **Device** With an enabled device on but not connecting, tap it: it connects. With it off, its row
+- [ ] **Device** With a device on but not connecting, tap it: it connects. With it off, its row
   says No answer after 15 s.
-- [x] The notification lists the known devices once expanded, the disabled dimmed, up to five rows with
-  the rest counted, and names the enabled ones on its one line before. [HomeStateTest],
+- [x] Removing a device, from its page's top bar, asks first, then forgets its settings and leaves the
+  other devices'. [DevicesTest], [RemoveDeviceTest]
+- [ ] **Remove** Remove a device from its settings: it's gone from Android's paired devices and from
+  Slipstream's, and home offers to pair it again while it's discoverable. Remove one in a session, and
+  the session ends first.
+- [x] The notification lists the known devices once expanded, those without Autoconnect dimmed, up to five
+  rows with the rest counted, and names those with it on its one line before. [HomeStateTest],
   [HintNotificationTest]
 - [x] Setup is checked as Bluetooth, permissions, developer settings, the network, the server or
   Android Auto change. With nothing to set up there are no other checks; a fix Android doesn't
@@ -309,34 +318,34 @@ The process restart check does not exercise a phone reboot.
 
 ## Devices and streaming
 
-- [x] Home offers every nearby disabled or unpaired device. Disabled devices have distinct
+- [x] Home offers every nearby unpaired device, and any with Autoconnect off. The latter have distinct
   notification identities and connect actions. [DeviceRowTest], [NearbyDevicesTest], [DeviceNoticeTest]
 - [x] Slipstream scans only while its screen is open. [ListeningServiceTest]
 - [x] A scan only asks for services of nearby devices that could be a CarPlay device, by class and
   name. Phones, computers, toys and nameless unclassified devices are left alone. [ServiceProbeTest]
-- [x] An enabled device is Slipstream's; others are left to Android Auto. While an enabled device
-  takes Android Auto, or lists too little to tell, Android Auto can't use Bluetooth while Slipstream
+- [x] A device with Autoconnect, or connected by hand, is Slipstream's; others are left to Android Auto.
+  While one of Slipstream's takes Android Auto, or lists too little to tell, Android Auto can't use Bluetooth while Slipstream
   listens in Slipstream mode, as it takes a device the moment it links. That holds after Android
   resets its permissions, and ends as soon as Slipstream is disabled, or a minute after it dies or is
   uninstalled. With no such device Android Auto isn't touched. [TurnTest], [BlockAndroidAutoTest]
 - [x] Supports Android Auto, on each device's page, shows what was detected, or that nothing has been
-  yet. Setting it replaces that, and detection never changes it back. Off, an enabled device doesn't
-  need the block, and a disabled one isn't left to Android Auto. [DeviceAndroidAutoTest], [TurnTest]
+  yet. Setting it replaces that, and detection never changes it back. Off, a device with Autoconnect
+  doesn't need the block, and one without isn't left to Android Auto. [DeviceAndroidAutoTest], [TurnTest]
 - [x] A paired device's name in Android's Bluetooth settings follows the one it's given here, once
   Bluetooth and the server are up. Clearing it puts the device's own name back, and a device paired
   again is named again. A name changed in Android's settings stays until this one changes. [BluetoothNamesTest]
 - [ ] **Device** Naming a device renames it in Android's Bluetooth settings, and clearing the name
   puts its own back.
-- [x] A device is unset until the user enables or disables it: its switch shows off, CarPlay stays
-  up for it and enabling it is offered. [DeviceAndroidAutoTest], [TurnTest]
-- [x] It's another device's turn once one links that isn't enabled and takes Android Auto, or that the
-  user disabled and may. An enabled device or one being paired comes first, a session isn't interrupted, and
+- [x] Autoconnect is unset until the user turns it on or off: its switch shows off, CarPlay stays
+  up for the device and connecting it is offered. [DeviceAndroidAutoTest], [TurnTest]
+- [x] It's another device's turn once one links without Autoconnect that takes Android Auto, or that may
+  where the user turned it off. A device with Autoconnect or one being paired comes first, a session isn't interrupted, and
   an intercom changes nothing. [TurnTest]
-- [ ] **Left to Android Auto** With a device enabled, link a disabled one that takes Android Auto. The
+- [ ] **Left to Android Auto** With one device on Autoconnect, link one without that takes Android Auto. The
   block lifts, Android Auto restarts and projects to it within about 20 s, and home says so. With Android
   Auto running over USB, it isn't restarted. The block returns a minute after the device has gone.
-- [ ] **Use Slipstream** On a device left to Android Auto, it enables the device, ends Android Auto's
-  session and connects. A device without CarPlay doesn't offer it.
+- [ ] **Use Slipstream** On a device left to Android Auto, it ends Android Auto's session and connects,
+  leaving Autoconnect off. A device without CarPlay doesn't offer it.
 - [ ] **Device that doesn't come back** Reset to connect it, a device that hasn't linked again in 15 s
   is dialled once. Home is back to Ready to connect 15 s after that.
 - [ ] **Device without Bluetooth audio** Android has nothing to reconnect it by, so after a reset it's
@@ -348,8 +357,8 @@ The process restart check does not exercise a phone reboot.
   so it doesn't work over USB either until unblocked. Home asks first, and General in Settings has the
   choice from then on. Android Auto that someone else disabled stays disabled. [AndroidAutoBlockTest],
   [ShellBlockTest]
-- [x] Where Android refuses both, home warns that wireless Android Auto can't be blocked, while an
-  enabled device may take it, and still says Ready to connect. [AndroidAutoBlockTest], [HomeStateTest]
+- [x] Where Android refuses both, home warns that wireless Android Auto can't be blocked, while a
+  device with Autoconnect may take it, and still says Ready to connect. [AndroidAutoBlockTest], [HomeStateTest]
 - [ ] **ColorOS phone** With permission monitoring on, home asks to disable Android Auto, or the
   warning shows. With Disable permission monitoring on, only its Bluetooth is blocked.
 - [ ] **Android Auto unblocked** Android Auto can use Bluetooth again once the profile is in Android
@@ -430,7 +439,7 @@ The process restart check does not exercise a phone reboot.
   music plays on from the phone, or its headset, at the phone's volume, and the device's radio is back.
   Set it to Device, and the music moves back. Reconnect with Phone set: nothing plays on the device, and
   disconnecting doesn't pause the music.
-- [ ] **Two devices** Check each nearby device has its own button and each disabled device
+- [ ] **Two devices** Check each nearby device has its own button and each one without Autoconnect
   has a separate notification. Act on one and check the other stays available.
 - [ ] **Phone and device** Connect, verify live video and input, disconnect and reconnect.
   Check the session display turns off between connections. Repeat after a phone reboot.
@@ -472,6 +481,9 @@ The process restart check does not exercise a phone reboot.
 [HomeLayoutTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeLayoutTest.kt
 [DeviceRowTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeviceRowTest.kt
 [DeviceRowsTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DeviceRowsTest.kt
+[DevicesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DevicesTest.kt
+[RemoveDeviceTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/RemoveDeviceTest.kt
+[UntilGoneTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/UntilGoneTest.kt
 [SightingsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SightingsTest.kt
 [HomeStateTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeStateTest.kt
 [AaPictureTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/aa/AaPictureTest.kt

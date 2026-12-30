@@ -70,6 +70,18 @@ object Mappings {
         cached = null
     }
 
+    /** Custom mappings stay, as other devices may use them. */
+    @Synchronized
+    fun forget(context: Context, address: String) {
+        carryOver(context)
+        val edit = Profiles.global(context).edit()
+        for (key in listOf(PREF_DEVICES, PREF_ORDER)) {
+            edit.putString(key, readMap(context, key).apply { remove(address.uppercase()) }.toString())
+        }
+        edit.apply()
+        cached = null
+    }
+
     /** [address]'s record, as [identified], [declared], [chooseType] and [setOverride] left it. */
     private fun device(context: Context, address: String): JSONObject {
         carryOver(context)

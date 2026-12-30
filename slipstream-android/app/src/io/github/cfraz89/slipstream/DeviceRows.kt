@@ -5,12 +5,17 @@ package io.github.cfraz89.slipstream
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -24,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -34,13 +40,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.cfraz89.slipstream.launcher.hudText
 import io.github.cfraz89.slipstream.launcher.tappable
+import io.github.cfraz89.slipstream.ui.R as UiR
 
-private val SHAPE = RoundedCornerShape(20.dp)
+private val OUTER = 20.dp
+private val INNER = 6.dp
+private val WHOLE = RoundedCornerShape(OUTER)
+private val START = RoundedCornerShape(topStart = OUTER, bottomStart = OUTER, topEnd = INNER, bottomEnd = INNER)
+private val END = RoundedCornerShape(topStart = INNER, bottomStart = INNER, topEnd = OUTER, bottomEnd = OUTER)
+/** For gloves. */
+private val EDIT_WIDTH = 64.dp
 private const val WAITING_ALPHA = 0.45f
 
-/** Home's devices by section, each a button for what it offers. */
+/** Home's devices by section, each a button for what it offers, beside one to edit it. */
 @Composable
-fun DeviceRows(tones: RemoteTones, rows: List<DeviceRow>, onTap: (DeviceRow, DeviceAction) -> Unit) {
+fun DeviceRows(tones: RemoteTones, rows: List<DeviceRow>, onEdit: (DeviceRow) -> Unit, onTap: (DeviceRow, DeviceAction) -> Unit) {
     Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         for ((section, devices) in rows.groupBy { it.section }.toSortedMap()) {
             Text(
@@ -48,13 +61,13 @@ fun DeviceRows(tones: RemoteTones, rows: List<DeviceRow>, onTap: (DeviceRow, Dev
                 Modifier.padding(start = 16.dp, top = 12.dp).semantics { heading() },
                 style = hudText(14.sp, FontWeight.Medium, tones.onSurfaceVariant),
             )
-            for (device in devices) DeviceButton(tones, device) { onTap(device, it) }
+            for (device in devices) DeviceButtons(tones, device, { onEdit(device) }) { onTap(device, it) }
         }
     }
 }
 
 @Composable
-private fun DeviceButton(tones: RemoteTones, device: DeviceRow, onTap: (DeviceAction) -> Unit) {
+private fun DeviceButtons(tones: RemoteTones, device: DeviceRow, onEdit: () -> Unit, onTap: (DeviceAction) -> Unit) {
     val offer = device.state as? DeviceRow.State.Offers
     val colors = MaterialTheme.colorScheme
     val (container, content) = when {
@@ -64,11 +77,30 @@ private fun DeviceButton(tones: RemoteTones, device: DeviceRow, onTap: (DeviceAc
         else -> tones.sheet to tones.onSurface
     }
     val background by animateColorAsState(container, label = "device")
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(4.dp)) {
+        val shape = if (device.editable) START else WHOLE
+        ConnectButton(
+            device, content,
+            Modifier.weight(1f).fillMaxHeight()
+                .then(if (offer != null) Modifier.tappable(shape) { onTap(offer.action) } else Modifier.clip(shape))
+                .alpha(if (device.state == DeviceRow.State.Waiting) WAITING_ALPHA else 1f)
+                .background(background),
+        )
+        if (device.editable) {
+            Box(
+                Modifier.width(EDIT_WIDTH).fillMaxHeight().tappable(END, onClick = onEdit).background(background),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(UiR.drawable.ic_sl_edit), "Edit ${device.title}", Modifier.size(22.dp), tint = content)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConnectButton(device: DeviceRow, content: Color, modifier: Modifier) {
     Row(
-        Modifier.fillMaxWidth()
-            .then(if (offer != null) Modifier.tappable(SHAPE) { onTap(offer.action) } else Modifier.clip(SHAPE))
-            .alpha(if (device.state == DeviceRow.State.Waiting) WAITING_ALPHA else 1f)
-            .background(background)
+        modifier
             .heightIn(min = 64.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .semantics(mergeDescendants = true) {
@@ -82,7 +114,9 @@ private fun DeviceButton(tones: RemoteTones, device: DeviceRow, onTap: (DeviceAc
                 device.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = hudText(18.sp, FontWeight.SemiBold, content).copy(shadow = null),
             )
-            offer?.note?.let { Text(it, style = hudText(14.sp, FontWeight.Normal, content).copy(shadow = null)) }
+            (device.state as? DeviceRow.State.Offers)?.note?.let {
+                Text(it, style = hudText(14.sp, FontWeight.Normal, content).copy(shadow = null))
+            }
         }
         when (device.state) {
             is DeviceRow.State.Offers ->

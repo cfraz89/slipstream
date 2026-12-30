@@ -10,7 +10,7 @@ enum class HomeAction(val label: String, val icon: Int?) {
     RETRY("Retry", null),
 }
 
-/** A device listed on home, disabled unless [enabled]. */
+/** A device listed on home; [enabled] is its Autoconnect. */
 data class HomeDevice(val address: String, val title: String, val icon: DeviceIcon, val enabled: Boolean)
 
 /** Under home's headline. */
@@ -20,7 +20,7 @@ sealed interface Hint {
     /** The devices Slipstream knows, at least one. */
     data class Known(val devices: List<HomeDevice>) : Hint {
         /** On one line. */
-        val summary get() = devices.filter { it.enabled }.joinToString { it.title }.ifEmpty { "No devices enabled" }
+        val summary get() = devices.filter { it.enabled }.joinToString { it.title }.ifEmpty { "Autoconnect off" }
     }
 }
 
@@ -54,12 +54,12 @@ data class Notice(val title: CharSequence, val hint: Hint?, val actions: List<No
     }
 }
 
-/** A disabled device's offer to connect, one per device, tagged by its [address]. */
+/** An offer to connect a device without Autoconnect, one per device, tagged by its [address]. */
 data class DeviceNotice(val tag: String, val title: String, val text: String, val address: String) {
     companion object {
         fun of(address: String, title: String): DeviceNotice {
             val tag = address.uppercase()
-            return DeviceNotice(tag, "$title (Disabled)", "Tap to connect", tag)
+            return DeviceNotice(tag, "$title nearby", "Tap to connect", tag)
         }
     }
 }
@@ -108,7 +108,7 @@ object Home {
 
     private fun known(devices: List<HomeDevice>) = if (devices.isEmpty()) Hint.Text("No known devices") else Hint.Known(devices)
 
-    /** The enabled first. */
+    /** Those with Autoconnect first. */
     fun devices(context: Context): List<HomeDevice> =
         Devices.all(context).map { HomeDevice(it.address, it.title, it.shownIcon, it.enabled) }.sortedByDescending { it.enabled }
 }

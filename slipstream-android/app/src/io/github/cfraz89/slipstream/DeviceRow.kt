@@ -2,16 +2,15 @@ package io.github.cfraz89.slipstream
 
 /** What tapping a device on home does. */
 enum class DeviceAction(val label: String) {
-    CONNECT("Connect now"),
+    CONNECT("Connect"),
     RETRY("Try again"),
     RECONNECT("Reconnect"),
-    ENABLE("Enable"),
     PAIR("Pair"),
 }
 
 enum class DeviceSection(val title: String) {
-    AUTO("Auto-connect"),
-    DISABLED("Disabled"),
+    AUTO("Autoconnect"),
+    MANUAL("Autoconnect off"),
     NEARBY("Nearby"),
 }
 
@@ -25,6 +24,9 @@ data class DeviceRow(
     val detected: Boolean,
     val state: State,
 ) {
+    /** A new one has no settings yet. */
+    val editable get() = section != DeviceSection.NEARBY
+
     sealed interface State {
         data class Offers(val action: DeviceAction, val note: String? = null) : State
         data object Connecting : State
@@ -58,26 +60,25 @@ data class DeviceRow(
                 val here = detected.any { it.equals(device.address, ignoreCase = true) }
                 DeviceRow(
                     device.address, device.title, device.icon,
-                    if (device.enabled) DeviceSection.AUTO else DeviceSection.DISABLED,
+                    if (device.enabled) DeviceSection.AUTO else DeviceSection.MANUAL,
                     here,
-                    state(device.address) { offer(device.enabled, found, here, failed) },
+                    state(device.address) { offer(found, here, failed) },
                 )
             }
             val found = nearby.filter { new -> devices.none { it.address.equals(new.address, ignoreCase = true) } }.map {
                 DeviceRow(
                     it.address, it.name, DeviceIcon.guess(it.name), DeviceSection.NEARBY,
                     detected = true,
-                    state(it.address) { offer(enabled = false, it.state, detected = false, failed = null) },
+                    state(it.address) { offer(it.state, detected = false, failed = null) },
                 )
             }
             return known + found
         }
 
-        private fun offer(enabled: Boolean, nearby: NearbyDevice.State?, detected: Boolean, failed: Failure?): State.Offers {
+        private fun offer(nearby: NearbyDevice.State?, detected: Boolean, failed: Failure?): State.Offers {
             val here = "Nearby".takeIf { detected }
             return when {
                 nearby == NearbyDevice.State.UNPAIRED -> State.Offers(DeviceAction.PAIR, here)
-                !enabled -> State.Offers(DeviceAction.ENABLE, here)
                 nearby == NearbyDevice.State.DISCONNECTED -> State.Offers(DeviceAction.RECONNECT, here ?: "Disconnected")
                 failed != null -> State.Offers(DeviceAction.RETRY, failed.message)
                 else -> State.Offers(DeviceAction.CONNECT, here)

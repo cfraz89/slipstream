@@ -28,7 +28,7 @@ private fun known(context: Context, title: CharSequence, devices: List<HomeDevic
         val row = RemoteViews(context.packageName, if (device.enabled) R.layout.known_device else R.layout.known_device_disabled)
         row.setImageViewResource(R.id.icon, device.icon.res)
         row.setTextViewText(R.id.name, device.title)
-        if (!device.enabled) row.setContentDescription(R.id.name, "${device.title}, disabled")
+        if (!device.enabled) row.setContentDescription(R.id.name, "${device.title}, Autoconnect off")
         list.addView(R.id.known_devices, row)
     }
     if (shown.size < devices.size) {

@@ -181,6 +181,9 @@ interface IDisplayService {
     /** Sets the phone's name for a paired device, null for the device's own; false where it can't. */
     boolean nameDevice(String address, String name) = 70;
 
+    /** Starts unpairing a device; false where it can't. */
+    boolean unpairDevice(String address) = 71;
+
     /** Shizuku's teardown call. */
     void destroy() = 16777114;
 }

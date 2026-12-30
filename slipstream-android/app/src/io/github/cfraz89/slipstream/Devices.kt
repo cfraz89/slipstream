@@ -4,9 +4,9 @@ import android.content.Context
 import android.util.Log
 import org.json.JSONObject
 
-/** What the user has chosen for a device. */
+/** The user's choice of Autoconnect for a device. */
 enum class DeviceUse {
-    /** Listed for being seen; can't connect until enabled. */
+    /** Listed for being seen; connects only by hand. */
     UNSET,
     ENABLED,
     DISABLED,
@@ -35,11 +35,16 @@ data class KnownDevice(
     val shownIcon: DeviceIcon get() = icon ?: DeviceIcon.guess(listOfNotNull(name, identity).joinToString(" "))
 }
 
-/** Which devices may connect: only those the user has enabled. */
+/** Which devices may connect: those with Autoconnect on, and the one connected by hand. */
 object Devices {
     private const val TAG = "slipstream"
     private const val KEY = "devices"
     private const val ANDROID_AUTO = "takes_android_auto"
+
+    /** Without Autoconnect and connected by hand, so allowed to for now. */
+    @Volatile var once: UntilGone? = null
+
+    fun isOnce(address: String) = once?.isFor(address) == true
 
     @Synchronized
     fun all(context: Context): List<KnownDevice> {
@@ -69,7 +74,7 @@ object Devices {
         read(context).any { it.address.equals(address, ignoreCase = true) && it.enabled }
 
     fun setEnabled(context: Context, address: String, name: String, enabled: Boolean) {
-        Log.i(TAG, "$name ${if (enabled) "enabled" else "disabled"}")
+        Log.i(TAG, "$name: Autoconnect ${if (enabled) "on" else "off"}")
         edit(context, address, name) { it.copy(use = if (enabled) DeviceUse.ENABLED else DeviceUse.DISABLED) }
         if (!enabled) SavedWifi(context).forget(address)
     }
@@ -91,6 +96,7 @@ object Devices {
         read(context).firstOrNull { it.address.equals(address, ignoreCase = true) }?.androidAuto
 
     /** Marks a listed device as taking Android Auto, unless the user has said. */
+    @Synchronized
     fun sawAndroidAuto(context: Context, address: String, how: String) {
         val device = read(context).firstOrNull { it.address.equals(address, ignoreCase = true) } ?: return
         if (device.androidAuto != null) return
@@ -110,6 +116,21 @@ object Devices {
     /** [name] lists it if it isn't yet. */
     fun edit(context: Context, address: String, name: String, change: (KnownDevice) -> KnownDevice) {
         update(context, address) { change(it ?: KnownDevice(address.uppercase(), name)) }
+    }
+
+    /** [alias] is as [KnownDevice.alias]; doesn't list it. */
+    @Synchronized
+    fun named(context: Context, address: String, alias: String?) {
+        if (known(context, address)) update(context, address) { it!!.copy(alias = alias) }
+    }
+
+    /** Its settings elsewhere go too. */
+    fun forget(context: Context, address: String) {
+        SavedWifi(context).forget(address)
+        DevicePrefs.forget(context, address)
+        Mappings.forget(context, address)
+        Profiles.unassign(context, address)
+        synchronized(this) { write(context, read(context).filterNot { it.address.equals(address, ignoreCase = true) }) }
     }
 
     @Synchronized

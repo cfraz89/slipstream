@@ -61,7 +61,7 @@ class HomeStateTest {
         val hint = state(devices = devices).hint as Hint.Known
         assertEquals(devices, hint.devices)
         assertEquals("CFMOTO", hint.summary)
-        assertEquals("No devices enabled", Hint.Known(devices.drop(1)).summary)
+        assertEquals("Autoconnect off", Hint.Known(devices.drop(1)).summary)
         assertEquals(Hint.Text("No known devices"), state(devices = emptyList()).hint)
     }
 

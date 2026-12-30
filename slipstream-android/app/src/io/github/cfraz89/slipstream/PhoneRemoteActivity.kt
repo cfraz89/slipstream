@@ -353,14 +353,13 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
     }
 
-    private fun enableDevice(address: String) {
-        startService(
-            Intent(this, SlipstreamService::class.java)
-                .setAction(SlipstreamService.ACTION_ENABLE)
-                .putExtra(SlipstreamService.EXTRA_ADDRESS, address),
-        )
+    private fun connectDevice(address: String) {
+        startService(SlipstreamService.intent(this, SlipstreamService.ACTION_CONNECT, address))
         NearbyDevices.remove(address, NearbyDevice.State.DISABLED)
     }
+
+    private fun editDevice(address: String) =
+        startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_DEVICE, address))
 
     /** After a grant. */
     private fun recheck() {
@@ -508,14 +507,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 { startActivity(Intent(this@PhoneRemoteActivity, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_PROFILE, id)) }
             },
             device = device?.shownIcon ?: DeviceIcon.SCREEN,
-            onDevice = device?.address?.takeUnless { preview }?.let { address ->
-                {
-                    startActivity(
-                        Intent(this@PhoneRemoteActivity, SettingsActivity::class.java)
-                            .putExtra(SettingsActivity.EXTRA_DEVICE, address),
-                    )
-                }
-            },
+            onDevice = device?.address?.takeUnless { preview }?.let { address -> { editDevice(address) } },
             onDisconnect = {
                 if (preview) {
                     finish()
@@ -697,7 +689,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             Headline(home, shared, hint = devices.isEmpty())
             if (devices.isNotEmpty()) {
                 Spacer(Modifier.height(16.dp))
-                DeviceRows(tones, devices, ::act)
+                DeviceRows(tones, devices, { editDevice(it.address) }, ::act)
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -722,7 +714,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
     private fun act(device: DeviceRow, action: DeviceAction) = when (action) {
         DeviceAction.PAIR -> NearbyDevices.all.firstOrNull { it.address.equals(device.address, ignoreCase = true) }?.let(::pair) ?: Unit
-        DeviceAction.CONNECT, DeviceAction.RETRY, DeviceAction.RECONNECT, DeviceAction.ENABLE -> enableDevice(device.address)
+        DeviceAction.CONNECT, DeviceAction.RETRY, DeviceAction.RECONNECT -> connectDevice(device.address)
     }
 
     @Composable

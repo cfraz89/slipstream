@@ -91,7 +91,8 @@ object Profiles {
     /** Cheap: read for every key. */
     fun currentId(context: Context): String = editorOf(context) ?: activeId ?: default(context).id
 
-    fun accepts(context: Context, address: String): Boolean = Devices.enabled(context, address)
+    fun accepts(context: Context, address: String): Boolean =
+        Devices.isOnce(address) || Devices.enabled(context, address)
 
     /** Passes [context]'s edited profile on to the next screen. */
     fun editing(context: Context, intent: Intent): Intent =

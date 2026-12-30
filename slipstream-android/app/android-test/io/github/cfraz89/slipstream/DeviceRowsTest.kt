@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -39,6 +40,7 @@ class DeviceRowsTest {
     @Test
     fun aDeviceIsAButtonUntilOneConnects() {
         val tapped = mutableListOf<Pair<String, DeviceAction>>()
+        val edited = mutableListOf<String>()
         val activity = instrumentation.startActivitySync(
             Intent(context, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         ) as ComponentActivity
@@ -46,16 +48,20 @@ class DeviceRowsTest {
             instrumentation.runOnMainSync {
                 activity.setContent {
                     LauncherTheme {
-                        DeviceRows(RemoteTones(activity), DeviceRow.of(devices, emptyList(), detected, connecting, null)) { device, action ->
+                        val rows = DeviceRow.of(devices, emptyList(), detected, connecting, null)
+                        DeviceRows(RemoteTones(activity), rows, { edited += it.title }) { device, action ->
                             tapped += device.title to action
                         }
                     }
                 }
             }
-            screen.onNodeWithText("Auto-connect").assertExists()
+            screen.onNodeWithText("Autoconnect").assertExists()
             screen.onNodeWithText("Bike").assertHasClickAction().performClick()
             screen.onNodeWithText("Car").performClick()
-            assertEquals(listOf("Bike" to DeviceAction.CONNECT, "Car" to DeviceAction.ENABLE), tapped)
+            assertEquals(listOf("Bike" to DeviceAction.CONNECT, "Car" to DeviceAction.CONNECT), tapped)
+            screen.onNodeWithContentDescription("Edit Car").performClick()
+            assertEquals(listOf("Car"), edited)
+            assertEquals(2, tapped.size)
 
             screen.onNodeWithText("Nearby").assertDoesNotExist()
             detected = setOf(devices[0].address)

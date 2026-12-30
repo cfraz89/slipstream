@@ -23,10 +23,11 @@ class DeviceRowTest {
     private fun states(rows: List<DeviceRow>) = rows.map { it.state }
 
     @Test
-    fun enabledDevicesAutoConnectAndCanBeCalledNow() {
+    fun anyKnownDeviceConnectsWithOrWithoutAutoconnect() {
         val rows = rows()
-        assertEquals(listOf(DeviceSection.AUTO, DeviceSection.AUTO, DeviceSection.DISABLED), rows.map { it.section })
-        assertEquals(listOf(Offers(DeviceAction.CONNECT), Offers(DeviceAction.CONNECT), Offers(DeviceAction.ENABLE)), states(rows))
+        assertEquals(listOf(DeviceSection.AUTO, DeviceSection.AUTO, DeviceSection.MANUAL), rows.map { it.section })
+        assertEquals(List(3) { Offers(DeviceAction.CONNECT) }, states(rows))
+        assertEquals(List(3) { true }, rows.map { it.editable })
     }
 
     @Test
@@ -34,7 +35,7 @@ class DeviceRowTest {
         val rows = rows(nearby(car.address, NearbyDevice.State.DISABLED), nearby(bike.address, NearbyDevice.State.DISCONNECTED))
         assertEquals(listOf("Bike", "Bench", "Car"), rows.map { it.title })
         assertEquals(Offers(DeviceAction.RECONNECT, "Disconnected"), rows[0].state)
-        assertEquals(Offers(DeviceAction.ENABLE), rows[2].state)
+        assertEquals(Offers(DeviceAction.CONNECT), rows[2].state)
     }
 
     @Test
@@ -43,7 +44,7 @@ class DeviceRowTest {
         assertEquals(listOf("Bike", "Bench", "Car"), rows.map { it.title })
         assertEquals(listOf(false, true, true), rows.map { it.detected })
         assertEquals(
-            listOf(Offers(DeviceAction.CONNECT), Offers(DeviceAction.CONNECT, "Nearby"), Offers(DeviceAction.ENABLE, "Nearby")),
+            listOf(Offers(DeviceAction.CONNECT), Offers(DeviceAction.CONNECT, "Nearby"), Offers(DeviceAction.CONNECT, "Nearby")),
             states(rows),
         )
     }
@@ -60,6 +61,7 @@ class DeviceRowTest {
         assertEquals("Found", new.title)
         assertEquals(DeviceSection.NEARBY, new.section)
         assertEquals(Offers(DeviceAction.PAIR), new.state)
+        assertEquals(false, new.editable)
     }
 
     @Test
@@ -77,7 +79,7 @@ class DeviceRowTest {
     fun aFailureIsOnItsDeviceUntilItConnectsAgain() {
         val failure = DeviceRow.Failure(bench.address, "No answer")
         assertEquals(
-            listOf(Offers(DeviceAction.CONNECT), Offers(DeviceAction.RETRY, "No answer"), Offers(DeviceAction.ENABLE)),
+            listOf(Offers(DeviceAction.CONNECT), Offers(DeviceAction.RETRY, "No answer"), Offers(DeviceAction.CONNECT)),
             states(rows(failure = failure)),
         )
         assertEquals(Connecting, rows(connecting = DeviceRow.Connecting(bench.address), failure = failure)[1].state)

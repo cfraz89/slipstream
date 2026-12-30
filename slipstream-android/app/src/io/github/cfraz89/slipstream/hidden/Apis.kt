@@ -191,6 +191,7 @@ interface HiddenBluetoothDevice {
     fun connect(): Int
     fun disconnect(): Int
     fun isConnected(): Boolean
+    fun removeBond(): Boolean
 }
 
 interface HiddenAudioManager {

@@ -740,6 +740,10 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     @SuppressLint("MissingPermission")
     override fun nameDevice(address: String, name: String?) = onDevice(address, "name") { it.setAlias(name ?: it.name) }
 
+    override fun unpairDevice(address: String) = onDevice(address, "unpair") {
+        if (Hidden.wrap<HiddenBluetoothDevice>(it).removeBond()) BluetoothStatusCodes.SUCCESS else BluetoothStatusCodes.ERROR_UNKNOWN
+    }
+
     private fun onDevice(address: String, what: String, call: (BluetoothDevice) -> Int): Boolean = try {
         val status = shellAdapter()?.let { call(it.getRemoteDevice(address)) }
         if (status != BluetoothStatusCodes.SUCCESS) Log.w(TAG, "Couldn't $what $address: ${status ?: "no adapter"}")

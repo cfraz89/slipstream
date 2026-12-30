@@ -224,7 +224,7 @@ class Bluetooth(
         val services = services(adapter, address)
         return InRange(
             address,
-            Standing.of(Devices.use(context, address), services),
+            Standing.of(Devices.use(context, address), services, once = Devices.isOnce(address)),
             TakesAndroidAuto.of(Devices.androidAuto(context, address), services),
         )
     }

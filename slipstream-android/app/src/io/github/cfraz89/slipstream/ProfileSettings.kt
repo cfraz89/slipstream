@@ -1,8 +1,8 @@
 package io.github.cfraz89.slipstream
 
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import io.github.cfraz89.slipstream.aa.AndroidAuto
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -69,7 +69,7 @@ fun DevicesList(devices: List<KnownDevice>, onOpen: (String) -> Unit) {
                 val colors = MaterialTheme.colorScheme
                 Icon(
                     painterResource(UiR.drawable.ic_sl_check),
-                    if (device.enabled) "Enabled" else "Disabled",
+                    if (device.enabled) "Autoconnect on" else "Autoconnect off",
                     tint = if (device.enabled) colors.primary else colors.onSurface.copy(alpha = 0.38f),
                 )
             },
@@ -137,16 +137,33 @@ fun ProfilesList(context: Context, onOpen: (String) -> Unit) {
     }
 }
 
-/** Enabling while listening goes through the service, which connects it if it's linked. */
-fun setDeviceEnabled(context: Context, device: KnownDevice, enabled: Boolean) {
-    if (enabled && SlipstreamMode.isListening(context)) {
-        context.startService(
-            Intent(context, SlipstreamService::class.java)
-                .setAction(SlipstreamService.ACTION_ENABLE)
-                .putExtra(SlipstreamService.EXTRA_ADDRESS, device.address),
-        )
+/** Turning it on while listening goes through the service, which connects the device if it's linked. */
+fun setAutoconnect(context: Context, device: KnownDevice, on: Boolean) {
+    if (on && SlipstreamMode.isListening(context)) {
+        context.startService(SlipstreamService.intent(context, SlipstreamService.ACTION_AUTOCONNECT, device.address))
     }
-    Devices.setEnabled(context, device.address, device.name, enabled)
+    Devices.setEnabled(context, device.address, device.name, on)
+}
+
+/** Android's asynchronous about unpairing. */
+private const val UNPAIR_MS = 5_000L
+
+/** Unpairs the device and forgets its settings; false where it's still paired, or that can't be read. Blocks. */
+fun removeDevice(context: Context, address: String): Boolean {
+    fun paired() = Profiles.bonded(context)?.any { it.address.equals(address, ignoreCase = true) } != false
+    if (SlipstreamMode.isListening(context)) {
+        context.startService(SlipstreamService.intent(context, SlipstreamService.ACTION_FORGET, address))
+    }
+    if (paired()) {
+        if (!Shell.unpairDevice(address)) return false
+        val until = SystemClock.uptimeMillis() + UNPAIR_MS
+        while (paired()) {
+            if (SystemClock.uptimeMillis() > until) return false
+            Thread.sleep(100)
+        }
+    }
+    Devices.forget(context, address)
+    return true
 }
 
 /** The name saves as it's typed; blank goes back to the device's own. */
@@ -158,12 +175,12 @@ fun DeviceSettings(context: Context, device: KnownDevice, onRenamed: (String) ->
             ListItem(
                 checked = device.enabled,
                 onCheckedChange = {
-                    setDeviceEnabled(context, device, it)
+                    setAutoconnect(context, device, it)
                     onChange()
                 },
                 trailingContent = { RowSwitch(device.enabled) },
                 shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(),
-            ) { Text("Enabled") }
+            ) { Text("Autoconnect") }
             SupportsAndroidAutoRow(context, device, onChange)
         }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -437,6 +454,31 @@ fun ProfileIdentity(context: Context, profile: Profile, onRenamed: (String) -> U
         label = { Text("Name") },
         singleLine = true,
     )
+}
+
+/** For the top bar. */
+@Composable
+fun RemoveDeviceButton(device: KnownDevice, removing: Boolean, onRemove: () -> Unit) {
+    var confirming by remember { mutableStateOf(false) }
+    Tooltipped("Remove device") {
+        IconButton(onClick = { confirming = true }, enabled = !removing) {
+            Icon(painterResource(UiR.drawable.ic_sl_delete), "Remove device")
+        }
+    }
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text("Remove ${device.title}?") },
+            text = { Text("Unpairs it and forgets its settings") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirming = false
+                    onRemove()
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } },
+        )
+    }
 }
 
 /** For the top bar. Not for the default. */

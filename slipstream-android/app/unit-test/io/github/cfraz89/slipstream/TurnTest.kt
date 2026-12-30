@@ -26,6 +26,15 @@ class TurnTest {
         Turn.AndroidAuto(device.address, linked, projecting)
 
     @Test
+    fun oneConnectedByHandIsSlipstreamsWithoutAutoconnect() {
+        val services = listOf(Bluetooth.IAP_ACCESSORY, Bluetooth.ANDROID_AUTO)
+        for (use in listOf(DeviceUse.DISABLED, DeviceUse.UNSET)) {
+            val once = InRange("once", Standing.of(use, services, once = true), TakesAndroidAuto.YES)
+            assertEquals(Turn.Slipstream, turn(once))
+        }
+    }
+
+    @Test
     fun aDeviceTakesAndroidAutoIfKnownToOrListed() {
         assertEquals(TakesAndroidAuto.YES, TakesAndroidAuto.of(true, emptyList()))
         assertEquals(TakesAndroidAuto.YES, TakesAndroidAuto.of(null, listOf(Bluetooth.ANDROID_AUTO)))

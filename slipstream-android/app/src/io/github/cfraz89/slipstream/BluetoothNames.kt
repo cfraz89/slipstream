@@ -19,14 +19,11 @@ object BluetoothNames {
     fun update(context: Context) = worker.execute {
         val paired = Profiles.bonded(context)?.mapTo(HashSet()) { it.address } ?: return@execute
         val devices = Devices.all(context)
-        for (device in dropped(devices, paired)) named(context, device, null)
+        for (device in dropped(devices, paired)) Devices.named(context, device.address, null)
         for (device in due(devices, paired)) {
             if (!Shell.nameDevice(device.address, device.label)) continue
             Log.i(TAG, "${device.address} named ${device.label ?: device.name} in Android")
-            named(context, device, device.label)
+            Devices.named(context, device.address, device.label)
         }
     }
-
-    private fun named(context: Context, device: KnownDevice, alias: String?) =
-        Devices.edit(context, device.address, device.name) { it.copy(alias = alias) }
 }
