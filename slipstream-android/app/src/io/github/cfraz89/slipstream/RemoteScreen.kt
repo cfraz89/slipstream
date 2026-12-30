@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,9 +26,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.Text
@@ -81,6 +85,9 @@ class RemoteTones(context: Context) {
     val primary = tone(R.color.sl_primary)
     val onPrimary = tone(R.color.sl_on_primary)
     val sheet = tone(R.color.sl_surface_container_high)
+    private val dark = darkColorScheme()
+    val errorContainer = dark.errorContainer
+    val onErrorContainer = dark.onErrorContainer
 }
 
 /** What the remote's controls show, and what they do; the defaults leave them inert. */
@@ -187,7 +194,19 @@ fun RemoteHeader(
     ) {
         HeaderButton(tones, device.res, "Device settings", onDevice)
         HeaderButton(tones, UiR.drawable.ic_sl_profiles, "Edit profile", onEditProfile)
-        HeaderButton(tones, UiR.drawable.ic_sl_power, "Disconnect", onDisconnect)
+        Tooltipped("Disconnect") {
+            FilledIconButton(
+                onClick = { onDisconnect?.invoke() },
+                enabled = onDisconnect != null,
+                shapes = IconButtonDefaults.shapes(),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = tones.errorContainer,
+                    contentColor = tones.onErrorContainer,
+                ),
+            ) {
+                Icon(painterResource(UiR.drawable.ic_sl_power), "Disconnect", Modifier.size(IconButtonDefaults.smallIconSize))
+            }
+        }
     }
 }
 
@@ -206,6 +225,7 @@ fun HudAppBar(
         modifier = modifier,
         navigationIcon = navigationIcon,
         actions = actions,
+        contentPadding = PaddingValues(start = 4.dp, end = pageMargin),
         windowInsets = WindowInsets(0),
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = Color.Transparent,
