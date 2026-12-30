@@ -356,7 +356,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     }
 
     private fun connectDevice(address: String) {
-        startService(SlipstreamService.intent(this, SlipstreamService.ACTION_CONNECT, address))
+        SlipstreamMode.tell(this, SlipstreamService.ACTION_CONNECT, address)
         NearbyDevices.remove(address, NearbyDevice.State.DISABLED)
     }
 

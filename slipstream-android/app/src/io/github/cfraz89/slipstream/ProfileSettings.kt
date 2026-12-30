@@ -132,9 +132,7 @@ fun ProfilesList(context: Context, onOpen: (String) -> Unit) {
 
 /** Turning it on while listening goes through the service, which connects the device if it's linked. */
 fun setAutoconnect(context: Context, device: KnownDevice, on: Boolean) {
-    if (on && SlipstreamMode.isListening(context)) {
-        context.startService(SlipstreamService.intent(context, SlipstreamService.ACTION_AUTOCONNECT, device.address))
-    }
+    if (on && SlipstreamMode.isListening(context)) SlipstreamMode.tell(context, SlipstreamService.ACTION_AUTOCONNECT, device.address)
     Devices.setEnabled(context, device.address, device.name, on)
 }
 
@@ -144,9 +142,7 @@ private const val UNPAIR_MS = 5_000L
 /** Unpairs the device and forgets its settings; false where it's still paired, or that can't be read. Blocks. */
 fun removeDevice(context: Context, address: String): Boolean {
     fun paired() = Profiles.bonded(context)?.any { it.address.equals(address, ignoreCase = true) } != false
-    if (SlipstreamMode.isListening(context)) {
-        context.startService(SlipstreamService.intent(context, SlipstreamService.ACTION_FORGET, address))
-    }
+    if (SlipstreamMode.isListening(context)) SlipstreamMode.tell(context, SlipstreamService.ACTION_FORGET, address)
     if (paired()) {
         if (!Shell.unpairDevice(address)) return false
         val until = SystemClock.uptimeMillis() + UNPAIR_MS

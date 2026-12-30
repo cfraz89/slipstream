@@ -41,6 +41,8 @@ class RemoveDeviceTest {
             assertTrue(Devices.known(context, address))
             screen.onNodeWithText("Remove").performClick()
             screen.waitUntil(10_000) { !Devices.known(context, address) && activity.isFinishing }
+            instrumentation.waitForIdleSync()
+            assertTrue("the service started without its permissions", !SlipstreamService.running || SlipstreamMode.ready(context))
         } finally {
             instrumentation.runOnMainSync { activity.finish() }
         }

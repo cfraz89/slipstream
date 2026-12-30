@@ -43,6 +43,12 @@ object SlipstreamMode {
         start(context, SlipstreamService.ACTION_RETRY)
     }
 
+    /** Has the service, started if need be, do [action] to the device at [address]. */
+    fun tell(context: Context, action: String, address: String) {
+        if (ready(context)) context.startService(SlipstreamService.intent(context, action, address))
+        else Log.w("slipstream", "Not doing $action: permissions missing")
+    }
+
     private fun start(context: Context, action: String?) {
         if (!isListening(context)) return
         // A setup issue, shown as one.
