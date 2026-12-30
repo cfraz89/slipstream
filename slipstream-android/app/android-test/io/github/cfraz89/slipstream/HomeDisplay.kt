@@ -95,11 +95,11 @@ class HomeDisplay : ExternalResource() {
     fun dashOnHomeAt(rect: Rect) =
         !HomeDash.covered && HomeDash.isOpen && windowAt(rect, WindowManager.LayoutParams.TYPE_BASE_APPLICATION) != null
 
+    /** By layout params, as getLocationOnScreen lags on Android 14. */
     private fun windowAt(rect: Rect, type: Int) = WindowInspector.getGlobalWindowViews().firstOrNull {
-        val at = IntArray(2).also(it::getLocationOnScreen)
+        val at = it.layoutParams as? WindowManager.LayoutParams
         it.display?.displayId == HomeBars.current?.displayId && it.isShown &&
-            (it.layoutParams as? WindowManager.LayoutParams)?.type == type &&
-            Rect(at[0], at[1], at[0] + it.width, at[1] + it.height) == rect
+            at?.type == type && Rect(at.x, at.y, at.x + it.width, at.y + it.height) == rect
     }
 
     /** The colour drawn halfway down the left edge of home's window over apps at [rect], or of home itself; null without one. */
