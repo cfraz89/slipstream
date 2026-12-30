@@ -32,6 +32,9 @@ data class KnownDevice(
 ) {
     /** Where the phone's sound plays, whatever the user wants. */
     val soundOutput: SoundOutput get() = if (takesSound == false) SoundOutput.PHONE else sound
+    val soundOutputs: List<SoundOutput> get() = if (takesSound == false) listOf(SoundOutput.PHONE) else SoundOutput.entries
+    /** Picking what's already so keeps [sound], for a device that takes it later. */
+    fun picking(output: SoundOutput) = if (output == soundOutput) this else copy(sound = output)
     val enabled: Boolean get() = use == DeviceUse.ENABLED
     val title: String get() = label ?: name
     val shownIcon: DeviceIcon get() = icon ?: DeviceIcon.guess(listOfNotNull(name, identity).joinToString(" "))

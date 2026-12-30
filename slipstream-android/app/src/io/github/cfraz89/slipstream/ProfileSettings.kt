@@ -203,17 +203,16 @@ fun DeviceSettings(
                 onChange()
             }
         }
-        val takesSound = device.takesSound != false
-        Section("Sound", if (takesSound) null else "Device doesn't support sound") {
+        Section("Sound", "Device doesn't support sound".takeIf { SoundOutput.DEVICE !in device.soundOutputs }) {
             ConnectedChoice(
                 SoundOutput.entries, device.soundOutput,
                 { sound ->
-                    Devices.edit(context, device.address, device.name) { it.copy(sound = sound) }
+                    Devices.edit(context, device.address, device.name) { it.picking(sound) }
                     onChange()
                 },
                 Modifier.fillMaxWidth(),
                 fill = true,
-                enabled = { takesSound },
+                enabled = { it in device.soundOutputs },
             ) { sound ->
                 val icon = when (sound) {
                     SoundOutput.DEVICE -> device.shownIcon.res
