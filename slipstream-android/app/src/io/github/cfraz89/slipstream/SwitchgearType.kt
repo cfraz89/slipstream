@@ -55,14 +55,6 @@ sealed class SwitchgearType(
         ),
         listOf(
             Mapping.BuiltIn(
-                "cfmoto-1000mtx-standard", "Navigation",
-                mapOf(
-                    Input.UP to Action.PREVIOUS, Input.DOWN to Action.NEXT,
-                    Input.BACK to Action.BACK, Input.SELECT to Action.SELECT,
-                    Input.VOICE to Action.DASH,
-                ),
-            ),
-            Mapping.BuiltIn(
                 "cfmoto-1000mtx-dpad", "D-pad",
                 mapOf(
                     Input.UP to Action.UP, Input.DOWN to Action.DOWN,
@@ -71,6 +63,14 @@ sealed class SwitchgearType(
                 ),
                 doublePress = mapOf(Input.VOICE to Action.BACK),
                 longPress = mapOf(Input.VOICE to Action.DASH),
+            ),
+            Mapping.BuiltIn(
+                "cfmoto-1000mtx-standard", "Navigation",
+                mapOf(
+                    Input.UP to Action.PREVIOUS, Input.DOWN to Action.NEXT,
+                    Input.BACK to Action.BACK, Input.SELECT to Action.SELECT,
+                    Input.VOICE to Action.DASH,
+                ),
             ),
         ),
         instant = setOf(Input.UP, Input.DOWN, Input.BACK, Input.SELECT),

@@ -39,10 +39,6 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_system">System</string>
-    <string name="shortcuts_view">Shortcuts view</string>
-    <string name="apps_view">Apps view</string>
-    <string name="view_list">List</string>
-    <string name="view_grid">Grid</string>
     <string name="scale">Scale</string>
     <string name="scale_larger">Larger</string>
     <string name="scale_smaller">Smaller</string>
@@ -56,8 +52,6 @@
     <string name="basic_move">Move</string>
     <string name="basic_select">Select</string>
     <string name="basic_menus">Change menu</string>
-    <!-- Of a grid. -->
-    <string name="basic_at_edge">At the edge</string>
     <!-- E.g. "Twice: Change menu". -->
     <string name="basic_how">%1$s: %2$s</string>
 

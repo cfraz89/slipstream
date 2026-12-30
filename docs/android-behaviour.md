@@ -71,7 +71,7 @@ The process restart check does not exercise a phone reboot.
 - [x] Its menu bar goes along the navbar's edge, or where Auto puts it with the navbar off. Its
   background reaches the display's edges. [HomeLayoutTest]
 - [x] With a mapping that only moves up and down or steps through items, as in Navigation, it goes down the side
-  on any display: the left, unless the navbar is on the right. With one that only moves left and right it goes
+  on any display: the left, unless the navbar is on the right. With one that moves left and right, as a D-pad, it goes
   along the bottom, or the top with the navbar there. [MappingsTest]
 - [x] The menus' labels are under their icons, or beside them down the side of a display of compact
   height or along one of expanded width. [DeviceChangeTest]
@@ -89,24 +89,20 @@ The process restart check does not exercise a phone reboot.
 - [x] Its buttons follow the mode. What opens it closes it, from anywhere in it, and never changes menu.
   In Navigation right selects and left is Back, on any pad. As a D-pad left and right change menu and
   the middle selects. On a dial with no Back button, what opens it is Back in it. [MappingsTest], [DashTest]
-- [x] It has layers. Back goes from a menu's items to the menu bar, and from there closes the dash
-  over an app. In the menu bar up and down change menu, going round, and select goes into one with
-  items. [DashNavigationTest], [DashTest]
+- [x] As a D-pad it opens in the first menu's items, and Back closes it over an app, from a settings page
+  once out of it. The buttons are never in the menu bar. [DashNavigationTest], [DashTest]
 - [x] Without left and right to change menu, as in Navigation and on a dial, it opens in the menu bar,
-  the only place to change it. As a D-pad it opens in the first menu's items.
+  the only place to change it. There up and down change menu, going round, and select goes into one with
+  items. Back goes from the items to the menu bar, and from there closes the dash over an app.
   [DashNavigationTest], [MappingsTest], [DashTest]
 - [ ] **Device** While the buttons are in the menu bar, it's a large list in the middle of the screen,
   with no items. As select goes into a menu it moves back to its edge and the items come up. Back is
   the reverse. By touch and on the phone it stays at its edge.
 - [x] Up and down go through the menu's list, and wrap. Held, they repeat, faster after a second.
   [DashNavigationTest], [DashTest]
-- [x] Shortcuts and Apps are each a list or a grid of four columns, kept per profile, from the dash's
-  Settings or the Dash tab of the profile's Slipstream UI settings on the phone. As a D-pad the arrows
-  go by row and column in a grid, and left and right change menu at its edges. With only up and
-  down, they go through every item in order. [DashNavigationTest], [DashTest]
 - [x] Shortcuts starts on the last app used of those listed but the one in front, else the first
   other, so opening the dash then selecting swaps apps. [DashNavigationTest], [DashTest]
-- [x] Beside the shortcuts, as a list, is how the highlighted app last looked on the display, else in the phone's
+- [x] Beside the shortcuts is how the highlighted app last looked on the display, else in the phone's
   recents, or its icon where it's in neither or forbids screenshots. [DashTest]
 - [x] The highlight follows its item as lists change. [DashNavigationTest]
 - [x] Media is a player: up is the previous track, select plays or pauses and down is the next
@@ -117,7 +113,7 @@ The process restart check does not exercise a phone reboot.
   Clear all dismisses them all. A group's summary goes with the last of it.
   [NotificationGroupTest], [DashListenerTest]
 - [x] Settings has the device's, Switchgear mapping, for one with buttons, Scale and Sound, then the
-  profile's, Theme, Shortcuts view and Apps view, and a red Disconnect button at the bottom. Each has a page, and all but
+  profile's, Theme, and a red Disconnect button at the bottom. Each has a page, and all but
   Disconnect show what's in use, by name and a symbol, Scale's a letter beside one at 1×. Changes made in the phone's settings show at once. Select goes into one, starting on what's in use, and Back or choosing
   returns to its row. The navbar's Back leaves one before closing the dash.
   [DashNavigationTest], [DashTest], [PhoneDashTest]
@@ -153,9 +149,9 @@ The process restart check does not exercise a phone reboot.
 - [x] In the drawing, each label's line starts on its button, and a tap picks the button under it, else
   the nearest. Buttons off the pad are drawn as keys under it, in pairs, with the track keys together.
   An arrow the device can't send is faint, with no label. [IllustrationTest]
-- [x] The CFMoto starts in Navigation, its factory mapping: up and down step, left is Back, right is
-  Select and the middle opens the dash at once. In D-pad, arrows are arrows, the middle selects,
-  pressed twice goes back, and held for 0.6 s opens the dash. [MappingsTest], [PressesTest]
+- [x] The CFMoto starts as a D-pad: arrows are arrows, the middle selects, pressed twice goes back,
+  and held for 0.6 s opens the dash. In Navigation, its factory mapping, up and down step, left is
+  Back, right is Select and the middle opens the dash at once. [MappingsTest], [PressesTest]
 - [x] A button that also does something pressed twice waits 0.3 s for the second press, or until another
   button is pressed, so they act in the order pressed. [PressesTest]
 - [x] The mode changes in the dash's Settings, under Switchgear mapping, or with the bar's Button mode module. Apps

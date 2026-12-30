@@ -103,6 +103,11 @@ object Dash {
         kept = null
         val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1))
         scope.launch { QuickSettings.follow(context).collect { HomeDash.settings = it } }
+        scope.launch {
+            // Not its items, which may be private.
+            snapshotFlow { HomeDash.place?.let { "${it::class.simpleName} ${it.section}" } ?: "closed" }
+                .collect { Log.i(TAG, "Dash: $it") }
+        }
         // Apart, as it blocks.
         if (live) scope.launch(Dispatchers.IO) {
             QuickSettings.follow(context).map { it.theme }.distinctUntilChanged().collect { PhoneTheme.show(app, it) }
@@ -152,7 +157,8 @@ object Dash {
         val modes =controls.modes.map { m ->
             val beside = controls.layout.beside.map { DashButton(it.title, it.mark,controls.label(m, it)) }
             DashMode(
-                m.id, m.name, controls.labels(m), beside, controls.moves(m), controls.steps(m), controls.layered(m), m.navigationOrientations,
+                m.id, m.name, controls.labels(m), beside, controls.moves(m), controls.steps(m), controls.layered(m),
+                controls.dash(m).navigationOrientations,
                 controls.opener(m), controls.basics(m),
             )
         }

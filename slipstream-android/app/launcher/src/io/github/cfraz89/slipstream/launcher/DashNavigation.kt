@@ -80,15 +80,9 @@ data class ItemKey(val name: String, val closes: Boolean = true, val then: Strin
 /** Runs [key] of [section]. */
 data class DashChoice(val section: Section, val key: String)
 
-/** The keys each section shows; [starts] has the one it starts on, if not its first, and [columns] a grid's. */
-class DashKeys(
-    private val items: Map<Section, List<ItemKey>>,
-    private val starts: Map<Section, String> = emptyMap(),
-    private val columns: Map<Section, Int> = emptyMap(),
-) {
+/** The keys each section shows; [starts] has the one it starts on, if not its first. */
+class DashKeys(private val items: Map<Section, List<ItemKey>>, private val starts: Map<Section, String> = emptyMap()) {
     fun of(section: Section) = items[section].orEmpty()
-
-    fun columns(section: Section) = columns[section] ?: 1
 
     /** Where [place] is now, or the item whose layer it's in; null if its section is empty. */
     fun indexOf(place: Place): Int? {
@@ -124,13 +118,12 @@ object DashNavigation {
     /** Where the dash opens. [layered]: menus are changed only in the menu bar, for buttons with no left and right. */
     fun start(layered: Boolean) = Section.entries.first().let { if (layered) Place.OnMenu(it) else Place.Start(it) }
 
-    /** [covered]: an app is behind the dash, so it can close. */
-    fun press(place: Place, key: DashKey, keys: DashKeys, covered: Boolean, now: Long): DashOutcome {
+    /** [layered] as in [start]. [covered]: an app is behind the dash, so it can close. */
+    fun press(place: Place, key: DashKey, keys: DashKeys, layered: Boolean, covered: Boolean, now: Long): DashOutcome {
         val section = place.section
         val open = DashState.Open(place)
         val closed = if (covered) DashState.Closed(now) else open
         fun menu(by: Int) = section.after(by).let { DashState.Open(if (place is Place.OnMenu) Place.OnMenu(it) else Place.Start(it)) }
-        beside(place, key, keys)?.let { return DashOutcome(DashState.Open(it)) }
         return when (key) {
             DashKey.CLOSE -> DashOutcome(closed)
             DashKey.NEXT_MENU -> DashOutcome(if (covered && section.isLast) closed else menu(1))
@@ -145,45 +138,26 @@ object DashNavigation {
                     },
                 )
                 is Place.Within -> pressWithin(place, key, keys, now)
-                is Place.Start, is Place.OnItem -> pressIn(place, key, keys, now)
+                is Place.Start, is Place.OnItem -> when {
+                    key != DashKey.OUT -> pressIn(place, key, keys, now)
+                    layered -> DashOutcome(DashState.Open(Place.OnMenu(section)))
+                    else -> DashOutcome(closed)
+                }
             }
         }
-    }
-
-    /** Along a grid's row; null at its ends, where the menu changes. */
-    private fun beside(place: Place, key: DashKey, keys: DashKeys): Place? {
-        if (place !is Place.Start && place !is Place.OnItem) return null
-        val by = when (key) {
-            DashKey.NEXT_MENU -> 1
-            DashKey.PREVIOUS_MENU -> -1
-            else -> return null
-        }
-        val columns = keys.columns(place.section)
-        val from = keys.indexOf(place) ?: return null
-        val to = from + by
-        val all = keys.of(place.section)
-        return if (to in all.indices && to / columns == from / columns) Place.OnItem(place.section, all[to].name, to) else null
-    }
-
-    /** A row [down] or up, going round; the last item where its row is short. */
-    private fun rowFrom(index: Int, size: Int, columns: Int, down: Boolean): Int {
-        val rows = (size + columns - 1) / columns
-        val row = (index / columns + if (down) 1 else -1).mod(rows)
-        return (row * columns + index % columns).coerceAtMost(size - 1)
     }
 
     /** Among the items. */
     private fun pressIn(place: Place, key: DashKey, keys: DashKeys, now: Long): DashOutcome {
         val section = place.section
         val open = DashState.Open(place)
-        if (key == DashKey.OUT) return DashOutcome(DashState.Open(Place.OnMenu(section)))
         val all = keys.of(section)
         if (section == Section.MEDIA) {
             return DashOutcome(open, MediaKeys.of(key)?.takeIf { control -> all.any { it.name == control } }?.let { DashChoice(section, it) })
         }
         val index = keys.indexOf(place) ?: return DashOutcome(open)
         if (key == DashKey.IN) return choose(place, all[index].name, keys, now)
-        val to = rowFrom(index, all.size, keys.columns(section), down = key == DashKey.DOWN)
+        val to = (index + if (key == DashKey.UP) -1 else 1).mod(all.size)
         return DashOutcome(DashState.Open(Place.OnItem(section, all[to].name, to)))
     }
 

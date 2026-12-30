@@ -92,7 +92,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -261,9 +260,8 @@ private fun DashPanel(
             Side.BOTTOM -> Alignment.BottomCenter
         }
         val along = if (dock.side.vertical) Modifier.fillMaxHeight().width(thickness) else Modifier.fillMaxWidth().height(thickness)
-        val grid = HomeDash.view(place.section) == AppsView.GRID
         val basics = @Composable { inMiddle: Boolean ->
-            if (dash.keyed) Basics(grid && !inMiddle, Modifier.sharedIn(shared, "basics", inMiddle == onMenu).graphicsLayer { alpha = entry.alpha })
+            if (dash.keyed) Basics(Modifier.sharedIn(shared, "basics", inMiddle == onMenu).graphicsLayer { alpha = entry.alpha })
         }
         Column(
             clear.fillMaxSize().padding(horizontal = MARGIN),
@@ -272,7 +270,7 @@ private fun DashPanel(
             // By the menus.
             if (dock.side == Side.TOP) basics(false)
             BoxWithConstraints(
-                Modifier.weight(1f).widthIn(max = if (place.section == Section.SHORTCUTS && !grid) SPLIT_MAX else LIST_MAX)
+                Modifier.weight(1f).widthIn(max = if (place.section == Section.SHORTCUTS) SPLIT_MAX else LIST_MAX)
                     .graphicsLayer { alpha = presence.value }.then(if (onMenu) Modifier.clearAndSetSemantics {} else Modifier),
             ) {
                 val row = (maxHeight / ROWS / PITCH).coerceIn(ROW_MIN, ROW_MAX)
@@ -304,7 +302,7 @@ private fun DashPanel(
 
 /** How to use the dash, for a rider new to the mode. */
 @Composable
-private fun Basics(inGrid: Boolean, modifier: Modifier) {
+private fun Basics(modifier: Modifier) {
     val pad = HomeDash.pad
     AnimatedVisibility(
         pad?.isNew == true, modifier,
@@ -312,12 +310,11 @@ private fun Basics(inGrid: Boolean, modifier: Modifier) {
         exit = shrinkVertically(dashMotion.defaultSpatialSpec()) + fadeOut(dashMotion.fastEffectsSpec()),
     ) {
         val mode = pad?.current ?: return@AnimatedVisibility
-        val basics = if (inGrid)mode.basics.inGrid(stringResource(R.string.basic_at_edge)) else mode.basics
         FlowRow(
             Modifier.padding(vertical = 12.dp),
             Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
         ) {
-            for (hint in basics) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            for (hint in mode.basics) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (hint.places.isNotEmpty()) PlacesGlyph(mode.labels.keys, hint.places, Palette.text, Modifier.size(BASIC_ICON))
                 val title = stringResource(hint.basic.title)
                 Text(hint.how?.let { stringResource(R.string.basic_how, it, title) } ?: title, style = flatText(BASIC_TEXT), maxLines = 1)
@@ -529,10 +526,6 @@ private fun Sections(place: Place, side: Side, row: Dp, ratio: Float, entry: Ent
                 } else {
                     null
                 }
-                if (HomeDash.view(section) == AppsView.GRID) {
-                    AppGrid(section, chosen, at !is Place.OnMenu, items, row, entry, LIST_END, Modifier.fillMaxSize())
-                    return@AnimatedContent
-                }
                 val app = chosen?.let(items::getOrNull).takeIf { section == Section.SHORTCUTS }
                 Row(Modifier.fillMaxSize(), Arrangement.spacedBy(MARGIN), Alignment.CenterVertically) {
                     SectionItems(section, chosen, at !is Place.OnMenu, items, row, entry, Modifier.weight(1f))
@@ -568,7 +561,7 @@ private fun SectionItems(
                 val placed = if (!flies) Modifier else with(LocalDensity.current) {
                     val height = row.toPx()
                     val icon = Rect(Offset(height * ROW_PADDING, height * (1 - ROW_ICON) / 2), Size(height * ROW_ICON, height * ROW_ICON))
-                    Modifier.iconPlaced({ icon }) { entry.dash[name] = it }
+                    Modifier.iconPlaced(icon) { entry.dash[name] = it }
                 }
                 Column(Modifier.animateItem().padding(top = above).then(placed)) {
                     item.heading?.let { HeadingText(it, row, Modifier.graphicsLayer { alpha = entry.alpha }) }
@@ -595,8 +588,8 @@ private suspend fun LazyListState.centre(index: Int) {
 }
 
 /** Tells [onPlaced] where its [icon] is from the root, null once it's gone. */
-internal fun Modifier.iconPlaced(icon: (IntSize) -> Rect, onPlaced: (() -> Rect?) -> Unit) = onGloballyPositioned { at ->
-    onPlaced { if (at.isAttached) icon(at.size).translate(at.positionInRoot()) else null }
+private fun Modifier.iconPlaced(icon: Rect, onPlaced: (() -> Rect?) -> Unit) = onGloballyPositioned { at ->
+    onPlaced { if (at.isAttached) icon.translate(at.positionInRoot()) else null }
 }
 
 /** In place of a section's items: it has none, or why it can't show them. */

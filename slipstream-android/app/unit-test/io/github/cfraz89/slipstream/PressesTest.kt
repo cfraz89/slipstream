@@ -23,8 +23,8 @@ class PressesTest {
         Mappings.identified(context, DeviceIdentity(null, null, "FA85", null, address = address))
         Mappings.controls(context, address)
     }
-    private val navigation get() = cfmoto.modes[0]
-    private val dpad get() = cfmoto.modes[1]
+    private val dpad get() = cfmoto.modes[0]
+    private val navigation get() = cfmoto.modes[1]
 
     private fun after(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 

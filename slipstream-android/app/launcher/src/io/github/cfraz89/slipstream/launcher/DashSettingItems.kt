@@ -76,9 +76,6 @@ internal fun SettingRow(look: ItemLook.Setting, on: Boolean, row: Dp, modifier: 
     fun Pictured(value: String, picture: @Composable (Modifier) -> Unit) =
         PictureRow(title, value, colors, row, modifier, onClick, picture) { Chevron(colors, row) }
     when (look.setting) {
-        QuickSetting.SHORTCUTS_VIEW, QuickSetting.APPS_VIEW -> settings?.views?.get(look.setting.views)?.let { view ->
-            Pictured(stringResource(view.title)) { IconPicture(view.icon, colors.content, row, it) }
-        }
         QuickSetting.SOUND -> settings?.sound?.let { sound ->
             Pictured(sound.title(sound.output)) { IconPicture(sound.icon(sound.output), colors.content, row, it) }
         }

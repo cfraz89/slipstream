@@ -29,7 +29,6 @@ object QuickSettings {
         PhoneTheme.chosen(context, profile), scale(ScreenStream.scale(context)),
         device = Profiles.activeDeviceName(context),
         profile = (Profiles.all(context).firstOrNull { it.id == profile } ?: Profiles.default(context)).name,
-        views = DashViews.chosen(context, profile),
         sound = device(context)?.let { DashSound(it.sound, it.title, it.shownIcon.res) },
     )
 
@@ -53,7 +52,6 @@ object QuickSettings {
     /** Has the dash work them. */
     fun connect(context: Context) {
         HomeDash.changeTheme = { PhoneTheme.choose(context, Profiles.currentId(context), it) }
-        HomeDash.changeView = { section, view -> DashViews.choose(context, Profiles.currentId(context), section, view) }
         HomeDash.changeSound = { output ->
             device(context)?.let { device -> Devices.edit(context, device.address, device.name) { it.copy(sound = output) } }
         }

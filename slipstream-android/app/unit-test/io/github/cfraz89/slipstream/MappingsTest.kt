@@ -32,10 +32,10 @@ class MappingsTest {
     private fun Controls.does(mode: Mapping) = PadPlace.entries.map { mode.action(layout.pad.getValue(it)) }
 
     @Test
-    fun theCfmotoStartsWithItsFactoryMappingAndHasADpad() {
+    fun theCfmotoStartsAsADpadAndHasItsFactoryMapping() {
         val controls = Mappings.controls(context, cfmoto("00:00:00:00:01:01"))
-        val (navigation, dpad) = controls.modes
-        assertEquals(listOf("Navigation", "D-pad"), controls.modes.map { it.name })
+        val (dpad, navigation) = controls.modes
+        assertEquals(listOf("D-pad", "Navigation"), controls.modes.map { it.name })
         assertEquals(listOf(Action.PREVIOUS, Action.SELECT, Action.NEXT, Action.BACK, Action.DASH), controls.does(navigation))
         assertEquals(listOf(Action.UP, Action.RIGHT, Action.DOWN, Action.LEFT, Action.SELECT), controls.does(dpad))
         assertEquals(dpad, controls.after(navigation))
@@ -44,7 +44,7 @@ class MappingsTest {
         assertEquals(PadPress("Hold middle", PadPlace.MIDDLE, Gesture.HOLD), controls.opener(dpad))
         assertEquals(setOf(PadPlace.UP, PadPlace.DOWN), controls.moves(navigation))
         assertEquals(PadPlace.entries.toSet() - PadPlace.MIDDLE, controls.moves(dpad))
-        assertEquals(listOf(true, false), controls.modes.map(controls::steps))
+        assertEquals(listOf(false, true), controls.modes.map(controls::steps))
         assertEquals(PadLabel("Open/hide dash"), controls.labels(navigation)[PadPlace.MIDDLE])
         assertEquals(PadLabel("Select", listOf("Twice: Back", "Hold: Open/hide dash")), controls.labels(dpad)[PadPlace.MIDDLE])
         assertEquals(PadLabel("Previous item"), controls.labels(navigation)[PadPlace.UP])
@@ -54,7 +54,7 @@ class MappingsTest {
     @Test
     fun aMappingsOrientationsAreTheWaysItMoves() {
         val address = cfmoto("00:00:00:00:01:14")
-        val (navigation, dpad) = Mappings.controls(context, address).modes
+        val (dpad, navigation) = Mappings.controls(context, address).modes
         assertEquals(NavigationOrientations.VERTICAL, navigation.navigationOrientations)
         assertEquals(NavigationOrientations.BOTH, dpad.navigationOrientations)
         assertEquals(
@@ -68,18 +68,19 @@ class MappingsTest {
     }
 
     @Test
-    fun theDashsMenusRunTheOneWayAMappingMoves() {
+    fun theDashsMenusRunTheWayAMappingChangesThem() {
         fun sides(orientations: NavigationOrientations) = Side.entries.map(orientations::side)
         assertEquals(listOf(Side.LEFT, Side.LEFT, Side.RIGHT, Side.LEFT), sides(NavigationOrientations.VERTICAL))
-        assertEquals(listOf(Side.BOTTOM, Side.TOP, Side.BOTTOM, Side.BOTTOM), sides(NavigationOrientations.HORIZONTAL))
-        assertEquals(Side.entries, sides(NavigationOrientations.BOTH))
+        for (sideways in listOf(NavigationOrientations.HORIZONTAL, NavigationOrientations.BOTH)) {
+            assertEquals(listOf(Side.BOTTOM, Side.TOP, Side.BOTTOM, Side.BOTTOM), sides(sideways))
+        }
         assertEquals(Side.entries, sides(NavigationOrientations.NONE))
     }
 
     @Test
     fun theDashsButtonsFollowTheMode() {
         val controls = Mappings.controls(context, cfmoto("00:00:00:00:01:02"))
-        val (navigation, dpad) = controls.modes.map(controls::dash)
+        val (dpad, navigation) = controls.modes.map(controls::dash)
         assertEquals(listOf(Action.UP, Action.SELECT, Action.DOWN, Action.BACK, Action.CLOSE_DASH), controls.does(navigation))
         assertEquals(listOf(Action.UP, Action.RIGHT, Action.DOWN, Action.LEFT, Action.SELECT), controls.does(dpad))
         assertEquals(listOf(emptyMap(), mapOf(Input.VOICE to Action.CLOSE_DASH)), listOf(navigation, dpad).map { it.longPress })
@@ -91,11 +92,11 @@ class MappingsTest {
         val upDown = BasicHint(Basic.MOVE, setOf(PadPlace.UP, PadPlace.DOWN))
         val pad = Mappings.controls(context, cfmoto("00:00:00:00:01:10"))
         assertEquals(
-            listOf(upDown, BasicHint(Basic.SELECT, setOf(PadPlace.RIGHT)), BasicHint(Basic.BACK, setOf(PadPlace.LEFT))),
+            listOf(upDown, BasicHint(Basic.SELECT, setOf(PadPlace.MIDDLE)), BasicHint(Basic.MENUS, setOf(PadPlace.LEFT, PadPlace.RIGHT))),
             pad.basics(pad.modes[0]),
         )
         assertEquals(
-            listOf(upDown, BasicHint(Basic.SELECT, setOf(PadPlace.MIDDLE)), BasicHint(Basic.MENUS, setOf(PadPlace.LEFT, PadPlace.RIGHT))),
+            listOf(upDown, BasicHint(Basic.SELECT, setOf(PadPlace.RIGHT)), BasicHint(Basic.BACK, setOf(PadPlace.LEFT))),
             pad.basics(pad.modes[1]),
         )
         val address = "00:00:00:00:01:11"
@@ -108,7 +109,7 @@ class MappingsTest {
             ),
             dial.basics(dial.modes.single()),
         )
-        assertEquals(listOf(true, false, true), (pad.modes.map(pad::layered) + dial.modes.map(dial::layered)))
+        assertEquals(listOf(false, true, true), (pad.modes.map(pad::layered) + dial.modes.map(dial::layered)))
     }
 
     @Test
@@ -184,10 +185,10 @@ class MappingsTest {
     @Test
     fun aCopyStartsAsTheMappingItsOfAndANewOneWithNothingMapped() {
         val address = cfmoto("00:00:00:00:01:03")
-        val navigation = Mappings.controls(context, address).modes[0]
+        val navigation = Mappings.controls(context, address).modes[1]
         val copy = Mappings.add(context, address, navigation)
         val blank = Mappings.add(context, address)
-        assertEquals(listOf("Navigation", "D-pad", "Navigation copy", "Mapping 1"), names(address))
+        assertEquals(listOf("D-pad", "Navigation", "Navigation copy", "Mapping 1"), names(address))
         assertEquals(navigation.actions, copy.actions)
         val controls = Mappings.controls(context, address)
         assertEquals(List(5) { Action.NONE }, controls.does(blank))
@@ -201,11 +202,11 @@ class MappingsTest {
         val address = cfmoto("00:00:00:00:01:04")
         Mappings.setOrder(context, address, Mappings.controls(context, address).modes.reversed())
         val added = Mappings.add(context, address)
-        assertEquals(listOf("D-pad", "Navigation", "Mapping 1"), names(address))
+        assertEquals(listOf("Navigation", "D-pad", "Mapping 1"), names(address))
         Mappings.setOrder(context, address, listOf(added) + Mappings.controls(context, address).modes.dropLast(1))
-        assertEquals(listOf("Mapping 1", "D-pad", "Navigation"), names(address))
+        assertEquals(listOf("Mapping 1", "Navigation", "D-pad"), names(address))
         Mappings.delete(context, added)
-        assertEquals(listOf("D-pad", "Navigation"), names(address))
+        assertEquals(listOf("Navigation", "D-pad"), names(address))
     }
 
     @Test
@@ -214,12 +215,12 @@ class MappingsTest {
         Mappings.declared(context, address, intArrayOf(23, 4, 19, 20, 126))
         val added = Mappings.add(context, address)
         assertEquals("knob", added.type)
-        assertEquals(listOf("Navigation", "D-pad"), names(cfmoto("00:00:00:00:01:05")))
+        assertEquals(listOf("D-pad", "Navigation"), names(cfmoto("00:00:00:00:01:05")))
         Mappings.chooseType(context, address, SwitchgearType.CfmotoPad)
         assertEquals(DeviceSwitchgear.Known(SwitchgearType.CfmotoPad, DeviceSwitchgear.By.USER), Mappings.switchgear(context, address))
-        assertEquals(listOf("Navigation", "D-pad"), names(address))
+        assertEquals(listOf("D-pad", "Navigation"), names(address))
         Mappings.add(context, address)
-        assertEquals(listOf("Navigation", "D-pad", "Mapping 1"), names("00:00:00:00:01:05"))
+        assertEquals(listOf("D-pad", "Navigation", "Mapping 1"), names("00:00:00:00:01:05"))
     }
 
     @Test
@@ -256,15 +257,15 @@ class MappingsTest {
     @Test
     fun aMappingChosenBeforeModesComesFirst() {
         val address = "00:00:00:00:01:07"
-        chosenBefore(address, "cfmoto-1000mtx-dpad")
-        assertEquals(listOf("D-pad", "Navigation"), names(address))
+        chosenBefore(address, "cfmoto-1000mtx-standard")
+        assertEquals(listOf("Navigation", "D-pad"), names(address))
     }
 
     @Test
     fun oneItsTypeLacksIsCopied() {
         val address = "00:00:00:00:01:0F"
         chosenBefore(address, "direct")
-        assertEquals(listOf("D-pad copy", "Navigation", "D-pad"), names(address))
+        assertEquals(listOf("D-pad copy", "D-pad", "Navigation"), names(address))
         assertEquals(Mapping.DPAD.actions, Mappings.controls(context, address).modes[0].actions)
     }
 
@@ -280,16 +281,16 @@ class MappingsTest {
         val address = cfmoto("00:00:00:00:01:08")
         val controls = Mappings.controls(context, address)
         fun mode(app: String?) = Modes.current(context, controls, app).name
-        assertEquals("Navigation", mode("maps"))
-        Modes.next(context, "maps")
         assertEquals("D-pad", mode("maps"))
-        assertEquals("D-pad", HomeDash.mode?.name)
-        assertEquals("Navigation", mode("music"))
+        Modes.next(context, "maps")
+        assertEquals("Navigation", mode("maps"))
+        assertEquals("Navigation", HomeDash.mode?.name)
+        assertEquals("D-pad", mode("music"))
         // Named each time while new, then only when it differs from the last one.
         repeat(3) {
             HomeDash.mode = null
             Modes.entered(context, "maps")
-            assertEquals("D-pad", HomeDash.mode?.name)
+            assertEquals("Navigation", HomeDash.mode?.name)
             assertEquals(true, HomeDash.pad?.isNew)
             Modes.used(context, "maps")
         }
@@ -298,9 +299,9 @@ class MappingsTest {
         Modes.entered(context, "maps")
         assertNull(HomeDash.mode)
         Modes.entered(context, "music")
-        assertEquals("Navigation", HomeDash.mode?.name)
+        assertEquals("D-pad", HomeDash.mode?.name)
         Modes.choose(context, "maps", controls.modes[0].id)
-        assertEquals("Navigation", mode("maps"))
+        assertEquals("D-pad", mode("maps"))
     }
 
     @Test
@@ -312,6 +313,6 @@ class MappingsTest {
         val (one, other) = listOf("00:00:00:00:01:12", "00:00:00:00:01:13")
         mode(one)
         Modes.next(context, "maps")
-        assertEquals(listOf("D-pad", "Navigation", "D-pad"), listOf(one, other, one).map(::mode))
+        assertEquals(listOf("Navigation", "D-pad", "Navigation"), listOf(one, other, one).map(::mode))
     }
 }

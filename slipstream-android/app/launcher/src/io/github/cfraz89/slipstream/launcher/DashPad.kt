@@ -25,27 +25,15 @@ enum class Basic(val title: Int) {
 /** The [places] on the pad that do a [basic]; [how], where it's not just a press of one, e.g. "Twice". */
 data class BasicHint(val basic: Basic, val places: Set<PadPlace>, val how: String? = null)
 
-/** In a grid, where what changes menu also moves, until [atEdge]. */
-internal fun List<BasicHint>.inGrid(atEdge: String): List<BasicHint> {
-    val sideways = firstOrNull { it.basic == Basic.MENUS }?.places ?: return this
-    return map {
-        when (it.basic) {
-            Basic.MOVE -> it.copy(places = it.places + sideways)
-            Basic.MENUS -> it.copy(how = atEdge)
-            Basic.SELECT, Basic.BACK -> it
-        }
-    }
-}
-
 /** The ways a mapping's buttons move the selection. */
 enum class NavigationOrientations {
     NONE, VERTICAL, HORIZONTAL, BOTH;
 
-    /** The dash's menu bar runs the one way they move, else along [screen]. */
+    /** The dash's menu bar runs the way they change menu, else along [screen]. */
     fun side(screen: Side) = when (this) {
         VERTICAL -> if (screen.vertical) screen else Side.LEFT
-        HORIZONTAL -> if (screen.vertical) Side.BOTTOM else screen
-        NONE, BOTH -> screen
+        HORIZONTAL, BOTH -> if (screen.vertical) Side.BOTTOM else screen
+        NONE -> screen
     }
 }
 

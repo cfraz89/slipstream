@@ -41,15 +41,15 @@ class DashNavigationTest {
 
     private fun press(
         vararg presses: DashKey, from: Section = Section.SHORTCUTS, covered: Boolean = true, keys: DashKeys = this.keys,
-        at: Place = Place.Start(from),
+        at: Place = Place.Start(from), layered: Boolean = false,
     ): DashOutcome {
         var out = DashOutcome(Open(at))
-        for (key in presses) out = DashNavigation.press((out.state as Open).place!!, key, keys, covered, NOW)
+        for (key in presses) out = DashNavigation.press((out.state as Open).place!!, key, keys, layered, covered, NOW)
         return out
     }
 
     /** From where it opens. */
-    private fun layered(vararg presses: DashKey) = press(*presses, at =DashNavigation.start(layered = true))
+    private fun layered(vararg presses: DashKey) = press(*presses, at = DashNavigation.start(layered = true), layered = true)
 
     @Test
     fun layeredItOpensOnTheMenuBarAndMenusChangeOnlyThere() {
@@ -63,7 +63,8 @@ class DashNavigationTest {
         assertEquals(Place.Start(Section.SHORTCUTS), DashNavigation.start(layered = false))
     }
 
-    private fun place(vararg presses: DashKey, from: Section = Section.SHORTCUTS) = (press(*presses, from = from).state as Open).place
+    private fun place(vararg presses: DashKey, from: Section = Section.SHORTCUTS, layered: Boolean = false) =
+        (press(*presses, from = from, layered = layered).state as Open).place
 
     @Test
     fun theFirstMenuStartsOnThePreviousApp() {
@@ -97,36 +98,24 @@ class DashNavigationTest {
         assertEquals(Place.OnItem(Section.ALL_APPS, "camera", 3), place(UP, from = Section.ALL_APPS))
     }
 
-    /** 0 1 2 / 3 4 5 / 6 7 */
     @Test
-    fun aGridsArrowsMoveByRowAndColumnAndChangeMenuAtItsEdges() {
-        val apps = Section.ALL_APPS
-        val grid = DashKeys(items + (apps to List(8) { ItemKey("$it") }), columns = mapOf(apps to 3))
-        fun from(index: Int, vararg presses: DashKey) = (press(*presses, keys = grid, at = Place.OnItem(apps, "$index", index)).state as Open).place
-        fun on(index: Int) = Place.OnItem(apps, "$index", index)
-        assertEquals(on(4), from(1, DOWN))
-        assertEquals("a short last row", on(7), from(5, DOWN))
-        assertEquals(on(1), from(7, DOWN))
-        assertEquals(on(6), from(0, UP))
-        assertEquals("round to a short last row", on(7), from(2, UP))
-        assertEquals(on(5), from(3, NEXT_MENU, NEXT_MENU))
-        assertEquals(on(3), from(4, PREVIOUS_MENU))
-        assertEquals(Place.Start(Section.NOTIFICATIONS), from(5, NEXT_MENU))
-        assertEquals(Place.Start(Section.NOTIFICATIONS), from(7, NEXT_MENU))
-        assertEquals(Place.Start(Section.SHORTCUTS), from(3, PREVIOUS_MENU))
-        assertEquals("the menu bar's not in it", Place.OnMenu(Section.NOTIFICATIONS), from(3, OUT, NEXT_MENU))
+    fun layeredOutGoesToTheMenuBarThenCloses() {
+        for (menu in Section.entries) {
+            assertEquals(DashOutcome(Open(Place.OnMenu(menu))), press(DOWN, OUT, from = menu, layered = true))
+            assertEquals(DashOutcome(Closed(NOW)), press(DOWN, OUT, OUT, from = menu, layered = true))
+        }
     }
 
     @Test
-    fun outGoesToTheMenuBarThenCloses() {
-        for (menu in Section.entries) {
-            assertEquals(DashOutcome(Open(Place.OnMenu(menu))), press(DOWN, OUT, from = menu))
-            assertEquals(DashOutcome(Closed(NOW)), press(DOWN, OUT, OUT, from = menu))
+    fun unlayeredOutCloses() {
+        for (menu in Section.entries) for (presses in listOf(arrayOf(OUT), arrayOf(DOWN, OUT))) {
+            assertEquals(DashOutcome(Closed(NOW)), press(*presses, from = menu))
         }
     }
 
     @Test
     fun theMenuBarGoesRoundTheMenusAndIntoOne() {
+        fun place(vararg presses: DashKey, from: Section = Section.SHORTCUTS) = place(*presses, from = from, layered = true)
         assertEquals(Place.OnMenu(Section.ALL_APPS), place(OUT, DOWN))
         assertEquals(Place.OnMenu(Section.SETTINGS), place(OUT, UP))
         assertEquals(Place.OnMenu(Section.SHORTCUTS), place(OUT, UP, DOWN))
@@ -137,21 +126,21 @@ class DashNavigationTest {
 
     @Test
     fun theNextMenuKeepsToTheMenuBar() {
-        assertEquals(Place.OnMenu(Section.ALL_APPS), place(OUT, NEXT_MENU))
-        assertEquals(Place.OnMenu(Section.SETTINGS), place(OUT, PREVIOUS_MENU))
+        assertEquals(Place.OnMenu(Section.ALL_APPS), place(OUT, NEXT_MENU, layered = true))
+        assertEquals(Place.OnMenu(Section.SETTINGS), place(OUT, PREVIOUS_MENU, layered = true))
     }
 
     @Test
     fun closeClosesFromAnywhere() {
         for (menu in Section.entries) for (presses in listOf(arrayOf(CLOSE), arrayOf(DOWN, CLOSE), arrayOf(OUT, CLOSE))) {
-            assertEquals(DashOutcome(Closed(NOW)), press(*presses, from = menu))
+            assertEquals(DashOutcome(Closed(NOW)), press(*presses, from = menu, layered = true))
         }
     }
 
     @Test
     fun withNoAppBehindItStaysOpen() {
-        assertEquals(DashOutcome(Open(Place.OnMenu(Section.SHORTCUTS))), press(OUT, OUT, covered = false))
-        assertEquals(DashOutcome(Open(Place.Start(Section.SHORTCUTS))), press(CLOSE, covered = false))
+        assertEquals(DashOutcome(Open(Place.OnMenu(Section.SHORTCUTS))), press(OUT, OUT, covered = false, layered = true))
+        for (key in listOf(OUT, CLOSE)) assertEquals(DashOutcome(Open(Place.Start(Section.SHORTCUTS))), press(key, covered = false))
     }
 
     @Test
@@ -181,7 +170,7 @@ class DashNavigationTest {
         val theme = Open(Place.OnItem(Section.SETTINGS, "theme", 1))
         assertEquals(DashOutcome(theme), inSettings(DOWN, IN, OUT))
         assertEquals(DashOutcome(theme, DashChoice(Section.SETTINGS, "dark")), inSettings(DOWN, IN, UP, IN))
-        assertEquals(DashOutcome(Open(Place.OnMenu(Section.SETTINGS))), inSettings(DOWN, IN, OUT, OUT))
+        assertEquals(DashOutcome(Closed(NOW)), inSettings(DOWN, IN, OUT, OUT))
         assertEquals(DashOutcome(Closed(NOW)), inSettings(DOWN, IN, CLOSE))
     }
 
