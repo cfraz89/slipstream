@@ -58,7 +58,9 @@ class DeviceRowsTest {
 
     @Before
     fun open() {
-        activity = instrumentation.startActivitySync(
+        // Keeps the permissions ungranted, for [ErrorCardTest].
+        SetupActions.settingUp = true
+        activity =instrumentation.startActivitySync(
             Intent(context, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         ) as ComponentActivity
         instrumentation.runOnMainSync {

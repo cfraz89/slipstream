@@ -50,6 +50,8 @@ class NavbarTouchTest {
     fun aTouchAtTheScreensEdgeReachesTheNavbarsButtons() {
         start("--ez $KEEP_BARS true")
         home.waitFor("the bar") { showsAt(panel.flat!!) }
+        // Android can lose a touch while the app opens and the bar expands.
+        Thread.sleep(SETTLE_MS)
         // The dash's, after Back.
         val x = panel.rect.left + panel.rect.height() * 1.8f
         val touch = DeviceDisplay.touch(0, 0, WIDTH, HEIGHT)
@@ -103,6 +105,7 @@ class NavbarTouchTest {
     private companion object {
         const val IMMERSIVE = "$APP_ID.test/$APP_ID.ImmersiveActivity"
         const val STEP_MS = 30L
+        const val SETTLE_MS = 1_500L
         val LIFTS_MS = listOf(0L, 30L, 60L, 80L, 100L, 200L)
     }
 }

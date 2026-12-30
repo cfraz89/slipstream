@@ -22,7 +22,10 @@ class ErrorCardTest {
 
     /** So the real service doesn't start and clear the failure. */
     @Before
-    fun withoutPermissions() = check(!SlipstreamMode.ready(context)) { "permissions granted: the service would start" }
+    fun withoutPermissions() {
+        check(!SlipstreamMode.ready(context)) { "permissions granted: the service would start" }
+        SetupActions.settingUp = true
+    }
 
     @After
     fun reset() = Listening.set(context, Loadable.Loading)
