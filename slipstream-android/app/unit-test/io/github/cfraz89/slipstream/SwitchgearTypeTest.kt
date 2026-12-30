@@ -1,6 +1,9 @@
 package io.github.cfraz89.slipstream
 
+import io.github.cfraz89.slipstream.launcher.Gesture
+import io.github.cfraz89.slipstream.launcher.PadPress
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -60,5 +63,25 @@ class SwitchgearTypeTest {
         assertEquals(listOf(Input.BACK), type.layout.beside)
         assertEquals("Turn left", type.title(Input.UP))
         assertEquals("Back", type.title(Input.BACK))
+    }
+
+    @Test
+    fun buttonsCanBeHeldUnlessTheirTypeSaysNot() {
+        fun held(type: SwitchgearType) = type.layout.inputs.filter(type::canHold).toSet()
+        assertEquals(Input.entries.toSet(), held(SwitchgearType.any))
+        assertEquals(setOf(Input.VOICE), held(SwitchgearType.CfmotoPad))
+        assertEquals(setOf(Input.SELECT, Input.BACK), held(SwitchgearType.Dial(dial)))
+        assertEquals(listOf(Gesture.PRESS, Gesture.TWICE), SwitchgearType.CfmotoPad.gestures(Input.SELECT))
+        assertEquals(Gesture.entries, SwitchgearType.CfmotoPad.gestures(Input.VOICE))
+    }
+
+    @Test
+    fun aHoldTheButtonCantDoIsntOffered() {
+        val mode = Mapping.Custom("m", "m", longPress = mapOf(Input.BACK to Action.DASH))
+        val pad = Controls(SwitchgearType.CfmotoPad, listOf(mode))
+        assertNull(pad.opener(mode))
+        assertEquals(PadLabel("Nothing"), pad.label(mode, Input.BACK))
+        val dial = Controls(SwitchgearType.Dial(dial), listOf(mode))
+        assertEquals(PadPress("Hold back", null, Gesture.HOLD), dial.opener(mode))
     }
 }

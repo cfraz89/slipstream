@@ -44,7 +44,8 @@ data class Controls(val type: SwitchgearType, val modes: List<Mapping>) {
         // Something always leads back to the menu bar.
         val opener = if (layered && Action.BACK !in presses.values) Action.BACK else Action.CLOSE_DASH
         fun Map<Input, Action>.dash() = filterValues { it == Action.DASH }.mapValues { opener }
-        return Mapping.BuiltIn("dash", "Dash", presses + presses.dash(), mode.doublePress.dash(), mode.longPress.dash())
+        fun Map<Input, Action>.dashOrBack() = filterValues { it == Action.BACK } + dash()
+        return Mapping.BuiltIn("dash", "Dash", presses + presses.dash(), mode.doublePress.dashOrBack(), mode.longPress.dashOrBack())
     }
 
     /**
@@ -53,7 +54,7 @@ data class Controls(val type: SwitchgearType, val modes: List<Mapping>) {
      */
     fun press(mapping: Mapping, action: Action): PadPress? {
         val ways = Gesture.entries.flatMap { gesture ->
-            layout.inputs.filter { mapping.action(it, gesture) == action }.map { PadPress(title(it, gesture), layout.place(it), gesture) }
+            layout.inputs.filter { gesture in type.gestures(it) && mapping.action(it, gesture) == action }.map { PadPress(title(it, gesture), layout.place(it), gesture) }
         }
         return ways.firstOrNull { it.place != null } ?: ways.firstOrNull()
     }
@@ -118,7 +119,7 @@ data class Controls(val type: SwitchgearType, val modes: List<Mapping>) {
             title(Gesture.PRESS),
             listOfNotNull(
                 "Twice: ${title(Gesture.TWICE)}".takeIf { input in mode.doublePress },
-                "Hold: ${title(Gesture.HOLD)}".takeIf { input in mode.longPress },
+                "Hold: ${title(Gesture.HOLD)}".takeIf { input in mode.longPress && type.canHold(input) },
             ),
         )
     }

@@ -39,12 +39,22 @@ class PressesTest {
     }
 
     @Test
-    fun theCfmotoMiddleSelectsOrIsHeldForTheDashAsADpad() {
-        presses.press(dpad, Input.VOICE, true)
-        after(100)
+    fun theCfmotoMiddleSelectsGoesBackTwiceOrIsHeldForTheDashAsADpad() {
+        fun press() {
+            presses.press(dpad, Input.VOICE, true)
+            after(100)
+            presses.press(dpad, Input.VOICE, false)
+        }
+        press()
         assertEquals(emptyList<Pair<Action, Boolean>>(), performed)
-        presses.press(dpad, Input.VOICE, false)
+        after(DOUBLE_MS)
         assertEquals(tap(Action.SELECT), performed)
+        performed.clear()
+        press()
+        after(100)
+        press()
+        after(1_000)
+        assertEquals(tap(Action.BACK), performed)
         performed.clear()
         presses.press(dpad, Input.VOICE, true)
         after(LONG_MS)
@@ -112,6 +122,16 @@ class PressesTest {
         presses.press(mapping, Input.SELECT, false)
         presses.press(mapping, Input.UP, true)
         assertEquals(tap(Action.SELECT), performed)
+    }
+
+    @Test
+    fun anArrowRightAfterASelectComesAfterIt() {
+        presses.press(dpad, Input.VOICE, true)
+        presses.press(dpad, Input.VOICE, false)
+        presses.press(dpad, Input.DOWN, true)
+        presses.press(dpad, Input.DOWN, false)
+        after(1_000)
+        assertEquals(tap(Action.SELECT) + tap(Action.DOWN), performed)
     }
 
     private companion object {

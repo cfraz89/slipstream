@@ -35,6 +35,8 @@ object Mappings {
     private const val KEY_INPUTS = "inputs"
     /** Of a device or a custom mapping: a [SwitchgearType.id]; a device's is the user's choice. */
     private const val KEY_TYPE = "layout"
+    /** Of a device: a [SwitchgearOverride]. */
+    private const val KEY_OVERRIDE = "override"
 
     /** Keyed by device address. */
     @Volatile private var cached: Pair<String, Controls>? = null
@@ -68,7 +70,7 @@ object Mappings {
         cached = null
     }
 
-    /** [address]'s record, as [identified], [declared] and [chooseType] left it. */
+    /** [address]'s record, as [identified], [declared], [chooseType] and [setOverride] left it. */
     private fun device(context: Context, address: String): JSONObject {
         carryOver(context)
         return readMap(context, PREF_DEVICES).optJSONObject(address.uppercase()) ?: JSONObject()
@@ -84,12 +86,24 @@ object Mappings {
         (0 until names.length()).mapNotNull { i -> Input.entries.firstOrNull { it.name == names.optString(i) } }.toSet()
     }
 
-    fun switchgear(context: Context, address: String): DeviceSwitchgear =
-        device(context, address).let { SwitchgearType.of(identity(it), inputs(it), it.optStringOrNull(KEY_TYPE)) }
+    fun switchgear(context: Context, address: String): DeviceSwitchgear = device(context, address).let {
+        override(context, it)?.switchgear ?: SwitchgearType.of(identity(it), inputs(it), it.optStringOrNull(KEY_TYPE))
+    }
 
-    /** What the user can say [address] has. */
-    fun types(context: Context, address: String): List<SwitchgearType> =
-        device(context, address).let { SwitchgearType.fitting(identity(it), inputs(it)) }
+    /** What the user can say [address] has: nothing while it's overridden. */
+    fun types(context: Context, address: String): List<SwitchgearType> = device(context, address).let {
+        if (override(context, it) != null) emptyList() else SwitchgearType.fitting(identity(it), inputs(it))
+    }
+
+    fun override(context: Context, address: String): SwitchgearOverride? = override(context, device(context, address))
+
+    private fun override(context: Context, device: JSONObject): SwitchgearOverride? {
+        val name = device.optStringOrNull(KEY_OVERRIDE) ?: return null
+        return SwitchgearOverride.entries.firstOrNull { it.name == name }.takeIf { Developer.available(context) }
+    }
+
+    fun setOverride(context: Context, address: String, override: SwitchgearOverride?) =
+        updateDevice(context, address.uppercase()) { put(KEY_OVERRIDE, override?.name) }
 
     fun chooseType(context: Context, address: String, type: SwitchgearType) =
         updateDevice(context, address.uppercase()) { put(KEY_TYPE, type.id) }

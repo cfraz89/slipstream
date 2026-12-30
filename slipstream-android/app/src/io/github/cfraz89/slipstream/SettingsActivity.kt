@@ -157,6 +157,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         private const val MENU = "menu"
         private const val LOGGING = "logging"
         private const val UPDATES = "updates"
+        private const val DEVELOPER = "developer"
         private const val VERSION = "version/{$ARG_ID}"
         /** A profile id to open straight into; back then closes settings. */
         const val EXTRA_PROFILE = "io.github.cfraz89.slipstream.settings.PROFILE"
@@ -316,6 +317,11 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             composable(TABS) { Tabs(scrolls) }
             composable(LOGGING) { LoggingScreen() }
             composable(UPDATES) { UpdatesScreen() }
+            composable(DEVELOPER) {
+                Page({ TopBar("Developer", ::back) }) {
+                    SwitchgearOverrides(this@SettingsActivity, remember { listedDevices(this@SettingsActivity) })
+                }
+            }
             composable(VERSION) { entry -> VersionScreen(entry.arguments?.getString(ARG_ID).orEmpty()) }
             composable(
                 DEVICE,
@@ -433,6 +439,10 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                 }
                 Spacer(Modifier.height(24.dp))
                 SegmentedList { ReportingRows() }
+                if (Developer.available(this@SettingsActivity)) {
+                    Spacer(Modifier.height(24.dp))
+                    SegmentedList { DeveloperRow() }
+                }
             }
         }
     }
@@ -755,6 +765,17 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             shapes = ListItemDefaults.segmentShapes(),
             colors = ListItemDefaults.segmentColors(),
         ) { Text("Updates") }
+    }
+
+    @Composable
+    private fun DeveloperRow() {
+        ListItem(
+            onClick = { nav?.navigate(DEVELOPER) },
+            leadingContent = { GlyphBadge(R.drawable.ic_sl_settings) },
+            trailingContent = { Chevron() },
+            shapes = ListItemDefaults.segmentShapes(),
+            colors = ListItemDefaults.segmentColors(),
+        ) { Text("Developer") }
     }
 
     @Composable

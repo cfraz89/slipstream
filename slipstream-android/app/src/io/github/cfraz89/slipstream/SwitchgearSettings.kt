@@ -129,7 +129,8 @@ fun litInput(): Input? {
 private fun TypeRow(switchgear: DeviceSwitchgear, onChange: (() -> Unit)?) {
     val type = (switchgear as? DeviceSwitchgear.Known)?.type
     val (title, detail) = when (switchgear) {
-        is DeviceSwitchgear.Known -> switchgear.type.name to switchgear.type.description
+        is DeviceSwitchgear.Known -> switchgear.type.name to
+            if (switchgear.by == DeviceSwitchgear.By.OVERRIDE) "Overridden in Developer settings" else switchgear.type.description
         is DeviceSwitchgear.None -> "Touchscreen only" to null
         else -> "Not known yet" to "Found when it next connects"
     }
@@ -364,7 +365,7 @@ fun ButtonScreen(context: Context, address: String, mapping: Mapping.Custom, inp
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             TopBar(type.title(input), onBack, subtitle = edited.name)
             ConnectedChoice(
-                Gesture.entries, gesture, { gesture = it },
+                type.gestures(input), gesture, { gesture = it },
                 Modifier.fillMaxWidth().padding(horizontal = pageMargin, vertical = 8.dp), fill = true,
             ) { Text(it.title) }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = pageMargin, end = pageMargin, top = 8.dp, bottom = 24.dp)) {

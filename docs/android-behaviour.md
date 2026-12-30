@@ -155,7 +155,9 @@ The process restart check does not exercise a phone reboot.
   An arrow the device can't send is faint, with no label. [IllustrationTest]
 - [x] The CFMoto starts in Navigation, its factory mapping: up and down step, left is Back, right is
   Select and the middle opens the dash at once. In D-pad, arrows are arrows, the middle selects,
-  and held for 0.6 s opens the dash. [MappingsTest], [PressesTest]
+  pressed twice goes back, and held for 0.6 s opens the dash. [MappingsTest], [PressesTest]
+- [x] A button that also does something pressed twice waits 0.3 s for the second press, or until another
+  button is pressed, so they act in the order pressed. [PressesTest]
 - [x] The mode changes in the dash's Settings, under Switchgear mapping, or with the bar's Button mode module. Apps
   start in the first mode and keep the last one used on each device, and coming to one with another mode names it.
   A change is named on the device and on the phone remote. Android Auto always uses the first.
@@ -172,7 +174,13 @@ The process restart check does not exercise a phone reboot.
   settings.
 - [x] Buttons for the next and previous track skip tracks, in the dash too, unless a mode maps
   them to something else. [MappingsTest]
+- [x] Any button can be held, unless its type of switchgear reports it as a tap however long it's pressed, as
+  the CFMoto does all but the middle, and a dial its turns. Those have no Hold when mapped. [SwitchgearTypeTest]
+- [ ] **Device** With such a button on the phone remote's Switchgear module, holding it is one tap too.
 - [x] A release follows the mapping its press had. [PressesTest]
+- [x] Builds made with `just slipstream` have Developer settings, under General. There a device can be
+  treated as having other switchgear, to try with the phone remote's Switchgear module. Other builds
+  ignore it. [DeveloperTest]
 - [ ] **Switchgear** On the bike, press and hold each button in both modes, in an app and in the
   dash. Check that no key stays down, the mode shows when it changes, and the settings
   drawing lights as buttons are pressed, and a dial's turns. Tap a button or its label in a custom
@@ -435,6 +443,7 @@ The process restart check does not exercise a phone reboot.
 [ServerStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ServerStatsTest.kt
 [StreamStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/StreamStatsTest.kt
 [DeviceChangeTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DeviceChangeTest.kt
+[DeveloperTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeveloperTest.kt
 [SwitchgearTypeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SwitchgearTypeTest.kt
 [IllustrationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/IllustrationTest.kt
 [NotificationGroupTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NotificationGroupTest.kt

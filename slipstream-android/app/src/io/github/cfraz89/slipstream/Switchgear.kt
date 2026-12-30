@@ -34,8 +34,11 @@ object Switchgear {
         press(context, input, down)
     }
 
-    /** The phone remote's copy of the device's. */
-    fun copied(context: Context, code: Int, down: Boolean) = onInput(context, code, down) { press(context, it, down) }
+    /** The phone remote's copy of the device's, a tap where that's all the device sends. */
+    fun copied(context: Context, code: Int, down: Boolean) = onInput(context, code, down) { input ->
+        if (Mappings.active(context).type.canHold(input)) press(context, input, down)
+        else if (down) for (tap in listOf(true, false)) press(context, input, tap)
+    }
 
     private fun press(context: Context, input: Input, down: Boolean) {
         val controls = Mappings.active(context)

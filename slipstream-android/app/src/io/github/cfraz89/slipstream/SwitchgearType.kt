@@ -1,5 +1,7 @@
 package io.github.cfraz89.slipstream
 
+import io.github.cfraz89.slipstream.launcher.Gesture
+
 /** Where a device's buttons are, whatever they're mapped to: on its [pad], and [beside] it. */
 sealed interface SwitchgearLayout {
     val pad: Map<PadPlace, Input>
@@ -16,7 +18,10 @@ sealed interface SwitchgearLayout {
     data class Dial(override val pad: Map<PadPlace, Input>, override val beside: List<Input>) : SwitchgearLayout
 }
 
-/** A kind of switchgear. [mappings] are its built-in ones, the default first. */
+/**
+ * A kind of switchgear. [mappings] are its built-in ones, the default first. [instant] are the inputs it
+ * reports as a tap however long they're pressed.
+ */
 sealed class SwitchgearType(
     /** Saved. */
     val id: String,
@@ -25,9 +30,14 @@ sealed class SwitchgearType(
     val illustration: Illustration,
     val layout: SwitchgearLayout,
     val mappings: List<Mapping.BuiltIn>,
+    private val instant: Set<Input> = emptySet(),
 ) {
     /** What a rider would call [input]. */
     fun title(input: Input) = layout.place(input)?.let(illustration::title) ?: input.title
+
+    fun canHold(input: Input) = input !in instant
+
+    fun gestures(input: Input) = Gesture.entries.filter { it != Gesture.HOLD || canHold(input) }
 
     /** How to tell a real device has it: its [models], its [maker] in what it calls itself, and what it [declares]. */
     class Signature(val models: Set<String>, val maker: String, val declares: Set<Input>)
@@ -59,9 +69,11 @@ sealed class SwitchgearType(
                     Input.BACK to Action.LEFT, Input.SELECT to Action.RIGHT,
                     Input.VOICE to Action.SELECT,
                 ),
+                doublePress = mapOf(Input.VOICE to Action.BACK),
                 longPress = mapOf(Input.VOICE to Action.DASH),
             ),
         ),
+        instant = setOf(Input.UP, Input.DOWN, Input.BACK, Input.SELECT),
     ) {
         val signature = Signature(setOf("FA85"), "cfmoto", setOf(Input.UP, Input.DOWN, Input.BACK, Input.SELECT))
     }
@@ -84,6 +96,7 @@ sealed class SwitchgearType(
             if (Input.BACK in heard || Input.HOME in heard) Mapping.NAVIGATION
             else Mapping.NAVIGATION.copy(doublePress = Mapping.NAVIGATION.longPress, longPress = emptyMap()),
         ),
+        instant = setOf(Input.UP, Input.DOWN),
     )
 
     companion object {
@@ -161,6 +174,6 @@ sealed interface DeviceSwitchgear {
         override val type get() = candidates.first()
     }
 
-    /** What settled it: the device's model, its declared buttons, or the user. */
-    enum class By { MODEL, INPUTS, USER }
+    /** What settled it: the device's model, its declared buttons, the user, or a [SwitchgearOverride]. */
+    enum class By { MODEL, INPUTS, USER, OVERRIDE }
 }

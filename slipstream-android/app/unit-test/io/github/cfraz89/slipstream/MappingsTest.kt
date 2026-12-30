@@ -46,7 +46,7 @@ class MappingsTest {
         assertEquals(PadPlace.entries.toSet() - PadPlace.MIDDLE, controls.moves(dpad))
         assertEquals(listOf(true, false), controls.modes.map(controls::steps))
         assertEquals(PadLabel("Open/hide dash"), controls.labels(navigation)[PadPlace.MIDDLE])
-        assertEquals(PadLabel("Select", listOf("Hold: Open/hide dash")), controls.labels(dpad)[PadPlace.MIDDLE])
+        assertEquals(PadLabel("Select", listOf("Twice: Back", "Hold: Open/hide dash")), controls.labels(dpad)[PadPlace.MIDDLE])
         assertEquals(PadLabel("Previous item"), controls.labels(navigation)[PadPlace.UP])
         assertEquals(PadLabel("Up"), controls.labels(dpad)[PadPlace.UP])
     }
@@ -83,6 +83,7 @@ class MappingsTest {
         assertEquals(listOf(Action.UP, Action.SELECT, Action.DOWN, Action.BACK, Action.CLOSE_DASH), controls.does(navigation))
         assertEquals(listOf(Action.UP, Action.RIGHT, Action.DOWN, Action.LEFT, Action.SELECT), controls.does(dpad))
         assertEquals(listOf(emptyMap(), mapOf(Input.VOICE to Action.CLOSE_DASH)), listOf(navigation, dpad).map { it.longPress })
+        assertEquals(listOf(emptyMap(), mapOf(Input.VOICE to Action.BACK)), listOf(navigation, dpad).map { it.doublePress })
     }
 
     @Test
