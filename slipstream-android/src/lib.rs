@@ -120,6 +120,10 @@ impl Platform for JavaPlatform {
         }
     }
 
+    fn takes_sound(&self, takes: bool) {
+        self.call("takesSound", "(Z)V", &[JValue::Bool(takes as jboolean)]);
+    }
+
     fn start_audio(&self, audio: &MediaAudioConfig) {
         self.call(
             "startAudio",

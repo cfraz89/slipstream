@@ -29,7 +29,7 @@ object QuickSettings {
         PhoneTheme.chosen(context, profile), scale(ScreenStream.scale(context)),
         device = Profiles.activeDeviceName(context),
         profile = (Profiles.all(context).firstOrNull { it.id == profile } ?: Profiles.default(context)).name,
-        sound = device(context)?.let { DashSound(it.sound, it.title, it.shownIcon.res) },
+        sound = device(context)?.takeIf { it.takesSound != false }?.let { DashSound(it.sound, it.title, it.shownIcon.res) },
     )
 
     private fun device(context: Context) = DevicePrefs.current(context)?.let { address ->

@@ -1,6 +1,8 @@
 package io.github.cfraz89.slipstream
 
 import android.content.Intent
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -39,19 +41,35 @@ class SoundOutputTest {
     }
 
     @Test
-    fun theDeviceUntilThePhoneIsPicked() {
+    fun theDeviceUntilThePhoneIsPicked() = onItsPage {
+        screen.onNodeWithText("Device").performScrollTo().assertIsOn()
+        assertEquals(SoundOutput.DEVICE, Devices.sound(context, ADDRESS))
+        screen.onNodeWithText("Phone").performClick().assertIsOn()
+        assertEquals(SoundOutput.PHONE, Devices.sound(context, ADDRESS))
+        screen.onNodeWithText("Device").performClick().assertIsOn()
+        assertEquals(SoundOutput.DEVICE, Devices.sound(context, ADDRESS))
+    }
+
+    @Test
+    fun onlyThePhoneWhereTheDeviceTakesNoSound() {
+        Devices.edit(context, ADDRESS, "Test device") { it.copy(takesSound = false) }
+        onItsPage {
+            screen.onNodeWithText("Device doesn't support sound").assertExists()
+            screen.onNodeWithText("Phone").performScrollTo().assertIsOn()
+            screen.onNodeWithText("Device").assertIsOff().assertIsNotEnabled()
+        }
+        // Kept for a device that takes it later.
+        assertEquals(SoundOutput.DEVICE, Devices.sound(context, ADDRESS))
+    }
+
+    private fun onItsPage(check: () -> Unit) {
         val page = instrumentation.startActivitySync(
             Intent(context, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_DEVICE, ADDRESS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
         try {
             screen.waitUntil(20_000) { runCatching { screen.onNodeWithText("Sound").assertExists() }.isSuccess }
-            screen.onNodeWithText("Device").performScrollTo().assertIsOn()
-            assertEquals(SoundOutput.DEVICE, Devices.sound(context, ADDRESS))
-            screen.onNodeWithText("Phone").performClick().assertIsOn()
-            assertEquals(SoundOutput.PHONE, Devices.sound(context, ADDRESS))
-            screen.onNodeWithText("Device").performClick().assertIsOn()
-            assertEquals(SoundOutput.DEVICE, Devices.sound(context, ADDRESS))
+            check()
         } finally {
             instrumentation.runOnMainSync { page.finish() }
         }

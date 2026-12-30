@@ -150,7 +150,8 @@ The process restart check does not exercise a phone reboot.
   steps of 0.25, until select or Back. By touch, the bar or its buttons move it. The display changes
   1.5 s after the last step, and the dash stays where it is as it reopens.
   [QuickSettingsTest], [DashNavigationTest], [DashTest], [PhoneDashTest]
-- [x] Sound is the device, by name, or Phone, the same setting as in the device's settings on the phone. [DashTest]
+- [x] Sound is the device, by name, or Phone, the same setting as in the device's settings on the phone.
+  It's not there for a device that can't play sound. [DashTest]
 - [x] Disconnect asks first. [DashTest]
 - [ ] **Device** Check each theme's swatch is in its colours, System's half in each, and the scale's
   bar springs to each step. Disconnect from the dash.
@@ -263,6 +264,7 @@ The process restart check does not exercise a phone reboot.
 
 - [x] A session on a differently shaped device lays home, the dash and the bars out afresh, over
   an app left open too. [DeviceChangeTest]
+- [x] Android's Back leaves home open. [DashTest]
 - [x] The launcher is excluded from the phone's recents. [HomeLayoutTest]
 - [ ] **Phone and device** Check Auto uses the last connected device's orientation. Start a
   session with an app in front on the phone. It must stay there. Check recents after disconnect.
@@ -437,7 +439,8 @@ The process restart check does not exercise a phone reboot.
 - [ ] **Device takes the sound** With the phone's music on the device, switch to its radio. The
   music pauses, and stays paused until played again. After a short interruption it resumes.
 - [x] Each device's settings choose where the phone's sound goes, the device unless changed, and it's
-  kept. [SoundOutputTest]
+  kept. Where the device can't play it, Phone shows as picked and Device can't be, once it has
+  connected. [SoundOutputTest]
 - [ ] **Sound on the phone** With music on the device, set its Sound to Phone. About a second later the
   music plays on from the phone, or its headset, at the phone's volume, and the device's radio is back.
   Set it to Device, and the music moves back. Reconnect with Phone set: nothing plays on the device, and

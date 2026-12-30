@@ -21,6 +21,9 @@ object Native {
         /** The Android key [codes] its controls can send; none for a touchscreen alone. */
         fun controls(codes: IntArray)
 
+        /** Whether the device can play the phone's sound. */
+        fun takesSound(takes: Boolean)
+
         /** Capture the phone's media audio in this format, answering through [audioCaptureReady]. */
         fun startAudio(sampleRate: Int, channels: Int)
 

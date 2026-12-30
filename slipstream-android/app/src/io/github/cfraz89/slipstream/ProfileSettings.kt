@@ -206,15 +206,17 @@ fun DeviceSettings(context: Context, device: KnownDevice, onRenamed: (String) ->
                 onChange()
             }
         }
-        Section("Sound") {
+        val takesSound = device.takesSound != false
+        Section("Sound", if (takesSound) null else "Device doesn't support sound") {
             ConnectedChoice(
-                SoundOutput.entries, device.sound,
+                SoundOutput.entries, device.soundOutput,
                 { sound ->
                     Devices.edit(context, device.address, device.name) { it.copy(sound = sound) }
                     onChange()
                 },
                 Modifier.fillMaxWidth(),
                 fill = true,
+                enabled = { takesSound },
             ) { sound ->
                 val icon = when (sound) {
                     SoundOutput.DEVICE -> device.shownIcon.res
@@ -402,9 +404,12 @@ private val CARD_PADDING = 12.dp
 private val CARD_NAME = 48.dp
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun Section(title: String, note: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(HEADING_GAP)) {
-        Heading(title, Modifier)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Heading(title, Modifier)
+            note?.let { HeadingNote(it, Modifier) }
+        }
         content()
     }
 }

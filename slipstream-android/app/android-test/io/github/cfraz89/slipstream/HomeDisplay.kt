@@ -82,6 +82,12 @@ class HomeDisplay : ExternalResource() {
         it.contains("$component ") && "visible=true" in it
     }
 
+    /** Android kills an app that's sent keys while it has no focused window. */
+    fun awaitKeys(pkg: String) = waitFor("$pkg to take keys") {
+        sh("dumpsys window displays").substringAfter("mDisplayId=${Shell.displayId} ", "")
+            .lineSequence().firstOrNull { "mCurrentFocus=" in it }.orEmpty().contains(" $pkg/")
+    }
+
     /** Whether one of home's windows over apps fills exactly [rect] of the display. */
     fun showsAt(rect: Rect) = windowAt(rect, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) != null
 

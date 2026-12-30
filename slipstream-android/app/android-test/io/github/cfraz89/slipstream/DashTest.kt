@@ -77,6 +77,15 @@ class DashTest {
         assertTrue("it closed with no app behind", HomeDash.isOpen)
     }
 
+    /** Past the dash, as a keyboard or an app sends it. */
+    @Test
+    fun androidsBackLeavesHomeOpen() {
+        home.awaitKeys(APP_ID)
+        DeviceDisplay.key(home.context, KEYCODE_BACK)
+        Thread.sleep(SETTLE_MS)
+        assertTrue("home closed", home.taskVisible(HomeDisplay.LAUNCHER))
+    }
+
     @Test
     fun selectOpensAFavouriteFullScreen() {
         openFirstFavourite()
@@ -311,9 +320,11 @@ class DashTest {
                 awaitSound(SoundOutput.PHONE)
                 choose(SoundOutput.DEVICE)
                 awaitSound(SoundOutput.DEVICE)
+                Session.current!!.takesSound(false)
+                home.waitFor("no choice of sound") { HomeDash.settings?.let { it.sound == null } == true }
             }
         } finally {
-            Devices.edit(home.context, address, "") { it.copy(label = null, sound = SoundOutput.DEVICE) }
+            Devices.edit(home.context, address, "") { it.copy(label = null, sound = SoundOutput.DEVICE, takesSound = null) }
         }
     }
 
