@@ -8,6 +8,7 @@ import io.github.cfraz89.slipstream.scenarios.Device.awaitLog
 import io.github.cfraz89.slipstream.scenarios.Device.freshInstall
 import io.github.cfraz89.slipstream.scenarios.Device.granted
 import io.github.cfraz89.slipstream.scenarios.Device.logs
+import io.github.cfraz89.slipstream.scenarios.Device.logsDropped
 import io.github.cfraz89.slipstream.scenarios.Device.mark
 import io.github.cfraz89.slipstream.scenarios.Device.openApp
 import io.github.cfraz89.slipstream.scenarios.Device.sh
@@ -76,7 +77,15 @@ class ListeningServiceTest : Scenario() {
     private fun assertListens() {
         mark()
         openApp()
-        awaitListening()
+        try {
+            awaitListening()
+        } catch (failure: AssertionError) {
+            if (!logsDropped()) throw failure
+            sh("am force-stop $PKG")
+            mark()
+            openApp()
+            awaitListening()
+        }
     }
 
     private fun awaitListening(timeoutMs: Long = 20_000) {
