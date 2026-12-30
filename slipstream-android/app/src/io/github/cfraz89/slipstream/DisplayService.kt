@@ -828,12 +828,15 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
 
     override fun blockAndroidAuto(how: String, holder: IBinder): Boolean = synchronized(blockLock) {
         val block = AndroidAutoBlock.valueOf(how)
+        val before = blockHold
+        val hold = BlockHold(block)
+        // Watching first, as Android may reset it as soon as it's set.
+        hold(hold)
         if (!setBlocked(block, true)) {
+            hold(before)
             refusedBlocks += block
             return false
         }
-        val hold = BlockHold(block)
-        hold(hold)
         // Late enough for a restarted app to hold it again first.
         val died = IBinder.DeathRecipient { repeater.schedule({ letGo(hold) }, OP_LINGER_MS, TimeUnit.MILLISECONDS) }
         try {
