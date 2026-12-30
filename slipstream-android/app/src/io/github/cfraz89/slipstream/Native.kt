@@ -18,6 +18,9 @@ object Native {
 
         fun joinWifi(ssid: String, passphrase: String?, bssid: String?)
 
+        /** Whether the device can play the phone's sound. */
+        fun takesSound(takes: Boolean)
+
         /** Capture the phone's media audio in this format, answering through [audioCaptureReady]. */
         fun startAudio(sampleRate: Int, channels: Int)
 
@@ -76,6 +79,10 @@ object Native {
     /** Whether the phone is playing anything the device's speakers should carry. */
     @JvmStatic
     external fun mediaPlaying(handle: Long, playing: Boolean)
+
+    /** Where the user wants the phone's sound: the device until told. */
+    @JvmStatic
+    external fun soundOnPhone(handle: Long, onPhone: Boolean)
 
     @JvmStatic
     external fun audioCaptureReady(handle: Long, started: Boolean, reason: String?)

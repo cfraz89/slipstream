@@ -35,10 +35,19 @@ pub trait MediaPlayer: Send + Sync + 'static {
     fn resume(&self);
 }
 
+/// Where the user wants the phone's sound.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Output {
+    #[default]
+    Accessory,
+    Phone,
+}
+
 pub struct MediaSource {
     pub player: Arc<dyn MediaPlayer>,
     /// Whether the phone is playing anything worth the accessory's speakers.
     pub playing: watch::Receiver<bool>,
+    pub output: watch::Receiver<Output>,
 }
 
 /// What the accessory did with main audio.
@@ -78,6 +87,8 @@ enum Phase {
     Lingering,
     /// The accessory has the speakers for now.
     Borrowed { resume: bool },
+    /// The user has the sound on the phone.
+    OnPhone,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +97,7 @@ enum Event {
     Stopped,
     LingerOver,
     Accessory(Interruption),
+    Output(Output),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,12 +106,27 @@ enum Action {
     Close,
     Pause,
     Resume,
+    Hold,
+    LetGo,
 }
 
 fn step(phase: Phase, event: Event) -> (Phase, &'static [Action]) {
-    use Action::{Close, Open, Pause, Resume};
+    use Action::{Close, Hold, LetGo, Open, Pause, Resume};
     use Interruption::{Borrowed, Returned, Taken};
     match (phase, event) {
+        (Phase::OnPhone, Event::Output(Output::Accessory)) => (Phase::Closed, &[Hold]),
+        // The return is to us, with nothing to play.
+        (Phase::OnPhone, Event::Accessory(Returned)) => (Phase::OnPhone, &[Close]),
+        (Phase::OnPhone, _) => (Phase::OnPhone, &[]),
+        // The accessory plays out what it has first, so the two are never heard at once.
+        (Phase::Open | Phase::Lingering, Event::Output(Output::Phone)) => {
+            (Phase::OnPhone, &[Close, LetGo])
+        }
+        (Phase::Borrowed { resume: true }, Event::Output(Output::Phone)) => {
+            (Phase::OnPhone, &[LetGo, Resume])
+        }
+        (_, Event::Output(Output::Phone)) => (Phase::OnPhone, &[LetGo]),
+
         (Phase::Closed, Event::Playing) => (Phase::Open, &[Open]),
         (Phase::Lingering, Event::Playing) => (Phase::Open, &[]),
         (Phase::Borrowed { .. }, Event::Playing) => (Phase::Borrowed { resume: true }, &[]),
@@ -137,9 +164,14 @@ pub(crate) async fn run(
     main_audio: mpsc::Sender<MainAudio>,
     mut interruptions: mpsc::UnboundedReceiver<Interruption>,
 ) {
-    let MediaSource { player, mut playing } = source;
-    player.hold(&config);
-    let mut phase = Phase::Closed;
+    let MediaSource { player, mut playing, mut output } = source;
+    let mut phase = match *output.borrow_and_update() {
+        Output::Accessory => {
+            player.hold(&config);
+            Phase::Closed
+        }
+        Output::Phone => Phase::OnPhone,
+    };
     let mut stream: Option<TeardownGuard<StreamType>> = None;
     let mut linger_until = Instant::now();
     let mut started = *playing.borrow_and_update();
@@ -157,6 +189,15 @@ pub(crate) async fn run(
                     Ok(()) => Event::Stopped,
                     Err(_) => return,
                 },
+                changed = output.changed() => match changed {
+                    Ok(()) => {
+                        let output = *output.borrow_and_update();
+                        // What's playing already won't start again.
+                        started = output == Output::Accessory && *playing.borrow_and_update();
+                        Event::Output(output)
+                    }
+                    Err(_) => return,
+                },
                 () = tokio::time::sleep_until(linger_until), if phase == Phase::Lingering => {
                     // Playback the accessory interrupted may never have stopped.
                     if *playing.borrow() { Event::Playing } else { Event::LingerOver }
@@ -172,6 +213,12 @@ pub(crate) async fn run(
             match action {
                 Action::Pause => player.pause(),
                 Action::Resume => player.resume(),
+                Action::Hold => {
+                    // Drops what was captured before the phone had it.
+                    player.stop();
+                    player.hold(&config);
+                }
+                Action::LetGo => player.release(),
                 Action::Open => {
                     stream = open(&tx, &config, player.as_ref(), &main_audio).await;
                     if stream.is_none() {
@@ -303,6 +350,35 @@ mod tests {
     #[test]
     fn keeping_what_was_borrowed_doesnt_resume() {
         assert_eq!(after(&[Event::Playing, BORROWED, TAKEN, RETURNED]).0, Phase::Closed);
+    }
+
+    const TO_PHONE: Event = Event::Output(Output::Phone);
+    const TO_ACCESSORY: Event = Event::Output(Output::Accessory);
+
+    #[test]
+    fn moving_to_the_phone_and_back_plays_on() {
+        use Action::{Close, Hold, LetGo, Open};
+        let moved = [Event::Playing, TO_PHONE];
+        assert_eq!(after(&moved), (Phase::OnPhone, vec![Open, Close, LetGo]));
+        assert_eq!(
+            after(&[&moved[..], &[TO_ACCESSORY, Event::Playing]].concat()),
+            (Phase::Open, vec![Open, Close, LetGo, Hold, Open])
+        );
+    }
+
+    #[test]
+    fn sound_on_the_phone_leaves_the_accessory_alone() {
+        let used = [TO_PHONE, Event::Playing, TAKEN, BORROWED, Event::Stopped];
+        assert_eq!(after(&used), (Phase::OnPhone, vec![Action::LetGo]));
+    }
+
+    #[test]
+    fn moving_an_interrupted_player_to_the_phone_resumes_it() {
+        use Action::{Close, LetGo, Open, Pause, Resume};
+        assert_eq!(
+            after(&[Event::Playing, BORROWED, Event::Stopped, TO_PHONE, RETURNED]),
+            (Phase::OnPhone, vec![Open, Pause, Close, LetGo, Resume, Close])
+        );
     }
 
     #[test]
