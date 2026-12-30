@@ -50,14 +50,15 @@ object Modes {
         announce(mode)
     }
 
-    /** [app] came to the front: names its mode if that's new, or not the one in use. */
+    /** [app] came to the front: names its mode if that's new to a rider using the buttons, or not the one in use. */
     @Synchronized
     fun entered(context: Context, app: String?) {
         val controls = Mappings.active(context)
         val mode = current(context, controls, app)
         show(context, controls, mode)
         // Home has the dash up, which shows it.
-        if (app != null && (isNew(context, mode) || mode.id != (known ?: controls.modes.first().id))) announce(mode)
+        val teach = isNew(context, mode) && !HomeDash.byTouch
+        if (app != null && (teach || mode.id != (known ?: controls.modes.first().id))) announce(mode)
         known = mode.id
     }
 

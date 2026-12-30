@@ -208,7 +208,10 @@ object Dash {
     }
 
     /** From a touch; it can't close with no app behind it. */
-    fun toggle(context: Context) = if (isOpen && HomeDash.covered) HomeDash.close() else open(context)
+    fun toggle(context: Context) {
+        HomeDash.byTouch = true
+        if (isOpen && HomeDash.covered) HomeDash.close() else open(context)
+    }
 
     /** The navbar's: the dash's, else the app's. */
     fun back(context: Context) = if (isOpen) HomeDash.back() else DeviceDisplay.key(context, Navbar.KEYCODE_BACK)
@@ -224,6 +227,7 @@ object Dash {
         if (!isOpen && HomeDash.covered && action != Action.DASH) return false
         val key = key(action) ?: return false
         held += action
+        HomeDash.byTouch = false
         if (!isOpen) {
             open(context)
             return true

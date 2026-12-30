@@ -25,6 +25,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -77,6 +79,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toComposeRect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
@@ -238,7 +242,13 @@ private fun DashPanel(
     val chosen = highlight(onMenu, Palette.tonal, Palette.onTonal)
     val pill = rememberPill(shared, chosen.fill)
     val onOutside = { if (closable) dash.close() }
-    BoxWithConstraints(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onOutside)) {
+    val touches = if (dash.keyed) Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
+            HomeDash.byTouch = true
+        }
+    } else Modifier
+    BoxWithConstraints(Modifier.fillMaxSize().then(touches).clickable(remember { MutableInteractionSource() }, null, onClick = onOutside)) {
         val look = TabLook.of(dock.side, orientations, WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(maxWidth.value, maxHeight.value))
         val thickness = when {
             look == TabLook.HIDDEN -> RAIL_WIDTH
@@ -305,7 +315,7 @@ private fun DashPanel(
 private fun Basics(modifier: Modifier) {
     val pad = HomeDash.pad
     AnimatedVisibility(
-        pad?.isNew == true, modifier,
+        pad?.isNew == true && !HomeDash.byTouch, modifier,
         enter = expandVertically(dashMotion.defaultSpatialSpec()) + fadeIn(dashMotion.defaultEffectsSpec()),
         exit = shrinkVertically(dashMotion.defaultSpatialSpec()) + fadeOut(dashMotion.fastEffectsSpec()),
     ) {

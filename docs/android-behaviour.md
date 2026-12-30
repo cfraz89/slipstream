@@ -107,6 +107,7 @@ The process restart check does not exercise a phone reboot.
 - [x] By the menu bar is how to move, select and change menu with the mapping in use, or go back
   where that takes the menu bar, until three things have been chosen with it on that device. Until then, each app that comes up also shows how
   to open the dash. [MappingsTest], [DashTest]
+- [x] Touching the dash, or opening it from the navbar, hides both until a button next works it. [MappingsTest], [DashTest]
 - [x] The rest of what each button does is on the Switchgear mapping page. What opens the dash is Open/hide dash, or Open dash/back where it goes back. [MappingsTest]
 - [x] Its buttons follow the mode. What opens it closes it, from anywhere in it, and never changes menu.
   In Navigation right selects and left is Back, on any pad. As a D-pad left and right change menu and

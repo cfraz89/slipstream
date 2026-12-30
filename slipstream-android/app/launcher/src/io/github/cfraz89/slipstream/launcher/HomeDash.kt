@@ -124,6 +124,9 @@ object HomeDash : DashScreen(DashState.Open(), keyed = true) {
     /** Supplied by the app: the device's buttons, null with none. */
     var pad by shared { mutableStateOf<DashPad?>(null) }
 
+    /** Last worked by touch, not the device's buttons. */
+    var byTouch by shared { mutableStateOf(false) }
+
     /** Supplied by the app, to open an [DashApp.entry] and to change to an [DashMode.id]. */
     @Volatile var launch: (String) -> Unit = {}
     @Volatile var changeMode: (String) -> Unit = {}

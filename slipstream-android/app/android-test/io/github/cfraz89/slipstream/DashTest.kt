@@ -240,6 +240,22 @@ class DashTest {
     }
 
     @Test
+    fun aTouchHidesTheTipsUntilAButtonIsPressed() {
+        press(KEYCODE_DPAD_DOWN)
+        home.waitFor("the buttons in use") { !HomeDash.byTouch }
+        val touch = DeviceDisplay.touch(0, 0, WIDTH, HEIGHT)
+        // Android loses or moves one during home's animation.
+        Thread.sleep(SETTLE_MS)
+        // The margin, where nothing is chosen.
+        for (action in listOf(Touch.DOWN, Touch.UP)) touch.touch(action, 0, 2f, HEIGHT / 2f)
+        home.waitFor("the touch") { HomeDash.byTouch }
+        press(KEYCODE_DPAD_DOWN)
+        home.waitFor("the buttons in use again") { !HomeDash.byTouch }
+        Dash.toggle(home.context)
+        assertTrue("the navbar isn't a touch", HomeDash.byTouch)
+    }
+
+    @Test
     fun choosingAModeReturnsToTheApp() {
         openFirstFavourite()
         assertEquals("D-pad", HomeDash.pad?.current?.name)
@@ -274,8 +290,12 @@ class DashTest {
             awaitMenu(Section.SHORTCUTS)
             press(KEYCODE_DPAD_DOWN)
             awaitMenu(Section.ALL_APPS)
-            press(KEYCODE_DPAD_RIGHT)
-            awaitPlace("the apps") { it == Place.Start(Section.ALL_APPS) }
+            // There's nothing to go into until they've loaded, which is slow just after a boot.
+            home.waitFor("the apps") {
+                if (HomeDash.place == Place.OnMenu(Section.ALL_APPS)) press(KEYCODE_DPAD_RIGHT)
+                Thread.sleep(500)
+                HomeDash.place == Place.Start(Section.ALL_APPS)
+            }
             press(KEYCODE_DPAD_LEFT)
             awaitMenu(Section.ALL_APPS)
             press(KEYCODE_DPAD_LEFT)

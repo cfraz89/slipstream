@@ -286,6 +286,11 @@ class MappingsTest {
         assertEquals("Navigation", mode("maps"))
         assertEquals("Navigation", HomeDash.mode?.name)
         assertEquals("D-pad", mode("music"))
+        HomeDash.mode = null
+        HomeDash.byTouch = true
+        Modes.entered(context, "maps")
+        assertNull(HomeDash.mode)
+        HomeDash.byTouch = false
         // Named each time while new, then only when it differs from the last one.
         repeat(3) {
             HomeDash.mode = null
