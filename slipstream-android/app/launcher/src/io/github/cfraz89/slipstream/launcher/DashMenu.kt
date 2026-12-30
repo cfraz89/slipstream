@@ -10,6 +10,8 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateBounds
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -73,10 +75,13 @@ internal fun rememberPill(scope: SharedTransitionScope, fill: Color): @Composabl
     }
 }
 
-/** What the menus share on the bar and in the middle, drawn in place to keep its order. [current]: they're here. */
+/**
+ * What the menus share on the bar and in the middle, drawn in place to keep its order. [current]: they're here.
+ * [labelled]: on the bar too.
+ */
 internal class SharedMenus(
     private val scope: SharedTransitionScope, private val visibility: AnimatedVisibilityScope,
-    private val current: Boolean, private val pill: @Composable (Modifier) -> Unit, val onPill: Color,
+    private val current: Boolean, private val labelled: Boolean, private val pill: @Composable (Modifier) -> Unit, val onPill: Color,
 ) {
     @Composable
     private fun Modifier.element(key: String) = with(scope) {
@@ -87,8 +92,10 @@ internal class SharedMenus(
     fun Modifier.icon(menu: Section) = element("icon:$menu")
 
     @Composable
-    fun Modifier.label(menu: Section) = with(scope) {
+    fun Modifier.label(menu: Section) = if (labelled) with(scope) {
         sharedBounds(rememberSharedContentState("label:$menu"), visibility, boundsTransform = travel, renderInOverlayDuringTransition = false)
+    } else with(visibility) {
+        animateEnterExit(fadeIn(dashMotion.defaultEffectsSpec()), fadeOut(dashMotion.fastEffectsSpec()))
     }
 
     @Composable

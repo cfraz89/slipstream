@@ -3,6 +3,7 @@ package io.github.cfraz89.slipstream
 import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
 import io.github.cfraz89.slipstream.launcher.Gesture
+import io.github.cfraz89.slipstream.launcher.NavigationOrientations
 
 /**
  * Key codes as the core reports them. [mark] is what's printed on its key when it's off the pad, and [unmapped] what it
@@ -133,6 +134,21 @@ sealed interface Mapping {
     val actions: Map<Input, Action>
     val doublePress: Map<Input, Action>
     val longPress: Map<Input, Action>
+
+    /** Stepping through items is vertical, as lists are, whatever else it has. */
+    val navigationOrientations: NavigationOrientations
+        get() {
+            val does = actions.values
+            val vertical = Action.UP in does || Action.DOWN in does
+            val horizontal = Action.LEFT in does || Action.RIGHT in does
+            return when {
+                Action.PREVIOUS in does || Action.NEXT in does -> NavigationOrientations.VERTICAL
+                vertical && horizontal -> NavigationOrientations.BOTH
+                vertical -> NavigationOrientations.VERTICAL
+                horizontal -> NavigationOrientations.HORIZONTAL
+                else -> NavigationOrientations.NONE
+            }
+        }
 
     fun action(input: Input) = actions[input] ?: input.unmapped
 

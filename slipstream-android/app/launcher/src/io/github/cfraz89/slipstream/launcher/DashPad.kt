@@ -37,6 +37,18 @@ internal fun List<BasicHint>.inGrid(atEdge: String): List<BasicHint> {
     }
 }
 
+/** The ways a mapping's buttons move the selection. */
+enum class NavigationOrientations {
+    NONE, VERTICAL, HORIZONTAL, BOTH;
+
+    /** The dash's menu bar runs the one way they move, else along [screen]. */
+    fun side(screen: Side) = when (this) {
+        VERTICAL -> if (screen.vertical) screen else Side.LEFT
+        HORIZONTAL -> if (screen.vertical) Side.BOTTOM else screen
+        NONE, BOTH -> screen
+    }
+}
+
 /** What the buttons do in a mode:[labels] on the pad, and [beside] it. */
 data class DashMode(
     val id: String,
@@ -49,6 +61,7 @@ data class DashMode(
     val steps: Boolean,
     /** The dash's menus are changed in the menu bar, where it opens: see [DashNavigation.start]. */
     val layered: Boolean,
+    val navigationOrientations: NavigationOrientations,
     /** Null if nothing opens the dash. */
     val opener: PadPress?,
     val basics: List<BasicHint>,

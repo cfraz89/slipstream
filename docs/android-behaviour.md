@@ -70,8 +70,13 @@ The process restart check does not exercise a phone reboot.
   as it closes. There's no navbar on home. [NavbarLookTest], [DashTest]
 - [x] Its menu bar goes along the navbar's edge, or where Auto puts it with the navbar off. Its
   background reaches the display's edges. [HomeLayoutTest]
+- [x] With a mapping that only moves up and down or steps through items, as in Navigation, it goes down the side
+  on any display: the left, unless the navbar is on the right. With one that only moves left and right it goes
+  along the bottom, or the top with the navbar there. [MappingsTest]
 - [x] The menus' labels are under their icons, or beside them down the side of a display of compact
   height or along one of expanded width. [DeviceChangeTest]
+- [ ] **Device** With a mapping that only moves up and down, the bar down the side has icons alone. The large list in
+  the middle has the labels.
 - [x] Until its type is chosen, a device with up and down but not left and right is taken for a
   dial, unless its maker's pad fits. [SwitchgearTypeTest]
 - [x] Pressing a dial with no Back or Home button twice opens the dash. A dial comes with only Navigation, as it can't go left or right. [MappingsTest]

@@ -137,6 +137,10 @@ private val TAB_ICON = 26.dp
 private val TAB_PILL_WIDTH = 64.dp
 private val TAB_PILL_HEIGHT = 34.dp
 private val TAB_LABEL_HEIGHT = 22.dp
+/** With no labels. */
+private val RAIL_WIDTH = 80.dp
+private val RAIL_ICON = 34.dp
+private val RAIL_PILL_HEIGHT = 56.dp
 private const val LABEL_MIN = 11f
 private val HEADING_ABOVE = 20.dp
 private val BAR_END = 4.dp
@@ -145,12 +149,15 @@ private val BASIC_TEXT = 20.sp
 
 /** Where the menus' labels go. */
 private enum class TabLook(val beside: Boolean, val size: Float, val gap: Dp, val inset: Dp) {
+    /** The menus in the middle have named them. */
+    HIDDEN(false, 16f, 0.dp, 0.dp),
     UNDER(false, 16f, 0.dp, 0.dp),
     BESIDE(true, 16f, 6.dp, 2.dp),
     WIDE(true, 20f, 8.dp, 8.dp);
 
     companion object {
-        fun of(side: Side, window: WindowSizeClass) = when {
+        fun of(side: Side, orientations: NavigationOrientations, window: WindowSizeClass) = when {
+            orientations == NavigationOrientations.VERTICAL -> HIDDEN
             side.vertical -> if (window.isHeightAtLeastBreakpoint(HEIGHT_DP_MEDIUM_LOWER_BOUND)) UNDER else BESIDE
             window.isWidthAtLeastBreakpoint(WIDTH_DP_EXPANDED_LOWER_BOUND) -> WIDE
             else -> UNDER
@@ -213,11 +220,16 @@ fun PhoneDashPanel(modifier: Modifier = Modifier) {
 
 /** A section and the menu bar, below the status bar's [top]. [closable]: it's over something. */
 @Composable
-internal fun DashPanel(dock: HomeBars.Dock, top: Dp, entry: Entry, closable: Boolean) =
-    SharedTransitionLayout(Modifier.fillMaxSize()) { DashPanel(this, dock, top, entry, closable) }
+internal fun DashPanel(dock: HomeBars.Dock, top: Dp, entry: Entry, closable: Boolean) {
+    val orientations = HomeDash.pad?.current?.navigationOrientations?.takeIf { LocalDash.current.keyed } ?: NavigationOrientations.NONE
+    val along = HomeBars.Dock(orientations.side(dock.side), dock.tint, dock.navbar)
+    SharedTransitionLayout(Modifier.fillMaxSize()) { DashPanel(this, along, orientations, top, entry, closable) }
+}
 
 @Composable
-private fun DashPanel(shared: SharedTransitionScope, dock: HomeBars.Dock, top: Dp, entry: Entry, closable: Boolean) {
+private fun DashPanel(
+    shared: SharedTransitionScope, dock: HomeBars.Dock, orientations: NavigationOrientations, top: Dp, entry: Entry, closable: Boolean,
+) {
     val dash = LocalDash.current
     // Kept as it was while it closes.
     var place by remember { mutableStateOf(dash.place ?: dash.start) }
@@ -228,8 +240,9 @@ private fun DashPanel(shared: SharedTransitionScope, dock: HomeBars.Dock, top: D
     val pill = rememberPill(shared, chosen.fill)
     val onOutside = { if (closable) dash.close() }
     BoxWithConstraints(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onOutside)) {
-        val look = TabLook.of(dock.side, WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(maxWidth.value, maxHeight.value))
+        val look = TabLook.of(dock.side, orientations, WindowSizeClass.BREAKPOINTS_V1.computeWindowSizeClass(maxWidth.value, maxHeight.value))
         val thickness = when {
+            look == TabLook.HIDDEN -> RAIL_WIDTH
             dock.side.vertical -> BAR_WIDTH
             look.beside -> BAR_HEIGHT_WIDE
             else -> BAR_HEIGHT
@@ -272,7 +285,7 @@ private fun DashPanel(shared: SharedTransitionScope, dock: HomeBars.Dock, top: D
             transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
             label = "menus",
         ) { inMiddle ->
-            val menus = SharedMenus(shared, this, inMiddle == onMenu, pill, chosen.content)
+            val menus = SharedMenus(shared, this, inMiddle == onMenu, look != TabLook.HIDDEN, pill, chosen.content)
             if (inMiddle) {
                 MiddleMenu(place.section, dock, entry, menus, onOutside) { basics(true) }
             } else {
@@ -395,6 +408,10 @@ private fun TabFrame(look: TabLook, modifier: Modifier, label: @Composable () ->
         Box(modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = look.inset), Alignment.Center, content = pill)
         return
     }
+    if (look == TabLook.HIDDEN) {
+        Box(modifier.fillMaxSize(), Alignment.Center) { Box(Modifier.size(TAB_PILL_WIDTH, RAIL_PILL_HEIGHT), Alignment.Center, content = pill) }
+        return
+    }
     Column(modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
         Box(Modifier.size(TAB_PILL_WIDTH, TAB_PILL_HEIGHT), Alignment.Center, content = pill)
         Box(Modifier.height(TAB_LABEL_HEIGHT), Alignment.Center) { label() }
@@ -418,7 +435,12 @@ private fun Tab(menu: Section, on: Boolean, look: TabLook, labelSize: TextUnit, 
     val tint by animateColorAsState(if (on) onPill else Palette.textSecondary, dashMotion.defaultEffectsSpec(), label = "tint")
     val scale by animateFloatAsState(if (on) 1.12f else 1f, dashMotion.fastSpatialSpec(), label = "icon")
     val icon = @Composable {
-        MenuIcon(menu, tint, if (on) tint else Palette.accent, Modifier.icon(menu).size(TAB_ICON).graphicsLayer { scaleX = scale; scaleY = scale })
+        val named = look != TabLook.HIDDEN
+        MenuIcon(
+            menu, tint, if (on) tint else Palette.accent,
+            Modifier.icon(menu).size(if (named) TAB_ICON else RAIL_ICON).graphicsLayer { scaleX = scale; scaleY = scale }
+                .then(if (named) Modifier else Modifier.semantics { contentDescription = title }),
+        )
     }
     val label = @Composable {
         Text(title, Modifier.label(menu), style = flatText(labelSize, FontWeight.SemiBold, tint), maxLines = 1, softWrap = false)

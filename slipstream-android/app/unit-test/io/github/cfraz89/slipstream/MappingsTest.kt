@@ -5,7 +5,9 @@ import io.github.cfraz89.slipstream.launcher.Basic
 import io.github.cfraz89.slipstream.launcher.BasicHint
 import io.github.cfraz89.slipstream.launcher.Gesture
 import io.github.cfraz89.slipstream.launcher.HomeDash
+import io.github.cfraz89.slipstream.launcher.NavigationOrientations
 import io.github.cfraz89.slipstream.launcher.PadPress
+import io.github.cfraz89.slipstream.launcher.Side
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -47,6 +49,31 @@ class MappingsTest {
         assertEquals(PadLabel("Select", listOf("Hold: Open/hide dash")), controls.labels(dpad)[PadPlace.MIDDLE])
         assertEquals(PadLabel("Previous item"), controls.labels(navigation)[PadPlace.UP])
         assertEquals(PadLabel("Up"), controls.labels(dpad)[PadPlace.UP])
+    }
+
+    @Test
+    fun aMappingsOrientationsAreTheWaysItMoves() {
+        val address = cfmoto("00:00:00:00:01:14")
+        val (navigation, dpad) = Mappings.controls(context, address).modes
+        assertEquals(NavigationOrientations.VERTICAL, navigation.navigationOrientations)
+        assertEquals(NavigationOrientations.BOTH, dpad.navigationOrientations)
+        assertEquals(
+            listOf(NavigationOrientations.BOTH, NavigationOrientations.VERTICAL),
+            listOf(Mapping.DPAD, Mapping.NAVIGATION).map { it.navigationOrientations },
+        )
+        assertEquals(NavigationOrientations.VERTICAL, Mappings.add(context, address, navigation).navigationOrientations)
+        val blank = Mappings.add(context, address)
+        assertEquals(NavigationOrientations.NONE, blank.navigationOrientations)
+        assertEquals(NavigationOrientations.HORIZONTAL, blank.with(Input.BACK, Gesture.PRESS, Action.LEFT).navigationOrientations)
+    }
+
+    @Test
+    fun theDashsMenusRunTheOneWayAMappingMoves() {
+        fun sides(orientations: NavigationOrientations) = Side.entries.map(orientations::side)
+        assertEquals(listOf(Side.LEFT, Side.LEFT, Side.RIGHT, Side.LEFT), sides(NavigationOrientations.VERTICAL))
+        assertEquals(listOf(Side.BOTTOM, Side.TOP, Side.BOTTOM, Side.BOTTOM), sides(NavigationOrientations.HORIZONTAL))
+        assertEquals(Side.entries, sides(NavigationOrientations.BOTH))
+        assertEquals(Side.entries, sides(NavigationOrientations.NONE))
     }
 
     @Test
