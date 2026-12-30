@@ -65,6 +65,7 @@ The process restart check does not exercise a phone reboot.
   routes keys to home. [DockingTest], [HomeNavigationTest], [HomeKeysTest]
 - [x] Home leaves an entered pane. Back leaves a widget, goes to an entered app, or clears
   the highlight when nothing is entered. [HomeKeysTest], [HomeNavigationTest]
+- [x] Home has the keys once it opens, with no docked app over it. [DockingTest], [HomeKeysTest]
 - [x] A Back that reaches home leaves it open. [HomeKeysTest]
 - [x] A fullscreen app or open drawer gets the d-pad and clears the highlight.
   [HomeNavigationTest]

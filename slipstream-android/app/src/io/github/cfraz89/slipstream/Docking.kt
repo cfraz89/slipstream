@@ -15,8 +15,9 @@ object Docking {
     /**
      * With [keys] null, home takes them only when on [top] and every docked app takes them; otherwise
      * only home ([appId]) or that app does. Undocked apps always do; null leaves a task as it is.
+     * [top] is null while nothing shows: Android 17 may never focus home if it's unfocusable as it opens.
      */
-    fun focusable(home: Boolean, top: Boolean, app: String?, docked: Boolean, wasManaged: Boolean, keys: String?, appId: String) =
+    fun focusable(home: Boolean, top: Boolean?, app: String?, docked: Boolean, wasManaged: Boolean, keys: String?, appId: String) =
         when {
             home -> if (keys == null) top else keys == appId
             docked -> keys == null || keys == app

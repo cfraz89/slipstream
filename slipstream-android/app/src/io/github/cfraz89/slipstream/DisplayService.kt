@@ -483,7 +483,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
                     }
                 }
                 // Under an app, a tap on home's bars mustn't raise it or take the app's keys.
-                Docking.focusable(isHome, task.taskId == top?.taskId, pkg, dock != null, task.taskId in focusable, keys, APP_ID)
+                Docking.focusable(isHome, top?.let { it.taskId == task.taskId }, pkg, dock != null, task.taskId in focusable, keys, APP_ID)
                     ?.let { focus(atm, task, it) }
             }
             val visible = tasks.mapNotNull { if (it.isVisible) it.baseActivity?.packageName else null }.toSet()
@@ -736,8 +736,8 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         val id = displayId ?: return
         val target = resolve(component) ?: return
         val app = ComponentName.unflattenFromString(target)?.packageName ?: return
-        // Resolving is slow enough for another app to open.
-        if (onlyOverHome && !homeShows(task(id) { it.isVisible })) return
+        // Resolving is slow enough for another app to open, if not to draw.
+        if (onlyOverHome && !homeShows(task(id) { it.visible })) return
         moveOver(app, id)
         val task = task(id) { it.baseActivity?.packageName == app && it.baseActivity?.flattenToString() != home }
         val now = SystemClock.uptimeMillis()

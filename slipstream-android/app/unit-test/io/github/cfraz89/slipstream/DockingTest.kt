@@ -96,6 +96,12 @@ class DockingTest {
     }
 
     @Test
+    fun homeIsLeftAloneWhileNothingShows() {
+        assertNull(Docking.focusable(true, null, home, false, false, null, home))
+        assertEquals(false, Docking.focusable(true, null, home, false, false, maps, home))
+    }
+
+    @Test
     fun aDockedAppTakesTheKeysUnlessAnotherWasChosen() {
         assertEquals(true, Docking.focusable(false, false, maps, true, false, null, home))
         assertEquals(true, Docking.focusable(false, false, maps, true, false, maps, home))
