@@ -140,12 +140,15 @@ class HomeDisplay : ExternalResource() {
         return (Stage.entries - Stage.DESTROYED).flatMap(monitor::getActivitiesInStage)
     }
 
-    /** Home closes between the sessions. */
-    fun reconnectWithoutHome() {
+    /** Home closes between the sessions. [opening]: once it's up again, before the dash is told of the display. */
+    fun reconnectWithoutHome(opening: () -> Unit = {}) {
         endSession()
         instrumentation.runOnMainSync { activities().filterIsInstance<HomeActivity>().forEach { it.finishAndRemoveTask() } }
         waitFor("home to be gone") { "$LAUNCHER " !in sh("am stack list") }
-        show()
+        show {
+            waitFor("home") { HomeDash.hosted && HomeDash.isOpen }
+            opening()
+        }
     }
 
     /** Once per run, as a session does. */
@@ -264,11 +267,12 @@ class HomeDisplay : ExternalResource() {
         surface?.close()
     }
 
-    private fun show(width: Int = WIDTH, height: Int = HEIGHT) {
+    private fun show(width: Int = WIDTH, height: Int = HEIGHT, opening: () -> Unit = {}) {
         val reader = reader(width, height)
         display = Shell.open(reader.surface, width, height, DENSITY, LAUNCHER)
         assertNotNull("no display", display)
         surface = reader
+        opening()
         home = DeviceDisplay.showHome(context, Navbar.layout(context, Rect(0, 0, width, height)))
     }
 

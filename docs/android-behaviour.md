@@ -84,7 +84,8 @@ The process restart check does not exercise a phone reboot.
   carries on in the next session. [DashTest], [DashNavigationTest]
 - [x] An app chosen in the dash or taskbar opens over home, and any app before it goes under. So as it
   closes the dash is there, on Shortcuts, not the app before. [DashTest]
-- [x] On home a button works the dash even while an app just chosen is on its way. [DashTest]
+- [x] On home a button works the dash even while an app just chosen is on its way, or the display is
+  still opening. [DashTest]
 - [x] Where Android ended that app between the sessions, the dash is open over it, as it may come
   back blank. [DeviceChangeTest]
 - [x] Where a crash took home off the display, the next session starts it again. [DeviceChangeTest]

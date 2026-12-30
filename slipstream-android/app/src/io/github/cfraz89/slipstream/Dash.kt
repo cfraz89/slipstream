@@ -99,7 +99,11 @@ object Dash {
         update(context, Seen(), now)
         // An app left on the display carries on, but one started again may come up blank.
         val carriesOn = now.covered && !Shell.appEnded()
-        HomeDash.state = kept ?: if (carriesOn) DashState.Closed(SystemClock.uptimeMillis()) else DashState.Open()
+        synchronized(HomeDash) {
+            // Home may be up already, and worked.
+            val worked = HomeDash.state as? DashState.Open
+            HomeDash.state = kept ?: if (carriesOn) DashState.Closed(SystemClock.uptimeMillis()) else worked ?: DashState.Open()
+        }
         kept = null
         val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1))
         scope.launch { QuickSettings.follow(context).collect { HomeDash.settings = it } }
@@ -128,7 +132,11 @@ object Dash {
                 settle(was = false, covered = false)
             }
         }
-        return Runnable { scope.cancel() }
+        return Runnable {
+            scope.cancel()
+            // The next display's starts afresh.
+            HomeDash.close()
+        }
     }
 
     /** The display is about to reopen: if open, the dash comes back where it is. */
