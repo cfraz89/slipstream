@@ -30,7 +30,8 @@ import java.util.concurrent.Executors
  */
 class AccessoryWifi(context: Context, private val handler: Handler) {
     interface Result {
-        fun joined(iface: String, mac: String)
+        /** [mac] is the phone's; null where Android hides it. */
+        fun joined(iface: String, mac: String?)
 
         fun failed(reason: String)
     }
@@ -45,7 +46,7 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
         /** Waiting for the network and an address on it. [primary]: switching over, so to be switched back. */
         class Connecting(val callback: ConnectivityManager.NetworkCallback, val primary: Boolean) : Stage
 
-        class Joined(val from: Connecting, val network: Network, val iface: String, val mac: String) : Stage
+        class Joined(val from: Connecting, val network: Network, val iface: String, val mac: String?) : Stage
     }
 
     /** [claim] is null until a session asks for it. */
@@ -70,7 +71,6 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
         private const val ASK_AGAIN_MS = 8_000L
         /** As above once a session wants it. Longer than a join takes where the AP is up. */
         private const val HURRY_MS = 5_000L
-        private const val HIDDEN_MAC = "02:00:00:00:00:00"
         private const val NEVER_UP = "the accessory's WiFi did not come up"
 
         /** Serial, so a leave never lands after the next join. */
@@ -90,19 +90,6 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
             it.address is Inet4Address || it.address.isLinkLocalAddress
         }
 
-        /** Randomised per network. The WiFi service only answers the shell for the phone's main one. */
-        private fun mac(iface: String, info: WifiInfo?, ssid: String, primary: Boolean): String {
-            val lookup = MacLookup.through(
-                "sysfs" to { sysfsMac(iface) },
-                "app" to { info?.macAddress },
-                "interface" to { hardwareMac(iface) },
-                "service" to { Shell.wifiMac(ssid.takeUnless { primary }) },
-                "dump" to { Shell.interfaceMac(iface) },
-            )
-            Reports.log("Phone's WiFi address, ${if (primary) "primary" else "second"} network: ${lookup.summary()}")
-            return lookup.real ?: HIDDEN_MAC
-        }
-
         private fun sysfsMac(iface: String): String? = try {
             File("/sys/class/net/$iface/address").readText(Charsets.US_ASCII).trim()
         } catch (ignored: IOException) {
@@ -120,6 +107,7 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
 
     private val wifi = context.getSystemService(WifiManager::class.java)
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    private val savedMacs = SavedMacs(context)
     private var multicast: WifiManager.MulticastLock? = null
     private var locks = emptyList<WifiManager.WifiLock>()
     /** Read on [SHELL] too. */
@@ -290,8 +278,23 @@ class AccessoryWifi(context: Context, private val handler: Handler) {
         val mac = mac(iface, info, started.wifi.ssid, connecting.primary)
         val joined = Stage.Joined(connecting, network, iface, mac)
         started.stage = joined
-        Log.i(TAG, "On the accessory's WiFi: $iface $mac")
+        Log.i(TAG, "On the accessory's WiFi: $iface ${mac ?: "address hidden"}")
         started.claim?.let { handOver(it, joined) }
+    }
+
+    /** Randomised per network. The WiFi service only answers the shell for the phone's main one. */
+    private fun mac(iface: String, info: WifiInfo?, ssid: String, primary: Boolean): String? {
+        val lookup = MacLookup.through(
+            "sysfs" to { sysfsMac(iface) },
+            "app" to { info?.macAddress },
+            "interface" to { hardwareMac(iface) },
+            "service" to { Shell.wifiMac(ssid.takeUnless { primary }) },
+            "dump" to { Shell.interfaceMac(iface) },
+            "saved" to { savedMacs.of(ssid) },
+        )
+        Reports.log("Phone's WiFi address, ${if (primary) "primary" else "second"} network: ${lookup.summary()}")
+        lookup.real?.let { savedMacs.save(ssid, it) }
+        return lookup.real
     }
 
     private fun handOver(claim: Claim, on: Stage.Joined) {

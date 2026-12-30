@@ -40,6 +40,11 @@ a disposable Google APIs image and reinstall Slipstream.
   [ErrorCardTest], [HomeStateTest]
 - [x] Where Android denies Slipstream's service INJECT_EVENTS, or refuses a touch or key, home warns
   that touch and buttons are blocked and still says Ready to connect. [HomeStateTest]
+- [x] The server grants Slipstream secure settings, to keep USB debugging and wireless debugging on.
+  Where the phone refuses, setup warns that the service can't be kept running, home still says Ready
+  to connect, and the grant is tried again until it takes. [ServerTest], [SettingsGrantTest], [HomeStateTest]
+- [ ] **Realme, OPPO or OnePlus phone** That warning shows with Disable permission monitoring off, and
+  goes within a minute of turning it on.
 - [ ] **HyperOS phone** The warning shows with USB debugging (Security settings) off, and goes once
   it's on.
 - [ ] **Phone** On a fresh install check the accessibility consent flow and manual notification
@@ -349,7 +354,10 @@ The process restart check does not exercise a phone reboot.
   session carries on over Wi-Fi without it. After the session it reconnects as before.
 - [ ] Without a real address, a failed authentication says the address couldn't be read.
 - [x] The device is told the phone's real Wi-Fi address on its network, from the first source that
-  has it. A placeholder counts as not having it. [MacLookupTest]
+  has it, the last being the one it had there before. A placeholder counts as not having it.
+  [MacLookupTest], [SavedWifiTest], [AccessoryWifiTest]
+- [ ] Without a real Wi-Fi address the device is told the placeholder, which some accept. If it doesn't
+  stream, the error says the address couldn't be read.
 - [x] The phone's Wi-Fi switches over to the device's. Where Android won't let the shell do that, as
   on 13 and 14, Slipstream joins alongside the phone's network and Android asks to approve it.
   [PrimaryJoinTest], [AccessoryWifiTest]
@@ -467,6 +475,7 @@ The process restart check does not exercise a phone reboot.
 [ServerTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ServerTest.kt
 [ReturnTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ReturnTest.kt
 [SetupTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupTest.kt
+[SettingsGrantTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SettingsGrantTest.kt
 [SetupIssueTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SetupIssueTest.kt
 [SetupWatchTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupWatchTest.kt
 [SeenTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SeenTest.kt

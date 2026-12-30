@@ -102,6 +102,7 @@ object LogBundle {
             .append(" (").append(Build.DISPLAY).append(")\n")
             .append("Shell server: ").append(if (Shell.available()) "yes" else "no")
             .append(", paired: ").append(ServerStarter.paired(context)).append('\n')
+            .append("Secure settings: ").append(ServerStarter.describeSettings(context)).append('\n')
             .append("Android Auto: ").append(AndroidAutoBlocker.describe(context)).append("\n\n")
             .append("Settings:\n")
         for ((key, value) in Profiles.global(context).all) {

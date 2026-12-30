@@ -116,6 +116,11 @@ class HomeStateTest {
     }
 
     @Test
+    fun refusedSettingsOnlyWarn() {
+        assertEquals(state(), state(setup = Loadable.Loaded(SetupIssue.blocking(listOf(SetupIssue.SETTINGS_REFUSED)))))
+    }
+
+    @Test
     fun anUnblockedAndroidAutoOnlyWarns() {
         val issues = listOf(SetupIssue.BLOCK_REFUSED, SetupIssue.BLOCK_DISABLES)
         assertEquals(state(), state(setup = Loadable.Loaded(SetupIssue.blocking(issues))))

@@ -29,6 +29,7 @@ object Device {
     const val SERVER_STOPPED = "Slipstream's service not running"
     val SERVER_ISSUES = listOf(DEVELOPER_OPTIONS, WIRELESS_DEBUGGING, NOT_PAIRED, SERVER_STOPPED)
     const val PERMISSIONS = "Slipstream needs permissions"
+    const val SETTINGS_REFUSED = "Can't keep Slipstream's service running"
 
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     val ui: UiDevice by lazy {
