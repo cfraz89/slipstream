@@ -8,10 +8,12 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.app.NotificationCompat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,7 +27,7 @@ class HintNotificationTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val builder by lazy { Notification.Builder(context, "test").setSmallIcon(R.drawable.ic_sl_notify) }
 
-    private fun shown(hint: Hint?) = builder.setHint(context, "Ready to connect", hint).build()
+    private fun shown(hint: Hint?) = builder.buildNotice(context, Notice("Ready to connect", hint, listOf(NoticeAction.STOP)))
 
     private fun Notification.text() = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
 
@@ -66,6 +68,23 @@ class HintNotificationTest {
         val rows = rows(shown(Hint.Known(('A'..'G').map { device("$it") })))
         assertEquals(listOf("A", "B", "C", "D", "3 more"), rows.drop(1).map { it.name() })
         assertFalse(rows.last().hasOnClickListeners())
+    }
+
+    @Test
+    fun onlyTheConnectedNotificationRequestsPromotion() {
+        builder.setOngoing(true)
+        val devices = Hint.Known(listOf(device("Dash")))
+        fun session(video: Session.VideoState): Notification {
+            val notice = Notice.of(video, "Slipstream", Status("Dash")) { error("No home during a session") }
+            return builder.buildNotice(context, notice)
+        }
+        assertFalse(NotificationCompat.isRequestPromotedOngoing(shown(devices)))
+        assertFalse(NotificationCompat.isRequestPromotedOngoing(session(Session.VideoState.NOT_STARTED)))
+        val connected = session(Session.VideoState.STREAMING)
+        assertTrue(NotificationCompat.isRequestPromotedOngoing(connected))
+        assertTrue(connected.hasPromotableCharacteristics())
+        assertFalse(NotificationCompat.isRequestPromotedOngoing(session(Session.VideoState.ENDED)))
+        assertFalse(NotificationCompat.isRequestPromotedOngoing(shown(devices)))
     }
 
     /** A session's can't be promoted with a view of its own. */

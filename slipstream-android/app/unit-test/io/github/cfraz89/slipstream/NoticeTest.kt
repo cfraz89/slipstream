@@ -8,14 +8,14 @@ class NoticeTest {
     private val app = "Slipstream"
 
     private fun notice(home: HomeState, status: Status = Status("Connecting to Dash")) =
-        Notice.of(session = false, app = app, status = status) { home }
+        Notice.of(video = null, app = app, status = status) { home }
 
     @Test
     fun inASessionTheAppOverItsStatusWithDisconnect() {
-        val notice = Notice.of(session = true, app = app, status = Status("Streaming to Dash")) {
+        val notice = Notice.of(video = Session.VideoState.STREAMING, app = app, status = Status("Streaming to Dash")) {
             throw AssertionError("home read in a session")
         }
-        assertEquals(Notice(app, "Streaming to Dash", listOf(NoticeAction.DISCONNECT)), notice)
+        assertEquals(Notice(app, Hint.Text("Streaming to Dash"), listOf(NoticeAction.DISCONNECT), liveUpdate = true), notice)
     }
 
     @Test

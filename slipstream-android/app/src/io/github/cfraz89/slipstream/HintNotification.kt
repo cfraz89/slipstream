@@ -2,22 +2,32 @@ package io.github.cfraz89.slipstream
 
 import android.app.Notification
 import android.content.Context
+import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
+import androidx.core.app.NotificationCompat
 
 /** As many as fit a notification's height, with a last row for the rest. */
 private const val KNOWN_ROWS = 5
 
-/** [hint] under [title], in full once expanded. */
-fun Notification.Builder.setHint(context: Context, title: CharSequence, hint: Hint?): Notification.Builder {
+fun Notification.Builder.buildNotice(context: Context, notice: Notice): Notification {
+    val (title, hint) = notice
+    // Android 16.0 reads the extra before the platform builder exposes its setter.
+    extras.putBoolean(NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING, notice.liveUpdate)
     setContentTitle(title)
-    return when (hint) {
+    when (hint) {
         is Hint.Known -> setContentText(hint.summary).setStyle(Notification.DecoratedCustomViewStyle())
             .setCustomBigContentView(known(context, title, hint.devices))
         is Hint.Text -> setContentText(hint.text.substringBefore('\n')).setCustomBigContentView(null)
             .setStyle(hint.text.takeIf { '\n' in it }?.let { Notification.BigTextStyle().bigText(it) })
         null -> setContentText(null).setCustomBigContentView(null).setStyle(null)
     }
+    val standard = setColorized(false).build()
+    // Early Android 16 requires colorization for promotion; later releases reject it.
+    if (Build.VERSION.SDK_INT == Build.VERSION_CODES.BAKLAVA && notice.liveUpdate && !standard.hasPromotableCharacteristics()) {
+        return setColorized(true).build().takeIf { it.hasPromotableCharacteristics() } ?: standard
+    }
+    return standard
 }
 
 /** Each connects on a tap. */

@@ -223,7 +223,7 @@ class HomeDisplay : ExternalResource() {
         val socket = bluetooth.getRemoteDevice(address).createInsecureRfcommSocketToServiceRecord(UUID.randomUUID())
         val main = Handler(Looper.getMainLooper())
         val session = Session(
-            context, main, IapChannel(socket, ByteArrayInputStream(ByteArray(0))), AccessoryWifi(context, main), {}, {}, { ended.countDown() },
+            context, main, IapChannel(socket, ByteArrayInputStream(ByteArray(0))), AccessoryWifi(context, main), {}, { ended.countDown() },
         )
         try {
             session.identified("Bike", null, null, null, null, null)

@@ -72,8 +72,11 @@ object Reports {
         }
     }
 
-    fun error(error: Throwable) {
-        if (Sentry.isEnabled()) Sentry.captureException(error)
+    fun error(error: Throwable, tags: Map<String, String>) {
+        if (!Sentry.isEnabled()) return
+        Sentry.captureException(error) { scope ->
+            tags.forEach { (key, value) -> scope.setTag(key, value) }
+        }
     }
 
     /** To the phone's log too. */

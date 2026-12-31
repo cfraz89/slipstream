@@ -1,5 +1,6 @@
 package io.github.cfraz89.slipstream
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -48,7 +49,7 @@ object Listening {
             Loadable.Failed(UserError("Can't accept connections", "Bluetooth refused: ${error.message ?: error.javaClass.simpleName}", error))
         }
 
-    fun set(context: Context, next: Loadable<Unit>) {
+    fun set(context: Context, next: Loadable<Unit>, tags: Map<String, String> = emptyMap()) {
         synchronized(this) {
             val last = current
             // Each retry of the same failure is a new exception.
@@ -57,7 +58,7 @@ object Listening {
             val manager = context.getSystemService(NotificationManager::class.java)
             if (next is Loadable.Failed) {
                 Log.e(TAG, "Not listening", next.error)
-                Reports.error(next.error)
+                Reports.error(next.error, tags)
                 alert(context, manager, next.error)
             } else {
                 manager.cancel(NOTIFICATION_ID)
@@ -95,26 +96,33 @@ object Listening {
     /** Alerts, as the service's notification is silent, or gone. */
     private fun alert(context: Context, manager: NotificationManager, error: Throwable) {
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Errors", NotificationManager.IMPORTANCE_HIGH))
-        val retry = PendingIntent.getForegroundService(
-            context, 0,
-            Intent(context, SlipstreamService::class.java).setAction(SlipstreamService.ACTION_RETRY),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
         // Its request code sets it apart from the service's, which keeps settings open.
         val open = PendingIntent.getActivity(
             context, 1, PhoneRemoteActivity.openIntent(context).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE,
         )
+        val blocked = error.cause is ForegroundServiceStartNotAllowedException
+        val reason = if (blocked) "Open Slipstream to resume listening" else (error as? UserError)?.reason ?: error.message
+        val action = if (blocked) {
+            Notification.Action.Builder(null, "Open", open).build()
+        } else {
+            val retry = PendingIntent.getForegroundService(
+                context, 0,
+                Intent(context, SlipstreamService::class.java).setAction(SlipstreamService.ACTION_RETRY),
+                PendingIntent.FLAG_IMMUTABLE,
+            )
+            Notification.Action.Builder(null, "Retry", retry).build()
+        }
         manager.notify(
             NOTIFICATION_ID,
             Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_sl_notify)
                 .setCategory(Notification.CATEGORY_ERROR)
                 .setContentTitle((error as? UserError)?.title ?: "Slipstream failed")
-                .setContentText((error as? UserError)?.reason ?: error.message)
+                .setContentText(reason)
                 .setContentIntent(open)
                 .setAutoCancel(true)
-                .setActions(Notification.Action.Builder(null, "Retry", retry).build())
+                .setActions(action)
                 .build(),
         )
     }
