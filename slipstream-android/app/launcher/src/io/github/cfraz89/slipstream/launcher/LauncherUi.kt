@@ -63,6 +63,7 @@ object Palette {
     val text @Composable get() = pick(R.color.text_primary, R.color.text_primary_light)
     val textSecondary @Composable get() = pick(R.color.text_secondary, R.color.text_secondary_light)
     val accent @Composable get() = pick(R.color.accent, R.color.accent_light)
+    val tab @Composable get() = pick(UiR.color.sl_icon_wave, UiR.color.sl_icon_background)
     val onAccent @Composable get() = pick(R.color.on_accent, R.color.on_accent_light)
     val tonal @Composable get() = pick(R.color.tonal, R.color.tonal_light)
     val onTonal @Composable get() = pick(R.color.on_tonal, R.color.on_tonal_light)

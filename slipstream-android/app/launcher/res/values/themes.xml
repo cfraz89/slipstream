@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Material rather than DeviceDefault: the UI stays dark whatever the system is set to. The
-         colours themselves are Material You's, from colors.xml; the type is Rajdhani's. -->
+    <!-- Keep the phone remote dark even in the light theme. -->
     <style name="SlipstreamTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/background</item>
         <item name="android:colorAccent">@color/accent</item>

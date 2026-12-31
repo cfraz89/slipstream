@@ -1,21 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Material You: every colour comes from the system palette Monet derives from the wallpaper. The
-     translucent ones are in res/color, since only a colour state list can put an alpha on a system
-     colour. The phone remote is dark in any theme, so Palette picks between these, not -night. -->
+<!-- The remote stays dark and the theme swatches show both palettes in one configuration. -->
 <resources>
-    <color name="background">@android:color/system_neutral1_900</color>
-    <color name="text_primary">@android:color/system_neutral1_50</color>
-    <color name="text_secondary">@android:color/system_neutral2_200</color>
-    <color name="accent">@android:color/system_accent1_200</color>
-    <color name="on_accent">@android:color/system_accent1_800</color>
-    <color name="tonal">@android:color/system_accent2_700</color>
-    <color name="on_tonal">@android:color/system_accent2_100</color>
+    <color name="background">#091829</color>
+    <color name="text_primary">#F2F6FA</color>
+    <color name="text_secondary">#C0D9ED</color>
+    <color name="accent">#65D3F1</color>
+    <color name="on_accent">#002C3D</color>
+    <color name="tonal">@color/sl_icon_background</color>
+    <color name="on_tonal">#D6F5FF</color>
 
-    <color name="background_light">@android:color/system_neutral1_50</color>
-    <color name="text_primary_light">@android:color/system_neutral1_900</color>
-    <color name="text_secondary_light">@android:color/system_neutral2_700</color>
-    <color name="accent_light">@android:color/system_accent1_600</color>
-    <color name="on_accent_light">@android:color/system_accent1_0</color>
-    <color name="tonal_light">@android:color/system_accent2_100</color>
-    <color name="on_tonal_light">@android:color/system_accent2_900</color>
+    <color name="background_light">#E0F2FF</color>
+    <color name="text_primary_light">#0A2238</color>
+    <color name="text_secondary_light">#244D69</color>
+    <color name="accent_light">#006689</color>
+    <color name="on_accent_light">#FFFFFF</color>
+    <color name="tonal_light">#AEE8FA</color>
+    <color name="on_tonal_light">@color/sl_icon_background</color>
 </resources>

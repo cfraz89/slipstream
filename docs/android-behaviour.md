@@ -11,6 +11,8 @@ a disposable Google APIs image and reinstall Slipstream.
 
 ## Setup and reconnect
 
+- [ ] **Phone** In light and dark mode, check Settings and the app picker have legible system bars,
+  blue controls and a clear selected state. The remote stays dark.
 - [x] A fresh install distinguishes Developer options off, wireless debugging off and a missing
   pairing. Android 17 hides the developer setting. Only the applicable server issue appears.
   [SetupTest]
@@ -109,7 +111,8 @@ The process restart check does not exercise a phone reboot.
   as it closes. There's no navbar on home. [NavbarLookTest], [DashTest]
 - [x] On landscape screens the menu bar runs down the left side, or down the right if the navbar
   is there. Its background reaches the display's edges. [HomeLayoutTest], [MappingsTest], [DeviceChangeTest]
-- [ ] **Device** Check the selected tab uses the theme's tertiary colour.
+- [ ] **Device** Check the Zephyr blue dash and bars in both themes. The selected tab has a
+  cyan or deep blue pill with a contrasting icon. Button navigation highlights the active menu in silver or slate.
 - [x] On portrait screens, a mapping that steps through menus, as in Navigation, puts the bar down
   the side. A mapping that changes menus with left and right, as in D-pad, puts it along the
   bottom, or the top with the navbar there. Without a mapping, the bar follows the navbar's

@@ -1,21 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="sl_primary">#A5C8FF</color>
-    <color name="sl_on_primary">#00315F</color>
-    <color name="sl_primary_container">#004786</color>
-    <color name="sl_on_primary_container">#D4E3FF</color>
-    <color name="sl_tertiary">#FFB1C8</color>
-    <color name="sl_on_tertiary">#650032</color>
-    <color name="sl_tertiary_container">#8E0049</color>
-    <color name="sl_on_tertiary_container">#FFD9E2</color>
-    <color name="sl_surface">#111318</color>
-    <color name="sl_surface_container">#1E2025</color>
-    <color name="sl_surface_container_high">#282A2F</color>
-    <color name="sl_surface_container_highest">#33353A</color>
-    <color name="sl_on_surface">#E2E2E9</color>
-    <color name="sl_on_surface_variant">#C3C6CF</color>
-    <color name="sl_outline">#8D9199</color>
-    <color name="sl_outline_variant">#43474E</color>
+    <color name="sl_primary">#65D3F1</color>
+    <color name="sl_on_primary">#003544</color>
+    <color name="sl_primary_container">@color/sl_icon_background</color>
+    <color name="sl_on_primary_container">#C7EFFF</color>
+    <color name="sl_secondary">#B0CDE6</color>
+    <color name="sl_on_secondary">#14344F</color>
+    <color name="sl_secondary_container">#254863</color>
+    <color name="sl_on_secondary_container">#D1E8FF</color>
+    <color name="sl_tertiary">@color/sl_icon_middle_wave</color>
+    <color name="sl_on_tertiary">#23313D</color>
+    <color name="sl_tertiary_container">#394A5A</color>
+    <color name="sl_on_tertiary_container">#ECF2F8</color>
+    <color name="sl_surface">#091829</color>
+    <color name="sl_surface_container_lowest">#05111F</color>
+    <color name="sl_surface_container_low">#0F2135</color>
+    <color name="sl_surface_container">#142A41</color>
+    <color name="sl_surface_container_high">#1B354F</color>
+    <color name="sl_surface_container_highest">#26415B</color>
+    <color name="sl_on_surface">#F2F6FA</color>
+    <color name="sl_on_surface_variant">#C0CFDF</color>
+    <color name="sl_outline">#92A6BA</color>
+    <color name="sl_outline_variant">#43596F</color>
+    <color name="sl_inverse_primary">#005D79</color>
     <color name="sl_ready_container">#1B5130</color>
     <color name="sl_on_ready_container">#B9F0C4</color>
 </resources>

@@ -282,7 +282,7 @@ class HomeActivity : ComponentActivity() {
             Box(
                 Modifier.matchParentSize().background(
                     if (LocalDark.current) {
-                        Brush.verticalGradient(0f to Color(0x66000000), 0.5f to Color(0x73000000), 1f to Color(0xBF000000))
+                        Brush.verticalGradient(0f to Color(0x66143F64), 0.5f to Color(0x73092038), 1f to Color(0xBF05111F))
                     } else {
                         // More of it, as the text over it is dark and wallpapers may be too.
                         Palette.background.let { Brush.verticalGradient(0f to it.copy(alpha = 0.55f), 0.5f to it.copy(alpha = 0.6f), 1f to it.copy(alpha = 0.8f)) }

@@ -239,7 +239,7 @@ private fun DashPanel(
     val onMenu = dash.keyed && place is Place.OnMenu
     val presence = animateFloatAsState(if (onMenu) 0f else 1f, dashMotion.defaultEffectsSpec(), label = "presence")
     val chosen = MaterialTheme.colorScheme.run {
-        highlight(onMenu, tertiaryContainer, onTertiaryContainer, tertiary, onTertiary)
+        highlight(onMenu, Palette.tab, Palette.onAccent, tertiary, onTertiary)
     }
     val pill = rememberPill(shared, chosen.fill)
     val onOutside = { if (closable) dash.close() }
@@ -461,7 +461,8 @@ private fun Tab(menu: Section, on: Boolean, look: TabLook, labelSize: TextUnit, 
         )
     }
     val label = @Composable {
-        Text(title, Modifier.label(menu), style = flatText(labelSize, FontWeight.SemiBold, tint), maxLines = 1, softWrap = false)
+        val ink = if (on && !look.beside) Palette.accent else tint
+        Text(title, Modifier.label(menu), style = flatText(labelSize, FontWeight.SemiBold, ink), maxLines = 1, softWrap = false)
     }
     Tappable(on, { dash.touch(menu) }, modifier) {
         TabFrame(look, Modifier, label) {
