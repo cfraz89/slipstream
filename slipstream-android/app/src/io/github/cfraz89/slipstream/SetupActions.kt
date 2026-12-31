@@ -59,7 +59,7 @@ object SetupActions {
             Pairing.begin(activity)
         }
         SetupIssue.SERVER_STOPPED -> SetupStep(issue, "Start", SetupHelp.serverStopped(ServerStarter.lastError)) {
-            Thread({ ServerStarter.start(activity.applicationContext) }, "slipstream-server-start").start()
+            ServerStarter.requestStart(activity)
         }
         SetupIssue.ANDROID_AUTO_MISSING -> SetupStep(issue, "Install", SetupHelp.installAndroidAuto) {
             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${AndroidAuto.PACKAGE}")))

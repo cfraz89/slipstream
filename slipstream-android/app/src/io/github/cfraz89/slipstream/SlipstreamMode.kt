@@ -1,5 +1,6 @@
 package io.github.cfraz89.slipstream
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.util.Log
@@ -35,7 +36,7 @@ object SlipstreamMode {
         Listening.reset(context)
     }
 
-    fun listen(context: Context) = start(context, null)
+    fun listen(context: Context, broadcast: String? = null) = start(context, null, broadcast)
 
     /** Tries again after a failure, of the service or a connection. */
     fun retry(context: Context) {
@@ -43,7 +44,7 @@ object SlipstreamMode {
         start(context, SlipstreamService.ACTION_RETRY)
     }
 
-    private fun start(context: Context, action: String?) {
+    private fun start(context: Context, action: String?, broadcast: String? = null) {
         if (!isListening(context)) return
         // A setup issue, shown as one.
         if (!ready(context)) {
@@ -54,12 +55,19 @@ object SlipstreamMode {
             context.startForegroundService(Intent(context, SlipstreamService::class.java).setAction(action))
             Listening.expectService(context)
         } catch (e: IllegalStateException) {
-            refused(context, e)
+            refused(context, e, broadcast)
         } catch (e: SecurityException) {
-            refused(context, e)
+            refused(context, e, broadcast)
         }
     }
 
-    private fun refused(context: Context, e: Exception) =
-        Listening.failed(context, "Slipstream couldn't start", "Android refused: ${e.message ?: e.javaClass.simpleName}", e)
+    private fun refused(context: Context, e: Exception, broadcast: String?) {
+        val restricted = context.getSystemService(ActivityManager::class.java).isBackgroundRestricted
+        val tags = buildMap {
+            put("background_restricted", restricted.toString())
+            if (broadcast != null) put("broadcast", broadcast)
+        }
+        val error = UserError("Slipstream couldn't start", "Android refused: ${e.message ?: e.javaClass.simpleName}", e)
+        Listening.set(context, Loadable.Failed(error), tags)
+    }
 }

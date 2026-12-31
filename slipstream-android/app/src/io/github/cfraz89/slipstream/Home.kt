@@ -16,11 +16,13 @@ data class HomeState(val mode: HomeMode, val headline: String, val hint: String?
 enum class NoticeAction { DISCONNECT, USE_SLIPSTREAM, RETRY, STOP }
 
 /** The service notification's content. */
-data class Notice(val title: CharSequence, val text: String?, val actions: List<NoticeAction>) {
+data class Notice(val title: CharSequence, val text: String?, val actions: List<NoticeAction>, val liveUpdate: Boolean = false) {
     companion object {
         /** In a session, [app]'s name over the [status]; otherwise [home]'s headline and hint, or the status while it loads. */
-        fun of(session: Boolean, app: CharSequence, status: Status, home: () -> HomeState): Notice {
-            if (session) return Notice(app, status.text, listOf(NoticeAction.DISCONNECT))
+        fun of(video: Session.VideoState?, app: CharSequence, status: Status, home: () -> HomeState): Notice {
+            if (video != null) {
+                return Notice(app, status.text, listOf(NoticeAction.DISCONNECT), liveUpdate = video == Session.VideoState.STREAMING)
+            }
             val state = home()
             if (state.mode == HomeMode.LOADING) {
                 val text = if (status.text == SlipstreamService.WAITING) SlipstreamService.STARTING else status.text

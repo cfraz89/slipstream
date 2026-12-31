@@ -19,8 +19,15 @@ a disposable Google APIs image and reinstall Slipstream.
   A connected server grants permissions without a dialog. [SetupTest], [ServerTest]
 - [x] Pair opens Developer options and the pairing dialog. Slipstream pairs with Android, starts
   the server and connects again after stopping both processes. [WirelessPairingTest]
+- [ ] **Service stopped** Tap Start with wireless debugging unreachable. A loading indicator replaces
+  Start until the attempt finishes. The error explains why and offers Retry and Report issue. Restore
+  connectivity and tap Retry. The indicator returns, then the issue clears when the service connects.
 - [x] A failed code allows another attempt. A second code during pairing is ignored. The manual
   path offers notification input. [PairingTest]
+- [x] While listening with the server down, a paired phone watches for Wi-Fi, including networks
+  without internet. The watch stops once the server connects or listening stops. [ServerWifiTest]
+- [ ] **Reboot away from Wi-Fi** Unlock the paired phone and join Wi-Fi without opening Slipstream.
+  Check the server starts without waiting for the 30 s retry. Repeat with the device’s Wi-Fi first.
 - [x] An update keeps the server. Clearing data or reinstalling refuses the previous server.
   [ServerTest]
 - [x] Slipstream listens for devices with full or selected photo access, and again after an update
@@ -28,6 +35,10 @@ a disposable Google APIs image and reinstall Slipstream.
 - [x] Home, the notification and the tile only say Ready to connect while both Bluetooth services
   are up. Until then they say it's starting, or list the setup issue in the way.
   [HomeStateTest], [NoticeTest]
+- [x] On Android 16 and later the connection notification requests Live Update promotion while
+  streaming. The request ends with the stream. [NoticeNotificationTest], [LiveUpdateTest]
+- [ ] **Live Update** With Live Updates allowed, connect a device. Check for promotion in the
+  notification shade and a status bar chip. Disconnect and check the ordinary notification returns.
 - [x] Setup is checked as Bluetooth, permissions, developer settings, the network, the server or
   Android Auto change. With nothing to set up there are no other checks; a fix Android doesn't
   announce is looked for every few seconds while it's needed. [SetupWatchTest], [SetupIssueTest]
@@ -35,6 +46,8 @@ a disposable Google APIs image and reinstall Slipstream.
   error, not a setup issue: a card on home with the reason, Retry and Report issue, an alerting
   notification, and Error on the tile. A failed connection uses the same card. [ListeningTest],
   [ErrorCardTest], [HomeStateTest]
+- [x] If Android blocks a foreground service start, the alert says Open Slipstream to resume
+  listening. Tapping Open takes you to home for another attempt. [ListeningTest]
 - [x] Where Android denies Slipstream's service INJECT_EVENTS, or refuses a touch or key, home warns
   that touch and buttons are blocked and still says Ready to connect. [HomeStateTest]
 - [x] The server grants Slipstream secure settings, to keep USB debugging and wireless debugging on.
@@ -321,6 +334,7 @@ The process restart check does not exercise a phone reboot.
 [ListeningServiceTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ListeningServiceTest.kt
 [IapChannelTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/IapChannelTest.kt
 [ReconnectsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ReconnectsTest.kt
+[LiveUpdateTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/LiveUpdateTest.kt
 [ListeningTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ListeningTest.kt
 [HoldStoreTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldStoreTest.kt
 [HoldTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldTest.kt
@@ -336,6 +350,7 @@ The process restart check does not exercise a phone reboot.
 [MacLookupTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/MacLookupTest.kt
 [NavbarLookTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NavbarLookTest.kt
 [NearbyDevicesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NearbyDevicesTest.kt
+[NoticeNotificationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NoticeNotificationTest.kt
 [NoticeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NoticeTest.kt
 [PairingTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PairingTest.kt
 [PhoneRemoteTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PhoneRemoteTest.kt
@@ -347,6 +362,7 @@ The process restart check does not exercise a phone reboot.
 [RemoteDimTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/RemoteDimTest.kt
 [PhoneAddressTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PhoneAddressTest.kt
 [RemoteScreenTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/RemoteScreenTest.kt
+[ServerWifiTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ServerWifiTest.kt
 [ServerTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ServerTest.kt
 [SetupTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupTest.kt
 [SettingsGrantTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SettingsGrantTest.kt

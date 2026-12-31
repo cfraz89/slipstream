@@ -11,7 +11,7 @@ import android.bluetooth.BluetoothSocket
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.os.Build
+import android.net.ConnectivityManager
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
@@ -348,17 +348,6 @@ class SlipstreamService : Service() {
         status(WAITING)
     }
 
-    /** A Live Update while streaming: top of the shade, with a status bar chip. */
-    private fun promote(on: Boolean) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return
-        if (Build.VERSION.SDK_INT_FULL < Build.VERSION_CODES_FULL.BAKLAVA_1) return
-        synchronized(notification) {
-            notification.setRequestPromotedOngoing(on)
-            getSystemService(NotificationManager::class.java)
-                .notify(NOTIFICATION_ID, notification.build())
-        }
-    }
-
     /** [retryable] adds a Retry action. */
     fun status(text: String, retryable: Boolean = false) {
         Log.i(TAG, "Status: $text")
@@ -378,7 +367,7 @@ class SlipstreamService : Service() {
     /** Outside a session, mirrors the phone remote's headline and hint. */
     private fun show() = synchronized(notification) {
         val status = SessionStatus.current
-        val notice = Notice.of(session != null, applicationInfo.loadLabel(packageManager), status) {
+        val notice = Notice.of(session?.videoState, applicationInfo.loadLabel(packageManager), status) {
             Home.state(
                 this, status.text, status.retryable, Bluetooth.turn.paused, setupIssues, Listening.current, Home.enabledDevices(this),
                 disconnected = NearbyDevices.disconnected(NearbyDevices.all)?.name,
@@ -386,29 +375,30 @@ class SlipstreamService : Service() {
         }
         if (notice == shown) return
         shown = notice
-        val text = notice.text
-        notification.setContentTitle(notice.title).setContentText(text?.substringBefore('\n'))
-            .setStyle(text?.takeIf { '\n' in it }?.let { Notification.BigTextStyle().bigText(it) })
-            .setActions(
-                *notice.actions.map {
-                    when (it) {
-                        NoticeAction.DISCONNECT -> disconnectAction
-                        NoticeAction.USE_SLIPSTREAM -> useSlipstreamAction
-                        NoticeAction.RETRY -> retryAction
-                        NoticeAction.STOP -> stopAction
-                    }
-                }.toTypedArray(),
-            )
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification.build())
+        notification.setActions(
+            *notice.actions.map {
+                when (it) {
+                    NoticeAction.DISCONNECT -> disconnectAction
+                    NoticeAction.USE_SLIPSTREAM -> useSlipstreamAction
+                    NoticeAction.RETRY -> retryAction
+                    NoticeAction.STOP -> stopAction
+                }
+            }.toTypedArray(),
+        )
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification.buildNotice(notice))
     }
 
     /** Also covers which devices are enabled. */
     private val setupWatch by lazy { SetupWatch(this, handler, ::checkSetup) }
+    private val serverWifi by lazy {
+        ServerWifi(getSystemService(ConnectivityManager::class.java), handler) { ServerStarter.wifiAvailable(this) }
+    }
     private var sharedWatch: SharedWatch<*>? = null
 
     private fun checkSetup() {
         changed()
         val issues = SetupIssue.of(this)
+        serverWifi.watch(ServerStarter.paired(this) && Server.current() == null)
         setupWatch.recheckIn(SETUP_RECHECK_MS.takeIf { SetupIssue.recheck(issues) })
         setupIssues = setupIssues.updatedBy(issues.map(SetupIssue::blocking))
     }
@@ -660,7 +650,7 @@ class SlipstreamService : Service() {
         Profiles.connecting(this, device.address, name(device))
         val address = BluetoothAddress.read(this)
         Reports.log("Phone's Bluetooth address: ${address.summary()}")
-        val started = Session(this, handler, channel, wifi, { status(it) }, ::promote) { ended ->
+        val started = Session(this, handler, channel, wifi, { status(it) }) { ended ->
             // Null once disconnected by hand.
             if (session == null || session === ended) bluetooth.closeChannels()
             if (session !== ended) return@Session
@@ -776,6 +766,7 @@ class SlipstreamService : Service() {
         handler.post {
             sharedWatch?.stop()
             setupWatch.stop()
+            serverWifi.watch(false)
             disconnected(null)
             endEarlyWifi()
             // Cleared first so the session's end callback doesn't relink.

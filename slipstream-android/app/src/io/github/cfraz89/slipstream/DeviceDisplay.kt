@@ -47,7 +47,7 @@ object DeviceDisplay {
                 hideRemote()
             }
         }
-        // Waits on a start under way from [ServerStarter.startOverAccessoryWifi].
+        // Waits on a start under way from [ServerStarter.wifiAvailable].
         if (!Shell.available()) ServerStarter.start(context.applicationContext)
         migrateHomeApp(context)
         val close = Shell.open(target, width, height, density, LAUNCHER)
