@@ -60,9 +60,12 @@ a disposable Google APIs image and reinstall Slipstream.
   to five rows with the rest counted. A tap on one connects it. Its one line before names them, or says
   which was disconnected by hand. [HomeStateTest], [HintNotificationTest]
 - [x] On Android 16 and later the connection notification requests Live Update promotion while
-  streaming. The request ends with the stream. [HintNotificationTest], [LiveUpdateTest]
+  streaming. Active ride uses default importance without sound or vibration so it can appear on lock
+  screens that hide silent notifications. Disconnecting restores the low-importance Connection channel.
+  [HintNotificationTest], [LiveUpdateTest]
 - [ ] **Live Update** With Live Updates allowed, connect a device. Check for promotion in the
-  notification shade and a status bar chip. Disconnect and check the ordinary notification returns.
+  notification shade and a status bar chip. Lock the phone with silent notifications hidden and check
+  the ride is visible. Disconnect and check the ordinary notification returns.
 - [ ] **Notification** Expand it and tap a device: it connects, without opening the app.
 - [x] Setup is checked as Bluetooth, permissions, developer settings, the network, the server or
   Android Auto change. With nothing to set up there are no other checks; a fix Android doesn't

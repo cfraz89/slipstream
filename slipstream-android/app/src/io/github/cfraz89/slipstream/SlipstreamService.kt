@@ -28,6 +28,7 @@ class SlipstreamService : Service() {
     companion object {
         private const val TAG = "slipstream"
         const val CHANNEL = "slipstream"
+        const val RIDE_CHANNEL = "ride"
         const val NOTIFICATION_ID = 1
         /** Turns Slipstream off. */
         const val ACTION_STOP = "io.github.cfraz89.slipstream.STOP"
@@ -80,9 +81,15 @@ class SlipstreamService : Service() {
         /** As above once unlinked: some devices drop their first link and are back in 4 s. */
         private const val EARLY_WIFI_UNLINKED_MS = 6_000L
 
-        fun createChannel(context: Context) {
-            context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL, "Connection", NotificationManager.IMPORTANCE_LOW),
+        fun createChannels(context: Context) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Connection", NotificationManager.IMPORTANCE_LOW))
+            // Lock screens can filter low importance even when Android promotes a Live Update.
+            manager.createNotificationChannel(
+                NotificationChannel(RIDE_CHANNEL, "Active ride", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                },
             )
         }
 
@@ -228,7 +235,7 @@ class SlipstreamService : Service() {
         super.onCreate()
         Profiles.global(this).edit().putBoolean("linked", false).apply()
         LogFiles.start(this)
-        createChannel(this)
+        createChannels(this)
         stopAction = action("Disable", ACTION_STOP, 0)
         retryAction = action("Retry", ACTION_RETRY, 1)
         disconnectAction = action("Disconnect", ACTION_DISCONNECT, 2)

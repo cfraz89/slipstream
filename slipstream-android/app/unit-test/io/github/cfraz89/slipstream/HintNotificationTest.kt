@@ -2,6 +2,7 @@ package io.github.cfraz89.slipstream
 
 import android.app.Application
 import android.app.Notification
+import android.app.NotificationManager
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -72,6 +73,8 @@ class HintNotificationTest {
 
     @Test
     fun onlyTheConnectedNotificationRequestsPromotion() {
+        SlipstreamService.createChannels(context)
+        val manager = context.getSystemService(NotificationManager::class.java)
         builder.setOngoing(true)
         val devices = Hint.Known(listOf(device("Dash")))
         fun session(video: Session.VideoState): Notification {
@@ -83,7 +86,14 @@ class HintNotificationTest {
         val connected = session(Session.VideoState.STREAMING)
         assertTrue(NotificationCompat.isRequestPromotedOngoing(connected))
         assertTrue(connected.hasPromotableCharacteristics())
-        assertFalse(NotificationCompat.isRequestPromotedOngoing(session(Session.VideoState.ENDED)))
+        val ride = manager.getNotificationChannel(connected.channelId)
+        assertEquals(NotificationManager.IMPORTANCE_DEFAULT, ride.importance)
+        assertNull(ride.sound)
+        assertFalse(ride.shouldVibrate())
+        val ended = session(Session.VideoState.ENDED)
+        assertFalse(NotificationCompat.isRequestPromotedOngoing(ended))
+        assertEquals(SlipstreamService.CHANNEL, ended.channelId)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, manager.getNotificationChannel(ended.channelId).importance)
         assertFalse(NotificationCompat.isRequestPromotedOngoing(shown(devices)))
     }
 

@@ -12,6 +12,7 @@ private const val KNOWN_ROWS = 5
 
 fun Notification.Builder.buildNotice(context: Context, notice: Notice): Notification {
     val (title, hint) = notice
+    setChannelId(if (notice.liveUpdate) SlipstreamService.RIDE_CHANNEL else SlipstreamService.CHANNEL)
     // Android 16.0 reads the extra before the platform builder exposes its setter.
     extras.putBoolean(NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING, notice.liveUpdate)
     setContentTitle(title)
