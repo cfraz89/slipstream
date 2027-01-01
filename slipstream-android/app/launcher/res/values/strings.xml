@@ -34,7 +34,7 @@
 
     <string name="profile">Profile</string>
     <!-- Over the settings that aren't just the app in front's. -->
-    <string name="for_all_apps">All apps</string>
+    <string name="system_settings">System</string>
     <!-- A setting of an app, e.g. "Switchgear - Maps". -->
     <string name="setting_app">%1$s - %2$s</string>
     <!-- The device's buttons on the handlebar or steering wheel. -->

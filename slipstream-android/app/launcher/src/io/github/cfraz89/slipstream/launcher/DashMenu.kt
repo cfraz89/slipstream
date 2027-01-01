@@ -53,7 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 
-private val MENU_WIDTH = 400.dp
+internal val MENU_WIDTH = 400.dp
 private val MENU_PADDING = 8.dp
 private val MENU_ROW = 76.dp
 /** Of a row's height. */
@@ -119,24 +119,14 @@ internal class SharedMenus(
     }
 }
 
-/** Shown in the one place it [shows], going there from the last. */
+/** The menus in the middle of the screen. */
 @Composable
-internal fun Modifier.sharedIn(scope: SharedTransitionScope, key: String, shows: Boolean) = with(scope) {
-    sharedElementWithCallerManagedVisibility(
-        rememberSharedContentState(key), shows, boundsTransform = travel, renderInOverlayDuringTransition = false,
-    )
-}
-
-/** The menus in the middle of the screen, over the [hints]. */
-@Composable
-internal fun MiddleMenu(
-    section: Section, dock: HomeBars.Dock, entry: Entry, menus: SharedMenus, onOutside: () -> Unit, hints: @Composable () -> Unit,
-) {
-    Column(
+internal fun MiddleMenu(section: Section, dock: HomeBars.Dock, entry: Entry, menus: SharedMenus, onOutside: () -> Unit) {
+    Box(
         Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onOutside).padding(16.dp, 8.dp),
-        Arrangement.Center, Alignment.CenterHorizontally,
+        Alignment.Center,
     ) {
-        Box(Modifier.weight(1f, fill = false).widthIn(max = MENU_WIDTH)) {
+        Box(Modifier.widthIn(max = MENU_WIDTH)) {
             menus.Backdrop(dock, MENU_CORNER, entry, Modifier.matchParentSize())
             Column(Modifier.graphicsLayer { alpha = entry.alpha }.padding(MENU_PADDING)) {
                 for (menu in Section.entries) {
@@ -146,7 +136,6 @@ internal fun MiddleMenu(
                 }
             }
         }
-        hints()
     }
 }
 

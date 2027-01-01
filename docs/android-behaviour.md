@@ -143,7 +143,8 @@ The process restart check does not exercise a phone reboot.
 - [x] Its menus are Shortcuts, Apps, Notifications, Media and Settings. It always opens on Shortcuts. The next menu after the last closes it over an app, else
   they go round. [DashNavigationTest], [DashTest]
 - [x] Over the foot of the dash, or under the menu bar where that's along the top, is how to move, select, go back and change
-  menu, a double press as "× 2", without Back where a button has it printed on. It shows each time the dash opens, goes at a
+  menu, a double press as "× 2", without Back where a button has it printed on. Items fade out under it. With the menus in the
+  middle of the screen it's a column to their right, or not there where the screen's too narrow. It shows each time the dash opens, goes at a
   press or touch, and is back after 10 s without one. [MappingsTest], [DashTabsTest]
 - [x] Until three things have been chosen by button on a device, each app that comes up with a mode of its own shows how to
   open the dash, but not once the dash is touched or opened from the navbar, until a button next works it. [MappingsTest], [DashTest]
@@ -179,7 +180,7 @@ The process restart check does not exercise a phone reboot.
   Clear all dismisses them all. A group's summary goes with the last of it.
   [NotificationGroupTest], [DashListenerTest]
 - [x] Settings has the app in front's settings under its name and icon, Switchgear, on a device with buttons, and Scale.
-  Under All apps are Theme and Sound, then a red Disconnect button at the bottom. With no app in front its settings aren't
+  Under System are Theme and Sound, then a red Disconnect button at the bottom. With no app in front its settings aren't
   there; the defaults they start from are changed on the phone. Each has a page under a title bar with Back, an app's named in it, e.g.
   "Switchgear - Maps", and all but Disconnect show what's in use, by name and a symbol, Scale's a letter beside one at 1×.
   An app on the default says so, e.g. "Default - D-pad".

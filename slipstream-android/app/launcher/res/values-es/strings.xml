@@ -31,7 +31,7 @@
     <string name="pause">Pausar</string>
 
     <string name="profile">Perfil</string>
-    <string name="for_all_apps">Todas las apps</string>
+    <string name="system_settings">Sistema</string>
     <string name="setting_app">%1$s - %2$s</string>
     <string name="switchgear">Mandos</string>
     <string name="theme">Tema</string>

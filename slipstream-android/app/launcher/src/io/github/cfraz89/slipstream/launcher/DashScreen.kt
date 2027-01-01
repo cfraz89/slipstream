@@ -168,7 +168,7 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
         val cancel = DashItem(ItemKey(":cancel", closes = false), ItemLook.Choice(R.string.cancel, UiR.drawable.ic_sl_close, destructive = false))
         fun List<DashItem>.under(heading: Heading?) = mapIndexed { i, item -> if (i == 0) item.copy(heading = heading) else item }
         return listOfNotNull(mapping, scale).under(HomeDash.front?.let { Heading(Wording.Plain(it.label), it.icon) }) +
-            listOfNotNull(theme, sound).under(Heading(wording(R.string.for_all_apps))) +
+            listOfNotNull(theme, sound).under(Heading(wording(R.string.system_settings))) +
             choices(QuickSetting.DISCONNECT, confirm.key.name, listOf(confirm, cancel))
     }
 

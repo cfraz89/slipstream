@@ -70,6 +70,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -78,12 +79,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -92,6 +97,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -162,6 +168,9 @@ private val HEADING_ABOVE = 20.dp
 private val BAR_END = 4.dp
 private val BASIC_ICON = 30.dp
 private val BASIC_TEXT = 20.sp
+/** Room needed beside the menus for the basics in a column. */
+private val BASICS_WIDTH = 120.dp
+private val FADE = 32.dp
 private const val BASICS_AFTER_MS = 10_000L
 
 /** Where the menus' labels go. */
@@ -294,25 +303,31 @@ private fun DashPanel(
             Side.BOTTOM -> Alignment.BottomCenter
         }
         val along = if (side.vertical) Modifier.fillMaxHeight().width(thickness) else Modifier.fillMaxWidth().height(thickness)
-        val basics = @Composable { inMiddle: Boolean ->
-            if (dash.keyed) Basics(
-                Modifier.sharedIn(shared, "basics", inMiddle == onMenu).graphicsLayer { alpha = entry.alpha * hints }
-                    .then(if (idle && inMiddle == onMenu) Modifier else Modifier.clearAndSetSemantics {}),
-            )
-        }
+        fun Modifier.hinting(here: Boolean, presence: () -> Float) = graphicsLayer { alpha = entry.alpha * hints * presence() }
+            .then(if (idle && here) Modifier else Modifier.clearAndSetSemantics {})
         // Overlaid, so the items keep still.
         Box(
             clear.fillMaxSize().padding(horizontal = MARGIN),
             contentAlignment = if (side == Side.TOP) Alignment.TopCenter else Alignment.BottomCenter,
         ) {
+            var covered by remember { mutableIntStateOf(0) }
             BoxWithConstraints(
-                Modifier.fillMaxSize()
-                    .graphicsLayer { alpha = presence.value }.then(if (onMenu) Modifier.clearAndSetSemantics {} else Modifier),
+                Modifier.fillMaxSize().graphicsLayer { alpha = presence.value }.fadesUnder({ covered * hints }, atTop = side == Side.TOP)
+                    .then(if (onMenu) Modifier.clearAndSetSemantics {} else Modifier),
             ) {
                 val row = (maxHeight / ROWS / PITCH).coerceIn(ROW_MIN, ROW_MAX)
                 Sections(place, side, row, ratio, entry)
             }
-            basics(false)
+            if (dash.keyed) FlowRow(
+                Modifier.onSizeChanged { covered = it.height }.hinting(!onMenu) { presence.value }.padding(vertical = 12.dp),
+                Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+            ) { Basics() }
+        }
+        val beside = (maxWidth - MENU_WIDTH) / 2 - MARGIN * 2
+        if (dash.keyed && beside >= BASICS_WIDTH) Box(
+            Modifier.align(AbsoluteAlignment.CenterRight).padding(top = top).padding(horizontal = MARGIN).width(beside), Alignment.Center,
+        ) {
+            Column(Modifier.hinting(onMenu) { 1 - presence.value }, Arrangement.spacedBy(16.dp)) { Basics() }
         }
         AnimatedContent(
             onMenu, Modifier.fillMaxSize().padding(top = top),
@@ -321,7 +336,7 @@ private fun DashPanel(
         ) { inMiddle ->
             val menus = SharedMenus(shared, this, inMiddle == onMenu, look != TabLook.CHOSEN, pill, chosen.content)
             if (inMiddle) {
-                MiddleMenu(place.section, dock, entry, menus, onOutside) { basics(true) }
+                MiddleMenu(place.section, dock, entry, menus, onOutside)
             } else {
                 Box(Modifier.fillMaxSize()) { MenuBar(dock, look, place.section, menuStart, entry, menus, Modifier.align(edge).then(along)) }
             }
@@ -350,19 +365,25 @@ private fun idle(lastUse: Long?): Boolean {
 
 /** How to use the dash. */
 @Composable
-private fun Basics(modifier: Modifier) {
+private fun Basics() {
     val pad = HomeDash.pad ?: return
-    FlowRow(
-        modifier.padding(vertical = 8.dp).background(Palette.background.copy(alpha = 0.92f), CircleShape).padding(20.dp, 4.dp),
-        Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-    ) {
-        for (hint in pad.basics) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (hint.places.isNotEmpty()) PlacesGlyph(pad.current.labels.keys, hint.places, Palette.text, Modifier.size(BASIC_ICON))
-            val title = stringResource(hint.basic.title)
-            Text(hint.how?.let { stringResource(R.string.basic_how, it.text(), title) } ?: title, style = flatText(BASIC_TEXT), maxLines = 1)
-        }
+    for (hint in pad.basics) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (hint.places.isNotEmpty()) PlacesGlyph(pad.current.labels.keys, hint.places, Palette.text, Modifier.size(BASIC_ICON))
+        val title = stringResource(hint.basic.title)
+        Text(hint.how?.let { stringResource(R.string.basic_how, it.text(), title) } ?: title, style = flatText(BASIC_TEXT))
     }
 }
+
+/** Gone by the last [covered] pixels, or the first [atTop]. */
+private fun Modifier.fadesUnder(covered: () -> Float, atTop: Boolean) =
+    graphicsLayer { compositingStrategy = if (covered() > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent {
+        drawContent()
+        val gone = covered()
+        if (gone <= 0f) return@drawWithContent
+        val seen = gone + FADE.toPx()
+        val (from, to) = if (atTop) gone to seen else size.height - gone to size.height - seen
+        drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = from, endY = to), blendMode = BlendMode.DstIn)
+    }
 
 /** Where the menu bar at [bar] grows from: the navbar, else past its edge. */
 private fun HomeBars.Dock.origin(bar: Rect): Rect = navbar?.let { (if (it.flattened.value) it.flat else null) ?: it.rect }?.toComposeRect()

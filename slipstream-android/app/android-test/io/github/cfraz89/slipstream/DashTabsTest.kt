@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.cfraz89.slipstream.launcher.DashKey
 import io.github.cfraz89.slipstream.launcher.HomeDash
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,8 +33,15 @@ class DashTabsTest {
         awaitTips(false)
         screen.mainClock.advanceTimeBy(10_000)
         awaitTips(true)
-        home.press(KEYCODE_DPAD_DOWN)
+        HomeDash.press(DashKey.OUT)
         awaitTips(false)
+        screen.mainClock.advanceTimeBy(10_000)
+        awaitTips(true)
+        // Unmerged, the hidden ones are there too.
+        fun bounds(text: String) =
+            screen.onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }.maxBy { it.left }
+        assertTrue("beside the menus", bounds("Move").left > bounds("Shortcuts").right)
+        assertTrue("in a column", bounds("Select").top > bounds("Move").bottom)
     }
 
     @Test
