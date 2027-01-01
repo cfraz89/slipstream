@@ -44,7 +44,7 @@ class DeviceRowsTest {
         ),
     )
     private var detected by mutableStateOf(emptySet<String>())
-    private var connecting by mutableStateOf<DeviceRow.Connecting?>(null)
+    private var removing by mutableStateOf<String?>(null)
     private val tapped = mutableListOf<Pair<String, DeviceAction>>()
     private val edited = mutableListOf<String>()
     private val removed = mutableListOf<String>()
@@ -66,7 +66,7 @@ class DeviceRowsTest {
         instrumentation.runOnMainSync {
             activity.setContent {
                 LauncherTheme {
-                    DeviceRows(RemoteTones(activity), DeviceRow.of(devices, listOf(new), detected, connecting), edits) { device, action ->
+                    DeviceRows(RemoteTones(activity), DeviceRow.of(devices, listOf(new), detected, removing), edits) { device, action ->
                         tapped += device.title to action
                     }
                 }
@@ -88,7 +88,7 @@ class DeviceRowsTest {
     private fun awaitSheetClosed() = screen.waitUntil(5_000) { screen.onAllNodes(hasText("Edit")).fetchSemanticsNodes().isEmpty() }
 
     @Test
-    fun aTapDoesWhatADeviceOffersUntilOneConnects() {
+    fun aTapDoesWhatADeviceOffersUnlessItsBeingRemoved() {
         screen.onNodeWithText("Bike").assertIsEnabled().performClick()
         screen.onNodeWithText("Car").performClick()
         screen.onNodeWithText("New").performClick()
@@ -98,10 +98,10 @@ class DeviceRowsTest {
         )
         assertEquals("Connect", screen.onNodeWithText("Car").fetchSemanticsNode().config[SemanticsActions.OnClick].label)
 
-        connecting = DeviceRow.Connecting(devices[0].address)
-        screen.waitUntil(5_000) { screen.onAllNodes(hasStateDescription("Connecting")).fetchSemanticsNodes().size == 1 }
+        removing = devices[0].address
+        screen.waitUntil(5_000) { screen.onAllNodes(hasStateDescription("Removing")).fetchSemanticsNodes().size == 1 }
         screen.onNodeWithText("Bike").assertIsNotEnabled()
-        screen.onNodeWithText("Car").assertIsNotEnabled()
+        screen.onNodeWithText("Car").assertIsEnabled()
     }
 
     @Test

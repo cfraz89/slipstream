@@ -62,7 +62,7 @@
     <string name="ride_app">In %1$s</string>
 
     <string name="no_answer">No answer</string>
-    <string name="couldnt_connect">Couldn\'t connect</string>
+    <string name="couldnt_connect">Couldn\'t connect to %1$s</string>
     <string name="no_wifi_address">Couldn\'t read this phone\'s Wi-Fi address</string>
     <string name="refused_carplay">%1$s refused CarPlay: couldn\'t read this phone\'s Bluetooth address</string>
     <string name="failed_authentication">%1$s failed CarPlay authentication</string>
@@ -121,12 +121,10 @@
 
     <!-- Devices on home. -->
     <string name="connect">Connect</string>
-    <string name="try_again">Try again</string>
     <string name="reconnect">Reconnect</string>
     <string name="pair">Pair</string>
     <string name="tap_to_pair">Tap to pair</string>
     <string name="disconnected">Disconnected</string>
-    <string name="connecting">Connecting</string>
     <string name="removing">Removing</string>
     <string name="nearby">Nearby</string>
     <string name="autoconnect">Autoconnect</string>

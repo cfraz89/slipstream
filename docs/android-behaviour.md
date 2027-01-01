@@ -47,12 +47,25 @@ a disposable Google APIs image and reinstall Slipstream.
   disconnected, fails to connect, or has been gone 30 s. [DevicesTest], [UntilGoneTest], [TurnTest]
 - [ ] **Autoconnect off** Tap such a device: it connects, and comes back by itself after a brief dropout.
   Disconnect it, or switch it off for a minute and on again: it stays unconnected, with the nearby icon.
-- [x] The devices stay while one connects, with progress on its row and the rest inert. A failure is on
-  its device's row for a minute, and a tap tries again. [DeviceRowTest], [DeviceRowsTest]
+- [x] While one connects, a loading indicator and Cancel have the devices' place. Cancel brings them
+  back, and holds the device off as Disconnect does. Pairing has no Cancel, as Android's dialog does.
+  [HomeViewTest], [ConnectionFailureTest]
+- [x] While connecting or pairing, the device's icon has the logo's place in its circle. [HomeViewTest]
+- [ ] **Cancel** Tap a device that's on, then Cancel before it connects: it stays unconnected, and
+  another tap connects it.
+- [x] A failed connection is an error card above the devices, naming the device and why where that's
+  known, with Retry and Report issue. It goes once dismissed, after a minute, or once another attempt
+  starts. [HomeViewTest], [ConnectionFailureTest]
+- [x] The error card for one failed attempt is the colour of other cards, with a red icon and a button to
+  dismiss it. One for what lasts until it's fixed is red, with no such button. Lasting ones are Slipstream
+  not listening, a connection blocked by setup, the wait after repeated failures, and a page that
+  couldn't load. [HomeStateTest], [HomeViewTest], [ErrorCardTest], [ConnectionFailureTest]
+- [ ] **Refused** Connect a device that refuses CarPlay, then dismiss the error: the devices are still
+  listed, and it isn't tried again until it's tapped.
 - [x] A known device has the nearby icon, and a brighter badge, while it has a Bluetooth link and for a
   minute after a scan finds it. The rows keep their order. [DeviceRowTest], [DeviceRowsTest], [SightingsTest]
-- [ ] **Device** With a device on but not connecting, tap it: it connects. With it off, its row
-  says No answer after 15 s.
+- [ ] **Device** With a device on but not connecting, tap it: it connects. With it off, the
+  error card says No answer after 15 s.
 - [x] Removing a device, from home or its page's top bar, asks first, then forgets its settings and leaves
   the other devices'. [DevicesTest], [DeviceRowsTest], [RemoveDeviceTest]
 - [ ] **Remove** Remove a device from home, and another from its settings: it's gone from Android's paired devices and from
@@ -76,8 +89,8 @@ a disposable Google APIs image and reinstall Slipstream.
   announce is looked for every few seconds while it's needed. [SetupWatchTest], [SetupIssueTest]
 - [x] Failing to start, stopping by itself or failing to register with Bluetooth for 10 s is an
   error, not a setup issue: a card on home with the reason, Retry and Report issue, an alerting
-  notification, and Error on the tile. A failed connection uses the same card. [ListeningTest],
-  [ErrorCardTest], [HomeStateTest]
+  notification, and Error on the tile. [ListeningTest], [ErrorCardTest],
+  [HomeStateTest]
 - [x] If Android blocks a foreground service start, the alert says Open Slipstream to resume
   listening. Tapping Open takes you to home for another attempt. [ListeningTest]
 - [x] Where Android denies Slipstream's service INJECT_EVENTS, or refuses a touch or key, home warns
@@ -506,6 +519,7 @@ The process restart check does not exercise a phone reboot.
 [ServiceProbeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ServiceProbeTest.kt
 [ServerStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ServerStatsTest.kt
 [StreamStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/StreamStatsTest.kt
+[ConnectionFailureTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ConnectionFailureTest.kt
 [DeviceChangeTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DeviceChangeTest.kt
 [DeveloperTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeveloperTest.kt
 [SwitchgearTypeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SwitchgearTypeTest.kt
@@ -529,6 +543,7 @@ The process restart check does not exercise a phone reboot.
 [TurnTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/TurnTest.kt
 [DeviceAndroidAutoTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeviceAndroidAutoTest.kt
 [HomeLayoutTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeLayoutTest.kt
+[HomeViewTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HomeViewTest.kt
 [DeviceRowTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeviceRowTest.kt
 [DeviceRowsTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DeviceRowsTest.kt
 [DevicesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DevicesTest.kt

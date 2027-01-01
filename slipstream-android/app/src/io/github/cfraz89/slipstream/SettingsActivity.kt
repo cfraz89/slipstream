@@ -910,6 +910,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                             reporting = true
                         },
                         onRetry = Updates::recheck,
+                        onDismiss = null,
                     )
                 }
             }
@@ -1119,6 +1120,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                             reporting = true
                         },
                         onRetry = Updates::recheck,
+                        onDismiss = null,
                     )
                 },
             ) { if (it == null) TabNote(R.string.version_gone) else VersionDetails(it) }

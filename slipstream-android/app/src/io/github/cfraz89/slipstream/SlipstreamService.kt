@@ -37,6 +37,10 @@ class SlipstreamService : Service() {
         const val ACTION_RETRY = "io.github.cfraz89.slipstream.RETRY"
         /** Ends the session and holds its device off [UntilGone]. */
         const val ACTION_DISCONNECT = "io.github.cfraz89.slipstream.DISCONNECT"
+        /** Drops a [Fault.ONE_OFF]. */
+        const val ACTION_DISMISS = "io.github.cfraz89.slipstream.DISMISS"
+        /** Gives up connecting to [EXTRA_ADDRESS] and holds it off [UntilGone]. */
+        const val ACTION_CANCEL = "io.github.cfraz89.slipstream.CANCEL"
         /** Connects to [EXTRA_ADDRESS], leaving its Autoconnect as it is. */
         const val ACTION_CONNECT = "io.github.cfraz89.slipstream.CONNECT"
         /** Turns [EXTRA_ADDRESS]'s Autoconnect on, connecting to it if it's linked. */
@@ -405,6 +409,7 @@ class SlipstreamService : Service() {
         val device = remote(address)
         withdrawOffer(address)
         if (session != null) return
+        PhoneRemoteActivity.clearConnectionFailure()
         if (holdsOff(device)) disconnected(null)
         allow(device)
         gaveUpOn = null
@@ -417,7 +422,7 @@ class SlipstreamService : Service() {
         status(wording(R.string.status_connecting, shown(device)), device = device)
         bluetooth.dial(device)
         awaitLink(device) {
-            PhoneRemoteActivity.failed(wording(R.string.no_answer),device.address)
+            PhoneRemoteActivity.connectionFailed(device.address, wording(R.string.no_answer))
             endOnce(device)
             status(WAITING)
         }
@@ -441,11 +446,36 @@ class SlipstreamService : Service() {
         status(WAITING)
     }
 
-    /** [retryable] adds a Retry action. */
-    fun status(text: Wording, retryable: Boolean = false, device: BluetoothDevice? = sessionDevice) {
+    private fun cancel(address: String) {
+        PhoneRemoteActivity.clearConnectionFailure()
+        session?.let {
+            // It may have started streaming since the tap.
+            if (!it.streamed) disconnect()
+            return
+        }
+        val device = remote(address)
+        Log.i(TAG, "Connecting to ${name(device)} cancelled")
+        cancelRelink()
+        cancelDial()
+        linkWait?.let(handler::removeCallbacks)
+        endOnce(device)
+        disconnected(UntilGone(device.address))
+        if (bluetooth.hasLink(device.address)) {
+            NearbyDevices.put(NearbyDevice(device.address, shown(device), NearbyDevice.State.DISCONNECTED))
+        }
+        bluetooth.closeChannels()
+        if (earlyWifi?.address.equals(device.address, ignoreCase = true)) {
+            endEarlyWifi()
+            wifi.leaveUnclaimed()
+        }
+        waitingSince = now()
+        status(WAITING)
+    }
+
+    fun status(text: Wording, fault: Fault? = null, device: BluetoothDevice? = sessionDevice) {
         Log.i(TAG, "Status: ${text.text(inEnglish())}")
-        SessionStatus.current = Status(text, retryable, device?.address)
-        storeStatus(text, retryable)
+        SessionStatus.current = Status(text, fault, device?.address)
+        storeStatus(text, retryable = fault != null)
         show()
     }
 
@@ -466,7 +496,7 @@ class SlipstreamService : Service() {
         val app = Wording.Plain(applicationInfo.loadLabel(packageManager).toString())
         val notice = Notice.of(session?.videoState, app, status, rideScreen(), { Taskbar.label(this, it) }) {
             Home.state(
-                this, status.text, status.retryable, Bluetooth.turn.paused, setupIssues, Listening.current, Home.devices(this),
+                this, status.text, status.fault, Bluetooth.turn.paused, setupIssues, Listening.current, Home.devices(this),
                 disconnected = NearbyDevices.disconnected(NearbyDevices.all)?.name,
             )
         }
@@ -519,7 +549,7 @@ class SlipstreamService : Service() {
         heldUntil = now() + HOLD_MS
         handler.removeCallbacks(endHold)
         handler.postDelayed(endHold, HOLD_MS)
-        status(wording(R.string.status_holding, shown(device), HOLD_MS / 60_000), true)
+        status(wording(R.string.status_holding, shown(device), HOLD_MS / 60_000), Fault.LASTING)
         return true
     }
 
@@ -546,7 +576,7 @@ class SlipstreamService : Service() {
             manager.cancel(BLOCKED_ID)
             return false
         }
-        status(wording(R.string.status_blocked, shown(device), blocker), true)
+        status(wording(R.string.status_blocked, shown(device), blocker), Fault.LASTING)
         manager.createNotificationChannel(
             NotificationChannel(BLOCKED_CHANNEL, getString(R.string.channel_blocked),NotificationManager.IMPORTANCE_HIGH),
         )
@@ -565,7 +595,14 @@ class SlipstreamService : Service() {
         return true
     }
 
+    private fun dismiss() {
+        if (SessionStatus.current.fault != Fault.ONE_OFF) return
+        gaveUpOn = null
+        status(WAITING)
+    }
+
     private fun retry() {
+        PhoneRemoteActivity.clearConnectionFailure()
         heldUntil = 0
         handler.removeCallbacks(endHold)
         cyclesLeft = MAX_CYCLES
@@ -673,7 +710,7 @@ class SlipstreamService : Service() {
         if (cyclesLeft == 0 || bluetooth.renewing) return dial()
         status(wording(R.string.status_resetting, shown(device)), device = device)
         reset(device) { renewed ->
-            if (session != null) return@reset
+            if (session != null || holdsOff(device)) return@reset
             if (!renewed) return@reset dial()
             cyclesLeft--
             status(wording(R.string.status_connecting, shown(device)), device = device)
@@ -709,7 +746,7 @@ class SlipstreamService : Service() {
         if (session != null || holdsOff(device) || bluetooth.dialledIn(device)) return
         bluetooth.closeChannels()
         giveUpEarly(device.address)
-        PhoneRemoteActivity.failed(wording(R.string.couldnt_connect),device.address)
+        PhoneRemoteActivity.connectionFailed(device.address)
         waitingSince = now()
         holdScanning()
         if (endOnce(device)) return status(WAITING)
@@ -747,6 +784,7 @@ class SlipstreamService : Service() {
         offerWait = OFFER_WAIT_MS
         val device = socket.remoteDevice
         holdScanning()
+        PhoneRemoteActivity.clearConnectionFailure()
         status(wording(R.string.status_connecting, shown(device)), device = device)
         Profiles.connecting(this, device.address, name(device))
         val address = BluetoothAddress.read(this)
@@ -760,8 +798,8 @@ class SlipstreamService : Service() {
                 address.real == null -> wording(R.string.refused_carplay, shown(device))
                 else -> wording(R.string.failed_authentication, shown(device))
             }
-            if (!ended.streamed && ended.error != null && ended.error != STOPPED) {
-                PhoneRemoteActivity.failed(unauthenticated ?: ended.failure ?: wording(R.string.couldnt_connect), device.address)
+            if (unauthenticated == null && !ended.streamed && ended.error != null && ended.error != STOPPED) {
+                PhoneRemoteActivity.connectionFailed(device.address, ended.failure)
             }
             session = null
             sessionDevice = null
@@ -775,7 +813,7 @@ class SlipstreamService : Service() {
                 endOnce(device)
                 disconnected(UntilGone(device.address))
                 gaveUpOn = device
-                status(unauthenticated, true)
+                status(unauthenticated, Fault.ONE_OFF)
                 return@Session
             }
             if (ended.streamed) {
@@ -799,7 +837,7 @@ class SlipstreamService : Service() {
             started.start(bluetooth.name(), address.real ?: bluetooth.placeholderAddress(), codec())
         } catch (e: IOException) {
             Log.e(TAG, "Could not start a session", e)
-            PhoneRemoteActivity.failed(wording(R.string.couldnt_connect),device.address)
+            PhoneRemoteActivity.connectionFailed(device.address)
             bluetooth.closeChannels()
             session = null
             sessionDevice = null
@@ -850,10 +888,12 @@ class SlipstreamService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_RETRY -> handler.post(::retry)
+            ACTION_DISMISS -> handler.post(::dismiss)
             ACTION_DISCONNECT -> {
                 PhoneRemoteActivity.home()
                 handler.post(::disconnect)
             }
+            ACTION_CANCEL -> intent.getStringExtra(EXTRA_ADDRESS)?.let { address -> handler.post { cancel(address) } }
             ACTION_CONNECT -> intent.getStringExtra(EXTRA_ADDRESS)?.let { address -> handler.post { connect(address) } }
             ACTION_AUTOCONNECT -> intent.getStringExtra(EXTRA_ADDRESS)?.let { address -> handler.post { autoconnect(address) } }
             ACTION_FORGET -> intent.getStringExtra(EXTRA_ADDRESS)?.let { address -> handler.post { forget(address) } }

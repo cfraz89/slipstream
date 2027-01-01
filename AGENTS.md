@@ -79,7 +79,8 @@ before inventing anything:
 
 ## Errors
 A failure is shown as an error: `UserError` for what failed and why, `ErrorCard` on screen, an alerting
-notification where the app may not be open. Something the user has yet to set up is a `SetupIssue`.
+notification where the app may not be open. A one-off failure's card can be dismissed; one that lasts until
+it's fixed can't, and is red (`Fault`). Something the user has yet to set up is a `SetupIssue`.
 Never show a default status in place of a state that hasn't been checked.
 
 ## Commits

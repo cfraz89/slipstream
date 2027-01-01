@@ -17,9 +17,9 @@ class WordingTest {
 
     @Test
     fun itsTheLanguageItsShownIn() {
-        val failed = wording(R.string.title_reason, wording(R.string.couldnt_connect), Wording.Plain("adb: closed"))
-        assertEquals("No se ha podido conectar: adb: closed", failed.text(context))
-        assertEquals("Couldn't connect: adb: closed", failed.text(context.inEnglish()))
+        val failed = wording(R.string.title_reason, wording(R.string.couldnt_connect, "Dash"), Wording.Plain("adb: closed"))
+        assertEquals("No se ha podido conectar con Dash: adb: closed", failed.text(context))
+        assertEquals("Couldn't connect to Dash: adb: closed",failed.text(context.inEnglish()))
     }
 
     @Test
@@ -32,7 +32,7 @@ class WordingTest {
     @Test
     fun anExceptionSaysItsReasonElseItsMessage() {
         val reason = wording(R.string.no_answer)
-        assertEquals(reason, UserError(wording(R.string.couldnt_connect), reason).reason())
+        assertEquals(reason, UserError(wording(R.string.couldnt_connect, "Dash"), reason).reason())
         assertEquals(Wording.Plain("closed"), IOException("closed").reason())
         assertNull(IOException().reason())
     }

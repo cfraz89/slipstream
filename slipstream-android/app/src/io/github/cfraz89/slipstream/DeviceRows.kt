@@ -36,7 +36,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -52,8 +51,6 @@ import androidx.compose.ui.unit.sp
 import io.github.cfraz89.slipstream.launcher.hudText
 import io.github.cfraz89.slipstream.ui.R as UiR
 import kotlinx.coroutines.launch
-
-private const val WAITING_ALPHA = 0.45f
 
 /** What a known device's sheet does. */
 class DeviceEdits(
@@ -90,12 +87,10 @@ fun DeviceRows(tones: RemoteTones, rows: List<DeviceRow>, edits: DeviceEdits, on
 private fun DeviceItem(tones: RemoteTones, device: DeviceRow, onMenu: () -> Unit, onTap: (DeviceAction) -> Unit) {
     val offer = device.state as? DeviceRow.State.Offers
     val busy = when (device.state) {
-        DeviceRow.State.Connecting -> stringResource(R.string.connecting)
         DeviceRow.State.Removing -> stringResource(R.string.removing)
-        is DeviceRow.State.Offers, DeviceRow.State.Waiting -> null
+        is DeviceRow.State.Offers -> null
     }
     val tapLabel = offer?.let { stringResource(it.action.label) }
-    val alpha = Modifier.alpha(if (device.state == DeviceRow.State.Waiting) WAITING_ALPHA else 1f)
     ListItem(
         onClick = { offer?.let { onTap(it.action) } },
         enabled = offer != null,
@@ -103,19 +98,16 @@ private fun DeviceItem(tones: RemoteTones, device: DeviceRow, onMenu: () -> Unit
             busy?.let { stateDescription = it }
             tapLabel?.let { onClick(it, null) }
         },
-        leadingContent = { DeviceBadge(tones, device, alpha) },
+        leadingContent = { DeviceBadge(tones, device) },
         supportingContent = offer?.note?.let { note ->
-            {
-                val failed = offer.action == DeviceAction.RETRY
-                Text(note.text(), style = text(14, FontWeight.Normal, if (failed) MaterialTheme.colorScheme.error else tones.onSurfaceVariant))
-            }
+            { Text(note.text(), style = text(14, FontWeight.Normal, tones.onSurfaceVariant)) }
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (busy != null) {
                     LoadingIndicator(Modifier.size(36.dp), color = tones.primary)
                 } else {
-                    Row(alpha, Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (device.detected) {
                             Icon(painterResource(UiR.drawable.ic_sl_nearby), stringResource(R.string.nearby), Modifier.size(24.dp), tint = tones.primary)
                         }
@@ -139,16 +131,16 @@ private fun DeviceItem(tones: RemoteTones, device: DeviceRow, onMenu: () -> Unit
         contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = if (device.kind is DeviceRow.Kind.Known) 0.dp else 16.dp, bottom = 8.dp),
         shapes = ListItemDefaults.segmentShapes(), colors = itemColors(tones),
     ) {
-        Text(device.title, alpha, maxLines = 1, overflow = TextOverflow.Ellipsis, style = text(18, FontWeight.SemiBold, tones.onSurface))
+        Text(device.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = text(18, FontWeight.SemiBold, tones.onSurface))
     }
 }
 
 /** Brighter while nearby. */
 @Composable
-private fun DeviceBadge(tones: RemoteTones, device: DeviceRow, modifier: Modifier = Modifier) {
+private fun DeviceBadge(tones: RemoteTones, device: DeviceRow) {
     val near = device.detected && device.kind is DeviceRow.Kind.Known
     val container by animateColorAsState(if (near) tones.primary else tones.primaryContainer, label = "device")
-    Box(modifier.size(44.dp).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(44.dp).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
         Icon(
             painterResource(device.icon.res), null, Modifier.size(26.dp),
             tint = if (near) tones.onPrimary else tones.onPrimaryContainer,

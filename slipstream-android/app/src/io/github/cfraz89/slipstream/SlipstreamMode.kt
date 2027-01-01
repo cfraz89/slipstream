@@ -46,6 +46,9 @@ object SlipstreamMode {
         start(context, SlipstreamService.ACTION_RETRY)
     }
 
+    /** Leaves a one-off failure of a connection at that. */
+    fun dismiss(context: Context) = start(context, SlipstreamService.ACTION_DISMISS)
+
     /** Has the service, started if need be, do [action] to the device at [address]. */
     fun tell(context: Context, action: String, address: String) {
         if (ready(context)) context.startService(SlipstreamService.intent(context, action, address))

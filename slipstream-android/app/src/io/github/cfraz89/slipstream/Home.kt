@@ -4,7 +4,8 @@ import android.content.Context
 import androidx.annotation.StringRes
 import io.github.cfraz89.slipstream.aa.AndroidAuto
 
-enum class HomeMode { OFF, LOADING, PAUSED, WAITING, CONNECTING, FAILED }
+/** [FAILED] is one attempt; [DOWN] lasts until it's fixed. */
+enum class HomeMode { OFF, LOADING, PAUSED, WAITING, CONNECTING, FAILED, DOWN }
 
 enum class HomeAction(@StringRes val label: Int, val icon: Int?) {
     USE_SLIPSTREAM(R.string.use_slipstream, R.drawable.ic_sl_play),
@@ -101,7 +102,7 @@ object Home {
     fun state(
         context: Context,
         status: Wording,
-        retryable: Boolean,
+        fault: Fault?,
         paused: Turn.AndroidAuto?,
         setup: Loadable<List<Wording>>,
         listening: Loadable<Unit>,
@@ -114,7 +115,8 @@ object Home {
         !enabled -> HomeState(HomeMode.OFF, wording(R.string.slipstream_disabled), null)
         listening is Loadable.Failed -> failure(listening.error)
         paused != null -> left(context, paused)
-        retryable -> HomeState(HomeMode.FAILED, status, null, HomeAction.RETRY)
+        fault == Fault.ONE_OFF -> HomeState(HomeMode.FAILED, status, null, HomeAction.RETRY)
+        fault == Fault.LASTING -> HomeState(HomeMode.DOWN, status, null, HomeAction.RETRY)
         status != SlipstreamService.WAITING && status != wording(R.string.status_ended) ->
             HomeState(HomeMode.CONNECTING, status, null)
         pairing != null -> HomeState(HomeMode.CONNECTING, wording(R.string.pairing_with, pairing), null)
@@ -125,8 +127,8 @@ object Home {
     }
 
     private fun failure(error: Throwable) = when (error) {
-        is UserError -> HomeState(HomeMode.FAILED, error.title, error.reason, HomeAction.RETRY)
-        else -> HomeState(HomeMode.FAILED, wording(R.string.slipstream_failed), error.reason()?.let(Hint::Text), HomeAction.RETRY)
+        is UserError -> HomeState(HomeMode.DOWN, error.title, error.reason, HomeAction.RETRY)
+        else -> HomeState(HomeMode.DOWN, wording(R.string.slipstream_failed), error.reason()?.let(Hint::Text), HomeAction.RETRY)
     }
 
     private fun left(context: Context, turn: Turn.AndroidAuto): HomeState {

@@ -53,6 +53,11 @@ object ServerStarter {
     val lastError get() = (state as? Start.Failed)?.error?.reason
     val manualError get() = (state as? Start.Failed)?.takeIf { it.manual }?.error
 
+    /** [lastError] stays, for the setup issue's help. */
+    fun dismissManualError() {
+        (state as? Start.Failed)?.let { state = it.copy(manual = false) }
+    }
+
     fun paired(context: Context) = context.getSharedPreferences(PREFS, 0).getBoolean(PAIRED, false)
 
     fun setPaired(context: Context, paired: Boolean) {

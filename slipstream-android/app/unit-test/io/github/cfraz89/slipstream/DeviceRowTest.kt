@@ -1,10 +1,8 @@
 package io.github.cfraz89.slipstream
 
 import io.github.cfraz89.slipstream.DeviceRow.Kind
-import io.github.cfraz89.slipstream.DeviceRow.State.Connecting
 import io.github.cfraz89.slipstream.DeviceRow.State.Offers
 import io.github.cfraz89.slipstream.DeviceRow.State.Removing
-import io.github.cfraz89.slipstream.DeviceRow.State.Waiting
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -15,12 +13,8 @@ class DeviceRowTest {
 
     private fun nearby(address: String, state: NearbyDevice.State) = NearbyDevice(address.lowercase(), "Found", state)
 
-    private fun rows(
-        vararg nearby: NearbyDevice,
-        detected: Set<String> = emptySet(),
-        connecting: DeviceRow.Connecting? = null,
-        failure: DeviceRow.Failure? = null,
-    ) = DeviceRow.of(listOf(bike, bench, car), nearby.toList(), detected, connecting, failure)
+    private fun rows(vararg nearby: NearbyDevice, detected: Set<String> = emptySet()) =
+        DeviceRow.of(listOf(bike, bench, car), nearby.toList(), detected)
 
     private fun states(rows: List<DeviceRow>) = rows.map { it.state }
 
@@ -66,22 +60,5 @@ class DeviceRowTest {
     fun aDeviceBeingRemovedOffersNothing() {
         val rows = DeviceRow.of(listOf(bike, car), emptyList(), emptySet(), removing = car.address)
         assertEquals(listOf(Offers(DeviceAction.CONNECT), Removing), states(rows))
-    }
-
-    @Test
-    fun onlyTheConnectingDeviceShowsIt() {
-        assertEquals(listOf(Waiting, Connecting, Waiting), states(rows(connecting = DeviceRow.Connecting(bench.address.lowercase()))))
-        assertEquals(listOf(Waiting, Waiting, Waiting), states(rows(connecting = DeviceRow.Connecting(null))))
-    }
-
-    @Test
-    fun aFailureIsOnItsDeviceUntilItConnectsAgain() {
-        val why = wording(R.string.no_answer)
-        val failure = DeviceRow.Failure(bench.address, why)
-        assertEquals(
-            listOf(Offers(DeviceAction.CONNECT), Offers(DeviceAction.RETRY, why), Offers(DeviceAction.CONNECT)),
-            states(rows(failure = failure)),
-        )
-        assertEquals(Connecting, rows(connecting = DeviceRow.Connecting(bench.address), failure = failure)[1].state)
     }
 }

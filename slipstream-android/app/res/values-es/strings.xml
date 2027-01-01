@@ -50,7 +50,7 @@
     <string name="ride_app">En %1$s</string>
 
     <string name="no_answer">Sin respuesta</string>
-    <string name="couldnt_connect">No se ha podido conectar</string>
+    <string name="couldnt_connect">No se ha podido conectar con %1$s</string>
     <string name="no_wifi_address">No se ha podido leer la dirección Wi-Fi de este teléfono</string>
     <string name="refused_carplay">%1$s ha rechazado CarPlay: no se ha podido leer la dirección Bluetooth de este teléfono</string>
     <string name="failed_authentication">Ha fallado la autenticación de CarPlay con %1$s</string>
@@ -100,12 +100,10 @@
     <string name="update_to">Actualizar a la compilación %1$d</string>
 
     <string name="connect">Conectar</string>
-    <string name="try_again">Reintentar</string>
     <string name="reconnect">Reconectar</string>
     <string name="pair">Vincular</string>
     <string name="tap_to_pair">Toca para vincular</string>
     <string name="disconnected">Desconectado</string>
-    <string name="connecting">Conectando</string>
     <string name="removing">Quitando</string>
     <string name="nearby">Cerca</string>
     <string name="autoconnect">Conexión automática</string>

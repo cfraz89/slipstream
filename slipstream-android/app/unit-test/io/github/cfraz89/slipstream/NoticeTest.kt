@@ -7,7 +7,7 @@ import org.junit.Test
 class NoticeTest {
     private val app = Wording.Plain("Slipstream")
     private val connecting = wording(R.string.status_connecting, "Dash")
-    private val failed = wording(R.string.couldnt_connect)
+    private val failed = wording(R.string.couldnt_connect, "Dash")
 
     private val inUse = Status(wording(R.string.status_in_use, "Dash"))
 
@@ -46,7 +46,7 @@ class NoticeTest {
     @Test
     fun aFailureOffersRetryAndStop() {
         val home = HomeState(HomeMode.FAILED, failed, null, HomeAction.RETRY)
-        assertEquals(listOf(NoticeAction.RETRY, NoticeAction.STOP), notice(home, Status(failed, true)).actions)
+        assertEquals(listOf(NoticeAction.RETRY, NoticeAction.STOP), notice(home, Status(failed, Fault.ONE_OFF)).actions)
     }
 
     @Test

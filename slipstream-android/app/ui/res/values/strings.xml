@@ -4,6 +4,7 @@
     <string name="cancel">Cancel</string>
     <string name="retry">Retry</string>
     <string name="error">Error</string>
+    <string name="dismiss">Dismiss</string>
     <string name="report_issue">Report issue</string>
     <string name="reset_to_default">Reset to default</string>
 

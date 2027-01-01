@@ -20,7 +20,7 @@ class HomeStateTest {
 
     private fun state(
         status: Wording = SlipstreamService.WAITING,
-        retryable: Boolean = false,
+        fault: Fault? = null,
         paused: Boolean = false,
         projecting: Boolean = false,
         setup: Loadable<List<Wording>> =Loadable.Loaded(emptyList()),
@@ -30,7 +30,7 @@ class HomeStateTest {
         disconnected: String? = null,
         devices: List<HomeDevice> = listOf(dash),
     ) = Home.state(
-        context, status, retryable, left.copy(projecting = projecting).takeIf { paused }, setup, listening, devices,
+        context, status, fault, left.copy(projecting = projecting).takeIf { paused }, setup, listening, devices,
         enabled, pairing, disconnected,
     )
 
@@ -86,8 +86,9 @@ class HomeStateTest {
     }
 
     @Test
-    fun aRetryableStatusFailsWithRetry() {
-        assertEquals(HomeState(HomeMode.FAILED, x, null, HomeAction.RETRY), state(x, retryable = true))
+    fun aFaultOffersRetry() {
+        assertEquals(HomeState(HomeMode.FAILED, x, null, HomeAction.RETRY), state(x, Fault.ONE_OFF))
+        assertEquals(HomeState(HomeMode.DOWN, x, null, HomeAction.RETRY), state(x, Fault.LASTING))
     }
 
     @Test
@@ -153,7 +154,7 @@ class HomeStateTest {
     @Test
     fun failingToListenIsAnErrorWithRetry() {
         assertEquals(
-            HomeState(HomeMode.FAILED, stop.title, stop.reason, HomeAction.RETRY),
+            HomeState(HomeMode.DOWN, stop.title, stop.reason, HomeAction.RETRY),
             state(listening = stopped),
         )
     }
@@ -168,12 +169,13 @@ class HomeStateTest {
     @Test
     fun precedence() {
         assertEquals(HomeMode.OFF, state(enabled = false, listening = stopped).mode)
-        assertEquals(stop.title, state(x, true, true, setup = a, pairing = "p", listening = stopped).headline)
-        assertEquals(HomeMode.LOADING, state(x, true, true, setup = Loadable.Loading, enabled = false, pairing = "p").mode)
-        assertEquals(HomeMode.OFF, state(x, true, true, setup = a, enabled = false, pairing = "p").mode)
-        assertEquals(HomeMode.PAUSED, state(x, true, true, setup = a, pairing = "p").mode)
-        assertEquals(HomeMode.FAILED, state(x, true, false, setup = a, pairing = "p").mode)
-        assertEquals(HomeState(HomeMode.CONNECTING, x, null), state(x, false, false, setup = a, pairing = "p"))
+        val fault = Fault.ONE_OFF
+        assertEquals(stop.title, state(x, fault, true, setup = a, pairing = "p", listening = stopped).headline)
+        assertEquals(HomeMode.LOADING, state(x, fault, true, setup = Loadable.Loading, enabled = false, pairing = "p").mode)
+        assertEquals(HomeMode.OFF, state(x, fault, true, setup = a, enabled = false, pairing = "p").mode)
+        assertEquals(HomeMode.PAUSED, state(x, fault, true, setup = a, pairing = "p").mode)
+        assertEquals(HomeMode.FAILED, state(x, fault, false, setup = a, pairing = "p").mode)
+        assertEquals(HomeState(HomeMode.CONNECTING, x, null), state(x, null, false, setup = a, pairing = "p"))
         assertEquals(HomeState(HomeMode.CONNECTING, wording(R.string.pairing_with, "p"), null), state(setup = a, pairing = "p"))
     }
 }

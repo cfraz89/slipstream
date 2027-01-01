@@ -2,6 +2,7 @@ package io.github.cfraz89.slipstream
 
 import android.content.Intent
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -43,6 +44,7 @@ class ErrorCardTest {
             screen.onNodeWithText("Android refused: test").assertExists()
             screen.onNodeWithText("Report issue").assertExists()
             screen.onNodeWithText("Ready to connect").assertDoesNotExist()
+            screen.onNodeWithContentDescription("Dismiss").assertDoesNotExist()
             screen.onNodeWithText("Retry").performClick()
             screen.waitUntil(5_000) { Listening.current !is Loadable.Failed }
         } finally {
