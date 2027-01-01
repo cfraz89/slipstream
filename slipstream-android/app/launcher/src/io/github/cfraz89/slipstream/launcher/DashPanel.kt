@@ -129,13 +129,12 @@ import io.github.cfraz89.slipstream.PlacesGlyph
 import io.github.cfraz89.slipstream.text
 import io.github.cfraz89.slipstream.ui.R as UiR
 import kotlin.math.abs
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.ui.MotionDurationScale
 
 internal val dashMotion = MotionScheme.expressive()
-
-/** For the whole dash, coming or going. */
-internal suspend fun Animatable<Float, *>.openTo(open: Boolean) =
-    if (open) animateTo(1f, dashMotion.slowSpatialSpec()) else animateTo(0f, dashMotion.defaultSpatialSpec())
 
 private val MARGIN = 16.dp
 private val ROW_MIN = 60.dp
@@ -178,13 +177,13 @@ private val BASIC_TEXT = 20.sp
 private val BASICS_WIDTH = 120.dp
 private val FADE = 32.dp
 private const val BASICS_AFTER_MS = 10_000L
-private const val STAGGER = 0.25f
-/** Keeps rows clear of those carried past. */
-private const val WIDE_STAGGER = 0.6f
+private const val STAGGER_MS = 100L
 /** As many as a small display has rows. */
 private const val TURNS = 6
-private const val ARRIVES_AT = 0.85f
-private val ITEM_TRAVEL = 48.dp
+private const val ITEM_FROM = 0.8f
+/** Of the first's way in, per basic after it. */
+private const val BASIC_STAGGER = 0.6f
+private const val BASIC_FROM = 0.85f
 private val BASIC_TRAVEL = 28.dp
 
 /** Where the menus' labels go. */
@@ -209,12 +208,41 @@ private enum class TabLook(val beside: Boolean, val size: Float, val gap: Dp) {
 internal fun flatText(size: TextUnit, weight: FontWeight = FontWeight.Medium, color: Color = Palette.text) =
     hudText(size, weight, color).copy(shadow = null)
 
-/** Runs [progress] from 0 to 1 as the dash opens, and back, its icons flying between [navbar]'s places and [dash]'s. */
-internal class Entry(private val navbar: Map<String, Rect> = emptyMap(), val progress: () -> Float) {
-    val alpha get() = progress().coerceIn(0f, 1f)
+/** Takes the dash in and out, its icons flying between [navbar]'s places and [dash]'s. [open]: it starts in. */
+internal class Entry(private val navbar: Map<String, Rect> = emptyMap(), open: Boolean = false) {
+    private val whole = Animatable(if (open) 1f else 0f)
+    private val turns = List(TURNS) { Animatable(if (open) 1f else 0f) }
 
-    /** In from [side] as the dash opens, at its [turn]. */
-    fun enters(side: Side, turn: () -> Int) = Modifier.graphicsLayer { arrive(side, ITEM_TRAVEL, staggered(progress(), turn())) }
+    val progress get() = whole.value
+    val alpha get() = progress.coerceIn(0f, 1f)
+    val isRunning get() = whole.isRunning || turns.any { it.isRunning }
+
+    /** Items take turns coming in, and go together. */
+    suspend fun openTo(open: Boolean) = coroutineScope {
+        val to = if (open) 1f else 0f
+        val pace = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+        launch { whole.animateTo(to, if (open) dashMotion.slowSpatialSpec() else dashMotion.defaultSpatialSpec()) }
+        turns.forEachIndexed { turn, item ->
+            launch {
+                if (open) delay((turn * STAGGER_MS * pace).toLong())
+                item.animateTo(to, dashMotion.defaultSpatialSpec())
+            }
+        }
+    }
+
+    suspend fun reset() {
+        whole.snapTo(0f)
+        turns.forEach { it.snapTo(0f) }
+    }
+
+    /** Grows and fades in place at its [turn]. */
+    fun enters(turn: () -> Int) = Modifier.graphicsLayer {
+        val at = turns[turn().coerceIn(turns.indices)].value
+        val scale = lerp(ITEM_FROM, 1f, at)
+        alpha = at.coerceIn(0f, 1f)
+        scaleX = scale
+        scaleY = scale
+    }
 
     /** Where the close button and the list have [HomeBars.icons]; null once that's gone. */
     val dash = HashMap<String, () -> Rect?>()
@@ -226,19 +254,6 @@ internal class Entry(private val navbar: Map<String, Rect> = emptyMap(), val pro
 
     fun flies(icon: String) = icon in flying
 
-    /** Carried by [icon] while it flies, else [enters]. */
-    fun carried(icon: String, side: Side, turn: () -> Int) = Modifier.graphicsLayer {
-        val left = 1 - progress()
-        val (from, to) = path(icon)
-        if (from == null || to == null) {
-            arrive(side, ITEM_TRAVEL, staggered(progress(), turn(), if (flying.isEmpty()) STAGGER else WIDE_STAGGER))
-        } else {
-            alpha = this@Entry.alpha
-            translationX = (from.center.x - to.center.x) * left
-            translationY = (from.center.y - to.center.y) * left
-        }
-    }
-
     fun path(icon: String) = if (flies(icon)) navbar[icon] to dash[icon]?.invoke() else null to null
 }
 
@@ -246,7 +261,7 @@ internal class Entry(private val navbar: Map<String, Rect> = emptyMap(), val pro
 @Composable
 fun PhoneDashPanel(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val entry = remember { Animatable(0f) }
+    val entry = remember { Entry() }
     val open = PhoneDash.isOpen
     LaunchedEffect(open) {
         entry.openTo(open)
@@ -266,8 +281,8 @@ fun PhoneDashPanel(modifier: Modifier = Modifier) {
     BackHandler(open) { PhoneDash.back() }
     val background = Palette.background
     CompositionLocalProvider(LocalDash provides PhoneDash) {
-        Box(Modifier.fillMaxSize().drawBehind { drawRect(background, alpha = entry.value.coerceIn(0f, 1f)) }.then(modifier)) {
-            DashPanel(HomeBars.Dock(Side.BOTTOM, HomeBars.Tint(0, 0)), 0.dp, remember { Entry { entry.value } }, closable = true)
+        Box(Modifier.fillMaxSize().drawBehind { drawRect(background, alpha = entry.alpha) }.then(modifier)) {
+            DashPanel(HomeBars.Dock(Side.BOTTOM, HomeBars.Tint(0, 0)), 0.dp, entry, closable = true)
         }
     }
 }
@@ -303,7 +318,7 @@ private fun DashPanel(
     } else Modifier
     // The mapping page's drawing needs the room.
     val idle = idle(dash.lastUse) && (place as? Place.Within)?.item != QuickSetting.MAPPING.name
-    val opening by remember { derivedStateOf { entry.progress() > 0f } }
+    val opening by remember { derivedStateOf { entry.progress > 0f } }
     val hints = remember { Animatable(0f) }
     LaunchedEffect(opening, idle) {
         when {
@@ -330,14 +345,12 @@ private fun DashPanel(
             else -> BAR_HEIGHT
         }
         val ratio = maxWidth / maxHeight
-        val between = Modifier.padding(
+        val clear = Modifier.absolutePadding(
+            left = if (side == Side.LEFT) thickness else 0.dp,
             top = if (side == Side.TOP) top + thickness else top,
+            right = if (side == Side.RIGHT) thickness else 0.dp,
             bottom = if (side == Side.BOTTOM) thickness else 0.dp,
         )
-        val inset = Modifier.absolutePadding(
-            left = if (side == Side.LEFT) thickness else 0.dp,
-            right = if (side == Side.RIGHT) thickness else 0.dp,
-        ).padding(horizontal = MARGIN)
         val edge = when (side) {
             Side.LEFT -> AbsoluteAlignment.CenterLeft
             Side.TOP -> Alignment.TopCenter
@@ -349,21 +362,20 @@ private fun DashPanel(
             .then(if (idle && here) Modifier else Modifier.clearAndSetSemantics {})
         // Overlaid, so the items keep still.
         Box(
-            between.fillMaxSize(),
+            clear.fillMaxSize().padding(horizontal = MARGIN),
             contentAlignment = if (side == Side.TOP) Alignment.TopCenter else Alignment.BottomCenter,
         ) {
             var covered by remember { mutableIntStateOf(0) }
-            // Inset within its clipping layers.
             BoxWithConstraints(
                 Modifier.fillMaxSize().graphicsLayer { alpha = presence.value }
-                    .fadesUnder({ covered * hints.value.coerceIn(0f, 1f) }, atTop = side == Side.TOP).then(inset)
+                    .fadesUnder({ covered * hints.value.coerceIn(0f, 1f) }, atTop = side == Side.TOP)
                     .then(if (onMenu) Modifier.clearAndSetSemantics {} else Modifier),
             ) {
                 val row = (maxHeight / ROWS / PITCH).coerceIn(ROW_MIN, ROW_MAX)
                 Sections(place, side, row, ratio, entry)
             }
             if (hinted) FlowRow(
-                inset.onSizeChanged { covered = it.height }.hinting(!onMenu) { presence.value }.padding(vertical = 12.dp),
+                Modifier.onSizeChanged { covered = it.height }.hinting(!onMenu) { presence.value }.padding(vertical = 12.dp),
                 Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
             ) { Basics(if (side == Side.TOP) Side.TOP else Side.BOTTOM) { hints.value } }
         }
@@ -412,7 +424,7 @@ private fun idle(lastUse: Long?): Boolean {
 private fun Basics(side: Side, progress: () -> Float) {
     val pad = HomeDash.pad ?: return
     for ((turn, hint) in pad.basics.withIndex()) Row(
-        Modifier.graphicsLayer { arrive(side, BASIC_TRAVEL, staggered(progress(), turn, WIDE_STAGGER)) }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+        Modifier.graphicsLayer { arrive(side, BASIC_TRAVEL, staggered(progress(), turn)) }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
         if (hint.places.isNotEmpty()) PlacesGlyph(pad.current.labels.keys, hint.places, Palette.text, Modifier.size(BASIC_ICON))
         val title = stringResource(hint.basic.title)
@@ -461,7 +473,7 @@ private fun MenuBar(dock: HomeBars.Dock, look: TabLook, section: Section, start:
         val clear = if (dock.side.vertical) PaddingValues(top = start, bottom = BAR_END) else PaddingValues(start = start, end = BAR_END)
         Tabs(
             section, dock.side.vertical, look, menus, Modifier.padding(clear),
-        ) { entry.enters(dock.side) { it.ordinal } }
+        ) { entry.enters { it.ordinal } }
     }
 }
 
@@ -559,12 +571,12 @@ private fun Tab(menu: Section, on: Boolean, look: TabLook, labelSize: TextUnit, 
 }
 
 /** Later turns start behind, and all end at 1 together. */
-private fun staggered(progress: Float, turn: Int, by: Float = STAGGER) = 1 - (1 - progress) * (1 + turn.coerceIn(0, TURNS) * by)
+private fun staggered(progress: Float, turn: Int) = 1 - (1 - progress) * (1 + turn * BASIC_STAGGER)
 
 /** In from [side], unseen with [at] 0 and there at 1. */
 private fun GraphicsLayerScope.arrive(side: Side, distance: Dp, at: Float) {
     val off = (1 - at) * distance.toPx()
-    val scale = lerp(ARRIVES_AT, 1f, at.coerceAtLeast(0f))
+    val scale = lerp(BASIC_FROM, 1f,at.coerceAtLeast(0f))
     alpha = at.coerceIn(0f, 1f)
     scaleX = scale
     scaleY = scale
@@ -579,7 +591,7 @@ private fun GraphicsLayerScope.arrive(side: Side, distance: Dp, at: Float) {
 /** On [icon]'s path, from the root's corner, to where it has the alpha [landed]; unseen but while it flies. */
 private fun Modifier.flying(entry: Entry, icon: String, landed: () -> Float) = graphicsLayer {
     // Read first to run each frame: the places aren't observed.
-    val progress = entry.progress()
+    val progress = entry.progress
     val (from, to) = entry.path(icon)
     if (from == null || to == null) {
         alpha = 0f
@@ -652,9 +664,9 @@ private fun Sections(place: Place, side: Side, row: Dp, ratio: Float, entry: Ent
                         }
                         val on = chosen?.let(items::getOrNull)
                         val list = @Composable { modifier: Modifier ->
-                            SectionItems(section, chosen, at !is Place.OnMenu, items, row, side, entry, modifier, underTitle = setting != null)
+                            SectionItems(section, chosen, at !is Place.OnMenu, items, row, entry, modifier, underTitle = setting != null)
                         }
-                        val beside = Modifier.padding(vertical = LIST_END).then(entry.enters(if (side == Side.RIGHT) Side.LEFT else Side.RIGHT) { 2 })
+                        val beside = Modifier.padding(vertical = LIST_END).then(entry.enters { 0 })
                         if (setting != null) Column(Modifier.fillMaxSize()) {
                             PageTitle(setting, row, Modifier.padding(top = LIST_END).graphicsLayer { alpha = entry.alpha }) { dash.press(DashKey.OUT) }
                             if (modes.isEmpty()) list(Modifier.weight(1f))
@@ -691,8 +703,7 @@ private fun ModesPage(
 /** [chosen], if any, is kept in view, and highlighted while [focused]. */
 @Composable
 private fun SectionItems(
-    section: Section, chosen: Int?, focused: Boolean, items: List<DashItem>, row: Dp, side: Side, entry: Entry, modifier: Modifier,
-    underTitle: Boolean,
+    section: Section, chosen: Int?, focused: Boolean, items: List<DashItem>, row: Dp, entry: Entry, modifier: Modifier, underTitle: Boolean,
 ) {
     val dash = LocalDash.current
     BoxWithConstraints(if (underTitle) modifier else modifier.fillMaxHeight()) {
@@ -713,7 +724,7 @@ private fun SectionItems(
                     val icon = Rect(Offset(height * ROW_PADDING, height * (1 - ROW_ICON) / 2), Size(height * ROW_ICON, height * ROW_ICON))
                     Modifier.iconPlaced(icon) { entry.dash[name] = it }
                 }
-                val enters = remember(entry, side, index, name) { entry.carried(name, side) { index - list.firstVisibleItemIndex } }
+                val enters = remember(entry, index) { entry.enters { index - list.firstVisibleItemIndex } }
                 Column(Modifier.animateItem().padding(top = above).then(placed).then(enters)) {
                     item.heading?.let { HeadingText(it, row, Modifier) }
                     ItemView(item, focused && index == chosen, row, { flies && entry.flies(name) }) {

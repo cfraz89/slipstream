@@ -131,7 +131,7 @@ internal fun MiddleMenu(section: Section, dock: HomeBars.Dock, entry: Entry, men
                 for (menu in Section.entries) {
                     val on = menu == section
                     // The pill comes from another row under that one's text.
-                    val enters = Modifier.zIndex(if (on) -1f else 0f).then(entry.enters(dock.side) { menu.ordinal })
+                    val enters = Modifier.zIndex(if (on) -1f else 0f).then(entry.enters { menu.ordinal })
                     MenuRow(menu, on, menus, enters.weight(1f, fill = false).height(MENU_ROW))
                 }
             }

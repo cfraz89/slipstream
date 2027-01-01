@@ -233,7 +233,7 @@ class HomeActivity : ComponentActivity() {
         }
         Backdrop(Modifier.fillMaxSize())
         if (bars != null) {
-            key(visits) { DashPanel(bars.dock, bars.top, remember { Entry { 1f } }, closable = false) }
+            key(visits) { DashPanel(bars.dock, bars.top, remember { Entry(open = true) }, closable = false) }
             // Plain where it shows behind the grip's bar and the dash.
             if (HomeDash.covered && HomeDash.immersive) Box(Modifier.fillMaxSize().background(Palette.background))
             val density = LocalDensity.current
@@ -302,27 +302,26 @@ class HomeActivity : ComponentActivity() {
             ComposeView(dialog.context).apply {
                 setContent {
                     LauncherTheme {
-                        val shown = remember { Animatable(0f) }
-                        val entry = remember { Entry(HomeBars.icons) { shown.value } }
+                        val entry = remember { Entry(HomeBars.icons) }
                         val open = HomeDash.isOpen
                         val covered = HomeDash.covered
                         LaunchedEffect(open, covered) {
                             dialog.touchable(open)
                             if (covered) {
-                                val rising = open && shown.value == 0f
+                                val rising = open && entry.progress == 0f
                                 if (open) dialog.showIfDisplayed()
                                 if (rising) awaitDrawn()
                                 entry.flying = entry.shared
                                 // Over the navbar's before those go.
                                 if (rising) dialog.awaitShown()
                                 HomeBars.away = entry.flying
-                                shown.openTo(open)
+                                entry.openTo(open)
                             }
                             HomeBars.away = emptySet()
                             awaitDrawn()
                             entry.flying = emptySet()
                             if (!open || !covered) {
-                                shown.snapTo(0f)
+                                entry.reset()
                                 dialog.hide()
                             }
                         }
