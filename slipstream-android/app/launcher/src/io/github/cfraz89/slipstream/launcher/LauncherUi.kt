@@ -1,5 +1,6 @@
 package io.github.cfraz89.slipstream.launcher
 
+import android.content.res.Configuration
 import androidx.compose.animation.core.animateFloatAsState
 import io.github.cfraz89.slipstream.focusIndicator
 import io.github.cfraz89.slipstream.ui.R as UiR
@@ -34,6 +35,8 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
@@ -60,6 +63,7 @@ object Palette {
     val text @Composable get() = pick(R.color.text_primary, R.color.text_primary_light)
     val textSecondary @Composable get() = pick(R.color.text_secondary, R.color.text_secondary_light)
     val accent @Composable get() = pick(R.color.accent, R.color.accent_light)
+    val tab @Composable get() = pick(UiR.color.sl_icon_wave, UiR.color.sl_icon_background)
     val onAccent @Composable get() = pick(R.color.on_accent, R.color.on_accent_light)
     val tonal @Composable get() = pick(R.color.tonal, R.color.tonal_light)
     val onTonal @Composable get() = pick(R.color.on_tonal, R.color.on_tonal_light)
@@ -73,12 +77,24 @@ object Palette {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LauncherTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) = CompositionLocalProvider(LocalDark provides dark) {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val themedContext = remember(context, configuration, dark) {
+        val night = if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+        context.createConfigurationContext(Configuration(configuration).apply {
+            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night
+        })
+    }
     MaterialExpressiveTheme(
         colorScheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
             primary = Palette.accent,
             onPrimary = Palette.onAccent,
             secondaryContainer = Palette.tonal,
             onSecondaryContainer = Palette.onTonal,
+            tertiary = Color(themedContext.getColor(UiR.color.sl_tertiary)),
+            onTertiary = Color(themedContext.getColor(UiR.color.sl_on_tertiary)),
+            tertiaryContainer = Color(themedContext.getColor(UiR.color.sl_tertiary_container)),
+            onTertiaryContainer = Color(themedContext.getColor(UiR.color.sl_on_tertiary_container)),
             background = Palette.background,
             surface = Palette.background,
             onBackground = Palette.text,

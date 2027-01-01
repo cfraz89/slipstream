@@ -55,6 +55,12 @@
     <string name="status_in_use">Connected to %1$s</string>
     <string name="status_ended">Session ended</string>
 
+    <!-- What the device is showing, in the notification. -->
+    <string name="ride_starting">Starting display</string>
+    <string name="ride_dashboard">In dashboard</string>
+    <!-- %1$s is an app. -->
+    <string name="ride_app">In %1$s</string>
+
     <string name="no_answer">No answer</string>
     <string name="couldnt_connect">Couldn\'t connect</string>
     <string name="no_wifi_address">Couldn\'t read this phone\'s Wi-Fi address</string>
@@ -76,9 +82,11 @@
     <!-- %1$s is Android's own error. -->
     <string name="bluetooth_refused">Bluetooth refused: %1$s</string>
     <string name="slipstream_failed">Slipstream failed</string>
+    <string name="open_to_resume">Open Slipstream to resume listening</string>
 
     <!-- Notification channels, in Android's settings. -->
     <string name="channel_connection">Connection</string>
+    <string name="channel_ride">Active ride</string>
     <string name="channel_new_devices">New devices</string>
     <string name="channel_blocked">Can\'t connect</string>
     <string name="channel_errors">Errors</string>
@@ -276,10 +284,9 @@
     </string-array>
 
     <!-- Why the service didn't start, and pairing with wireless debugging. -->
-    <string name="server_not_started">The server didn\'t start</string>
+    <string name="server_no_response">The server didn\'t respond</string>
     <string name="wireless_debugging_off">Wireless debugging is off</string>
-    <string name="wireless_debugging_unreachable">Wireless debugging isn\'t reachable: is the phone on Wi-Fi?</string>
-    <string name="not_paired">not paired</string>
+    <string name="wireless_debugging_unreachable">Wireless debugging isn\'t reachable. Is the phone on Wi-Fi?</string>
     <string name="pairing_reads_code">Slipstream opens the pairing dialog and reads the code. If it doesn\'t, enter the code here</string>
     <string name="pairing_asks_code">Tap \"Pair device with pairing code\", then enter the code here</string>
     <string name="pairing_code">Pairing code</string>
@@ -292,7 +299,7 @@
     <string name="service_starting">Starting Slipstream\'s service</string>
     <string name="slipstream_ready">Slipstream is ready</string>
     <string name="wireless_debugging_ready">Wireless debugging is set up</string>
-    <string name="service_not_started">Couldn\'t start the service</string>
+    <string name="service_not_started">Couldn\'t start Slipstream\'s service</string>
 
     <!-- Shown on the device when Android Auto can't be. -->
     <string name="aa_stuck_restarted">Android Auto was stuck</string>
@@ -416,7 +423,7 @@
     <string name="status_bar">Status bar</string>
     <string name="module_buttons">Navigation buttons</string>
     <string name="module_taskbar">Taskbar</string>
-    <string name="module_mode">Button mode</string>
+    <string name="module_mode">Switchgear mapping</string>
     <string name="module_signal">Mobile signal</string>
     <string name="module_battery">Phone battery</string>
     <string name="module_temperature">Ambient temperature</string>
@@ -445,13 +452,12 @@
     <string name="bar_move_to">Move to %1$s</string>
     <!-- E.g. "Navbar size · 0.5–2×". -->
     <string name="bar_size">%1$s size · %2$s–%3$s×</string>
-    <!-- %1$s is a mapping. -->
-    <string name="bar_buttons">Buttons: %1$s</string>
 
     <!-- The phone remote. -->
     <string name="remote">Remote</string>
     <string name="remote_media">Media buttons</string>
-    <string name="remote_nav">System navigation</string>
+    <!-- Shows or hides what each button is mapped to. -->
+    <string name="mapping_labels">Mapping labels</string>
     <string name="remote_drag_here">Drag tiles here</string>
     <string name="remote_unused">Unused</string>
     <!-- %1$s is a tile. -->

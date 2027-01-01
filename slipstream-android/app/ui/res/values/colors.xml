@@ -1,25 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Material 3 roles from two seeds, CFMOTO's race blue (primary) and pink (tertiary); light tones
-     here, dark in values-night. sl_ keeps them apart from the launcher's own colours. -->
 <resources>
-    <color name="sl_primary">#005FAF</color>
+    <color name="sl_icon_background">#143F64</color>
+    <color name="sl_icon_wave">#2EAFD1</color>
+    <color name="sl_icon_middle_wave">#E2E2E3</color>
+    <color name="sl_primary">#005D79</color>
     <color name="sl_on_primary">#FFFFFF</color>
-    <color name="sl_primary_container">#D4E3FF</color>
-    <color name="sl_on_primary_container">#001C3A</color>
-    <color name="sl_tertiary">#B90063</color>
+    <color name="sl_primary_container">#B1ECFF</color>
+    <color name="sl_on_primary_container">#002C3D</color>
+    <color name="sl_secondary">#365974</color>
+    <color name="sl_on_secondary">#FFFFFF</color>
+    <color name="sl_secondary_container">#CCE5FC</color>
+    <color name="sl_on_secondary_container">#0A2E4B</color>
+    <color name="sl_tertiary">#485764</color>
     <color name="sl_on_tertiary">#FFFFFF</color>
-    <color name="sl_tertiary_container">#FFD9E2</color>
-    <color name="sl_on_tertiary_container">#3F001A</color>
-    <color name="sl_surface">#F9F9FF</color>
-    <color name="sl_surface_container">#EDEDF4</color>
-    <color name="sl_surface_container_high">#E7E8EE</color>
-    <color name="sl_surface_container_highest">#E1E2E8</color>
-    <color name="sl_on_surface">#1A1C20</color>
-    <color name="sl_on_surface_variant">#43474E</color>
-    <color name="sl_outline">#74777F</color>
-    <color name="sl_outline_variant">#C3C6CF</color>
+    <color name="sl_tertiary_container">#DCE3EB</color>
+    <color name="sl_on_tertiary_container">#192A38</color>
+    <color name="sl_surface">#F7F9FC</color>
+    <color name="sl_surface_container_lowest">#FFFFFF</color>
+    <color name="sl_surface_container_low">#F0F4F9</color>
+    <color name="sl_surface_container">#E9EFF6</color>
+    <color name="sl_surface_container_high">#E1E8F0</color>
+    <color name="sl_surface_container_highest">#D9E2EC</color>
+    <color name="sl_on_surface">#11273B</color>
+    <color name="sl_on_surface_variant">#3B4C5D</color>
+    <color name="sl_outline">#67798B</color>
+    <color name="sl_outline_variant">#BBCAD8</color>
+    <color name="sl_inverse_primary">#65D3F1</color>
     <color name="sl_ready_container">#C6F1CB</color>
     <color name="sl_on_ready_container">#00391A</color>
-    <!-- The launcher icon's race blue, the same by day and night. -->
-    <color name="sl_icon_background">#005FAF</color>
 </resources>

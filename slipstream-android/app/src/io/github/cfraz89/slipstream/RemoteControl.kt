@@ -12,11 +12,10 @@ enum class RemoteControl(
     /** D-pads and buttons; see [RemoteLayout]. */
     REMOTE(listOf("remote_dpad", "remote_buttons_shown"), R.string.remote, R.drawable.ic_sl_remote, false),
     MEDIA(listOf("remote_media"), R.string.remote_media, R.drawable.ic_sl_music, false),
-    NAV(listOf("remote_nav"), R.string.remote_nav, R.drawable.ic_sl_home, true),
     /** The device's, as they're mapped. Slipstream mode only. */
     SWITCHGEAR(emptyList(), R.string.switchgear, R.drawable.ic_sl_dpad, false);
 
-    private val solo get() = this == NAVBAR || this == NAV || this == SWITCHGEAR
+    private val solo get() = this == NAVBAR || this == SWITCHGEAR
 
     /** Android Auto has neither a navbar nor mappings. */
     val slipstreamOnly get() = this == NAVBAR || this == SWITCHGEAR

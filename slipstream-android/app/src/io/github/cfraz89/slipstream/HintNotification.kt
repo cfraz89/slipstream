@@ -2,16 +2,26 @@ package io.github.cfraz89.slipstream
 
 import android.app.Notification
 import android.content.Context
+import android.graphics.Bitmap
+import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
+import androidx.core.app.NotificationCompat
+import androidx.core.graphics.drawable.toBitmap
 
 /** As many as fit a notification's height, with a last row for the rest. */
 private const val KNOWN_ROWS = 5
 
-/** [hint] under [title], in full once expanded. */
-fun Notification.Builder.setHint(context: Context, title: CharSequence, hint: Hint?): Notification.Builder {
+fun Notification.Builder.buildNotice(context: Context, notice: Notice): Notification {
+    val title = notice.title.text(context)
+    val hint = notice.hint
+    setChannelId(if (notice.liveUpdate) SlipstreamService.RIDE_CHANNEL else SlipstreamService.CHANNEL)
+    // Android 16.0 reads the extra before the platform builder exposes its setter.
+    extras.putBoolean(NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING, notice.liveUpdate)
     setContentTitle(title)
-    return when (hint) {
+    val icon: Bitmap? = notice.iconPackage?.let { Taskbar.icon(context, it)?.toBitmap(128, 128) }
+    setLargeIcon(icon)
+    when (hint) {
         is Hint.Known -> setContentText(hint.summary.text(context)).setStyle(Notification.DecoratedCustomViewStyle())
             .setCustomBigContentView(known(context, title, hint.devices))
         is Hint.Text -> hint.text.text(context).let { text ->
@@ -20,6 +30,12 @@ fun Notification.Builder.setHint(context: Context, title: CharSequence, hint: Hi
         }
         null -> setContentText(null).setCustomBigContentView(null).setStyle(null)
     }
+    val standard = setColorized(false).build()
+    // Early Android 16 requires colorization for promotion; later releases reject it.
+    if (Build.VERSION.SDK_INT == Build.VERSION_CODES.BAKLAVA && notice.liveUpdate && !standard.hasPromotableCharacteristics()) {
+        return setColorized(true).build().takeIf { it.hasPromotableCharacteristics() } ?: standard
+    }
+    return standard
 }
 
 /** Each connects on a tap. */

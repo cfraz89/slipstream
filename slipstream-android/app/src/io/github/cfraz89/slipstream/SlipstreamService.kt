@@ -12,7 +12,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
-import android.os.Build
+import android.net.ConnectivityManager
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
@@ -20,6 +20,7 @@ import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import io.github.cfraz89.slipstream.aa.AndroidAuto
 import java.io.File
 import java.io.IOException
 import kotlin.concurrent.thread
@@ -29,6 +30,7 @@ class SlipstreamService : Service() {
     companion object {
         private const val TAG = "slipstream"
         const val CHANNEL = "slipstream"
+        const val RIDE_CHANNEL = "ride"
         const val NOTIFICATION_ID = 1
         /** Turns Slipstream off. */
         const val ACTION_STOP = "io.github.cfraz89.slipstream.STOP"
@@ -81,9 +83,17 @@ class SlipstreamService : Service() {
         /** As above once unlinked: some devices drop their first link and are back in 4 s. */
         private const val EARLY_WIFI_UNLINKED_MS = 6_000L
 
-        fun createChannel(context: Context) {
-            context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL, context.getString(R.string.channel_connection),NotificationManager.IMPORTANCE_LOW),
+        fun createChannels(context: Context) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL, context.getString(R.string.channel_connection), NotificationManager.IMPORTANCE_LOW),
+            )
+            // Lock screens can filter low importance even when Android promotes a Live Update.
+            manager.createNotificationChannel(
+                NotificationChannel(RIDE_CHANNEL, context.getString(R.string.channel_ride), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                },
             )
         }
 
@@ -235,7 +245,7 @@ class SlipstreamService : Service() {
     /** The language may have changed. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        createChannel(this)
+        createChannels(this)
         synchronized(notification) {
             nameActions()
             shown = null
@@ -247,7 +257,7 @@ class SlipstreamService : Service() {
         super.onCreate()
         Profiles.global(this).edit().putBoolean("linked", false).apply()
         LogFiles.start(this)
-        createChannel(this)
+        createChannels(this)
         nameActions()
         notification = Notification.Builder(this, CHANNEL)
             .setContentTitle(applicationInfo.loadLabel(packageManager))
@@ -315,7 +325,7 @@ class SlipstreamService : Service() {
             setupWatch.start()
             sharedWatch = SharedWatch(
                 handler,
-                { listOf(Bluetooth.scanWanted, Bluetooth.turn, NearbyDevices.all, Listening.current) },
+                { listOf(Bluetooth.scanWanted, Bluetooth.turn, NearbyDevices.all, Listening.current, rideScreen()) },
                 ::changed,
             )
         }
@@ -431,17 +441,6 @@ class SlipstreamService : Service() {
         status(WAITING)
     }
 
-    /** A Live Update while streaming: top of the shade, with a status bar chip. */
-    private fun promote(on: Boolean) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return
-        if (Build.VERSION.SDK_INT_FULL < Build.VERSION_CODES_FULL.BAKLAVA_1) return
-        synchronized(notification) {
-            notification.setRequestPromotedOngoing(on)
-            getSystemService(NotificationManager::class.java)
-                .notify(NOTIFICATION_ID, notification.build())
-        }
-    }
-
     /** [retryable] adds a Retry action. */
     fun status(text: Wording, retryable: Boolean = false, device: BluetoothDevice? = sessionDevice) {
         Log.i(TAG, "Status: ${text.text(inEnglish())}")
@@ -457,13 +456,15 @@ class SlipstreamService : Service() {
     /** Shown in place of the status outside a session. */
     private var setupIssues: Loadable<List<Wording>> = Loadable.Loading
 
+    private fun rideScreen() = RideScreen.of(Shell.seen, Dash.isOpen, AndroidAuto.active)
+
     private var shown: Notice? = null
 
     /** Outside a session, mirrors the phone remote's headline and hint. */
     private fun show() = synchronized(notification) {
         val status = SessionStatus.current
         val app = Wording.Plain(applicationInfo.loadLabel(packageManager).toString())
-        val notice = Notice.of(session != null, app, status) {
+        val notice = Notice.of(session?.videoState, app, status, rideScreen(), { Taskbar.label(this, it) }) {
             Home.state(
                 this, status.text, status.retryable, Bluetooth.turn.paused, setupIssues, Listening.current, Home.devices(this),
                 disconnected = NearbyDevices.disconnected(NearbyDevices.all)?.name,
@@ -471,28 +472,31 @@ class SlipstreamService : Service() {
         }
         if (notice == shown) return
         shown = notice
-        notification.setHint(this, notice.title.text(this), notice.hint)
-            .setActions(
-                *notice.actions.map {
-                    when (it) {
-                        NoticeAction.DISCONNECT -> disconnectAction
-                        NoticeAction.USE_SLIPSTREAM -> useSlipstreamAction
-                        NoticeAction.RETRY -> retryAction
-                        NoticeAction.STOP -> stopAction
-                    }
-                }.toTypedArray(),
-            )
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification.build())
+        notification.setActions(
+            *notice.actions.map {
+                when (it) {
+                    NoticeAction.DISCONNECT -> disconnectAction
+                    NoticeAction.USE_SLIPSTREAM -> useSlipstreamAction
+                    NoticeAction.RETRY -> retryAction
+                    NoticeAction.STOP -> stopAction
+                }
+            }.toTypedArray(),
+        )
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification.buildNotice(this, notice))
     }
 
     /** Also covers which devices autoconnect. */
     private val setupWatch by lazy { SetupWatch(this, handler, ::checkSetup) }
+    private val serverWifi by lazy {
+        ServerWifi(getSystemService(ConnectivityManager::class.java), handler) { ServerStarter.wifiAvailable(this) }
+    }
     private var sharedWatch: SharedWatch<*>? = null
 
     private fun checkSetup() {
         changed()
         BluetoothNames.update(applicationContext)
         val issues = SetupIssue.of(this)
+        serverWifi.watch(ServerStarter.paired(this) && Server.current() == null)
         setupWatch.recheckIn(SETUP_RECHECK_MS.takeIf { SetupIssue.recheck(issues) })
         setupIssues = setupIssues.updatedBy(issues.map(SetupIssue::blocking))
     }
@@ -747,7 +751,7 @@ class SlipstreamService : Service() {
         Profiles.connecting(this, device.address, name(device))
         val address = BluetoothAddress.read(this)
         Reports.log("Phone's Bluetooth address: ${address.summary()}")
-        val started = Session(this, handler, channel, wifi, { status(it) }, ::promote) { ended ->
+        val started = Session(this, handler, channel, wifi, { status(it) }) { ended ->
             // Null once disconnected by hand.
             if (session == null || session === ended) bluetooth.closeChannels()
             if (session !== ended) return@Session
@@ -874,6 +878,7 @@ class SlipstreamService : Service() {
         handler.post {
             sharedWatch?.stop()
             setupWatch.stop()
+            serverWifi.watch(false)
             disconnected(null)
             Devices.once = null
             endEarlyWifi()

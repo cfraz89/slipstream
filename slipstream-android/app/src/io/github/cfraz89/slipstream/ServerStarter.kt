@@ -7,6 +7,10 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -29,16 +33,25 @@ object ServerStarter {
     private const val ARRIVE_MS = 300L
     private const val ADB_SETTLE_MS = 1_500L
 
-    @Volatile private var triedAt = 0L
+    private var triedAt = 0L
+    private val launchLock = Any()
     private val grantLock = Any()
     private var grantTriedAt: Long? = null
     private var lastRefused: Boolean? = null
-    @Volatile var lastError: Wording? = null
-        private set
+    private sealed interface Start {
+        data object Idle : Start
+        data object Starting : Start
+        data class Failed(val error: UserError, val manual: Boolean) : Start
+    }
 
-    /** While a start is under way, so the setup list can wait for its outcome. */
-    @Volatile var starting = false
-        private set
+    private class NotStarted(@StringRes why: Int) : IOException(), Worded {
+        override val reason = wording(why)
+    }
+
+    private var state by shared { mutableStateOf<Start>(Start.Idle) }
+    val starting get() = state == Start.Starting
+    val lastError get() = (state as? Start.Failed)?.error?.reason
+    val manualError get() = (state as? Start.Failed)?.takeIf { it.manual }?.error
 
     fun paired(context: Context) = context.getSharedPreferences(PREFS, 0).getBoolean(PAIRED, false)
 
@@ -108,44 +121,47 @@ object ServerStarter {
         false
     }
 
-    /** Starts it in the background where it's down, at most every [RETRY_MS]. */
-    fun ensure(context: Context) {
+    private enum class Trigger { SETUP, WIFI, MANUAL }
+
+    fun ensure(context: Context) = launch(context, Trigger.SETUP)
+
+    fun wifiAvailable(context: Context) = launch(context, Trigger.WIFI)
+
+    fun requestStart(context: Context) = launch(context, Trigger.MANUAL)
+
+    private fun launch(context: Context, trigger: Trigger) = synchronized(launchLock) {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
-        if (!paired(app) || now - triedAt < RETRY_MS || Server.current() != null) return
+        // If discovery began off Wi-Fi, let the setup check retry as soon as that attempt finishes.
+        if (trigger == Trigger.WIFI) triedAt = 0L
+        if (starting || !paired(app) || Server.current() != null) return
+        if (trigger == Trigger.SETUP && now - triedAt < RETRY_MS) return
         triedAt = now
-        starting = true
-        Thread({ start(app) }, "slipstream-server-start").start()
-    }
-
-    /**
-     * After a reboot away from known Wi-Fi, the device's is the first network wireless debugging
-     * can start the server over.
-     */
-    fun startOverAccessoryWifi(context: Context) {
-        if (Shell.available() || !paired(context)) return
-        val app = context.applicationContext
-        Thread({
-            Log.i(TAG, "Starting the server over the accessory's WiFi")
-            if (!start(app)) Log.w(TAG, "Couldn't start the server over the accessory's WiFi: ${lastError?.text(app.inEnglish())}")
-        }, "slipstream-server-start").start()
+        state = Start.Starting
+        Thread({ start(app, manual = trigger == Trigger.MANUAL) }, "slipstream-server-start").start()
     }
 
     /** Blocks for up to several seconds. */
     @Synchronized
-    fun start(context: Context): Boolean {
-        starting = true
-        try {
-            return startNow(context)
-        } finally {
-            starting = false
-            SetupNews.changed()
+    fun start(context: Context, manual: Boolean = false): Boolean {
+        state = Start.Starting
+        val result = Loadable.of { startNow(context) }
+        state = if (result is Loadable.Failed) {
+            val cause = result.error
+            val reason = cause.reason() ?: Wording.Plain(cause.javaClass.simpleName)
+            val error = UserError(wording(R.string.service_not_started), reason, cause)
+            Log.w(TAG, error.described(context).message, cause)
+            Start.Failed(error, manual)
+        } else {
+            Start.Idle
         }
+        SetupNews.changed()
+        return result is Loadable.Loaded
     }
 
-    private fun startNow(context: Context, again: Boolean = true): Boolean {
-        if (Server.get() != null) return true
-        if (!paired(context)) return false
+    private fun startNow(context: Context, again: Boolean = true) {
+        if (Server.get() != null) return
+        if (!paired(context)) throw NotStarted(SetupIssue.NOT_PAIRED.text)
         keepAdb(context)
         val command = ShellServer.command(context.applicationInfo.sourceDir, Server.token(context))
         // The classic port may not know the key, where it was paired only for wireless debugging.
@@ -157,57 +173,48 @@ object ServerStarter {
             false
         }
         if (!viaClassic) {
-            var port = wirelessPort(context) ?: return false
+            var port = wirelessPort(context)
             // So restarts need no network until the next reboot.
-            val classic = openClassicPort(context, port) ?: return false
-            port = if (classic) CLASSIC_PORT else wirelessPort(context) ?: return false
+            val classic = openClassicPort(context, port)
+            port = if (classic) CLASSIC_PORT else wirelessPort(context)
             try {
                 Adb.shell(Adb.key(context), port, command)
             } catch (e: IOException) {
-                Log.w(TAG, "Couldn't start the server: ${e.message}")
-                lastError = e.reason()
                 if (e.message?.contains("not paired") == true && port != CLASSIC_PORT) setPaired(context, false)
-                return false
+                throw e
             }
         }
         repeat(ARRIVE_TRIES) {
             if (Server.get() != null) {
-                lastError = null
                 settingsRefused(context)
                 // A first start had no grant to write it with above. Turning it on can restart adbd, and the server with it.
                 if (usbDebuggingOff(context) == true && keepAdb(context)) {
                     Thread.sleep(ADB_SETTLE_MS)
                     if (Server.get() == null && again) return startNow(context, false)
                 }
-                return true
+                return
             }
             Thread.sleep(ARRIVE_MS)
         }
-        lastError = wording(R.string.server_not_started)
-        return false
+        throw NotStarted(R.string.server_no_response)
     }
 
-    private fun wirelessPort(context: Context): Int? {
+    private fun wirelessPort(context: Context): Int {
         // Wireless debugging goes off with each restart; once granted, it's put back. Its setting can
         // read on while Developer options is off, so both are written regardless.
         if (!enableDebugging(context) && !wirelessDebugging(context)) {
-            lastError = wording(R.string.wireless_debugging_off)
-            return null
+            throw NotStarted(R.string.wireless_debugging_off)
         }
-        return Adb.discover(context, Adb.CONNECT, DISCOVER_MS) ?: run {
-            lastError = wording(R.string.wireless_debugging_unreachable)
-            null
-        }
+        return Adb.discover(context, Adb.CONNECT, DISCOVER_MS) ?: throw NotStarted(R.string.wireless_debugging_unreachable)
     }
 
-    /** Before the server starts, as adbd restarting takes the server with it. Null where wireless debugging no longer knows the key. */
-    private fun openClassicPort(context: Context, port: Int): Boolean? {
+    /** Before the server starts, as adbd restarting takes the server with it. */
+    private fun openClassicPort(context: Context, port: Int): Boolean {
         Adb.tcpip(Adb.key(context), port, CLASSIC_PORT)?.let { error ->
             Log.w(TAG, "Couldn't open adb's classic port: $error")
             if (error.contains("not paired")) {
-                lastError = wording(R.string.not_paired)
                 setPaired(context, false)
-                return null
+                throw NotStarted(SetupIssue.NOT_PAIRED.text)
             }
         }
         repeat(CLASSIC_WAIT_TRIES) {

@@ -74,13 +74,23 @@ class MappingsTest {
     }
 
     @Test
-    fun theDashsMenusRunTheWayAMappingChangesThem() {
-        fun sides(orientations: NavigationOrientations) = Side.entries.map(orientations::side)
+    fun onPortraitTheDashsMenusRunTheWayAMappingChangesThem() {
+        fun sides(orientations: NavigationOrientations) = Side.entries.map { orientations.side(it, landscape = false) }
         assertEquals(listOf(Side.LEFT, Side.LEFT, Side.RIGHT, Side.LEFT), sides(NavigationOrientations.VERTICAL))
         for (sideways in listOf(NavigationOrientations.HORIZONTAL, NavigationOrientations.BOTH)) {
             assertEquals(listOf(Side.BOTTOM, Side.TOP, Side.BOTTOM, Side.BOTTOM), sides(sideways))
         }
         assertEquals(Side.entries, sides(NavigationOrientations.NONE))
+    }
+
+    @Test
+    fun onLandscapeTheDashsMenusRunDownTheSideInEveryMode() {
+        for (orientations in NavigationOrientations.entries) {
+            assertEquals(
+                listOf(Side.LEFT, Side.LEFT, Side.RIGHT, Side.LEFT),
+                Side.entries.map { orientations.side(it, landscape = true) },
+            )
+        }
     }
 
     @Test

@@ -458,11 +458,11 @@ object BarWindow {
                     if (stacked) Column(modifier) { buttons() } else Row(modifier.fillMaxHeight()) { buttons() }
                 }
                 Navbar.Part.MODE -> pad?.let { pad ->
-                    val buttons = wording(R.string.bar_buttons, pad.current.name).text(settings)
+                    val description = "${stringResource(part.title)}: ${pad.current.name.text()}"
                     Button(bar, h, { Modes.next(settings, Dash.front) }, modifier) {
                         ModeGlyph(
                             pad.current, ink,
-                            Modifier.size((h * MODE_SIZE).dp()).semantics { contentDescription = buttons },
+                            Modifier.size((h * MODE_SIZE).dp()).semantics { contentDescription = description },
                         )
                     }
                 }
@@ -558,7 +558,7 @@ object BarWindow {
                 val room = with(LocalDensity.current) { (if (bar.vertical) maxHeight else maxWidth).toPx() } / scale - gap
                 val scrolls = place is Place.Phone
                 val capacity = if (scrolls) Int.MAX_VALUE else maxOf(0, (room / pitch).toInt())
-                LaunchedEffect(capacity) { state.capacity = capacity }
+                LaunchedEffect(state, capacity) { state.capacity = capacity }
                 val apps = if (preview) {
                     remember(capacity) { Taskbar.arrange(emptyList(), ShortcutStore.all(settings), emptyList(), capacity) }
                 } else {

@@ -2,6 +2,7 @@ package io.github.cfraz89.slipstream
 
 import android.content.Context
 import androidx.annotation.StringRes
+import io.github.cfraz89.slipstream.aa.AndroidAuto
 
 enum class HomeMode { OFF, LOADING, PAUSED, WAITING, CONNECTING, FAILED }
 
@@ -32,14 +33,45 @@ data class HomeState(val mode: HomeMode, val headline: Wording, val hint: Hint?,
 
 enum class NoticeAction { DISCONNECT, USE_SLIPSTREAM, RETRY, STOP }
 
+sealed interface RideScreen {
+    data object Starting : RideScreen
+    data object Dashboard : RideScreen
+    data class App(val packageName: String) : RideScreen
+
+    companion object {
+        fun of(seen: Seen?, dashOpen: Boolean, androidAuto: Boolean): RideScreen = when {
+            androidAuto -> App(AndroidAuto.PACKAGE)
+            seen == null -> Starting
+            dashOpen || !seen.covered -> Dashboard
+            else -> seen.front?.let(::App) ?: Starting
+        }
+    }
+}
+
 /** The service notification's content. */
-data class Notice(val title: Wording, val hint: Hint?, val actions: List<NoticeAction>) {
+data class Notice(
+    val title: Wording, val hint: Hint?, val actions: List<NoticeAction>,
+    val screen: RideScreen? = null,
+) {
+    val liveUpdate get() = screen != null
+    val iconPackage get() = (screen as? RideScreen.App)?.packageName
+
     constructor(title: Wording, text: Wording, actions: List<NoticeAction>) : this(title, Hint.Text(text), actions)
 
     companion object {
-        /** In a session, [app]'s name over the [status]; otherwise [home]'s headline and hint, or the status while it loads. */
-        fun of(session: Boolean, app: Wording, status: Status, home: () -> HomeState): Notice {
-            if (session) return Notice(app, status.text, listOf(NoticeAction.DISCONNECT))
+        fun of(
+            video: Session.VideoState?, app: Wording, status: Status,
+            screen: RideScreen = RideScreen.Starting, label: (String) -> String = { it }, home: () -> HomeState,
+        ): Notice {
+            if (video == Session.VideoState.STREAMING) {
+                val text = when (screen) {
+                    RideScreen.Starting -> wording(R.string.ride_starting)
+                    RideScreen.Dashboard -> wording(R.string.ride_dashboard)
+                    is RideScreen.App -> wording(R.string.ride_app, label(screen.packageName))
+                }
+                return Notice(app, Hint.Text(text), listOf(NoticeAction.DISCONNECT), screen)
+            }
+            if (video != null) return Notice(app, status.text, listOf(NoticeAction.DISCONNECT))
             val state = home()
             if (state.mode == HomeMode.LOADING) {
                 val text = if (status.text == SlipstreamService.WAITING) SlipstreamService.STARTING else status.text

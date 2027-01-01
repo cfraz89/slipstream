@@ -39,7 +39,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -64,15 +66,28 @@ private const val MENU_SHARE = 3f
 
 private val travel = BoundsTransform { _, _ -> dashMotion.defaultSpatialSpec() }
 
-/** The chosen menu's background, going wherever it's next placed. */
+/** The same highlight travels from the tab icon to the full row in the central menu. */
 @Composable
-internal fun rememberPill(scope: SharedTransitionScope, fill: Color): @Composable (Modifier) -> Unit {
+internal fun rememberPill(scope: SharedTransitionScope, fill: Color, onBar: Boolean): @Composable (Modifier) -> Unit {
     val color by rememberUpdatedState(fill)
+    val glowing by rememberUpdatedState(onBar)
+    val light by rememberUpdatedState(Palette.accent)
     return remember(scope) {
         movableContentOf { modifier: Modifier ->
-            Box(modifier.animateBounds(scope, boundsTransform = travel).drawBehind { drawRoundRect(color, cornerRadius = CornerRadius(size.minDimension / 2)) })
+            Box(modifier.animateBounds(scope, boundsTransform = travel).drawBehind {
+                if (glowing) drawSelection(color, light)
+                else drawRoundRect(color, cornerRadius = CornerRadius(size.minDimension / 2))
+            })
         }
     }
+}
+
+private fun DrawScope.drawSelection(face: Color, accent: Color) {
+    val r = size.minDimension / 2
+    if (r <= 0f) return
+    val glow = Brush.radialGradient(listOf(accent.copy(alpha = 0.55f), Color.Transparent), center, r * 1.6f)
+    drawCircle(glow, r * 1.6f)
+    drawCircle(face, r * 0.72f)
 }
 
 /**

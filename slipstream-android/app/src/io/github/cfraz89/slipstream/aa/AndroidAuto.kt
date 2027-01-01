@@ -52,7 +52,7 @@ object AndroidAuto {
     /** In tries. */
     private const val LOG_EVERY = 15
 
-    @Volatile private var running = false
+    private var running by shared { mutableStateOf(false) }
     @Volatile private var session: AaSession? = null
     private var dialler: Thread? = null
     private var wakeLock: PowerManager.WakeLock? = null

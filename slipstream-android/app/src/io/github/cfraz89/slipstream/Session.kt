@@ -22,7 +22,6 @@ class Session(
     private val channel: IapChannel,
     private val wifi: AccessoryWifi,
     private val status: (Wording) -> Unit,
-    private val streaming: (Boolean) -> Unit,
     private val listener: (Session) -> Unit,
 ) : Native.Callbacks {
     companion object {
@@ -41,6 +40,8 @@ class Session(
         @Volatile var current: Session? = null
             private set
     }
+
+    enum class VideoState { NOT_STARTED, STREAMING, ENDED }
 
     /** [startVideo]'s arguments, for rebuilding the stream. */
     private data class Video(
@@ -62,9 +63,9 @@ class Session(
     private val settingsChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> sendSoundOutput() }
     @Volatile private var touch: Touch? = null
     @Volatile private var identity: DeviceIdentity? = null
-    /** Video started at some point. */
-    @Volatile var streamed = false
+    @Volatile var videoState = VideoState.NOT_STARTED
         private set
+    val streamed get() = videoState != VideoState.NOT_STARTED
     /** The core's reason it ended; null if it finished cleanly. */
     @Volatile var error: String? = null
         private set
@@ -170,7 +171,7 @@ class Session(
                 // Some devices stream to the placeholder; others hang up, the CFMOTO doing either.
                 if (mac == null) failure = wording(R.string.no_wifi_address)
                 Native.wifiJoined(handle, iface, mac ?: HIDDEN_MAC)
-                ServerStarter.startOverAccessoryWifi(context)
+                ServerStarter.wifiAvailable(context)
                 // An early join is only ever the phone's main network.
                 if (wifi.primary) saved.save(address, details)
             }
@@ -215,7 +216,7 @@ class Session(
         width: Int, height: Int, fps: Int, viewX: Int, viewY: Int, viewWidth: Int,
         viewHeight: Int, hevc: Boolean, dpi: Float,
     ) {
-        streamed = true
+        videoState = VideoState.STREAMING
         Log.i(TAG, "Streaming at ${width}x$height, ${dpi.roundToInt()} dpi")
         Reports.context(
             "display",
@@ -230,7 +231,6 @@ class Session(
             null
         } ?: socket.remoteDevice.address
         status(wording(R.string.status_in_use, device))
-        streaming(true)
         val v = Video(width, height, fps, viewX, viewY, viewWidth, viewHeight, hevc, dpi)
         handler.post {
             video = v
@@ -362,7 +362,7 @@ class Session(
     override fun ended(error: String?) {
         Log.i(TAG, "Session ended" + if (error == null) "" else ": $error")
         this.error = error
-        streaming(false)
+        if (streamed) videoState = VideoState.ENDED
         status(wording(R.string.status_ended))
         val cleanup = Runnable {
             settings.unregisterOnSharedPreferenceChangeListener(settingsChanged)

@@ -772,7 +772,14 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             }
         }
         val (issues, warnings) = setup.getOrNull().orEmpty().partition { it.issue.blocks }
-        Steps(issues)
+        val server = issues.find { it.issue == SetupIssue.SERVER_STOPPED }
+        val error = ServerStarter.manualError
+        if (server != null && error != null) {
+            ErrorCard(error.title.text(), error.reason.text(), { report(error.title.text(this)) }, server.onClick, font = Hud)
+            Steps(issues - server)
+        } else {
+            Steps(issues)
+        }
         Steps(warnings, warning = true)
     }
 
@@ -808,7 +815,8 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                                 )
                             }
                         }
-                        Pill(stringResource(step.action), busy = step.busy) {
+                        val starting = step.issue == SetupIssue.SERVER_STOPPED && ServerStarter.starting
+                        Pill(stringResource(step.action), busy = step.busy || starting) {
                             step.ask?.let { ask = it } ?: run {
                                 step.onClick()
                                 checkSetup()

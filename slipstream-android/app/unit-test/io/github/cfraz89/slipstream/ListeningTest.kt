@@ -2,7 +2,10 @@ package io.github.cfraz89.slipstream
 
 import android.Manifest
 import android.app.Application
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationManager
+import android.content.ContextWrapper
+import android.content.Intent
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -68,6 +71,21 @@ class ListeningTest {
         assertEquals(first, Listening.current)
         Listening.set(context, up)
         assertTrue(alerts.isEmpty())
+    }
+
+    @Test
+    fun refusedBackgroundStartOpensHomeToResumeListening() {
+        grant(Manifest.permission.READ_MEDIA_IMAGES)
+        val blocked = object : ContextWrapper(context) {
+            override fun startForegroundService(service: Intent): Nothing = throw ForegroundServiceStartNotAllowedException("Blocked")
+        }
+        BootReceiver().onReceive(blocked, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+        val alert = alerts.single()
+        assertEquals("Open Slipstream to resume listening", shadowOf(alert).contentText)
+        assertEquals("Open", alert.actions.single().title)
+        assertEquals(alert.contentIntent, alert.actions.single().actionIntent)
+        alert.contentIntent.send()
+        assertEquals(PhoneRemoteActivity::class.java.name, shadowOf(context).nextStartedActivity.component?.className)
     }
 
     @Test

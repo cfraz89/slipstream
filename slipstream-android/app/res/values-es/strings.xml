@@ -45,6 +45,10 @@
     <string name="status_in_use">Conectado a %1$s</string>
     <string name="status_ended">Sesión terminada</string>
 
+    <string name="ride_starting">Iniciando la pantalla</string>
+    <string name="ride_dashboard">En el panel</string>
+    <string name="ride_app">En %1$s</string>
+
     <string name="no_answer">Sin respuesta</string>
     <string name="couldnt_connect">No se ha podido conectar</string>
     <string name="no_wifi_address">No se ha podido leer la dirección Wi-Fi de este teléfono</string>
@@ -62,8 +66,10 @@
     <string name="cant_accept">No se pueden aceptar conexiones</string>
     <string name="bluetooth_refused">Bluetooth lo ha rechazado: %1$s</string>
     <string name="slipstream_failed">Slipstream ha fallado</string>
+    <string name="open_to_resume">Abre Slipstream para volver a aceptar conexiones</string>
 
     <string name="channel_connection">Conexión</string>
+    <string name="channel_ride">Viaje en curso</string>
     <string name="channel_new_devices">Dispositivos nuevos</string>
     <string name="channel_blocked">No se puede conectar</string>
     <string name="channel_errors">Errores</string>
@@ -252,10 +258,9 @@
         <item>Si no tiene esa opción, desactiva la VPN mientras conduces.</item>
     </string-array>
 
-    <string name="server_not_started">El servidor no se ha iniciado</string>
+    <string name="server_no_response">El servidor no ha respondido</string>
     <string name="wireless_debugging_off">La depuración inalámbrica está desactivada</string>
-    <string name="wireless_debugging_unreachable">No se puede acceder a la depuración inalámbrica: ¿está el teléfono conectado a una red Wi-Fi?</string>
-    <string name="not_paired">sin vincular</string>
+    <string name="wireless_debugging_unreachable">No se puede acceder a la depuración inalámbrica. ¿Está el teléfono conectado a una red Wi-Fi?</string>
     <string name="pairing_reads_code">Slipstream abre el diálogo de vinculación y lee el código. Si no lo hace, introdúcelo aquí</string>
     <string name="pairing_asks_code">Toca la opción de vincular o emparejar el dispositivo con un código e introdúcelo aquí</string>
     <string name="pairing_code">Código de vinculación</string>
@@ -268,7 +273,7 @@
     <string name="service_starting">Iniciando el servicio de Slipstream</string>
     <string name="slipstream_ready">Slipstream está listo</string>
     <string name="wireless_debugging_ready">La depuración inalámbrica está configurada</string>
-    <string name="service_not_started">No se ha podido iniciar el servicio</string>
+    <string name="service_not_started">No se ha podido iniciar el servicio de Slipstream</string>
 
     <string name="aa_stuck_restarted">Android Auto se había bloqueado</string>
     <string name="aa_stuck_restarted_steps">Se ha reiniciado. En los ajustes de Android Auto del teléfono: ⋮ → Start head unit server.</string>
@@ -382,7 +387,7 @@
     <string name="status_bar">Barra de estado</string>
     <string name="module_buttons">Botones de navegación</string>
     <string name="module_taskbar">Barra de tareas</string>
-    <string name="module_mode">Modo de los botones</string>
+    <string name="module_mode">Asignación de mandos</string>
     <string name="module_signal">Señal móvil</string>
     <string name="module_battery">Batería del teléfono</string>
     <string name="module_temperature">Temperatura ambiente</string>
@@ -406,11 +411,10 @@
     <string name="bar_edit_size">Editar tamaño: %1$s</string>
     <string name="bar_move_to">Mover a %1$s</string>
     <string name="bar_size">%1$s · %2$s–%3$s×</string>
-    <string name="bar_buttons">Botones: %1$s</string>
 
     <string name="remote">Mando a distancia</string>
     <string name="remote_media">Botones multimedia</string>
-    <string name="remote_nav">Navegación del sistema</string>
+    <string name="mapping_labels">Etiquetas de asignación</string>
     <string name="remote_drag_here">Arrastra controles aquí</string>
     <string name="remote_unused">Sin usar</string>
     <string name="tile_settings">Ajustes de %1$s</string>

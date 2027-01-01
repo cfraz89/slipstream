@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,9 +27,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.Text
@@ -83,6 +87,9 @@ class RemoteTones(context: Context) {
     val primary = tone(R.color.sl_primary)
     val onPrimary = tone(R.color.sl_on_primary)
     val sheet = tone(R.color.sl_surface_container_high)
+    private val dark = darkColorScheme()
+    val errorContainer = dark.errorContainer
+    val onErrorContainer = dark.onErrorContainer
 }
 
 /** What the remote's controls show, and what they do; the defaults leave them inert. */
@@ -189,7 +196,20 @@ fun RemoteHeader(
     ) {
         HeaderButton(tones, device.res, stringResource(R.string.device_settings), onDevice)
         HeaderButton(tones, UiR.drawable.ic_sl_profiles, stringResource(R.string.edit_profile), onEditProfile)
-        HeaderButton(tones, UiR.drawable.ic_sl_power, stringResource(R.string.disconnect), onDisconnect)
+        val disconnect = stringResource(R.string.disconnect)
+        Tooltipped(disconnect) {
+            FilledIconButton(
+                onClick = { onDisconnect?.invoke() },
+                enabled = onDisconnect != null,
+                shapes = IconButtonDefaults.shapes(),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = tones.errorContainer,
+                    contentColor = tones.onErrorContainer,
+                ),
+            ) {
+                Icon(painterResource(UiR.drawable.ic_sl_power), disconnect, Modifier.size(IconButtonDefaults.smallIconSize))
+            }
+        }
     }
 }
 
@@ -208,6 +228,7 @@ fun HudAppBar(
         modifier = modifier,
         navigationIcon = navigationIcon,
         actions = actions,
+        contentPadding = PaddingValues(start = 4.dp, end = pageMargin),
         windowInsets = WindowInsets(0),
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = Color.Transparent,
@@ -254,8 +275,8 @@ private fun RemoteRows(scene: RemoteScene, rows: List<List<RemoteControl>>, modi
 @Composable
 private fun RemoteNavbar(scene: RemoteScene, vertical: Boolean) {
     val live = scene.press != null
-    // Anew with other modules, so a change in settings shows at once.
-    val bars = remember(scene.navbar, live) { BarWindow.Shown(scene.context, BarWindow.Place.Phone(live)) }
+    val profile = Profiles.currentId(scene.context)
+    val bars = remember(scene.context, profile, live) { BarWindow.Shown(scene.context, BarWindow.Place.Phone(live)) }
     DisposableEffect(bars) { onDispose { bars.close() } }
     BoxWithConstraints(
         (if (vertical) Modifier.fillMaxHeight().width(NAVBAR) else Modifier.fillMaxWidth().height(NAVBAR))
@@ -273,19 +294,6 @@ private fun Tile(scene: RemoteScene, control: RemoteControl, width: Dp) {
     val tones = scene.tones
     when (control) {
         RemoteControl.NAVBAR -> RemoteNavbar(scene, vertical = false)
-        RemoteControl.NAV -> {
-            val size = minOf(NAV_MAX, (width - 20.dp) / 2)
-            Row(horizontalArrangement = Arrangement.spacedBy(size * 0.18f)) {
-                KeyButton(
-                    scene, KeyEvent.KEYCODE_BACK, R.drawable.ic_sl_nav_back, R.string.back,
-                    size, tones.tertiaryContainer, tones.onTertiaryContainer,
-                )
-                KeyButton(
-                    scene, KeyEvent.KEYCODE_HOME, R.drawable.ic_sl_waves, R.string.dash,
-                    size, tones.tertiaryContainer, tones.onTertiaryContainer,
-                )
-            }
-        }
         RemoteControl.MEDIA -> {
             val scale = minOf(1f, width / MEDIA_WIDTH)
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp * scale), verticalAlignment = Alignment.CenterVertically) {
@@ -392,5 +400,3 @@ private val NAVBAR_PADDING = 2.dp
 val SCREEN_PADDING = 24.dp
 /** The media keys at full size: two 64 dp, one 80 dp, two 20 dp gaps. */
 private val MEDIA_WIDTH = 248.dp
-/** As big as the media keys' play button. */
-private val NAV_MAX = 80.dp

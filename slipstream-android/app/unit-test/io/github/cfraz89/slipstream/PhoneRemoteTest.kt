@@ -9,9 +9,9 @@ import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.cfraz89.slipstream.RemoteControl.MEDIA
-import io.github.cfraz89.slipstream.RemoteControl.NAV
 import io.github.cfraz89.slipstream.RemoteControl.NAVBAR
 import io.github.cfraz89.slipstream.RemoteControl.REMOTE
+import io.github.cfraz89.slipstream.RemoteControl.SWITCHGEAR
 import io.github.cfraz89.slipstream.RemoteLayout.Binding
 import io.github.cfraz89.slipstream.RemoteLayout.Button
 import io.github.cfraz89.slipstream.RemoteLayout.Direction
@@ -41,17 +41,17 @@ class PhoneRemoteTest {
             assertEquals(setOf(tile, other) == setOf(REMOTE, MEDIA), tile.canJoin(listOf(other)))
             assertFalse(tile.canJoin(listOf(REMOTE, MEDIA)))
         }
-        RemoteControl.setRows(context, listOf(listOf(NAV, MEDIA), listOf(NAVBAR, REMOTE)))
-        assertEquals(listOf(NAV, MEDIA, NAVBAR, REMOTE).map { listOf(it) }, RemoteControl.rows(context))
-        val rows = listOf(listOf(NAVBAR), listOf(REMOTE, MEDIA), listOf(NAV))
+        RemoteControl.setRows(context, listOf(listOf(SWITCHGEAR, MEDIA), listOf(NAVBAR, REMOTE)))
+        assertEquals(listOf(SWITCHGEAR, MEDIA, NAVBAR, REMOTE).map { listOf(it) }, RemoteControl.rows(context))
+        val rows = listOf(listOf(NAVBAR), listOf(REMOTE, MEDIA), listOf(SWITCHGEAR))
         RemoteControl.setRows(context, rows)
         assertEquals(rows, RemoteControl.rows(context))
     }
 
     @Test
-    fun theNavbarTakesThePlaceOfTheAppsAReleaseSaved() {
+    fun savedAppsBecomeTheNavbarAndSystemNavigationIsDropped() {
         Profiles.prefs(context).edit().putString("remote_rows", "DPAD,MEDIA;APPS;NAV").commit()
-        assertEquals(listOf(listOf(REMOTE, MEDIA), listOf(NAVBAR), listOf(NAV)), RemoteControl.rows(context))
+        assertEquals(listOf(listOf(REMOTE, MEDIA), listOf(NAVBAR)), RemoteControl.rows(context))
     }
 
     @Test
@@ -80,8 +80,8 @@ class PhoneRemoteTest {
         Mappings.identified(context, DeviceIdentity(null, null, null, null, address = address))
         Mappings.declared(context, address, intArrayOf())
         assertNull(RemoteScene.switchgear(context))
-        val rows = listOf(listOf(RemoteControl.SWITCHGEAR), listOf(NAV))
-        assertEquals(listOf(listOf(NAV)), RemoteScene(context, RemoteTones(context), rows, RemoteLayout(emptyList()), emptyList(), null).rows)
+        val rows = listOf(listOf(SWITCHGEAR), listOf(MEDIA))
+        assertEquals(listOf(listOf(MEDIA)), RemoteScene(context, RemoteTones(context), rows, RemoteLayout(emptyList()), emptyList(), null).rows)
     }
 
     @Test

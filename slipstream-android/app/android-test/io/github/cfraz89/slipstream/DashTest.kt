@@ -530,6 +530,17 @@ class DashTest {
         assertFalse("the dash opened over it", HomeDash.isOpen)
     }
 
+    @Test
+    fun aPressAsTheDisplayOpensIsKept() {
+        press(KEYCODE_DPAD_RIGHT)
+        home.reconnectWithoutHome {
+            assertEquals("the last session's menu", Place.Start(Section.SHORTCUTS), HomeDash.place)
+            press(KEYCODE_DPAD_LEFT)
+            awaitPlace("settings") { it == Place.Start(Section.SETTINGS) }
+        }
+        assertEquals(Place.Start(Section.SETTINGS), HomeDash.place)
+    }
+
     private companion object {
         const val SETTLE_MS = 1_500L
         val DPI = Regex(" ([0-9]+)dpi ")

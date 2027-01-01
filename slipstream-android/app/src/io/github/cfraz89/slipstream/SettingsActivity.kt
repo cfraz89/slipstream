@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -243,7 +244,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             reporting = true
         }
         tab =savedInstanceState?.getString(STATE_TAB)?.let { name -> SettingsTab.entries.firstOrNull { it.name == name } } ?: SettingsTab.DEVICES
-        window.setDecorFitsSystemWindows(false)
+        enableEdgeToEdge()
         Profiles.global(this).registerOnSharedPreferenceChangeListener(prefsChanged)
         setContent {
             SlipstreamTheme {

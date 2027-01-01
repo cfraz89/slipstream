@@ -253,7 +253,7 @@ object Navbar {
 
     /** At first and at each change. */
     fun statuses(context: Context): Flow<Status> =
-        combine(battery(context), cell(context), snapshotFlow { temperature }) { battery, cell, temperature ->
+        combine(battery(context.applicationContext), cell(context), snapshotFlow { temperature }) { battery, cell, temperature ->
             Status(battery.level, battery.charging, temperature.getOrNull(), cell.signal, cell.network)
         }.distinctUntilChanged()
 

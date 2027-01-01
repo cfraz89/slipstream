@@ -11,6 +11,8 @@ a disposable Google APIs image and reinstall Slipstream.
 
 ## Setup and reconnect
 
+- [ ] **Phone** In light and dark mode, check Settings and the app picker have legible system bars,
+  blue controls and a clear selected state. The remote stays dark.
 - [x] A fresh install distinguishes Developer options off, wireless debugging off and a missing
   pairing. Android 17 hides the developer setting. Only the applicable server issue appears.
   [SetupTest]
@@ -19,8 +21,15 @@ a disposable Google APIs image and reinstall Slipstream.
   A connected server grants permissions without a dialog. [SetupTest], [ServerTest]
 - [x] Pair opens Developer options and the pairing dialog. Slipstream pairs with Android, starts
   the server and connects again after stopping both processes. [WirelessPairingTest]
+- [ ] **Service stopped** Tap Start with wireless debugging unreachable. A loading indicator replaces
+  Start until the attempt finishes. The error explains why and offers Retry and Report issue. Restore
+  connectivity and tap Retry. The indicator returns, then the issue clears when the service connects.
 - [x] A failed code allows another attempt. A second code during pairing is ignored. The manual
   path offers notification input. [PairingTest]
+- [x] While listening with the server down, a paired phone watches for Wi-Fi, including networks
+  without internet. The watch stops once the server connects or listening stops. [ServerWifiTest]
+- [ ] **Reboot away from Wi-Fi** Unlock the paired phone and join Wi-Fi without opening Slipstream.
+  Check the server starts without waiting for the 30 s retry. Repeat with the device’s Wi-Fi first.
 - [x] An update keeps the server. Clearing data or reinstalling refuses the previous server.
   [ServerTest]
 - [x] Slipstream listens for devices with full or selected photo access, and again after an update
@@ -52,6 +61,15 @@ a disposable Google APIs image and reinstall Slipstream.
 - [x] The notification lists the known devices once expanded, with the icon on those with Autoconnect, up
   to five rows with the rest counted. A tap on one connects it. Its one line before names them, or says
   which was disconnected by hand. [HomeStateTest], [HintNotificationTest]
+- [x] During a stream the notification shows “In dashboard” or the active app's name and icon.
+  Opening the dash over an app clears its icon. [NoticeTest], [LiveUpdateTest]
+- [x] On Android 16 and later the connection notification requests Live Update promotion while
+  streaming. Active ride uses default importance without sound or vibration so it can appear on lock
+  screens that hide silent notifications. Disconnecting restores the low-importance Connection channel.
+  [HintNotificationTest], [LiveUpdateTest]
+- [ ] **Live Update** With Live Updates allowed, connect a device. Check for promotion in the
+  notification shade and a status bar chip. Lock the phone with silent notifications hidden and check
+  the ride is visible. Disconnect and check the ordinary notification returns.
 - [ ] **Notification** Expand it and tap a device: it connects, without opening the app.
 - [x] Setup is checked as Bluetooth, permissions, developer settings, the network, the server or
   Android Auto change. With nothing to set up there are no other checks; a fix Android doesn't
@@ -60,6 +78,8 @@ a disposable Google APIs image and reinstall Slipstream.
   error, not a setup issue: a card on home with the reason, Retry and Report issue, an alerting
   notification, and Error on the tile. A failed connection uses the same card. [ListeningTest],
   [ErrorCardTest], [HomeStateTest]
+- [x] If Android blocks a foreground service start, the alert says Open Slipstream to resume
+  listening. Tapping Open takes you to home for another attempt. [ListeningTest]
 - [x] Where Android denies Slipstream's service INJECT_EVENTS, or refuses a touch or key, home warns
   that touch and buttons are blocked and still says Ready to connect. [HomeStateTest]
 - [x] The server grants Slipstream secure settings, to keep USB debugging and wireless debugging on.
@@ -84,19 +104,26 @@ The process restart check does not exercise a phone reboot.
   carries on in the next session. [DashTest], [DashNavigationTest]
 - [x] An app chosen in the dash or taskbar opens over home, and any app before it goes under. So as it
   closes the dash is there, on Shortcuts, not the app before. [DashTest]
-- [x] On home a button works the dash even while an app just chosen is on its way. [DashTest]
+- [x] On home a button works the dash even while an app just chosen is on its way, or the display is
+  still opening. [DashTest]
 - [x] Where Android ended that app between the sessions, the dash is open over it, as it may come
   back blank. [DeviceChangeTest]
 - [x] Where a crash took home off the display, the next session starts it again. [DeviceChangeTest]
 - [x] It fills the display but for the status bar. Over an app the navbar fades out under it and is back
   as it closes. There's no navbar on home. [NavbarLookTest], [DashTest]
-- [x] Its menu bar goes along the navbar's edge, or where Auto puts it with the navbar off. Its
-  background reaches the display's edges. [HomeLayoutTest]
-- [x] With a mapping that only moves up and down or steps through items, as in Navigation, it goes down the side
-  on any display: the left, unless the navbar is on the right. With one that moves left and right, as a D-pad, it goes
-  along the bottom, or the top with the navbar there. [MappingsTest]
-- [x] The menus' labels are under their icons, or beside them down the side of a display of compact
-  height or along one of expanded width. [DeviceChangeTest]
+- [x] On landscape screens the menu bar runs down the left side, or down the right if the navbar
+  is there. Its background reaches the display's edges. [HomeLayoutTest], [MappingsTest], [DeviceChangeTest]
+- [ ] **Device** Check the Zephyr blue dash and bars in both themes. A soft glow follows the
+  selected icon on both bars. The background lightens at the ends. Button navigation highlights
+  the active menu in silver or slate.
+- [x] On portrait screens, a mapping that steps through menus, as in Navigation, puts the bar down
+  the side. A mapping that changes menus with left and right, as in D-pad, puts it along the
+  bottom, or the top with the navbar there. Without a mapping, the bar follows the navbar's
+  edge, or the bottom when it is off. The phone's dash uses the left in landscape and the bottom
+  in portrait. [MappingsTest]
+- [x] Vertical tabs put their labels under the icons when the status bar and Close leave room.
+  Shorter rails show icons alone. Horizontal tabs put labels beside the icons on expanded
+  widths and underneath otherwise. [DeviceChangeTest]
 - [ ] **Device** With a mapping that only moves up and down, the bar down the side has icons alone. The large list in
   the middle has the labels.
 - [x] Until its type is chosen, a device with up and down but not left and right is taken for a
@@ -178,7 +205,7 @@ The process restart check does not exercise a phone reboot.
   Back, right is Select and the middle opens the dash at once. [MappingsTest], [PressesTest]
 - [x] A button that also does something pressed twice waits 0.3 s for the second press, or until another
   button is pressed, so they act in the order pressed. [PressesTest]
-- [x] The mode changes in the dash's Settings, under Switchgear mapping, or with the bar's Button mode module. Apps
+- [x] The mode changes in the dash's Settings, under Switchgear mapping, or with the bar's Switchgear mapping module. Apps
   start in the first mode and keep the last one used on each device, and coming to one with another mode names it.
   A change is named on the device and on the phone remote. Android Auto always uses the first.
   [MappingsTest], [RemoteNavbarTest]
@@ -223,7 +250,7 @@ The process restart check does not exercise a phone reboot.
   [NavbarLookTest]
 - [ ] **Device** The dash's button is the app icon's waves on a disc in the theme's accent. As the dash
   opens over an app it flies to the menu bar, and back as it closes.
-- [x] The Button mode module's icon is the mode in use: arrows round a dot where it steps through
+- [x] The Switchgear mapping module's icon is the mode in use: arrows round a dot where it steps through
   items, else a disc with its arrows cut out. It's also on the dash's Switchgear mapping row and where a change of
   mode is named. [MappingsTest]
 - [x] The navbar is 52dp deep at full size. Over an app, touches out to the screen's edge reach it.
@@ -245,7 +272,7 @@ The process restart check does not exercise a phone reboot.
   reads at a glance.
 - [ ] **Device** Open a favourite by touch, switch tasks and check the ring, in the phone's
   accent colour, follows the top app. With the navbar off, verify the taskbar is absent.
-- [ ] **Device** Check the Button mode module lights the buttons that move the selection, tapping it
+- [ ] **Device** Check the Switchgear mapping module lights the buttons that move the selection, tapping it
   changes mode, and it's gone for a device with no buttons or one mode.
 - [ ] **Device** Check flat bars span the full edge.
 
@@ -280,23 +307,26 @@ The process restart check does not exercise a phone reboot.
 
 ## Phone remote
 
-- [x] Rows hold at most two modules. Navigation, the navbar and the switchgear each occupy a
+- [x] Rows hold at most two modules. The navbar and the switchgear each occupy a
   separate row.
   Spare height is shared around and between rows. [PhoneRemoteTest]
 - [x] The navbar module is the device's navbar, with its modules in order, and works the device
   as that does. Its taskbar has every favourite and open app, scrolling where they don't fit. It
   shows with the device's navbar off too, but not in Android Auto. With the phone on its side
-  it's upright, beside the other rows. [PhoneRemoteTest], [RemoteNavbarTest]
-- [x] The navbar's and system navigation's Dash buttons open the dash on the phone and leave the
+  it's upright, beside the other rows. Editing other modules keeps the taskbar's apps.
+  [PhoneRemoteTest], [RemoteNavbarTest]
+- [x] The navbar's Dash button opens the dash on the phone and leaves the
   device's as it is, open or not. It's worked by touch, so it has no highlight. Apps and notifications chosen
   there open on the device. Back, the logo and disconnecting close it. [PhoneDashTest],
   [RemoteNavbarTest]
 - [x] The switchgear module draws the connected device's buttons as its settings do, with what each
   does in the mode in use. They work as the device's do, held and pressed twice too, opening and
-  closing the dash on the device, and touching
-  a label presses its button. A press on the device lights its button. Without the height for
-  labels, the buttons off the pad are a bare row. It doesn't show in Android Auto or for a device
-  with only a touchscreen. [PhoneRemoteTest], [PhoneDashTest]
+  closing the dash on the device. Touching a label presses its button. The mapping labels toggle
+  shows its selected state while the labels are visible. With labels hidden, the pad has 24 dp of
+  padding and grows to at most 280 dp across. The other buttons stack beside it if there is room
+  for the stack, or sit in a row below. A press on the device lights its button. Without the height
+  for labels, the buttons off the pad are a bare row. The module doesn't show in Android Auto or
+  for a device with only a touchscreen. [PhoneRemoteTest], [PhoneDashTest]
 - [x] The grid rejects overlap. Switching from d-pad to controller buttons allocates distinct
   mappings or refuses the change when full. Text, icons and colours survive saving.
   [PhoneRemoteTest]
@@ -327,8 +357,8 @@ The process restart check does not exercise a phone reboot.
   [OlderBuildTest], [VersionsScreenTest]
 - [ ] **Phone** Open an older version from Updates, read its changes and install it, with and without
   Slipstream's service running. It reopens as that build with settings kept, and offers the newer one.
-- [ ] **Phone and device** Check system navigation stops growing at its maximum size and
-  its second button opens the dash on the phone. Check a round d-pad and a cross in button mode.
+- [ ] **Phone and device** Check the navbar's Dash button opens the dash on the phone.
+  Check a round d-pad and a cross in button mode.
   Verify each mapped key produces one down and up on the virtual keyboard, including cancellation.
   Confirm Disconnect ends the session.
 - [ ] **Phone** Delay updates and weather. Each shows progress until the result
@@ -492,6 +522,7 @@ The process restart check does not exercise a phone reboot.
 [ListeningServiceTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ListeningServiceTest.kt
 [IapChannelTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/IapChannelTest.kt
 [ReconnectsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ReconnectsTest.kt
+[LiveUpdateTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/LiveUpdateTest.kt
 [ListeningTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ListeningTest.kt
 [HoldStoreTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldStoreTest.kt
 [HoldTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/HoldTest.kt
@@ -526,6 +557,7 @@ The process restart check does not exercise a phone reboot.
 [PhoneAddressTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/PhoneAddressTest.kt
 [RemoteNavbarTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/RemoteNavbarTest.kt
 [RemoteScreenTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/RemoteScreenTest.kt
+[ServerWifiTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ServerWifiTest.kt
 [ServerTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ServerTest.kt
 [ReturnTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ReturnTest.kt
 [SetupTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupTest.kt
