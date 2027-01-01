@@ -112,7 +112,7 @@ object BarWindow {
     /** A held app icon's size. */
     private const val PRESSED_SCALE = 0.85f
     /** Before the taskbar's pill, of the navbar's thickness. */
-    private const val TASKBAR_GAP = 0.1f
+    private const val TASKBAR_GAP = 0.3f
     private const val STACKED_GAP = 0.25f
     /** After the status: less on a vertical bar, where it ends in a short line. */
     private const val STATUS_END = 0.5f
