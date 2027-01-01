@@ -389,7 +389,7 @@ The process restart check does not exercise a phone reboot.
   for labels, the buttons off the pad are a bare row. The module doesn't show in Android Auto or
   for a device with only a touchscreen. Whether labels show is kept in the profile. [PhoneRemoteTest], [PhoneDashTest]
 - [ ] **Phone** The app bar starts with the device's icon, which home's logo turns into. Its buttons are the device's
-  settings, a screen with sliders whatever the device, the profile, a person, and Disconnect.
+  settings, a screen whatever the device, the profile, swatches as in Settings, and Disconnect.
 - [x] The grid rejects overlap. Switching from d-pad to controller buttons allocates distinct
   mappings or refuses the change when full. Text, icons and colours survive saving.
   [PhoneRemoteTest]

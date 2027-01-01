@@ -204,7 +204,7 @@ fun RemoteHeader(
         // The bar insets navigation icons for a 48 dp button's padding, which the disc lacks.
         navigationIcon = { Box(Modifier.padding(start = 12.dp)) { DeviceDisc(tones, device, logo.size(44.dp)) } },
     ) {
-        HeaderButton(tones, UiR.drawable.ic_sl_device_settings,stringResource(R.string.device_settings), onDevice)
+        HeaderButton(tones, UiR.drawable.ic_sl_screen, stringResource(R.string.device_settings), onDevice)
         HeaderButton(tones, UiR.drawable.ic_sl_profiles, stringResource(R.string.edit_profile), onEditProfile)
         val disconnect = stringResource(R.string.disconnect)
         Tooltipped(disconnect) {
