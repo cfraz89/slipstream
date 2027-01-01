@@ -49,6 +49,11 @@ class DashTest {
         Dash.front == app && home.bounds(app) != null && !HomeDash.isOpen && HomeDash.covered
     }
 
+    private fun awaitMenu(section: Section) = awaitPlace("$section in the menu bar") { it == Place.OnMenu(section) }
+
+    /** Where the dash opens. */
+    private fun awaitShortcuts() = awaitPlace("the shortcuts") { it == Place.Start(Section.SHORTCUTS) }
+
     private fun openFirstFavourite() {
         // Another app may be the previous one, where the apps start.
         var from: Place? = null
@@ -72,7 +77,7 @@ class DashTest {
         home.waitFor("the dash on home, not over it") { home.dashOnHomeAt(whole) && !home.showsAt(whole) }
         assertEquals(Place.Start(Section.SHORTCUTS), HomeDash.place)
         press(KEYCODE_HOME)
-        press(KEYCODE_BACK)
+        repeat(2) { press(KEYCODE_BACK) }
         Thread.sleep(SETTLE_MS)
         assertTrue("it closed with no app behind", HomeDash.isOpen)
     }
@@ -97,14 +102,14 @@ class DashTest {
     }
 
     @Test
-    fun homeOpensItOverTheAppAndHomeOrBackClosesIt() {
+    fun homeOpensItOverTheAppAndHomeOrBackByTheMenusClosesIt() {
         openFirstFavourite()
-        for (close in listOf(KEYCODE_HOME, KEYCODE_BACK)) {
+        for (close in listOf(listOf(KEYCODE_HOME), listOf(KEYCODE_BACK, KEYCODE_BACK))) {
             press(KEYCODE_HOME)
-            awaitPlace("the dash") { it == Place.Start(Section.SHORTCUTS) }
+            awaitShortcuts()
             home.waitFor("the dash's window") { home.showsAt(whole) }
             assertTrue("$APP left", Dash.seen.covered)
-            press(close)
+            close.forEach(::press)
             awaitApp(APP)
         }
     }
@@ -183,14 +188,24 @@ class DashTest {
     }
 
     @Test
-    fun leftAndRightGoRoundTheMenus() {
+    fun onAPortraitDeviceLeftAndRightGoRoundTheMenusAndPastTheLastToTheApp() = home.onDevice(HEIGHT, WIDTH) {
+        fun awaitStart(section: Section) = awaitPlace("$section") { it == Place.Start(section) }
         val menus = Section.entries
+        DeviceDisplay.launchHome()
+        home.waitFor("the dash") { !HomeDash.covered && HomeDash.isOpen }
+        awaitStart(menus.first())
         for ((key, order) in listOf(KEYCODE_DPAD_RIGHT to menus.drop(1) + menus.first(), KEYCODE_DPAD_LEFT to menus.reversed())) {
             for (section in order) {
                 press(key)
-                awaitPlace("$section") { it == Place.Start(section) }
+                awaitStart(section)
             }
         }
+        DeviceDisplay.switchTo(home.context, APP)
+        awaitApp(APP)
+        press(KEYCODE_HOME)
+        awaitStart(menus.first())
+        repeat(menus.size) { press(KEYCODE_DPAD_RIGHT) }
+        awaitApp(APP)
     }
 
     @Test
@@ -215,21 +230,11 @@ class DashTest {
     }
 
     @Test
-    fun goingPastTheLastMenuReturnsToTheApp() {
-        openFirstFavourite()
-        press(KEYCODE_HOME)
-        awaitPlace("the dash") { it == Place.Start(Section.SHORTCUTS) }
-        repeat(Section.entries.size) { press(KEYCODE_DPAD_RIGHT) }
-        awaitApp(APP)
-    }
-
-    @Test
-    fun aModeIsNewUntilThreeThingsAreChosenInIt() {
+    fun theButtonsAreNewUntilThreeThingsAreChosen() {
         val prefs = Profiles.global(home.context)
         prefs.edit().apply { prefs.all.keys.filter { it.startsWith("switchgear_uses:") }.forEach(::remove) }.commit()
         Dash.readControls(home.context)
         openFirstFavourite()
-        home.waitFor("how to open the dash", 5_000) { HomeDash.mode != null }
         repeat(2) {
             assertEquals(true, HomeDash.pad?.isNew)
             press(KEYCODE_HOME)
@@ -240,7 +245,7 @@ class DashTest {
     }
 
     @Test
-    fun aTouchHidesTheTipsUntilAButtonIsPressed() {
+    fun itKnowsATouchFromAButton() {
         press(KEYCODE_DPAD_DOWN)
         home.waitFor("the buttons in use") { !HomeDash.byTouch }
         val touch = DeviceDisplay.touch(0, 0, WIDTH, HEIGHT)
@@ -256,8 +261,10 @@ class DashTest {
     }
 
     @Test
-    fun choosingAModeReturnsToTheApp() {
+    fun choosingAnAppsModeReturnsToIt() {
+        assertFalse("there's no app to choose for", QuickSetting.MAPPING.name in settings())
         openFirstFavourite()
+        home.waitFor("the app's row") { QuickSetting.MAPPING.name in settings() }
         assertEquals(Mapping.DPAD.id, HomeDash.pad?.current?.id)
         fun choose(vararg keys: Int) {
             press(KEYCODE_HOME)
@@ -269,6 +276,7 @@ class DashTest {
         fun mode() = HomeDash.pad?.current?.id
         choose(KEYCODE_DPAD_DOWN)
         home.waitFor("Navigation mode") { mode() == Mapping.NAVIGATION.id }
+        assertEquals("not where it was chosen", HomeDash.front?.label, HomeDash.named?.app)
         Modes.next(home.context, APP)
         assertEquals(Mapping.DPAD.id, mode())
         choose()
@@ -277,48 +285,58 @@ class DashTest {
     }
 
     @Test
-    fun inNavigationItOpensOnTheMenuBar() {
+    fun onALandscapeDeviceLeftGoesToTheMenusAndRightIntoOneWithAnyDefault() {
         val context = home.context
-        val navigation = Mapping.NAVIGATION.id
-        fun awaitMenu(section: Section) = awaitPlace("$section in the menu bar") { it == Place.OnMenu(section) }
+        val address = "AA:BB:CC:00:00:01"
+        Mappings.identified(context, DeviceIdentity("Bike", null, null, null, address = address))
+        fun default(mapping: Mapping) {
+            val modes = Mappings.controls(context, address).modes
+            Mappings.setOrder(context, address, modes.sortedByDescending { it.id == mapping.id })
+            Dash.readControls(context)
+        }
         try {
-            Modes.choose(context, null, navigation)
-            awaitMenu(Section.SHORTCUTS)
-            Modes.choose(context, APP, navigation)
-            DeviceDisplay.switchTo(context, APP)
-            awaitApp(APP)
-            press(KEYCODE_HOME)
-            awaitMenu(Section.SHORTCUTS)
-            press(KEYCODE_DPAD_DOWN)
-            awaitMenu(Section.ALL_APPS)
-            // There's nothing to go into until they've loaded, which is slow just after a boot.
-            home.waitFor("the apps") {
-                if (HomeDash.place == Place.OnMenu(Section.ALL_APPS)) press(KEYCODE_DPAD_RIGHT)
-                Thread.sleep(500)
-                HomeDash.place == Place.Start(Section.ALL_APPS)
+            for (mapping in listOf(Mapping.NAVIGATION, Mapping.DPAD)) {
+                default(mapping)
+                leftGoesToTheMenusAndRightIntoOne()
             }
-            press(KEYCODE_DPAD_LEFT)
-            awaitMenu(Section.ALL_APPS)
-            press(KEYCODE_DPAD_LEFT)
-            awaitApp(APP)
-            press(KEYCODE_HOME)
-            awaitMenu(Section.SHORTCUTS)
-            press(KEYCODE_DPAD_RIGHT)
-            awaitPlace("the shortcuts") { it == Place.Start(Section.SHORTCUTS) }
-            press(KEYCODE_HOME)
-            awaitApp(APP)
-            home.sh("am force-stop $APP")
-            home.waitFor("the dash on home") { home.dashOnHomeAt(whole) }
-            awaitMenu(Section.SHORTCUTS)
         } finally {
-            for (app in listOf(null, APP)) Modes.choose(context, app, Mapping.DPAD.id)
+            default(Mapping.DPAD)
         }
     }
 
-    /** From the first menu. */
-    private fun openSetting(setting: QuickSetting) {
+    private fun leftGoesToTheMenusAndRightIntoOne() {
+        awaitShortcuts()
+        DeviceDisplay.switchTo(home.context, APP)
+        awaitApp(APP)
+        press(KEYCODE_HOME)
+        awaitShortcuts()
         press(KEYCODE_DPAD_LEFT)
-        awaitPlace("settings") { it == Place.Start(Section.SETTINGS) }
+        awaitMenu(Section.SHORTCUTS)
+        press(KEYCODE_DPAD_RIGHT)
+        awaitShortcuts()
+        press(KEYCODE_DPAD_LEFT)
+        awaitMenu(Section.SHORTCUTS)
+        press(KEYCODE_DPAD_DOWN)
+        awaitMenu(Section.ALL_APPS)
+        // There's nothing to go into until they've loaded, which is slow just after a boot.
+        home.waitFor("the apps") {
+            if (HomeDash.place == Place.OnMenu(Section.ALL_APPS)) press(KEYCODE_DPAD_RIGHT)
+            Thread.sleep(500)
+            HomeDash.place == Place.Start(Section.ALL_APPS)
+        }
+        press(KEYCODE_DPAD_LEFT)
+        awaitMenu(Section.ALL_APPS)
+        press(KEYCODE_DPAD_LEFT)
+        awaitApp(APP)
+        home.sh("am force-stop $APP")
+        home.waitFor("the dash on home") { home.dashOnHomeAt(whole) }
+        awaitShortcuts()
+    }
+
+    private fun settings() = HomeDash.keys().of(Section.SETTINGS).map { it.name }
+
+    private fun openSetting(setting: QuickSetting) {
+        home.openMenu(Section.SETTINGS)
         home.select(setting.name)
         awaitPlace("$setting's layer") { it == Place.Within(Section.SETTINGS, setting.name) }
     }
@@ -406,36 +424,35 @@ class DashTest {
     }
 
     @Test
-    fun scaleStepsAndTheDashStaysWhereItIsAsTheDisplayReopens() {
+    fun scaleStepsTheAppInFrontUnderTheDash() {
         val address = home.knownDevice()
+        fun awaitScale(what: String, percent: Int?) =
+            home.waitFor(what, 5_000) { AppOverrides.of(home.context, address, APP).scale == percent }
+        assertFalse("there's no app to scale", QuickSetting.SCALE.name in settings())
+        openFirstFavourite()
         try {
-            home.inSession(address) {
-                home.waitFor("the display") { density() == HomeDisplay.DENSITY }
-                openSetting(QuickSetting.SCALE)
-                val place = HomeDash.place
-                press(KEYCODE_DPAD_UP)
-                Thread.sleep(DeviceScale.LIVE_SETTLE_MS / 2)
-                press(KEYCODE_DPAD_UP)
-                val pressed = SystemClock.uptimeMillis()
-                home.waitFor("both steps", 5_000) { ScreenStream.scale(home.context, address) == 150 }
-                val seen = mutableSetOf<Int?>()
-                val larger = HomeDisplay.DENSITY * 3 / 2
-                home.waitFor("the display at its new scale") { density().also(seen::add) == larger }
-                assertTrue("it didn't wait for more", SystemClock.uptimeMillis() - pressed >= DeviceScale.LIVE_SETTLE_MS)
-                assertTrue("each step changed it: $seen", seen.filterNotNull().all { it == HomeDisplay.DENSITY || it == larger })
-                home.waitFor("the dash") { HomeDash.hosted && home.dashOnHomeAt(whole) }
-                assertEquals(place, HomeDash.place)
-            }
-            assertEquals("it came back twice", Place.Start(Section.SHORTCUTS), HomeDash.place)
+            press(KEYCODE_HOME)
+            openSetting(QuickSetting.SCALE)
+            val place = HomeDash.place
+            press(KEYCODE_DPAD_UP)
+            Thread.sleep(DeviceScale.LIVE_SETTLE_MS / 2)
+            press(KEYCODE_DPAD_UP)
+            val pressed = SystemClock.uptimeMillis()
+            awaitScale("both steps", 150)
+            val seen = mutableSetOf<Int?>()
+            val larger = HomeDisplay.DENSITY * 3 / 2
+            home.waitFor("the app at its new scale") { home.density(APP).also(seen::add) == larger }
+            assertTrue("it didn't wait for more", SystemClock.uptimeMillis() - pressed >= DeviceScale.LIVE_SETTLE_MS)
+            assertEquals("each step changed it", setOf(HomeDisplay.DENSITY, larger), seen)
+            assertEquals("the default changed", 100, ScreenStream.scale(home.context, address))
+            assertEquals(place, HomeDash.place)
+            press(KEYCODE_DPAD_DOWN)
+            press(KEYCODE_DPAD_DOWN)
+            awaitScale("the default again", null)
         } finally {
-            DevicePrefs.put(home.context, address, ScreenStream.KEY_SCALE, null)
+            AppOverrides.edit(home.context, address, APP) { it.copy(scale = null) }
+            home.waitFor("the app at no scale") { home.density(APP) == HomeDisplay.DENSITY }
         }
-    }
-
-    /** The device's display's, by home on it; null between two. */
-    private fun density(): Int? {
-        val display = Shell.displayId ?: return null
-        return home.sh("am stack list").substringAfter("displayId=$display ", "").let { DPI.find(it)?.groupValues?.get(1)?.toInt() }
     }
 
     @Test
@@ -484,9 +501,11 @@ class DashTest {
         val before = volume()
         val address = "AA:BB:CC:00:00:01"
         Mappings.identified(context, DeviceIdentity("Bike", null, null, null, address = address))
-        val mapping = Mappings.add(context, address).with(button, Gesture.PRESS, Action.VOLUME_UP)
+        val blank = Mapping.BuiltIn("blank", R.string.action_nothing, Input.entries.associateWith { Action.NONE })
+        val mapping = Mappings.add(context, address, blank).with(button, Gesture.PRESS, Action.VOLUME_UP)
         Mappings.save(context, mapping)
-        Modes.choose(context, APP, mapping.id)
+        Mappings.setOrder(context, address, listOf(mapping))
+        Dash.readControls(context)
         try {
             quieten()
             tapUntilLouder("the app")
@@ -500,14 +519,14 @@ class DashTest {
         } finally {
             switchgear(false)
             Mappings.delete(context, mapping)
-            Modes.choose(context, APP, Mapping.DPAD.id)
+            Dash.readControls(context)
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0)
         }
     }
 
     @Test
     fun aHeldArrowRepeats() {
-        press(KEYCODE_DPAD_RIGHT)
+        home.openMenu(Section.ALL_APPS)
         key(KEYCODE_DPAD_DOWN, true)
         val seen = mutableSetOf<Place>()
         home.waitFor("a few apps", 5_000) {
@@ -532,17 +551,16 @@ class DashTest {
 
     @Test
     fun aPressAsTheDisplayOpensIsKept() {
-        press(KEYCODE_DPAD_RIGHT)
+        press(KEYCODE_DPAD_DOWN)
         home.reconnectWithoutHome {
             assertEquals("the last session's menu", Place.Start(Section.SHORTCUTS), HomeDash.place)
             press(KEYCODE_DPAD_LEFT)
-            awaitPlace("settings") { it == Place.Start(Section.SETTINGS) }
+            awaitMenu(Section.SHORTCUTS)
         }
-        assertEquals(Place.Start(Section.SETTINGS), HomeDash.place)
+        assertEquals(Place.OnMenu(Section.SHORTCUTS), HomeDash.place)
     }
 
     private companion object {
         const val SETTLE_MS = 1_500L
-        val DPI = Regex(" ([0-9]+)dpi ")
     }
 }

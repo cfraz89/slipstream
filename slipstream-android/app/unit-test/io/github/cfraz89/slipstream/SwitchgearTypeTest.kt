@@ -77,12 +77,14 @@ class SwitchgearTypeTest {
 
     @Test
     fun aHoldTheButtonCantDoIsntOffered() {
-        val mode = Mapping.Custom("m", "m", longPress = mapOf(Input.BACK to Action.DASH))
-        val pad = Controls(SwitchgearType.CfmotoPad, listOf(mode))
-        assertNull(pad.opener(mode))
+        val mode = Mapping.Custom("m", "m", longPress = mapOf(Input.BACK to Action.VOICE))
+        val held = ButtonPress(Input.BACK, Gesture.HOLD)
+        val pad = Controls(SwitchgearType.CfmotoPad, listOf(mode), held)
+        assertEquals(pad.type.dashDefault, pad.dashPress)
+        assertNull(pad.press(mode, Action.VOICE))
         assertEquals(PadLabel(wording(R.string.action_nothing)), pad.label(mode, Input.BACK))
-        val dial = Controls(SwitchgearType.Dial(dial), listOf(mode))
+        val dial = Controls(SwitchgearType.Dial(dial), listOf(mode), held)
         val hold = wording(R.string.gesture_hold, Wording.Lowercase(wording(R.string.back)))
-        assertEquals(PadPress(hold, null, Gesture.HOLD), dial.opener(mode))
+        assertEquals(PadPress(hold, null, Gesture.HOLD), dial.opener)
     }
 }

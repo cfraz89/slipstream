@@ -3,55 +3,47 @@
 package io.github.cfraz89.slipstream
 
 import android.content.Context
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,46 +54,57 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.cfraz89.slipstream.launcher.Gesture
 import io.github.cfraz89.slipstream.ui.R as UiR
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val motion: MotionScheme
     @Composable get() = MaterialTheme.motionScheme
 private val PAD_HEIGHT = 240.dp
 private val TYPE_ICON = 40.dp
+private val ADD_ICON = 18.dp
 /** How far a pad's middle button stands out from the rest. */
 private const val MIDDLE = 0.16f
 /** How long a press on the device lights its button. */
 private const val LIT_MS = 500L
+/** More don't fit side by side. */
+private const val STYLES_BESIDE = 3
 
 private val Gesture.title get() = when (this) {
     Gesture.PRESS -> R.string.press
-    Gesture.TWICE -> R.string.press_twice
+    Gesture.TWICE -> R.string.double_press
     Gesture.HOLD -> R.string.hold
 }
 
-/** What [address]'s switchgear is, and its mappings: the one with the id [shown], else the first. */
+/** What [address]'s buttons do in the app [picked], or by default for null. */
 @Composable
 fun SwitchgearSettings(
-    context: Context, address: String, shown: String?, onShow: (String) -> Unit, onEdit: (Mapping.Custom, Input) -> Unit,
+    context: Context, address: String, picked: String?, onPick: (String?) -> Unit, onPress: (String?, ButtonPress) -> Unit,
 ) {
-    var switchgear by remember { mutableStateOf(Mappings.switchgear(context, address)) }
+    val prefs = Profiles.global(context)
+    val switchgear by remember(address) { PrefState(prefs) { Mappings.switchgear(context, address) } }
+    val types by remember(address) { PrefState(prefs) { Mappings.types(context, address) } }
     var choosing by remember { mutableStateOf(false) }
-    val types = remember { Mappings.types(context, address) }
     val at = switchgear
     if (choosing || at is DeviceSwitchgear.Unsure) {
         TypeChoice(types, (at as? DeviceSwitchgear.Known)?.type) { chosen ->
             Mappings.chooseType(context, address, chosen)
             Dash.readControls(context)
-            switchgear = Mappings.switchgear(context, address)
             choosing = false
         }
-    } else {
-        TypeRow(at, if (types.size > 1) ({ choosing = true }) else null)
-        if (at !is DeviceSwitchgear.None) key(at.type?.id) { MappingsEditor(context, address, shown, onShow, onEdit) }
+        return
     }
+    when (at) {
+        is DeviceSwitchgear.Known -> if (types.size > 1) PadRow(at.type) { choosing = true }
+        is DeviceSwitchgear.None -> StatusRow(R.string.touchscreen_only, null)
+        else -> StatusRow(R.string.switchgear_unknown, R.string.switchgear_unknown_detail)
+    }
+    if (at !is DeviceSwitchgear.None) Places(context, address, picked, onPick, onPress)
 }
 
 /** For a pad on a segment. */
@@ -126,33 +129,31 @@ fun litInput(): Input? {
     return lit
 }
 
-/** [onChange] is null with no other type to choose. */
 @Composable
-private fun TypeRow(switchgear: DeviceSwitchgear, onChange: (() -> Unit)?) {
-    val type = (switchgear as? DeviceSwitchgear.Known)?.type
-    val (title, detail) = when (switchgear) {
-        is DeviceSwitchgear.Known -> switchgear.type.name to
-            if (switchgear.by == DeviceSwitchgear.By.OVERRIDE) R.string.switchgear_overridden else switchgear.type.description
-        is DeviceSwitchgear.None -> R.string.touchscreen_only to null
-        else -> R.string.switchgear_unknown to R.string.switchgear_unknown_detail
-    }
-    SegmentedList(Modifier.padding(bottom = 24.dp)) {
-        ListItem(
-            onClick = onChange ?: {},
-            enabled = onChange != null || type == null,
-            leadingContent = {
-                if (type == null) GlyphBadge(UiR.drawable.ic_sl_info)
-                else PadPicture(type.illustration, type.layout.pad.keys, emptySet(), padColors(), Modifier.size(TYPE_ICON), marked = false)
-            },
-            supportingContent = detail?.let { { Text(stringResource(it)) } },
-            trailingContent = if (onChange == null) null else ({
-                Text(stringResource(R.string.change), color = MaterialTheme.colorScheme.primary)
-            }),
-            shapes = ListItemDefaults.segmentShapes(),
-            colors = ListItemDefaults.segmentColors(),
-        ) { Text(stringResource(title)) }
-    }
+private fun PadRow(type: SwitchgearType, onChange: () -> Unit) = SegmentedList(Modifier.padding(bottom = 16.dp)) {
+    ListItem(
+        onClick = onChange,
+        leadingContent = {
+            PadPicture(type.illustration, type.layout.pad.keys, emptySet(), padColors(), Modifier.size(TYPE_ICON), marked = false)
+        },
+        trailingContent = { ValueText(stringResource(type.name)) },
+        shapes = ListItemDefaults.segmentShapes(),
+        colors = ListItemDefaults.segmentColors(),
+    ) { Text(stringResource(R.string.switchgear_pad)) }
 }
+
+@Composable
+private fun StatusRow(@StringRes title: Int, @StringRes detail: Int?) = SegmentedList(Modifier.padding(bottom = 16.dp)) {
+    ListItem(
+        leadingContent = { GlyphBadge(UiR.drawable.ic_sl_info) },
+        supportingContent = detail?.let { { Text(stringResource(it)) } },
+        shapes = ListItemDefaults.segmentShapes(),
+        colors = ListItemDefaults.segmentColors(),
+    ) { Text(stringResource(title)) }
+}
+
+@Composable
+private fun ValueText(value: String, color: Color = Color.Unspecified) = Text(value, color = color, style = MaterialTheme.typography.bodyMedium)
 
 /** Drawings of the [types] it could have, a press on the device lighting its button. */
 @Composable
@@ -181,152 +182,122 @@ private fun TypeChoice(types: List<SwitchgearType>, chosen: SwitchgearType?, onC
 }
 
 @Composable
-private fun MappingsEditor(
-    context: Context, address: String, shown: String?, onShow: (String) -> Unit, onEdit: (Mapping.Custom, Input) -> Unit,
+private fun Places(
+    context: Context, address: String, picked: String?, onPick: (String?) -> Unit, onPress: (String?, ButtonPress) -> Unit,
 ) {
-    var controls by remember { mutableStateOf(Mappings.controls(context, address)) }
-    val mapping = controls.mode(shown)
-    val at = controls.modes.indexOf(mapping)
-
+    val prefs = Profiles.global(context)
+    val apps by remember(address) { PrefState(prefs) { Mappings.apps(context, address) } }
+    val app = picked?.takeIf { it in apps }
+    val controls by remember(address) { PrefState(prefs) { Mappings.controls(context, address) } }
+    val used by remember(address, app) { PrefState(prefs) { Mappings.used(context, address, Mappings.controls(context, address), app) } }
+    val own = controls.own(app)
     fun edit(change: () -> Unit) {
         change()
-        controls = Mappings.controls(context, address)
         Dash.readControls(context)
     }
-    fun add(from: Mapping?) = edit { onShow(Mappings.add(context, address, from).id) }
-
-    Heading(stringResource(R.string.mappings), Modifier)
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-        ConnectedChoice(
-            controls.modes.map { it.id }, mapping.id, onShow,
-            Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
-        ) { id -> Text(controls.mode(id).title.text()) }
-        AddMapping(controls.modes, ::add)
+    PlacePicker(context, apps, app, onPick) { added ->
+        if (added !in apps) edit { Mappings.use(context, address, added, controls.default.id) }
+        onPick(added)
     }
-    if (controls.opener(mapping) == null) {
-        SectionCard(MaterialTheme.colorScheme.errorContainer, Modifier.padding(bottom = 16.dp)) {
-            ListItem(
-                leadingContent = { GlyphBadge(UiR.drawable.ic_sl_warning) },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            ) { Text(stringResource(R.string.no_dash_button), color = MaterialTheme.colorScheme.onErrorContainer) }
+    var opened by rememberSaveable { mutableStateOf<Input?>(null) }
+    SegmentedList(Modifier.padding(top = 8.dp)) { ButtonsMap(controls, used) { opened = it } }
+    opened?.let { input -> ButtonSheet(controls, used, placeName(context, app), input, { opened = null }) { onPress(app, it) } }
+    StyleChoice(controls.within(app), used) { edit { Mappings.use(context, address, app, it.id) } }
+    val named = (used as? Mapping.Custom)?.takeIf { it.place == null }
+    if (app != null || named != null || own != null) SegmentedList(Modifier.padding(top = 24.dp)) {
+        if (own != null) {
+            val ask = Confirm(stringResource(R.string.custom_remove_ask), null, R.string.remove)
+            RemoveRow(stringResource(R.string.custom_remove), ask) { edit { Mappings.delete(context, own) } }
+        }
+        if (named != null) {
+            val ask = Confirm(stringResource(R.string.delete_ask, named.name), stringResource(R.string.mapping_delete_detail), R.string.delete)
+            RemoveRow(stringResource(R.string.mapping_delete, named.name), ask) { edit { Mappings.delete(context, named) } }
+        }
+        if (app != null) {
+            val label = Taskbar.label(context, app)
+            val ask = own?.let { Confirm(stringResource(R.string.mapping_remove_ask, label), null, R.string.remove) }
+            RemoveRow(stringResource(R.string.mapping_remove, label), ask) { edit { Mappings.remove(context, address, app) } }
         }
     }
+}
 
-    val motion = motion
-    AnimatedContent(
-        at,
-        transitionSpec = {
-            val way = if (targetState > initialState) 1 else -1
-            (slideInHorizontally(motion.defaultSpatialSpec()) { way * it / 3 } + fadeIn(motion.defaultEffectsSpec())) togetherWith
-                (slideOutHorizontally(motion.defaultSpatialSpec()) { -way * it / 3 } + fadeOut(motion.fastEffectsSpec()))
-        },
-        label = "mapping",
-    ) { index ->
-        SegmentedList {
-            when (val here = controls.modes.getOrNull(index) ?: mapping) {
-                is Mapping.BuiltIn -> ButtonsMap(controls, here, null)
-                is Mapping.Custom -> ButtonsMap(controls, here) { onEdit(here, it) }
+/** The default, each of [apps], and adding another. */
+@Composable
+fun PlacePicker(context: Context, apps: Set<String>, app: String?, onPick: (String?) -> Unit, onAdd: (String) -> Unit) {
+    val add = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        result.data?.getStringExtra(AppPickerActivity.EXTRA_PACKAGE)?.let(onAdd)
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (place in listOf(null) + apps.sortedBy { Taskbar.label(context, it).lowercase() }) {
+            ToggleButton(place == app, { onPick(place) }, Modifier.semantics { role = Role.RadioButton }) { Text(placeName(context, place)) }
+        }
+        FilledTonalButton({ add.launch(Intent(context, AppPickerActivity::class.java)) }) {
+            Icon(painterResource(UiR.drawable.ic_sl_add), null, Modifier.padding(end = 8.dp).size(ADD_ICON))
+            Text(stringResource(R.string.add_app))
+        }
+    }
+}
+
+@Composable
+private fun placeName(context: Context, app: String?) = app?.let { Taskbar.label(context, it) } ?: stringResource(R.string.mapping_default)
+
+/** The mappings [controls] has. */
+@Composable
+private fun StyleChoice(controls: Controls, used: Mapping, onPick: (Mapping) -> Unit) {
+    val styles = controls.listed
+    if (styles.size == 1) return
+    val titles = styles.associate { it.id to controls.title(it).text() }
+    Heading(stringResource(R.string.mapping_style), Modifier.padding(top = 24.dp, bottom = 8.dp))
+    if (styles.size <= STYLES_BESIDE) {
+        ConnectedChoice(styles.map { it.id }, used.id, { id -> onPick(styles.first { it.id == id }) }, Modifier.fillMaxWidth(), fill = true) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                StyleIcon(controls.icon(styles.first { style -> style.id == it }))
+                Text(titles.getValue(it), maxLines = 1)
             }
         }
-    }
-
-    SegmentedList(Modifier.padding(top = 16.dp).animateContentSize(motion.defaultSpatialSpec())) {
-        if (mapping is Mapping.Custom) {
-            key(mapping.id) { NameField(mapping) { edit { Mappings.save(context, it) } } }
-        }
-        if (at > 0) ActionRow(R.string.move_earlier,UiR.drawable.ic_sl_arrow_back) {
-            edit { Mappings.setOrder(context, address, controls.modes.toMutableList().apply { add(at - 1, removeAt(at)) }) }
-        }
-        if (mapping is Mapping.Custom) DeleteRow(mapping) {
-            edit {
-                Mappings.delete(context, mapping)
-                onShow(controls.modes[if (at > 0) at - 1 else 1].id)
-            }
-        }
-    }
-}
-
-/** Adds one starting as one of [mappings], or blank for null. */
-@Composable
-private fun AddMapping(mappings: List<Mapping>, onAdd: (Mapping?) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    @Composable
-    fun Item(title: String, from: Mapping?) = DropdownMenuItem(
-        text = { Text(title) },
-        onClick = {
-            open = false
-            onAdd(from)
-        },
-    )
-    Box {
-        val add = stringResource(R.string.add_mapping)
-        Tooltipped(add) {
-            FilledTonalIconButton({ open = true }) { Icon(painterResource(UiR.drawable.ic_sl_add), add) }
-        }
-        DropdownMenu(open, { open = false }) {
-            Text(
-                stringResource(R.string.mapping_start_from), Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            for (mapping in mappings) Item(mapping.title.text(), mapping)
-            HorizontalDivider(Modifier.padding(vertical = 4.dp))
-            Item(stringResource(R.string.mapping_blank), null)
-        }
-    }
-}
-
-/** Saves as it's typed, unless it's blank. */
-@Composable
-private fun NameField(mapping: Mapping.Custom, onChange: (Mapping.Custom) -> Unit) {
-    var name by remember { mutableStateOf(mapping.name) }
-    Box(Modifier.segment().padding(16.dp)) {
-        OutlinedTextField(
-            name,
-            {
-                name = it
-                if (it.isNotBlank()) onChange(mapping.copy(name = it.trim()))
-            },
-            Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.name)) }, singleLine = true,
-        )
+    } else SegmentedList {
+        for (style in styles) Choice(titles.getValue(style.id), null, style.id == used.id, controls.icon(style)) { onPick(style) }
     }
 }
 
 @Composable
-private fun DeleteRow(mapping: Mapping.Custom, onDelete: () -> Unit) {
-    var confirming by remember { mutableStateOf(false) }
-    ActionRow(R.string.delete, UiR.drawable.ic_sl_delete) { confirming = true }
-    if (confirming) {
-        AlertDialog(
-            onDismissRequest = { confirming = false },
-            title = { Text(stringResource(R.string.delete_ask, mapping.name)) },
-            text = { Text(stringResource(R.string.mapping_delete_detail)) },
-            confirmButton = {
-                TextButton({
-                    confirming = false
-                    onDelete()
-                }) { Text(stringResource(R.string.delete)) }
-            },
-            dismissButton = { TextButton({ confirming = false }) { Text(stringResource(R.string.cancel)) } },
-        )
-    }
-}
+private fun StyleIcon(@DrawableRes icon: Int) = Icon(painterResource(icon), null, Modifier.size(24.dp))
+
+class Confirm(val title: String, val detail: String?, @param:StringRes val action: Int)
 
 @Composable
-private fun ActionRow(@StringRes title: Int, icon: Int, onClick: () -> Unit) {
+private fun ConfirmDialog(ask: Confirm,onDismiss: () -> Unit, onConfirm: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(ask.title) },
+    text = ask.detail?.let { { Text(it) } },
+    confirmButton = {
+        TextButton({
+            onDismiss()
+            onConfirm()
+        }) { Text(stringResource(ask.action)) }
+    },
+    dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+)
+
+/** At once, with nothing to [ask]. */
+@Composable
+fun RemoveRow(title: String, ask: Confirm?, onRemove: () -> Unit) {
+    var asking by remember { mutableStateOf(false) }
     ListItem(
-        onClick = onClick,
-        leadingContent = { GlyphBadge(icon) },
+        onClick = { if (ask == null) onRemove() else asking = true },
+        leadingContent = { Icon(painterResource(UiR.drawable.ic_sl_delete), null, tint = MaterialTheme.colorScheme.error) },
         shapes = ListItemDefaults.segmentShapes(),
         colors = ListItemDefaults.segmentColors(),
-    ) { Text(stringResource(title)) }
+    ) { Text(title, color = MaterialTheme.colorScheme.error) }
+    if (asking && ask != null) ConfirmDialog(ask, { asking = false }, onRemove)
 }
 
 /** The device's buttons drawn on a segment, with what each does in [mapping]. */
 @Composable
-private fun ButtonsMap(controls: Controls, mapping: Mapping, onPick: ((Input) -> Unit)?) {
+private fun ButtonsMap(controls: Controls, mapping: Mapping, onPick: (Input) -> Unit) {
     val layout = controls.layout
     val lit = litInput()
-    val touch = onPick?.let { ButtonTouch.Pick(it) }
+    val touch = ButtonTouch.Pick(onPick)
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val look = CalloutLook(
@@ -334,18 +305,13 @@ private fun ButtonsMap(controls: Controls, mapping: Mapping, onPick: ((Input) ->
         type.labelLarge.copy(color = colors.onSurface), type.labelMedium.copy(color = colors.onSurfaceVariant),
     )
     Column(Modifier.segment().padding(16.dp), Arrangement.spacedBy(8.dp)) {
-        val title = @Composable {
-            Text(
-                stringResource(if (onPick == null) R.string.mapping_built_in else R.string.mapping_tap_to_change),
-                style = type.labelMedium, color = colors.onSurfaceVariant,
-            )
-        }
+        val title = @Composable { Text(stringResource(R.string.mapping_tap_to_change), style = type.labelMedium, color = colors.onSurfaceVariant) }
         if (layout.pad.isEmpty()) {
             title()
         } else {
             PadCallouts(
                 controls.type.illustration, controls.labels(mapping), layout.pad.filterValues { it == lit }.keys, look,
-                Modifier.fillMaxWidth().height(PAD_HEIGHT), touch = touch?.named(layout.pad::getValue), title = title,
+                Modifier.fillMaxWidth().height(PAD_HEIGHT), touch = touch.named(layout.pad::getValue), title = title,
             )
         }
         KeyCallouts(sideKeys(controls, mapping, setOfNotNull(lit), touch), look)
@@ -357,53 +323,107 @@ fun sideKeys(controls: Controls, mapping: Mapping, lit: Set<Input>, touch: Butto
     SideKey(input.title, input.mark, controls.label(mapping, input), input in lit, touch?.named { input })
 }
 
-/** What [input] does in [mapping] on the device at [address], each choice saved as it's made. */
+/** Each way to press [input] and what it does in [used], [place]'s mapping. */
 @Composable
-fun ButtonScreen(context: Context, address: String, mapping: Mapping.Custom, input: Input, onBack: () -> Unit) {
-    var edited by remember { mutableStateOf(mapping) }
-    var gesture by rememberSaveable { mutableStateOf(Gesture.PRESS) }
-    val type = remember { Mappings.controls(context, address).type }
-    val chosen = edited.action(input, gesture)
-    fun choose(action: Action) {
-        edited = edited.with(input, gesture, action)
-        Mappings.save(context, edited)
-        Dash.readControls(context)
-    }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            TopBar(stringResource(type.title(input)), onBack, subtitle = edited.name)
-            ConnectedChoice(
-                type.gestures(input), gesture, { gesture = it },
-                Modifier.fillMaxWidth().padding(horizontal = pageMargin, vertical = 8.dp), fill = true,
-            ) { Text(stringResource(it.title)) }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = pageMargin, end = pageMargin, top = 8.dp, bottom = 24.dp)) {
-                SegmentedList { ActionChoice(Action.NONE, chosen, ::choose) }
-                for (group in ActionGroup.entries) {
-                    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp), Arrangement.spacedBy(2.dp)) {
-                        Heading(stringResource(group.title), Modifier)
-                        group.note?.let { HeadingNote(stringResource(it), Modifier) }
-                    }
-                    SegmentedList {
-                        for (action in Action.entries) if (action.group == group) ActionChoice(action, chosen, ::choose)
-                    }
+private fun ButtonSheet(controls: Controls, used: Mapping, place: String, input: Input, onDismiss: () -> Unit, onPress: (ButtonPress) -> Unit) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val type = controls.type
+    ModalBottomSheet(onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                Text(stringResource(type.title(input)), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                Text(place, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            }
+            SegmentedList {
+                for (press in type.gestures(input).map { ButtonPress(input, it) }) {
+                    val action = used.action(press)
+                    val opens = action == Action.DASH
+                    ListItem(
+                        onClick = {
+                            scope.launch { sheet.hide() }.invokeOnCompletion {
+                                onDismiss()
+                                onPress(press)
+                            }
+                        },
+                        // A Home button's press can't change.
+                        enabled = !opens || press in type.dashChoices,
+                        trailingContent = {
+                            if (opens) ValueText(stringResource(R.string.open_dash), MaterialTheme.colorScheme.primary)
+                            else ValueText(action.title.text())
+                        },
+                        shapes = ListItemDefaults.segmentShapes(),
+                        colors = ListItemDefaults.segmentColors(),
+                    ) { Text(stringResource(press.gesture.title)) }
                 }
+            }
+            if (controls.dashPresses.any { it.input == input }) {
+                HeadingNote(stringResource(R.string.open_dash_note), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
             }
         }
     }
 }
+/** What [press] does in [app], or by default for null. Choosing goes back. */
+@Composable
+fun PressScreen(context: Context, address: String, app: String?, press: ButtonPress, onBack: () -> Unit) {
+    val controls = remember { Mappings.controls(context, address) }
+    val used = remember { Mappings.used(context, address, controls, app) }
+    val own = controls.own(app)
+    val chosen = used.action(press)
+    var replacing by remember { mutableStateOf<Action?>(null) }
+    fun change(action: Action) {
+        if (action == Action.DASH) Mappings.setDashPress(context, address, press) else Mappings.change(context, address, app, press, action)
+        Dash.readControls(context)
+        onBack()
+    }
+    fun choose(action: Action) = when {
+        action == chosen -> onBack()
+        action != Action.DASH && own != null && own.id != used.id -> replacing = action
+        else -> change(action)
+    }
+    val subtitle = "${stringResource(controls.type.title(press.input))} · ${placeName(context, app)}"
+    Page({ TopBar(stringResource(press.gesture.title), onBack, subtitle = subtitle) }) {
+        SegmentedList {
+            if (press in controls.type.dashChoices) {
+                val detail = stringResource(if (chosen == Action.DASH) R.string.open_dash_move else R.string.open_dash_same)
+                Choice(stringResource(R.string.open_dash), detail, chosen == Action.DASH) { choose(Action.DASH) }
+            }
+            if (chosen != Action.DASH) ActionChoice(Action.NONE, chosen, ::choose)
+        }
+        if (chosen != Action.DASH) for (group in ActionGroup.entries) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp), Arrangement.spacedBy(2.dp)) {
+                Heading(stringResource(group.title), Modifier)
+                group.note?.let { HeadingNote(stringResource(it), Modifier) }
+            }
+            SegmentedList {
+                for (action in Action.entries) if (action.group == group) ActionChoice(action, chosen, ::choose)
+            }
+        }
+    }
+    replacing?.let { action ->
+        val detail = stringResource(R.string.mapping_replace_detail, used.title.text())
+        ConfirmDialog(Confirm(stringResource(R.string.mapping_replace_ask), detail, R.string.replace), { replacing = null }) { change(action) }
+    }
+}
 
 @Composable
-private fun ActionChoice(action: Action, chosen: Action, onChoose: (Action) -> Unit) {
+private fun ActionChoice(action: Action, chosen: Action, onChoose: (Action) -> Unit) =
+    Choice(action.title.text(), action.detail?.let { stringResource(it) }, action == chosen) { onChoose(action) }
+
+/** One of several in a [SegmentedList]. */
+@Composable
+private fun Choice(title: String, detail: String?, chosen: Boolean, @DrawableRes icon: Int? = null, onChoose: () -> Unit) {
     ListItem(
-        selected = action == chosen,
-        onClick = { onChoose(action) },
-        supportingContent = action.detail?.let { { Text(stringResource(it)) } },
+        selected = chosen,
+        onClick = onChoose,
+        leadingContent = icon?.let { { StyleIcon(it) } },
+        supportingContent = detail?.let { { Text(it) } },
         trailingContent = {
-            AnimatedVisibility(action == chosen, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
+            AnimatedVisibility(chosen, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
                 Icon(painterResource(UiR.drawable.ic_sl_check), stringResource(R.string.chosen), tint = MaterialTheme.colorScheme.primary)
             }
         },
         shapes = ListItemDefaults.segmentShapes(choice = true),
         colors = ListItemDefaults.segmentColors(choice = true),
-    ) { Text(action.title.text()) }
+    ) { Text(title) }
 }

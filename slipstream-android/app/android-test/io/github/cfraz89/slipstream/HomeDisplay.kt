@@ -29,6 +29,7 @@ import io.github.cfraz89.slipstream.launcher.HomeActivity
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.HomeDash
 import io.github.cfraz89.slipstream.launcher.Place
+import io.github.cfraz89.slipstream.launcher.Section
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -45,7 +46,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * Home on a display opened as a session opens it, from the shell server's display service in this
  * process, [APP] the first favourite. Each test starts on the dash with no app under it.
  */
-class HomeDisplay : ExternalResource() {
+class HomeDisplay(private val withBars: Boolean = true) : ExternalResource() {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     val context get() = instrumentation.targetContext
 
@@ -76,9 +77,8 @@ class HomeDisplay : ExternalResource() {
         return "Bars on ${bars?.displayId}: $panels\nWindows:\n${shown.joinToString("\n")}"
     }
 
-    /** [pkg]'s visible task on the display, by its bounds. */
-    fun bounds(pkg: String): Rect? {
-        val display = Shell.displayId ?: return null
+    /** [pkg]'s visible task on [display], by its bounds. */
+    fun bounds(pkg: String, display: Int? = Shell.displayId): Rect? {
         var onDisplay = false
         for (line in sh("am stack list").lines()) {
             if (line.startsWith("RootTask")) onDisplay = "displayId=$display " in line
@@ -88,6 +88,10 @@ class HomeDisplay : ExternalResource() {
         }
         return null
     }
+
+    /** [app]'s task's, on whichever display; null without one. */
+    fun density(app: String): Int? = sh("am stack list").split("RootTask id=").drop(1)
+        .firstOrNull { " $app/" in it }?.let { DPI.find(it)?.groupValues?.get(1)?.toInt() }
 
     fun taskVisible(component: String) = sh("am stack list").lineSequence().any {
         it.contains("$component ") && "visible=true" in it
@@ -124,7 +128,7 @@ class HomeDisplay : ExternalResource() {
     }
 
     override fun before() {
-        assumeTrue("The bars are beside the display", DeviceDisplay.barsInDisplay)
+        if (withBars) assumeTrue("The bars are beside the display", DeviceDisplay.barsInDisplay)
         if (display == null) open()
         // The runner finishes each test's activities.
         waitFor("the last test's home to close") { !closing() }
@@ -260,6 +264,24 @@ class HomeDisplay : ExternalResource() {
         key(code, false)
     }
 
+    /** By the menu bar at the side, into [section] once it has items. */
+    fun openMenu(section: Section) {
+        if (HomeDash.place == Place.Start(section)) return
+        waitFor("$section in the menu bar", 10_000) {
+            val from = HomeDash.place
+            if (from == Place.OnMenu(section)) return@waitFor true
+            press(if (from is Place.OnMenu) KEYCODE_DPAD_DOWN else KEYCODE_DPAD_LEFT)
+            waitFor("the next menu", 5_000) { HomeDash.place != from }
+            false
+        }
+        waitFor("$section") {
+            if (HomeDash.keys().of(section).isEmpty()) return@waitFor false
+            if (HomeDash.place == Place.OnMenu(section)) press(KEYCODE_DPAD_CENTER)
+            Thread.sleep(200)
+            HomeDash.place == Place.Start(section)
+        }
+    }
+
     /** Down to the item named [name], and into it. */
     fun select(name: String) {
         waitFor("$name highlighted", 10_000) {
@@ -291,6 +313,8 @@ class HomeDisplay : ExternalResource() {
         const val WIDTH = 1280
         const val HEIGHT = 720
         const val DENSITY = 240
+        /** In `am stack list`. */
+        val DPI = Regex(" ([0-9]+)dpi ")
         /** The display has drawn. */
         val frames = AtomicInteger()
         const val APP = "com.android.settings"

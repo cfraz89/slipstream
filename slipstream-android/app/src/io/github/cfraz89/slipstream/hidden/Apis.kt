@@ -13,10 +13,12 @@ import android.hardware.display.VirtualDisplayConfig
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.net.wifi.WifiInfo
+import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.view.InputEvent
+import android.view.SurfaceControl
 import java.util.concurrent.Executor
 
 // Hidden platform types, as Hidden reaches them. Members are named as in AOSP.
@@ -77,10 +79,47 @@ interface TaskSnapshot {
 
 interface IWindowOrganizerController {
     fun applyTransaction(t: Any): Any?
+    fun getTaskOrganizerController(): ITaskOrganizerController
 }
+
+/** As of Android 17. */
+interface ITaskOrganizerController {
+    /** Takes a TaskCreationParams. */
+    fun createTask(params: Any): TaskAppearedInfo?
+    /** Top first. */
+    fun getChildTasks(parent: Any, activityTypes: IntArray?): List<RootTaskInfo>?
+}
+
+interface TaskAppearedInfo {
+    fun getTaskInfo(): RootTaskInfo
+    fun getLeash(): SurfaceControl
+}
+
+/** From Android 17. */
+object TaskCreationParams {
+    const val BUILDER = "android.window.TaskCreationParams\$Builder"
+
+    interface Builder {
+        fun setDisplayId(displayId: Int): Builder
+        fun setWindowingMode(windowingMode: Int): Builder
+        fun build(): Any
+    }
+}
+
+const val WINDOWING_MODE_UNDEFINED = 0
+const val WINDOWING_MODE_FULLSCREEN = 1
+const val WINDOWING_MODE_MULTI_WINDOW = 6
 
 interface WindowContainerTransaction {
     fun reorder(container: Any, onTop: Boolean): Any
+    fun reorder(container: Any, onTop: Boolean, includingParents: Boolean): Any
+    /** No [parent] is the display. */
+    fun reparent(child: Any, parent: Any?, onTop: Boolean): Any
+    /** Zero gives [container] its display's again. */
+    fun setDensityDpi(container: Any, densityDpi: Int): Any
+    fun setWindowingMode(container: Any, windowingMode: Int): Any
+    /** Empty gives [container] its parent's again. */
+    fun setBounds(container: Any, bounds: Rect): Any
     // addInsetsSource by release; use addInsets.
     /** Android 16. */
     fun addInsetsSource(receiver: Any, owner: IBinder, index: Int, type: Int, frame: Rect, boundingRects: Array<Any>?, flags: Int): Any
@@ -96,6 +135,11 @@ interface WindowContainerTransaction {
         private const val FLAG_SUPPRESS_SCRIM = 1
 
         fun new(): WindowContainerTransaction = Hidden.new(NAME)
+
+        /** With the TaskRoom it may be in. */
+        fun WindowContainerTransaction.toTop(task: Any) {
+            if (Build.VERSION.SDK_INT > Build.VERSION_CODES.BAKLAVA) reorder(task, true, true) else reorder(task, true)
+        }
 
         private val addsWith by lazy {
             Hidden.type(NAME).methods.filter { it.name == "addInsetsSource" }.maxOf { it.parameterTypes.size }
@@ -119,6 +163,7 @@ interface RootTaskInfo {
     /** A WindowContainerToken. */
     val token: Any
     val taskId: Int
+    val displayId: Int
     val topActivityType: Int
     val baseActivity: ComponentName?
     val topActivity: ComponentName?

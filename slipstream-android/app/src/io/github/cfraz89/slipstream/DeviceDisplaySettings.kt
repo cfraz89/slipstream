@@ -23,7 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,34 +51,46 @@ private const val LIVE_TIMEOUT_MS = 2_000L
 private const val LIVE_STILL_SCALE = 0.5f
 private val PREVIEW_MAX_HEIGHT = 360.dp
 
-/** In a [SegmentedList]: [device]'s scale, previewed at its screen size, and its video insets. */
+/** [device]'s scale in the app [picked], or by default for null, and its video insets. */
 @Composable
-fun DeviceDisplaySettings(context: Context, device: KnownDevice) {
+fun DeviceDisplaySettings(context: Context, device: KnownDevice, picked: String?, onPick: (String?) -> Unit) {
     val address = device.address
     val profileId = (Profiles.profileOf(context, address) ?: Profiles.default(context)).id
     val profile = remember(profileId) { ProfileContext(context, profileId) }
-    val live = PhoneRemoteActivity.connected && address.equals(Profiles.activeDeviceAddress(), ignoreCase = true)
-    val saved by remember(address) { PrefState(Profiles.global(context)) { ScreenStream.scale(context, address) } }
-    var scale by remember(address) { mutableIntStateOf(saved) }
+    val prefs = Profiles.global(context)
+    val default by remember(address) { PrefState(prefs) { ScreenStream.scale(context, address) } }
+    val scales by remember(address) { PrefState(prefs) { AppOverrides.scales(context, address) } }
+    val app = picked?.takeIf { it in scales && SlipstreamMode.isOn(profile) }
+    fun rescale(app: String, to: Int?) = AppOverrides.edit(context, address, app) { it.copy(scale = to) }
 
-    // The dash changes it too.
-    LaunchedEffect(saved) { scale = saved }
-    LaunchedEffect(scale) {
-        if (scale == saved) return@LaunchedEffect
-        val active = address.equals(Profiles.activeDeviceAddress(), ignoreCase = true)
-        delay(if (active) DeviceScale.LIVE_SETTLE_MS else SETTLE_MS)
-        DeviceScale.save(context, address, scale)
-        // Not [live]: applying a step restarts the stream, which drops it a moment.
-        if (active) Session.current?.layoutChanged()
+    Heading(stringResource(R.string.scale), Modifier.padding(bottom = 8.dp))
+    if (SlipstreamMode.isOn(profile)) PlacePicker(context, scales.keys, app, onPick) { added ->
+        if (added !in scales) rescale(added, default)
+        onPick(added)
     }
+    SegmentedList(Modifier.padding(top = 8.dp)) {
+        key(app) {
+            if (app == null) DefaultScale(context, profile, profileId, device, default) else {
+                ScaleSegment(scales.getValue(app)) { rescale(app, it) }
+                RemoveRow(stringResource(R.string.mapping_remove, Taskbar.label(context, app)), null) { rescale(app, null) }
+            }
+        }
+    }
+    SegmentedList(Modifier.padding(top = 24.dp)) { VideoInsetsRow(address) {} }
+}
 
+@Composable
+private fun ScaleSegment(scale: Int, onChange: (Int) -> Unit) = Box(Modifier.segment().padding(16.dp), Alignment.Center) {
+    ScaleField(scale, DeviceScale.RANGE, DeviceScale.STEP, onChange)
+}
+
+/** Previewed at [device]'s screen size. */
+@Composable
+private fun DefaultScale(context: Context, profile: Context, profileId: String, device: KnownDevice, scale: Int) {
+    val address = device.address
+    val live = PhoneRemoteActivity.connected && address.equals(Profiles.activeDeviceAddress(), ignoreCase = true)
     ScalePreview(context, profile, profileId, device, scale, live)
-    ListItem(
-        leadingContent = { GlyphBadge(UiR.drawable.ic_sl_text_size) },
-        supportingContent = { ScaleField(scale, DeviceScale.RANGE, DeviceScale.STEP) { scale = it } },
-        shapes = ListItemDefaults.segmentShapes(),
-        colors = ListItemDefaults.segmentColors(),
-    ) { Text(stringResource(R.string.scale)) }
+    ScaleSegment(scale) { DeviceScale.change(context, address, it) }
 
     val density = ScreenStream.density(context, address, scale)
     val noKeyboard = !SlipstreamMode.isOn(profile) &&
@@ -95,8 +107,6 @@ fun DeviceDisplaySettings(context: Context, device: KnownDevice) {
             colors = ListItemDefaults.segmentColors(),
         ) { Text(stringResource(R.string.scale_no_keyboard)) }
     }
-
-    VideoInsetsRow(address) {}
 }
 
 /** Taken at [scale] off the device; from its stream while it's [live]. */

@@ -115,10 +115,10 @@ object DashNavigation {
     /** For an app being opened to come up. */
     const val SETTLE_MS = 4_000L
 
-    /** Where the dash opens. [layered]: menus are changed only in the menu bar, for buttons with no left and right. */
-    fun start(layered: Boolean) = Section.entries.first().let { if (layered) Place.OnMenu(it) else Place.Start(it) }
+    /** Where the dash opens. */
+    fun start(onMenu: Boolean) = Section.entries.first().let { if (onMenu) Place.OnMenu(it) else Place.Start(it) }
 
-    /** [layered] as in [start]. [covered]: an app is behind the dash, so it can close. */
+    /** [layered]: menus are changed only in the menu bar. [covered]: an app is behind the dash, so it can close. */
     fun press(place: Place, key: DashKey, keys: DashKeys, layered: Boolean, covered: Boolean, now: Long): DashOutcome {
         val section = place.section
         val open = DashState.Open(place)

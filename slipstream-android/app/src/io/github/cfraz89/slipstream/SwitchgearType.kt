@@ -27,7 +27,6 @@ sealed class SwitchgearType(
     /** Saved. */
     val id: String,
     @StringRes val name: Int,
-    @StringRes val description: Int,
     val illustration: Illustration,
     val layout: SwitchgearLayout,
     val mappings: List<Mapping.BuiltIn>,
@@ -41,12 +40,30 @@ sealed class SwitchgearType(
 
     fun gestures(input: Input) = Gesture.entries.filter { it != Gesture.HOLD || canHold(input) }
 
+    /** For [dashDefault]. */
+    protected open val dashGesture get() = Gesture.HOLD
+
+    /**
+     * What can open the dash. The pad's outer buttons move through it, and its middle can only be spared
+     * where right can select.
+     */
+    val dashChoices: List<ButtonPress> by lazy {
+        val middle = layout.pad[PadPlace.MIDDLE]
+        val spared = layout is SwitchgearLayout.FourWay && PadPlace.LEFT in layout.pad && PadPlace.RIGHT in layout.pad
+        (listOfNotNull(middle) + layout.beside.filter { it != Input.HOME })
+            .flatMap { input -> gestures(input).map { ButtonPress(input, it) } }
+            .filter { it.input != middle || it.gesture != Gesture.PRESS || spared }
+    }
+
+    /** What opens the dash until the user says, on the middle button if there is one. */
+    val dashDefault get() = dashChoices.firstOrNull { it.gesture == dashGesture } ?: dashChoices.firstOrNull()
+
     /** How to tell a real device has it: its [models], its [maker] in what it calls itself, and what it [declares]. */
     class Signature(val models: Set<String>, val maker: String, val declares: Set<Input>)
 
     /** The 1000MT-X's. Its pad sends back for left, select for right and voice for the middle. */
     data object CfmotoPad : SwitchgearType(
-        "cfmoto-pad", R.string.cfmoto_pad, R.string.cfmoto_pad_detail,
+        "cfmoto-pad", R.string.cfmoto_pad,
         Illustration.CfmotoPad,
         SwitchgearLayout.FourWay(
             mapOf(
@@ -64,14 +81,13 @@ sealed class SwitchgearType(
                     Input.VOICE to Action.SELECT,
                 ),
                 doublePress = mapOf(Input.VOICE to Action.BACK),
-                longPress = mapOf(Input.VOICE to Action.DASH),
             ),
             Mapping.BuiltIn(
                 "cfmoto-1000mtx-standard", R.string.group_navigation,
                 mapOf(
                     Input.UP to Action.PREVIOUS, Input.DOWN to Action.NEXT,
                     Input.BACK to Action.BACK, Input.SELECT to Action.SELECT,
-                    Input.VOICE to Action.DASH,
+                    Input.VOICE to Action.SELECT,
                 ),
             ),
         ),
@@ -82,7 +98,7 @@ sealed class SwitchgearType(
 
     /** Of any device with these [heard]. */
     data class DPad(val heard: Set<Input>) : SwitchgearType(
-        "ring", R.string.d_pad, R.string.d_pad_detail,
+        "ring", R.string.d_pad,
         Illustration.DPad,
         SwitchgearLayout.FourWay(ARROWS.having(heard), heard.beside(ARROWS)),
         listOf(Mapping.DPAD, Mapping.NAVIGATION),
@@ -90,16 +106,15 @@ sealed class SwitchgearType(
 
     /** Likewise. */
     data class Dial(val heard: Set<Input>) : SwitchgearType(
-        "knob", R.string.dial, R.string.dial_detail,
+        "knob", R.string.dial,
         Illustration.Dial,
         SwitchgearLayout.Dial(TURNS.having(heard), heard.beside(TURNS)),
-        listOf(
-            // Some report a hold as a tap, so with no other button for the dash, pressing twice opens it.
-            if (Input.BACK in heard || Input.HOME in heard) Mapping.NAVIGATION
-            else Mapping.NAVIGATION.copy(doublePress = Mapping.NAVIGATION.longPress, longPress = emptyMap()),
-        ),
+        listOf(Mapping.NAVIGATION),
         instant = setOf(Input.UP, Input.DOWN),
-    )
+    ) {
+        /** Some report a hold as a tap, so with no other button for the dash, pressing twice opens it. */
+        override val dashGesture get() = if (Input.BACK in heard || Input.HOME in heard) Gesture.HOLD else Gesture.TWICE
+    }
 
     companion object {
         /** For a device that hasn't said. */

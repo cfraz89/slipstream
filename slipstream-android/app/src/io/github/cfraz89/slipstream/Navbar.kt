@@ -175,6 +175,17 @@ object Navbar {
         }
     }
 
+    /** What [grip] leaves of [view]. */
+    fun beside(view: Rect, grip: Rect?) = Rect(view).apply {
+        when {
+            grip == null -> {}
+            grip.height() == view.height() && grip.left == view.left -> left = grip.right
+            grip.height() == view.height() -> right = grip.left
+            grip.top == view.top -> top = grip.bottom
+            else -> bottom = grip.top
+        }
+    }
+
     /** Percent. */
     val SIZES = 50..300
     const val SIZE_STEP = 25

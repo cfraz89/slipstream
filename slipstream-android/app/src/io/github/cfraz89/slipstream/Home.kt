@@ -32,7 +32,13 @@ data class HomeState(val mode: HomeMode, val headline: Wording, val hint: Hint?,
     constructor(mode: HomeMode, headline: Wording, hint: Wording, action: HomeAction? = null) : this(mode, headline, Hint.Text(hint), action)
 }
 
-enum class NoticeAction { DISCONNECT, USE_SLIPSTREAM, RETRY, STOP }
+sealed interface NoticeAction {
+    data object Disconnect : NoticeAction
+    data object UseSlipstream : NoticeAction
+    data object Retry : NoticeAction
+    data object Stop : NoticeAction
+    data class Connect(val device: HomeDevice) : NoticeAction
+}
 
 sealed interface RideScreen {
     data object Starting : RideScreen
@@ -70,21 +76,24 @@ data class Notice(
                     RideScreen.Dashboard -> wording(R.string.ride_dashboard)
                     is RideScreen.App -> wording(R.string.ride_app, label(screen.packageName))
                 }
-                return Notice(app, Hint.Text(text), listOf(NoticeAction.DISCONNECT), screen)
+                return Notice(app, Hint.Text(text), listOf(NoticeAction.Disconnect), screen)
             }
-            if (video != null) return Notice(app, status.text, listOf(NoticeAction.DISCONNECT))
+            if (video != null) return Notice(app, status.text, listOf(NoticeAction.Disconnect))
             val state = home()
             if (state.mode == HomeMode.LOADING) {
                 val text = if (status.text == SlipstreamService.WAITING) SlipstreamService.STARTING else status.text
-                return Notice(app, text, listOf(NoticeAction.STOP))
+                return Notice(app, text, listOf(NoticeAction.Stop))
             }
-            val actions = when (state.action) {
-                HomeAction.USE_SLIPSTREAM -> listOf(NoticeAction.USE_SLIPSTREAM, NoticeAction.STOP)
-                HomeAction.RETRY -> listOf(NoticeAction.RETRY, NoticeAction.STOP)
-                null -> listOf(NoticeAction.STOP)
+            val offered = when (state.action) {
+                HomeAction.USE_SLIPSTREAM -> listOf(NoticeAction.UseSlipstream)
+                HomeAction.RETRY -> listOf(NoticeAction.Retry)
+                null -> (state.hint as? Hint.Known)?.devices.orEmpty().map(NoticeAction::Connect)
             }
-            return Notice(state.headline, state.hint, actions)
+            return Notice(state.headline, state.hint, (offered + NoticeAction.Stop).take(MAX_ACTIONS))
         }
+
+        /** Android shows no more. */
+        private const val MAX_ACTIONS = 3
     }
 }
 

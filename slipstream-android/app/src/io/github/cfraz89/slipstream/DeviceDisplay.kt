@@ -150,6 +150,7 @@ object DeviceDisplay {
 
     /** The dash and bars over the display just opened, until the result is run. Off the main thread. */
     fun showHome(context: Context, layout: Navbar.Layout): Runnable {
+        HomeDash.landscape = layout.display.run { width() > height() }
         val watch = Dash.watch(context)
         val bars = if (barsInDisplay) BarWindow.show(context, layout) else withoutBars(context, layout)
         return Runnable {

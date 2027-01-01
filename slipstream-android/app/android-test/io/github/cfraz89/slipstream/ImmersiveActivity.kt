@@ -15,7 +15,7 @@ const val KEEP_BARS = "keep_bars"
  * Hides the system bars, unless [KEEP_BARS] is set, and logs the insets it gets for them. Runs
  * without the app's classes, Kotlin's library among them.
  */
-class ImmersiveActivity : Activity() {
+open class ImmersiveActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -36,3 +36,6 @@ class ImmersiveActivity : Activity() {
         }
     }
 }
+
+/** An [ImmersiveActivity] that's still there once another app has covered it. */
+class StayingActivity : ImmersiveActivity()

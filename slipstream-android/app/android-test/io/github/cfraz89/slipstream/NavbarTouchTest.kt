@@ -2,12 +2,14 @@ package io.github.cfraz89.slipstream
 
 import android.graphics.Rect
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.cfraz89.slipstream.HomeDisplay.Companion.APP
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.HEIGHT
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.WIDTH
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.HomeDash
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -39,11 +41,87 @@ class NavbarTouchTest {
     @Test
     fun onlyAppsShowingTheSystemBarsAreInset() {
         awaitInsets("no insets without the system bars", "0,0,0,0")
-        assertEquals(Rect(0, 0, WIDTH, HEIGHT), home.bounds("$APP_ID.test"))
+        home.waitFor("the app beside the grip") { home.bounds("$APP_ID.test") == Rect(0, 0, WIDTH, panel.grip!!.top) }
         start("--ez $KEEP_BARS true")
         awaitInsets("insets for the bars", "0,${status.flat!!.bottom},0,${HEIGHT - panel.flat!!.top}")
         home.waitFor("the bars") { showsAt(panel.flat!!) && showsAt(status.flat!!) }
-        assertEquals(Rect(0, 0, WIDTH, HEIGHT), home.bounds("$APP_ID.test"))
+        home.waitFor("the whole display") { home.bounds("$APP_ID.test") == Rect(0, 0, WIDTH, HEIGHT) }
+    }
+
+    @Test
+    fun anAppBesideTheGripIsLeftAlone() {
+        val beside = Rect(0, 0, WIDTH, panel.grip!!.top)
+        home.waitFor("the app beside the grip") { home.bounds("$APP_ID.test") == beside }
+        home.sh("logcat -c")
+        Thread.sleep(SETTLE_MS * 2)
+        assertEquals("", home.sh("logcat -d -s -v raw $INSETS_TAG").lines().filterNot { it.startsWith("---") }.joinToString("").trim())
+        assertEquals(beside, home.bounds("$APP_ID.test"))
+    }
+
+    @Test
+    fun theAppBehindOneBesideTheGripStops() {
+        DeviceDisplay.switchTo(home.context, APP)
+        home.waitFor("$APP in front") { Dash.front == APP && home.bounds(APP) != null }
+        start()
+        awaitGrip()
+        home.waitFor("$APP to stop") { home.bounds(APP) == null }
+        val next = home.sh("am stack list").lines().first { "taskId=" in it && " $APP_ID.test/" !in it }
+        assertTrue("home isn't next: $next", " ${HomeDisplay.LAUNCHER} " in next)
+    }
+
+    @Test
+    fun anAppComesBackBesideTheGrip() {
+        val beside = Rect(0, 0, WIDTH, panel.grip!!.top)
+        fun task() = home.sh("am stack list").lines().firstOrNull { " $STAYING " in it }?.substringAfter("taskId=")?.substringBefore(':')
+        home.sh("am start --display ${Shell.displayId} -f 0x18000000 -n $STAYING")
+        home.waitFor("the app beside the grip") { home.taskVisible(STAYING) && home.bounds("$APP_ID.test") == beside }
+        val task = task()
+        try {
+            DeviceDisplay.launchHome()
+            home.waitFor("home over it") { !Dash.seen.covered && home.bounds("$APP_ID.test") == null }
+            assertEquals("it's next", "$APP_ID.test", Dash.seen.recent.first())
+            DeviceDisplay.switchTo(home.context, APP)
+            home.waitFor("$APP over it") { Dash.front == APP && home.bounds(APP) != null }
+            assertEquals("it's still open", task, task())
+            DeviceDisplay.switchTo(home.context, STAYING)
+            home.waitFor("it beside the grip again") { home.taskVisible(STAYING) && home.bounds("$APP_ID.test") == beside }
+            assertEquals("the same one", task, task())
+        } finally {
+            home.sh("am stack remove $task")
+        }
+    }
+
+    @Test
+    fun anAppGoesBesideASideGripToo() {
+        val edge = Navbar.edge(home.context)
+        Navbar.setEdge(home.context, Navbar.Edge.LEFT)
+        try {
+            home.onDevice(WIDTH, HEIGHT) {
+                start()
+                home.waitFor("the app beside the grip") {
+                    val grip = HomeBars.current?.panels?.first()?.grip
+                    grip != null && grip.height() == HEIGHT && home.bounds("$APP_ID.test") == Rect(grip.right, 0, WIDTH, HEIGHT)
+                }
+            }
+        } finally {
+            Navbar.setEdge(home.context, edge)
+        }
+    }
+
+    @Test
+    fun anAppMovedToThePhoneFillsIt() {
+        home.waitFor("the app beside the grip") { home.bounds("$APP_ID.test") == Rect(0, 0, WIDTH, panel.grip!!.top) }
+        val task = home.sh("am stack list").lines().first { " $APP_ID.test/" in it }.substringAfter("taskId=").substringBefore(':')
+        home.sh("am start --display 0 -n $IMMERSIVE")
+        val (width, height) = home.sh("wm size").trim().substringAfterLast(' ').split('x').map(String::toInt)
+        try {
+            home.waitFor("the phone's size") { home.bounds("$APP_ID.test", 0) == Rect(0, 0, width, height) }
+            // The one on the phone still hides the bars.
+            start("--ez $KEEP_BARS true")
+            home.waitFor("the bars over the device's") { showsAt(panel.flat!!) && showsAt(status.flat!!) }
+        } finally {
+            home.sh("am stack remove $task")
+        }
     }
 
     @Test
@@ -104,6 +182,7 @@ class NavbarTouchTest {
 
     private companion object {
         const val IMMERSIVE = "$APP_ID.test/$APP_ID.ImmersiveActivity"
+        const val STAYING = "$APP_ID.test/$APP_ID.StayingActivity"
         const val STEP_MS = 30L
         const val SETTLE_MS = 1_500L
         val LIFTS_MS = listOf(0L, 30L, 60L, 80L, 100L, 200L)

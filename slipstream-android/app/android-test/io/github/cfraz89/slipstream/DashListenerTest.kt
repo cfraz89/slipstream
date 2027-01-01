@@ -2,7 +2,6 @@ package io.github.cfraz89.slipstream
 
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
-import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.launcher.HomeDash
@@ -33,11 +32,6 @@ class DashListenerTest {
         }
     }
 
-    private fun openMenu(section: Section) {
-        repeat(section.ordinal) { home.press(KEYCODE_DPAD_RIGHT) }
-        home.waitFor("$section", 5_000) { HomeDash.place == Place.Start(section) }
-    }
-
     /** The other app's: the system can post at any time. */
     private fun posted() = Notifications.groups.filter { it.latest.group.startsWith("$APP|") }
 
@@ -58,7 +52,7 @@ class DashListenerTest {
         post(CHAT)
         val chat = only()
         assertEquals(listOf("Leaving", "Late"), chat.lines.map { it.text })
-        openMenu(Section.NOTIFICATIONS)
+        home.openMenu(Section.NOTIFICATIONS)
         home.select(chat.id)
         home.select("away:${chat.id}")
         home.waitFor("it to be marked as read") { posted().singleOrNull()?.title == READ }
@@ -68,7 +62,7 @@ class DashListenerTest {
     @Test
     fun oneSayingASingleThingOpensOnTheDevice() {
         post(TICKET)
-        openMenu(Section.NOTIFICATIONS)
+        home.openMenu(Section.NOTIFICATIONS)
         home.select(only().id)
         home.waitFor("its app in front") { Dash.front == APP && home.bounds(APP) != null && !HomeDash.isOpen }
         home.waitFor("it to go") { posted().isEmpty() }
@@ -80,7 +74,7 @@ class DashListenerTest {
         val mail = only()
         // Both can be posted in the same millisecond, so in either order.
         assertEquals(setOf("One", "Two"), mail.lines.map { it.from }.toSet())
-        openMenu(Section.NOTIFICATIONS)
+        home.openMenu(Section.NOTIFICATIONS)
         home.select(mail.id)
         home.select("away:${mail.id}")
         home.waitFor("both to go") { posted().isEmpty() }
@@ -90,7 +84,7 @@ class DashListenerTest {
     @Test
     fun clearAllDismissesThemAll() {
         post(CHAT, TICKET, MAIL)
-        openMenu(Section.NOTIFICATIONS)
+        home.openMenu(Section.NOTIFICATIONS)
         home.select(":clear")
         home.waitFor("all to go, the summary too") { home.sh("dumpsys notification").lines().none { "NotificationRecord(" in it && "pkg=$APP " in it } }
         home.waitFor("none in the dash", 5_000) { posted().isEmpty() }
@@ -109,7 +103,7 @@ class DashListenerTest {
         home.sh("am start -W --display 0 -n $APP/$APP_ID.PlayerActivity")
         try {
             home.waitFor("the player") { player() == 1 to false }
-            openMenu(Section.MEDIA)
+            home.openMenu(Section.MEDIA)
             fun works(what: String, key: Int, then: Pair<Int, Boolean>) {
                 home.press(key)
                 home.waitFor(what, 5_000) { player() == then }

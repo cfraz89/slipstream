@@ -99,7 +99,7 @@ sealed class Illustration(val body: Figure, val hub: Float, val parts: Map<PadPl
             ),
             PadPlace.RIGHT to Part(
                 R.string.right, Figure.Polygon(ARM_RIGHT, CORNER), Mark.Words(Offset(0.66f, 0f), "SET"), PressEffect.Light,
-                Callout(Offset(0.9f, 0f), Callout.Side.RIGHT, Callout.Row.MIDDLE),
+                Callout(Offset(0.91f, 0f), Callout.Side.RIGHT, Callout.Row.MIDDLE),
             ),
             PadPlace.DOWN to Part(
                 R.string.down, Figure.Polygon(ARM_UP.mirrored(1, -1), CORNER), Mark.Arrow(Offset(0f, 0.68f), 180f, solid = true), PressEffect.Light,
@@ -107,7 +107,7 @@ sealed class Illustration(val body: Figure, val hub: Float, val parts: Map<PadPl
             ),
             PadPlace.LEFT to Part(
                 R.string.left, Figure.Polygon(ARM_RIGHT.mirrored(-1, 1), CORNER), Mark.Words(Offset(-0.66f, 0f), "BACK"), PressEffect.Light,
-                Callout(Offset(-0.9f, 0f), Callout.Side.LEFT, Callout.Row.MIDDLE),
+                Callout(Offset(-0.91f, 0f), Callout.Side.LEFT, Callout.Row.MIDDLE),
             ),
             PadPlace.MIDDLE to middle(R.string.middle,0.32f, Mark.Voice),
         ),

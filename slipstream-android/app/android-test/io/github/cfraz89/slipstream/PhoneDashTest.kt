@@ -76,16 +76,21 @@ class PhoneDashTest {
     }
 
     @Test
-    fun mappingIndicatorsCanBeHiddenAndShown() = onRemote {
+    fun mappingLabelsStayAsTheyWereLeft() {
         val toggle = screen.onNodeWithContentDescription("Mapping labels")
-        toggle.assertIsOn()
-        button("Middle").assertExists()
-        toggle.performClick()
-        toggle.assertIsOff()
-        button("Middle").assertDoesNotExist()
-        toggle.performClick()
-        toggle.assertIsOn()
-        button("Middle").assertExists()
+        onRemote {
+            toggle.assertIsOn()
+            button("Middle").assertExists()
+            toggle.performClick()
+            toggle.assertIsOff()
+            button("Middle").assertDoesNotExist()
+        }
+        onRemote {
+            toggle.assertIsOff()
+            toggle.performClick()
+            toggle.assertIsOn()
+            button("Middle").assertExists()
+        }
     }
 
     @Test
@@ -136,15 +141,17 @@ class PhoneDashTest {
 
     @Test
     fun aSettingOpensAndBackLeavesItByTouch() = onRemote {
+        DeviceDisplay.switchTo(context, APP)
+        home.waitFor("an app to choose buttons for") { HomeDash.front != null }
         openDash()
         screen.onNode(hasText("Settings") and tab).performClick()
         val mapping = Place.Within(Section.SETTINGS, QuickSetting.MAPPING.name)
-        val title = hasContentDescription("Back") and hasText("Switchgear mapping")
+        val title = hasContentDescription("Back") and hasText("Switchgear - ${HomeDash.front!!.label}")
         for (back in listOf({ PhoneDash.back() }, { screen.onNode(title).performClick() })) {
             home.waitFor("settings") { runCatching { screen.onNodeWithText("Scale").assertExists() }.isSuccess }
-            screen.onNodeWithText("Switchgear mapping").performClick()
+            screen.onNodeWithText("Switchgear").performClick()
             assertEquals(mapping, PhoneDash.place)
-            home.waitFor("the mappings") { runCatching { screen.onNodeWithText("In use").assertExists() }.isSuccess }
+            home.waitFor("the mappings") { runCatching { screen.onNodeWithContentDescription("In use").assertExists() }.isSuccess }
             back()
             assertTrue(PhoneDash.place is Place.OnItem)
         }
@@ -160,9 +167,10 @@ class PhoneDashTest {
     @Test
     fun theScalesBarFollowsItAndIsWorkedByTouch() {
         val address = home.knownDevice()
-        DevicePrefs.put(context, address, ScreenStream.KEY_SCALE, "100")
         try {
             onRemote {
+                DeviceDisplay.switchTo(context, APP)
+                home.waitFor("an app to scale") { HomeDash.front != null }
                 openDash()
                 screen.onNode(hasText("Settings") and tab).performClick()
                 home.waitFor("settings") { runCatching { screen.onNodeWithText("Scale").assertExists() }.isSuccess }
@@ -173,7 +181,7 @@ class PhoneDashTest {
                         screen.onNodeWithText(label).assertExists()
                         bar.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
                     }.getOrNull()
-                    shown == percent.toFloat() && ScreenStream.scale(context, address) == percent
+                    shown == percent.toFloat() && (AppOverrides.of(context, address, APP).scale ?: 100) == percent
                 }
                 awaitScale(100, "1×")
                 screen.onNodeWithContentDescription("Larger").performClick()
@@ -185,16 +193,21 @@ class PhoneDashTest {
                 assertEquals(Place.Within(Section.SETTINGS, QuickSetting.SCALE.name), PhoneDash.place)
             }
         } finally {
-            DevicePrefs.put(context, address, ScreenStream.KEY_SCALE, null)
+            AppOverrides.edit(context, address, APP) { it.copy(scale = null) }
         }
     }
 
     @Test
     fun theSwitchgearWorksTheDevicesDash() = onRemote {
-        button("Right").performClick()
-        home.waitFor("the next menu") { HomeDash.place?.section == Section.entries[1] }
-        button("Left").performClick()
-        home.waitFor("the first menu") { HomeDash.place?.section == Section.entries[0] }
+        fun press(name: String, then: Place) {
+            button(name).performClick()
+            home.waitFor("$then") { HomeDash.place == then }
+        }
+        val (first, next) = Section.entries
+        press("Left", Place.OnMenu(first))
+        press("Down", Place.OnMenu(next))
+        press("Up", Place.OnMenu(first))
+        press("Right", Place.Start(first))
         val app = Taskbar.appOf(HomeDash.previous!!)
         button("Middle").performClick()
         home.waitFor("$app in front") { Dash.front == app && !HomeDash.isOpen && HomeDash.covered }

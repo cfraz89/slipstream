@@ -20,7 +20,7 @@ class NoticeTest {
             throw AssertionError("home read in a session")
         }
         val starting = Hint.Text(wording(R.string.ride_starting))
-        assertEquals(Notice(app, starting, listOf(NoticeAction.DISCONNECT), screen = RideScreen.Starting), notice)
+        assertEquals(Notice(app, starting, listOf(NoticeAction.Disconnect),screen = RideScreen.Starting), notice)
     }
 
     @Test
@@ -40,13 +40,13 @@ class NoticeTest {
     fun outsideASessionItMirrorsHome() {
         val issues = Wording.Plain("A\nB")
         val home = HomeState(HomeMode.WAITING, wording(R.string.setup_needed), issues)
-        assertEquals(Notice(wording(R.string.setup_needed), issues, listOf(NoticeAction.STOP)), notice(home))
+        assertEquals(Notice(wording(R.string.setup_needed), issues, listOf(NoticeAction.Stop)), notice(home))
     }
 
     @Test
     fun aFailureOffersRetryAndStop() {
         val home = HomeState(HomeMode.FAILED, failed, null, HomeAction.RETRY)
-        assertEquals(listOf(NoticeAction.RETRY, NoticeAction.STOP), notice(home, Status(failed, Fault.ONE_OFF)).actions)
+        assertEquals(listOf(NoticeAction.Retry, NoticeAction.Stop), notice(home, Status(failed, Fault.ONE_OFF)).actions)
     }
 
     @Test
@@ -59,13 +59,25 @@ class NoticeTest {
     @Test
     fun aDeviceLeftToAndroidAutoOffersSlipstreamAndStop() {
         val home = HomeState(HomeMode.PAUSED, wording(R.string.leaving_to_android_auto, "Dash"), null, HomeAction.USE_SLIPSTREAM)
-        assertEquals(listOf(NoticeAction.USE_SLIPSTREAM, NoticeAction.STOP), notice(home).actions)
+        assertEquals(listOf(NoticeAction.UseSlipstream, NoticeAction.Stop), notice(home).actions)
+    }
+
+    @Test
+    fun eachKnownDeviceIsOfferedThenStopAsFarAsTheyFit() {
+        val devices = listOf("A", "B", "C", "D").map { HomeDevice(it, it, DeviceIcon.BIKE, enabled = true) }
+        fun offered(count: Int) =
+            notice(HomeState(HomeMode.WAITING, Wording.Plain("h"), Hint.Known(devices.take(count)))).actions
+        val connects = devices.map(NoticeAction::Connect)
+        assertEquals(listOf(connects[0], NoticeAction.Stop), offered(1))
+        assertEquals(connects.take(2) + NoticeAction.Stop, offered(2))
+        assertEquals(connects.take(3), offered(3))
+        assertEquals(connects.take(3), offered(4))
     }
 
     @Test
     fun otherwiseOnlyStop() {
         for (mode in listOf(HomeMode.OFF, HomeMode.LOADING, HomeMode.WAITING, HomeMode.CONNECTING)) {
-            assertEquals("$mode", listOf(NoticeAction.STOP), notice(HomeState(mode, Wording.Plain("h"), null)).actions)
+            assertEquals("$mode", listOf(NoticeAction.Stop),notice(HomeState(mode, Wording.Plain("h"), null)).actions)
         }
     }
 }

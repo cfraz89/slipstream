@@ -38,6 +38,7 @@ import io.github.cfraz89.slipstream.hidden.TaskSnapshot
 import io.github.cfraz89.slipstream.hidden.TaskSnapshotManager
 import io.github.cfraz89.slipstream.hidden.WindowContainerTransaction
 import io.github.cfraz89.slipstream.hidden.WindowContainerTransaction.Companion.addInsets
+import io.github.cfraz89.slipstream.hidden.WindowContainerTransaction.Companion.toTop
 import android.os.Binder
 import android.os.IBinder
 import android.os.Build
@@ -420,12 +421,14 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     override fun launchExitingOnBack(component: String) =
         start(component, "--ez", "io.github.cfraz89.slipstream.EXIT_ON_BACK", "true")
 
-    /** Our bars' [frames], as [AppInsets] gives them; with [yields], apps hiding the system bars get none. */
-    private class Bars(val home: String, val frames: Map<Int, Rect>, val yields: Boolean)
+    /** Our bars' [frames], as [AppInsets] gives them. Apps hiding the system bars fill [immersive] instead, if any. */
+    private class Bars(val home: String, val frames: Map<Int, Rect>, val whole: Rect, val immersive: Rect?)
 
     @Volatile private var bars: Bars? = null
     /** Packages whose windows hide the system bars. */
     @Volatile private var immersive: Set<String> = emptySet()
+    /** Those of [immersive] last seen without hiding them, as while an app starts its activity again at a new size. */
+    private var leaving: Set<String> = emptySet()
     private var immersiveAt = 0L
     /** When each app still to come up was last launched here. */
     private val launched = ConcurrentHashMap<String, Long>()
@@ -434,16 +437,20 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     private val insetsOwner = Binder()
 
     @Synchronized
-    override fun setApps(apps: IntArray, home: String, yields: Boolean) {
+    override fun setApps(apps: IntArray, home: String, immersive: IntArray) {
         val id = displayId ?: return
         val mode = display?.display?.mode ?: return
         val whole = Rect(0, 0, mode.physicalWidth, mode.physicalHeight)
-        val (left, top, right, bottom) = apps.takeIf { it.size == 4 } ?: intArrayOf(0, 0, whole.right, whole.bottom)
-        bars = Bars(home, AppInsets.frames(whole, Rect(left, top, right, bottom)), yields)
+        fun IntArray.rect() = takeIf { it.size == 4 }?.let { (left, top, right, bottom) -> Rect(left, top, right, bottom) }
+        bars = Bars(home, AppInsets.frames(whole, apps.rect() ?: whole), whole, immersive.rect())
         // Desktop windowing may make it freeform.
         run("cmd", "window", "set-display-windowing-mode", "-d", id.toString(), "1")
         seenWatch?.look()
     }
+
+    private val appTasks by lazy { AppTasks(repeater) { displayId } }
+
+    override fun setAppDensities(apps: Array<String>, densities: IntArray) = appTasks.setDensities(apps.zip(densities.toList()).toMap())
 
     /** Keeps apps clear of our bars, including tasks they open. */
     private fun insetTasks(atm: IActivityTaskManager, bars: Bars, tasks: List<RootTaskInfo>) {
@@ -456,6 +463,9 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
                 if (task.topActivityType != ACTIVITY_TYPE_STANDARD || app.flattenToString() == bars.home) continue
                 inset(atm, task, if (app.packageName in immersive) emptyMap() else bars.frames)
             }
+            // They ignore insets.
+            val short = bars.immersive?.takeIf { it != bars.whole }
+            appTasks.setImmersive(short?.takeIf { immersive.isNotEmpty() }?.let { ImmersiveApps(immersive, it, bars.home) })
         } catch (e: RuntimeException) {
             Log.w(TAG, "Couldn't inset the display's tasks", e)
         } finally {
@@ -475,7 +485,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
 
     /** For [top]'s apps, at most every [IMMERSIVE_MS]; the others [running] stay as last seen. */
     private fun refreshImmersive(bars: Bars, top: RootTaskInfo?, running: Set<String>) {
-        if (!bars.yields || bars.frames.isEmpty()) {
+        if (bars.immersive == null || bars.frames.isEmpty()) {
             immersive = emptySet()
             return
         }
@@ -483,16 +493,22 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         if (now - immersiveAt < IMMERSIVE_MS) return
         immersiveAt = now
         val apps = setOfNotNull(top?.baseActivity?.packageName, top?.topActivity?.packageName) - APP_ID
-        immersive = (immersive intersect running) - apps + apps.filter(::hidesBars)
+        val hiding = apps.filter(::hidesBars).toSet()
+        val left = (immersive intersect apps) - hiding
+        immersive = (immersive intersect running) - (left intersect leaving) + hiding
+        leaving = left
     }
 
-    /** From its windows' requested bar visibility. A dump holds the window manager's lock, so only [app]'s. */
+    /** From the bar visibility its windows on the display request. A dump holds the window manager's lock, so only [app]'s. */
     private fun hidesBars(app: String): Boolean {
+        val here = "mDisplayId=$displayId "
         var its = false
         for (line in run("dumpsys", "window", app).lineSequence()) {
             val t = line.trim()
             if (t.startsWith("Window #")) {
                 its = WINDOW_PACKAGE.find(t)?.groupValues?.get(1) == app
+            } else if (t.startsWith("mDisplayId=")) {
+                its = its && t.startsWith(here)
             } else if (its && t.startsWith("Requested non-default-visibility types:") && "navigationBars" in t) {
                 return true
             }
@@ -626,7 +642,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     /** Before an app covers those on [display]. */
     private fun keepLooks(display: Int) {
         val tasks = try {
-            ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(display)
+            appTasks.on(display)
         } catch (e: RuntimeException) {
             Log.w(TAG, "No tasks on display $display", e)
             return
@@ -664,14 +680,14 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     private fun look(): Seen {
         val id = displayId ?: return Seen()
         val atm = ActivityTaskManager.getService()
-        val tasks = atm.getAllRootTaskInfosOnDisplay(id)
+        val tasks = appTasks.on(id)
         val bars = bars
         if (bars != null) insetTasks(atm, bars, tasks)
         val seen = Seen.of(tasks, immersive)
         launched.keys -= seen.recent.toSet()
         nextLook?.cancel(false)
         // Nothing announces an app hiding the system bars.
-        nextLook = if (bars?.yields == true && seen.covered) {
+        nextLook = if (bars?.immersive != null && seen.covered) {
             repeater.schedule({ seenWatch?.look() }, IMMERSIVE_MS, TimeUnit.MILLISECONDS)
         } else {
             null
@@ -684,7 +700,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     override fun bringOver(component: String) = open(component)
 
     private fun task(id: Int, match: (RootTaskInfo) -> Boolean): RootTaskInfo? = try {
-        ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(id).firstOrNull(match)
+        appTasks.on(id).firstOrNull(match)
     } catch (e: RuntimeException) {
         Log.w(TAG, "No tasks on display $id", e)
         null
@@ -693,7 +709,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     /** Whether [task] came to the top. */
     private fun raise(vararg tasks: RootTaskInfo): Boolean = try {
         ActivityTaskManager.getService().getWindowOrganizerController()
-            .applyTransaction(WindowContainerTransaction.new().apply { for (task in tasks) reorder(task.token, true) })
+            .applyTransaction(WindowContainerTransaction.new().apply { for (task in tasks) toTop(task.token) })
         true
     } catch (e: RuntimeException) {
         Log.w(TAG, "Couldn't raise ${tasks.map { it.baseActivity }}", e)

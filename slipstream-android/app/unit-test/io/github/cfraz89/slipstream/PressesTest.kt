@@ -31,9 +31,13 @@ class PressesTest {
     private fun tap(action: Action) = listOf(action to true, action to false)
 
     @Test
-    fun theCfmotoMiddleOpensTheDashAtOnceInNavigation() {
+    fun theCfmotoMiddleSelectsAtOnceOrIsHeldForTheDashInNavigation() {
         presses.press(navigation, Input.VOICE, true)
-        assertEquals(listOf(Action.DASH to true), performed)
+        presses.press(navigation, Input.VOICE, false)
+        assertEquals(tap(Action.SELECT), performed)
+        performed.clear()
+        presses.press(navigation, Input.VOICE, true)
+        after(LONG_MS)
         presses.press(navigation, Input.VOICE, false)
         assertEquals(tap(Action.DASH), performed)
     }

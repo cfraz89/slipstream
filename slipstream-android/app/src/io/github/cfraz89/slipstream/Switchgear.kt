@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.cfraz89.slipstream.launcher.HomeDash
 import io.github.cfraz89.slipstream.launcher.PhoneDash
 
 /** Switchgear keys in Slipstream mode, through the device's mode. */
@@ -42,17 +43,17 @@ object Switchgear {
 
     private fun press(context: Context, input: Input, down: Boolean) {
         val controls = Mappings.active(context)
-        val mode = Modes.current(context, controls, Dash.front)
-        presses.press(if (Dash.isOpen) controls.dash(mode) else mode, input, down)
+        presses.press(if (Dash.isOpen) controls.dash else Modes.current(context, controls, Dash.front), input, down)
     }
 
-    private val remoteControls by lazy { Controls(SwitchgearType.any, listOf(Mapping.DPAD)) }
+    private val remoteControls get() = Controls(SwitchgearType.any, listOf(Mapping.DPAD), sideMenus = HomeDash.landscape)
 
     /** The phone remote's, always [Mapping.DPAD]. */
     fun remote(context: Context, code: Int, down: Boolean) = onInput(context, code, down) { input ->
-        val mode = Mapping.DPAD
+        val controls = remoteControls
+        val mode = controls.default
         // What opens the dash opens the phone's, with the device's open too.
-        remotePresses.press(if (Dash.isOpen && !mode.opensDash(input)) remoteControls.dash(mode) else mode, input, down)
+        remotePresses.press(if (Dash.isOpen && !mode.opensDash(input)) controls.dash else mode, input, down)
     }
 
     private fun onInput(context: Context, code: Int, down: Boolean, use: (Input) -> Unit) {

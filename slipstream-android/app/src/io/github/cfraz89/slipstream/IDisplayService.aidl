@@ -140,10 +140,10 @@ interface IDisplayService {
 
     /**
      * Apps fill the display, with system bar insets outside {@code apps} (left, top, right, bottom);
-     * empty for none. {@code home} ("pkg/class") gets none, nor, with {@code yields}, do apps
-     * hiding the system bars.
+     * empty for none. {@code home} ("pkg/class") gets none. Apps hiding the system bars
+     * fill {@code immersive}, without insets; empty for none apart.
      */
-    void setApps(in int[] apps, String home, boolean yields) = 60;
+    void setApps(in int[] apps, String home, in int[] immersive) = 60;
 
     /**
      * Whether the app in front at {@link #detach} has ended since, so that {@link #resume} starts
@@ -183,6 +183,9 @@ interface IDisplayService {
 
     /** Starts unpairing a device; false where it can't. */
     boolean unpairDevice(String address) = 71;
+
+    /** The packages with densities besides the display's, kept between sessions. */
+    void setAppDensities(in String[] apps, in int[] densities) = 72;
 
     /** Shizuku's teardown call. */
     void destroy() = 16777114;

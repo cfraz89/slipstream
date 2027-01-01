@@ -18,9 +18,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,9 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -58,11 +56,13 @@ import androidx.compose.ui.zIndex
 private val MENU_WIDTH = 400.dp
 private val MENU_PADDING = 8.dp
 private val MENU_ROW = 76.dp
-private val MENU_ICON = 44.dp
+/** Of a row's height. */
+private const val MENU_ICON = 0.58f
+private const val MENU_TEXT = 0.36f
 /** Concentric with a row's. */
 private val MENU_CORNER = MENU_ROW / 2 + MENU_PADDING
-/** Of the height, against 1 each above and below. */
-private const val MENU_SHARE = 3f
+/** Of an icon's frame on the bar. */
+private const val BAR_PILL = 0.84f
 
 private val travel = BoundsTransform { _, _ -> dashMotion.defaultSpatialSpec() }
 
@@ -70,24 +70,15 @@ private val travel = BoundsTransform { _, _ -> dashMotion.defaultSpatialSpec() }
 @Composable
 internal fun rememberPill(scope: SharedTransitionScope, fill: Color, onBar: Boolean): @Composable (Modifier) -> Unit {
     val color by rememberUpdatedState(fill)
-    val glowing by rememberUpdatedState(onBar)
-    val light by rememberUpdatedState(Palette.accent)
+    val round by rememberUpdatedState(onBar)
     return remember(scope) {
         movableContentOf { modifier: Modifier ->
             Box(modifier.animateBounds(scope, boundsTransform = travel).drawBehind {
-                if (glowing) drawSelection(color, light)
+                if (round) drawCircle(color, size.minDimension / 2 * BAR_PILL)
                 else drawRoundRect(color, cornerRadius = CornerRadius(size.minDimension / 2))
             })
         }
     }
-}
-
-private fun DrawScope.drawSelection(face: Color, accent: Color) {
-    val r = size.minDimension / 2
-    if (r <= 0f) return
-    val glow = Brush.radialGradient(listOf(accent.copy(alpha = 0.55f), Color.Transparent), center, r * 1.6f)
-    drawCircle(glow, r * 1.6f)
-    drawCircle(face, r * 0.72f)
 }
 
 /**
@@ -142,11 +133,10 @@ internal fun MiddleMenu(
     section: Section, dock: HomeBars.Dock, entry: Entry, menus: SharedMenus, onOutside: () -> Unit, hints: @Composable () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onOutside).padding(horizontal = 16.dp),
+        Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onOutside).padding(16.dp, 8.dp),
         Arrangement.Center, Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.weight(1f))
-        Box(Modifier.weight(MENU_SHARE, fill = false).widthIn(max = MENU_WIDTH)) {
+        Box(Modifier.weight(1f, fill = false).widthIn(max = MENU_WIDTH)) {
             menus.Backdrop(dock, MENU_CORNER, entry, Modifier.matchParentSize())
             Column(Modifier.graphicsLayer { alpha = entry.alpha }.padding(MENU_PADDING)) {
                 for (menu in Section.entries) {
@@ -156,7 +146,7 @@ internal fun MiddleMenu(
                 }
             }
         }
-        Column(Modifier.weight(1f), Arrangement.Bottom) { hints() }
+        hints()
     }
 }
 
@@ -166,14 +156,17 @@ private fun MenuRow(menu: Section, on: Boolean, menus: SharedMenus, modifier: Mo
     val tint by animateColorAsState(if (on) onPill else Palette.text, dashMotion.fastEffectsSpec(), label = "tint")
     Tappable(on, { dash.touch(menu) }, modifier.fillMaxWidth()) {
         Pill(on, Modifier.matchParentSize())
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = 28.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically,
-        ) {
-            MenuIcon(menu, tint, if (on) tint else Palette.accent, Modifier.icon(menu).size(MENU_ICON))
-            Text(
-                stringResource(menu.title), Modifier.label(menu),
-                style = flatText(27.sp, FontWeight.SemiBold, tint), maxLines = 1, softWrap = false,
-            )
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val height = maxHeight
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 28.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically,
+            ) {
+                MenuIcon(menu, tint, if (on) tint else Palette.accent, Modifier.icon(menu).size(height * MENU_ICON))
+                Text(
+                    stringResource(menu.title), Modifier.label(menu),
+                    style = flatText((height.value * MENU_TEXT).sp, FontWeight.SemiBold, tint), maxLines = 1, softWrap = false,
+                )
+            }
         }
     }
 }

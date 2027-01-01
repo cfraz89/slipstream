@@ -23,7 +23,6 @@
     <string name="bottom">Abajo</string>
     <string name="buttons">Botones</string>
     <string name="dash">Panel</string>
-    <string name="switchgear">Mandos</string>
     <string name="touchscreen_only">Solo pantalla táctil</string>
     <string name="count_more">%1$d más</string>
     <string name="move_earlier">Mover antes</string>
@@ -100,6 +99,7 @@
     <string name="update_to">Actualizar a la compilación %1$d</string>
 
     <string name="connect">Conectar</string>
+    <string name="connect_device">Conectar %1$s</string>
     <string name="reconnect">Reconectar</string>
     <string name="pair">Vincular</string>
     <string name="tap_to_pair">Toca para vincular</string>
@@ -302,7 +302,6 @@
     <string name="action_previous_detail">Retrocede por todo lo que hay en pantalla</string>
     <string name="action_next">Elemento siguiente</string>
     <string name="action_next_detail">Avanza por todo lo que hay en pantalla</string>
-    <string name="action_dash_detail">Apps, notificaciones, multimedia y asignaciones</string>
     <string name="action_voice">Asistente de voz</string>
     <string name="action_play_pause">Reproducir o pausar</string>
     <string name="action_rewind">Rebobinar</string>
@@ -342,18 +341,16 @@
     <string name="gesture_twice">%1$s dos veces</string>
     <string name="gesture_hold">Mantener %1$s</string>
     <string name="gesture_and_hold">%1$s y mantener</string>
-    <string name="twice">Dos veces</string>
+    <string name="gesture_double">Pulsar dos veces %1$s</string>
     <string name="hold">Mantener</string>
-    <string name="press_twice">Pulsar dos veces</string>
-    <string name="twice_does">Dos veces: %1$s</string>
+    <string name="double_press">Doble pulsación</string>
+    <string name="times_two">× 2</string>
+    <string name="twice_does">Doble: %1$s</string>
     <string name="hold_does">Mantén: %1$s</string>
 
     <string name="cfmoto_pad">Mando CFMoto</string>
-    <string name="cfmoto_pad_detail">Cuatro direcciones y un botón de voz</string>
     <string name="d_pad">Cruceta</string>
-    <string name="d_pad_detail">Flechas alrededor de un botón central</string>
     <string name="dial">Rueda</string>
-    <string name="dial_detail">Gira y se pulsa en el centro</string>
     <string name="switchgear_override">Forzar mandos</string>
     <string name="switchgear_override_note">Pulsa sus botones desde el módulo Mandos del teléfono</string>
     <string name="d_pad_with_keys">Cruceta con teclas</string>
@@ -361,21 +358,28 @@
     <string name="dial_with_keys">Rueda con teclas</string>
     <string name="dial_alone">Solo rueda</string>
 
-    <string name="switchgear_overridden">Forzados en los ajustes de desarrollador</string>
     <string name="switchgear_unknown">Aún no se conocen</string>
     <string name="switchgear_unknown_detail">Se detectan en la próxima conexión</string>
-    <string name="change">Cambiar</string>
+    <string name="switchgear_pad">Tipo de mando</string>
     <string name="which_switchgear">¿Cuál se parece al tuyo?</string>
     <string name="which_switchgear_note">Pulsa sus botones y verás cómo se iluminan aquí</string>
-    <string name="mappings">Asignaciones</string>
-    <string name="no_dash_button">Ningún botón abre el panel</string>
-    <string name="add_mapping">Añadir asignación</string>
-    <string name="mapping_start_from">Partir de</string>
-    <string name="mapping_blank">Vacía</string>
+    <string name="mapping_default">Predeterminado</string>
+    <string name="mapping_custom">Personalizado</string>
+    <string name="mapping_style">Estilo</string>
+    <string name="mapping_remove">Quitar %1$s</string>
+    <string name="mapping_remove_ask">¿Quitar %1$s y sus botones personalizados?</string>
+    <string name="custom_remove">Quitar personalizado</string>
+    <string name="custom_remove_ask">¿Quitar tus botones personalizados?</string>
+    <string name="mapping_replace_ask">¿Sustituir tus botones personalizados?</string>
+    <string name="mapping_replace_detail">Se empieza de nuevo a partir de %1$s</string>
+    <string name="replace">Sustituir</string>
+    <string name="open_dash">Abrir el panel</string>
+    <string name="open_dash_note">Abrir el panel es igual en todas las apps</string>
+    <string name="open_dash_same">Igual en todas las apps</string>
+    <string name="mapping_delete">Eliminar %1$s</string>
+    <string name="open_dash_move">Para moverlo, elige Abrir el panel en otra pulsación</string>
     <string name="mapping_delete_detail">Los demás dispositivos con estos mandos también la pierden</string>
-    <string name="mapping_built_in">Integrada</string>
     <string name="mapping_tap_to_change">Toca para cambiar</string>
-    <string name="mapping_number">Asignación %1$d</string>
     <string name="mapping_copy">Copia de %1$s</string>
     <string name="mapping_copy_number">Copia %2$d de %1$s</string>
 
@@ -454,6 +458,7 @@
     <string name="tab_profiles">Perfiles</string>
     <string name="tab_general">General</string>
     <string name="tab_display">Pantalla</string>
+    <string name="add_app">Añadir app</string>
     <string name="section_remote">Teléfono como mando</string>
     <string name="section_ui">Interfaz de Slipstream</string>
     <string name="wallpaper">Fondo</string>

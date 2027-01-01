@@ -2,6 +2,8 @@ package io.github.cfraz89.slipstream
 
 import android.content.Context
 import android.util.Log
+import io.github.cfraz89.slipstream.launcher.Gesture
+import io.github.cfraz89.slipstream.launcher.HomeDash
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -35,8 +37,14 @@ object Mappings {
     private const val KEY_INPUTS = "inputs"
     /** Of a device or a custom mapping: a [SwitchgearType.id]; a device's is the user's choice. */
     private const val KEY_TYPE = "layout"
+    /** Of a custom mapping: its [Mapping.Place]. */
+    private const val KEY_DEVICE = "device"
+    private const val KEY_APP = "app"
     /** Of a device: a [SwitchgearOverride]. */
     private const val KEY_OVERRIDE = "override"
+    /** Of a device: the [ButtonPress] the user has opening the dash. */
+    private const val KEY_DASH_INPUT = "dash_input"
+    private const val KEY_DASH_GESTURE = "dash_gesture"
 
     /** Keyed by device address. */
     @Volatile private var cached: Pair<String, Controls>? = null
@@ -70,10 +78,11 @@ object Mappings {
         cached = null
     }
 
-    /** Custom mappings stay, as other devices may use them. */
+    /** Named mappings stay, as other devices may use them. */
     @Synchronized
     fun forget(context: Context, address: String) {
         carryOver(context)
+        write(context, custom(context).filter { it.place?.address != address.uppercase() })
         val edit = Profiles.global(context).edit()
         for (key in listOf(PREF_DEVICES, PREF_ORDER)) {
             edit.putString(key, readMap(context, key).apply { remove(address.uppercase()) }.toString())
@@ -120,24 +129,40 @@ object Mappings {
     fun chooseType(context: Context, address: String, type: SwitchgearType) =
         updateDevice(context, address.uppercase()) { put(KEY_TYPE, type.id) }
 
+    private fun dashPress(device: JSONObject): ButtonPress? {
+        val input = Input.entries.firstOrNull { it.name == device.optStringOrNull(KEY_DASH_INPUT) } ?: return null
+        val gesture = Gesture.entries.firstOrNull { it.name == device.optStringOrNull(KEY_DASH_GESTURE) } ?: return null
+        return ButtonPress(input, gesture)
+    }
+
+    /** [press] opens the dash on [address], from every mapping. */
+    fun setDashPress(context: Context, address: String, press: ButtonPress) = updateDevice(context, address.uppercase()) {
+        put(KEY_DASH_INPUT, press.input.name)
+        put(KEY_DASH_GESTURE, press.gesture.name)
+    }
+
     /** The device connected, or last connected. */
     fun activeAddress(context: Context): String? =
         Profiles.activeDeviceAddress()?.uppercase() ?: Profiles.global(context).getString(PREF_LAST, null)
 
-    /** Of [activeAddress]. Cheap: read for every key. */
+    /** Of [activeAddress], on the display that's up. Cheap: read for every key. */
     fun active(context: Context): Controls {
-        val address = activeAddress(context) ?: return SwitchgearType.any.let { Controls(it, it.mappings) }
-        cached?.let { (at, controls) -> if (at == address) return controls }
-        return controls(context, address).also { cached = address to it }
+        val sideMenus = HomeDash.landscape
+        val address = activeAddress(context) ?: return SwitchgearType.any.let { Controls(it, it.mappings, sideMenus = sideMenus) }
+        cached?.let { (at, controls) -> if (at == address && controls.sideMenus == sideMenus) return controls }
+        return controls(context, address).copy(sideMenus = sideMenus).also { cached = address to it }
     }
 
     fun controls(context: Context, address: String): Controls {
         val type = type(context, address)
-        val all = type.mappings + custom(context).filter { it.type == null || it.type == type.id }
+        val all = type.mappings + custom(context).filter {
+            (it.type == null || it.type == type.id) && (it.place == null || it.place.address == address.uppercase())
+        }
         val order = readMap(context, PREF_ORDER).optJSONArray(address.uppercase())
             ?.let { ids -> (0 until ids.length()).map(ids::optString) }.orEmpty()
         // New ones go last.
-        return Controls(type, all.sortedBy { mapping -> order.indexOf(mapping.id).takeIf { it >= 0 } ?: order.size })
+        val sorted = all.sortedBy { mapping -> order.indexOf(mapping.id).takeIf { it >= 0 } ?: order.size }
+        return Controls(type, sorted, dashPress(device(context, address)))
     }
 
     private fun type(context: Context, address: String) = switchgear(context, address).type ?: SwitchgearType.any
@@ -148,33 +173,76 @@ object Mappings {
         cached = null
     }
 
-    /** A new one for [address]'s type: a copy of [from], or with nothing mapped. */
-    fun add(context: Context, address: String, from: Mapping? = null): Mapping.Custom {
+    /** The apps given a mapping on [address]. */
+    fun apps(context: Context, address: String): Set<String> =
+        AppOverrides.all(context, address).filterValues { it.mapping != null }.keys +
+            custom(context).mapNotNull { it.place }.filter { it.address == address.uppercase() }.mapNotNull { it.app }
+
+    /** What [app] uses of [address]'s [controls], or the default for null. */
+    fun used(context: Context, address: String, controls: Controls, app: String?): Mapping =
+        controls.within(app).mode(app?.let { AppOverrides.of(context, address, it).mapping })
+
+    /** [app], or the default for null, uses the mapping with [id]. */
+    fun use(context: Context, address: String, app: String?, id: String) {
+        if (app != null) return AppOverrides.edit(context, address, app) { it.copy(mapping = id) }
+        val mappings = controls(context, address).mappings
+        setOrder(context, address, mappings.filter { it.id == id } + mappings.filter { it.id != id })
+    }
+
+    /** [press] does [action] in [app] alone, or by default for null. */
+    @Synchronized
+    fun change(context: Context, address: String, app: String?, press: ButtonPress, action: Action) {
+        val controls = controls(context, address)
+        val own = controls.own(app)
+        val used = used(context, address, controls, app)
+        val changed = if (used.id == own?.id) own else {
+            // A user's as saved, with what opening the dash hides.
+            val from = controls.mappings.firstOrNull { it.id == used.id && it is Mapping.Custom } ?: used
+            copy(from, own?.id ?: newId(), "", controls.type).copy(place = Mapping.Place(address.uppercase(), app))
+        }
+        save(context, changed.with(press.input, press.gesture, action))
+        use(context, address, app, changed.id)
+    }
+
+    /** [app] goes back to the default, and loses the mapping made for it. */
+    @Synchronized
+    fun remove(context: Context, address: String, app: String) {
+        AppOverrides.edit(context, address, app) { it.copy(mapping = null) }
+        write(context, custom(context).filter { it.place != Mapping.Place(address.uppercase(), app) })
+    }
+
+    /** Without what opens the dash, which is the device's. */
+    private fun copy(from: Mapping, id: String, name: String, type: SwitchgearType): Mapping.Custom {
+        fun Map<Input, Action>.saved() = filterValues { it != Action.DASH }
+        return Mapping.Custom(id, name, from.actions.saved(), from.doublePress.saved(), from.longPress.saved(), type.id)
+    }
+
+    /** A named copy of [from], for any device with [address]'s type. */
+    fun add(context: Context, address: String, from: Mapping): Mapping.Custom {
         val (type, mappings) = controls(context, address)
         val names = mappings.map { it.title.text(context) }
         val name = generateSequence(1) { it + 1 }
             .map { n ->
-                when {
-                    from == null -> wording(R.string.mapping_number, n)
-                    n == 1 -> wording(R.string.mapping_copy, from.title)
-                    else -> wording(R.string.mapping_copy_number, from.title, n)
-                }.text(context)
+                if (n == 1) wording(R.string.mapping_copy, from.title) else wording(R.string.mapping_copy_number, from.title, n)
             }
-            .first { it !in names }
-        val added = Mapping.Custom(
-            newId(), name,
-            from?.actions ?: type.layout.inputs.associateWith { Action.NONE },
-            from?.doublePress.orEmpty(), from?.longPress.orEmpty(), type.id,
-        )
-        write(context, custom(context) + added)
-        return added
+            .map { it.text(context) }.first { it !in names }
+        return copy(from, newId(), name, type).also { save(context, it) }
     }
 
-    /** Over the one with its id. */
-    fun save(context: Context, mapping: Mapping.Custom) =
-        write(context, custom(context).map { if (it.id == mapping.id) mapping else it })
+    /** Over the one with its id, or as a new one. */
+    fun save(context: Context, mapping: Mapping.Custom) {
+        val all = custom(context)
+        write(context, if (all.any { it.id == mapping.id }) all.map { if (it.id == mapping.id) mapping else it } else all + mapping)
+    }
 
-    fun delete(context: Context, mapping: Mapping.Custom) = write(context, custom(context).filter { it.id != mapping.id })
+    /** Apps using one place's go to the default's. */
+    @Synchronized
+    fun delete(context: Context, mapping: Mapping.Custom) {
+        write(context, custom(context).filter { it.id != mapping.id })
+        val address = mapping.place?.address ?: return
+        val default = controls(context, address).default.id
+        for ((app, override) in AppOverrides.all(context, address)) if (override.mapping == mapping.id) use(context, address, app, default)
+    }
 
     private fun newId() = UUID.randomUUID().toString()
 
@@ -203,15 +271,18 @@ object Mappings {
         }
         global.edit().putString(PREF_DEVICES, devices.toString()).putBoolean(PREF_CARRIED, true).apply()
         for ((address, id) in choices) {
-            val mappings = controls(context, address).modes
+            val (type, mappings) = controls(context, address)
             val chosen = mappings.firstOrNull { it.id == id }
                 // Released for every device, and a type may not come with it.
                 ?: if (id == Mapping.DPAD.id) add(context, address, Mapping.DPAD) else continue
+            // The user's own way to open the dash was in the mapping.
+            if (chosen is Mapping.Custom) type.dashChoices.firstOrNull { chosen.action(it) == Action.DASH }
+                ?.let { setDashPress(context, address, it) }
             setOrder(context, address, listOf(chosen) + mappings.filter { it.id != id })
         }
     }
 
-    /** Shared by every device with the switchgear. */
+    /** Of every device and app. */
     fun custom(context: Context): List<Mapping.Custom> {
         val json = Profiles.global(context).getString(PREF_CUSTOM, null) ?: return emptyList()
         return try {
@@ -223,6 +294,7 @@ object Mappings {
                     doublePress = o.optJSONObject("double")?.let(::readActions).orEmpty(),
                     longPress = o.optJSONObject("long")?.let(::readActions).orEmpty(),
                     type = o.optStringOrNull(KEY_TYPE),
+                    place = o.optStringOrNull(KEY_DEVICE)?.let { Mapping.Place(it, o.optStringOrNull(KEY_APP)) },
                 )
             }
         } catch (e: Exception) {
@@ -242,6 +314,8 @@ object Mappings {
                     put("double", writeActions(m.doublePress))
                     put("long", writeActions(m.longPress))
                     put(KEY_TYPE, m.type)
+                    put(KEY_DEVICE, m.place?.address)
+                    put(KEY_APP, m.place?.app)
                 },
             )
         }

@@ -56,9 +56,10 @@ class RemoteNavbarTest {
                 screen.mainClock.advanceTimeBy(NAMED_MS)
                 fun mode() = HomeDash.pad!!.current.name.text(context)
                 val before = mode()
-                tap("Switchgear mapping: $before")
+                val app = HomeDash.front!!.label
+                tap("Switchgear - $app: $before")
                 home.waitFor("another mode") { mode() != before }
-                val name = mode()
+                val name = "$app - ${mode()}"
                 fun named() = screen.onAllNodesWithText(name).fetchSemanticsNodes()
                     .any { (it.root as ViewRootForTest).view.display?.displayId == Display.DEFAULT_DISPLAY }
                 home.waitFor("$name on the phone") { named() }
@@ -90,20 +91,20 @@ class RemoteNavbarTest {
                 val app = screen.onNode(hasContentDescriptionExactly(label) and hasClickAction())
                 home.waitFor("the favourites") { Dash.favourites.isNotEmpty() }
                 app.assertExists()
-                val mode = screen.onNode(
-                    (hasContentDescription("Switchgear mapping: ", substring = true) or
-                        hasContentDescription("Buttons: ", substring = true)) and hasClickAction(),
-                )
+                DeviceDisplay.switchTo(context, APP)
+                home.waitFor("an app to have a mode") { HomeDash.front != null }
+                val mode = screen.onNode(hasContentDescription("Switchgear - $label: ", substring = true) and hasClickAction())
                 for (edited in listOf(parts + Navbar.Part.MODE, parts)) {
                     screen.runOnIdle {
                         Navbar.setModules(context, navbar.with(Navbar.Kind.NAVBAR, edited))
-                        Modes.next(context, null)
+                        Modes.next(context, APP)
                     }
                     if (Navbar.Part.MODE in edited) mode.assertExists() else mode.assertDoesNotExist()
                     app.assertExists()
                 }
             }
         } finally {
+            Modes.choose(context, APP, Mapping.DPAD.id)
             RemoteControl.setRows(context, rows)
             Navbar.setModules(context, modules)
             home.reconnect()

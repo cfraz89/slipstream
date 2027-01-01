@@ -73,8 +73,6 @@ object Dash {
     private var history: List<String>? = null
     /** As [Taskbar.arrange] gives them. */
     private var entries = emptyList<String>()
-    /** From [staysOpen]. */
-    @Volatile private var kept: DashState.Open? = null
 
     /** Follows the display, just opened, until the result is run. Blocks. */
     fun watch(context: Context): Runnable {
@@ -83,7 +81,7 @@ object Dash {
         Shell.setAppOp(APP_ID, "SYSTEM_APPLICATION_OVERLAY", true)
         HomeDash.launch = { thread(name = "slipstream-switch") { DeviceDisplay.switchTo(context, it) } }
         val app = context.applicationContext
-        HomeDash.changeMode = { Modes.choose(app, front, it) }
+        HomeDash.changeMode = { mode -> front?.let { Modes.choose(app, it, mode) } }
         HomeDash.chosen = { Modes.used(app, front) }
         HomeDash.snapshot = { Shell.snapshot(Taskbar.appOf(it)) }
         val live = LauncherPreview.profile == null
@@ -102,9 +100,8 @@ object Dash {
         synchronized(HomeDash) {
             // Home may be up already, and worked.
             val worked = HomeDash.state as? DashState.Open
-            HomeDash.state = kept ?: if (carriesOn) DashState.Closed(SystemClock.uptimeMillis()) else worked ?: DashState.Open()
+            HomeDash.state = if (carriesOn) DashState.Closed(SystemClock.uptimeMillis()) else worked ?: DashState.Open()
         }
-        kept = null
         val scope = CoroutineScope(Dispatchers.Default.limitedParallelism(1))
         scope.launch { QuickSettings.follow(context).collect { HomeDash.settings = it } }
         scope.launch {
@@ -115,6 +112,16 @@ object Dash {
         // Apart, as it blocks.
         if (live) scope.launch(Dispatchers.IO) {
             QuickSettings.follow(context).map { it.theme }.distinctUntilChanged().collect { PhoneTheme.show(app, it) }
+        }
+        scope.launch(Dispatchers.IO) {
+            var set = AppOverrides.densities(app)
+            Shell.setAppDensities(set)
+            Profiles.global(app).changes().map { AppOverrides.densities(app) }.collectLatest {
+                if (it == set) return@collectLatest
+                delay(DeviceScale.LIVE_SETTLE_MS)
+                Shell.setAppDensities(it)
+                set = it
+            }
         }
         scope.launch {
             combine(display, favouritesChanged()) { seen, _ -> seen }.collect {
@@ -139,11 +146,6 @@ object Dash {
         }
     }
 
-    /** The display is about to reopen: if open, the dash comes back where it is. */
-    fun staysOpen() {
-        kept = HomeDash.state as? DashState.Open
-    }
-
     /** At first and at each change. */
     private fun favouritesChanged() = callbackFlow {
         val changed: () -> Unit = { trySend(Unit) }
@@ -153,24 +155,20 @@ object Dash {
     }.conflate()
 
     /** The device's buttons; again when settings change them. */
-    fun readControls(context: Context) {
-        Modes.reset()
-        Modes.entered(context, front)
-    }
+    fun readControls(context: Context) = Modes.changed(context, front)
 
     /** The device's buttons in [mode], as the dash shows them; null with none. */
     fun pad(context: Context, controls: Controls, mode: Mapping): DashPad? {
         val address = Mappings.activeAddress(context)
         if (address != null && Mappings.switchgear(context, address) is DeviceSwitchgear.None) return null
-        val modes =controls.modes.map { m ->
-            val beside = controls.layout.beside.map { DashButton(it.title, it.mark,controls.label(m, it)) }
-            DashMode(
-                m.id, m.title, controls.labels(m), beside, controls.moves(m), controls.steps(m), controls.layered(m),
-                controls.dash(m).navigationOrientations,
-                controls.opener(m), controls.basics(m),
-            )
+        val modes = controls.listed.map { m ->
+            val beside = controls.layout.beside.map { DashButton(it.title, it.mark, controls.label(m, it)) }
+            DashMode(m.id, controls.title(m),controls.labels(m), beside, controls.icon(m))
         }
-        return DashPad(controls.type.illustration, modes, controls.modes.indexOfFirst { it.id == mode.id })
+        return DashPad(
+            controls.type.illustration, modes, modes.indexOfFirst { it.id == mode.id },
+            controls.layered, controls.navigationOrientations, controls.opener, controls.basics(),
+        )
     }
 
     /** At once, so the dash is never seen over an app just opened. */
@@ -193,6 +191,7 @@ object Dash {
         seen = now
         HomeDash.apps = apps
         HomeDash.previous = entries.firstOrNull { Taskbar.appOf(it) == previous }
+        HomeDash.immersive = now.immersive
         settle(was = before.covered && before.front == front, now.covered)
         if (front != before.front) Modes.entered(context, front)
         favourites = pinned

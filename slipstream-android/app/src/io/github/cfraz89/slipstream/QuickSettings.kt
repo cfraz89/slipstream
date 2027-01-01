@@ -2,9 +2,8 @@ package io.github.cfraz89.slipstream
 
 import android.content.Context
 import android.content.Intent
-import android.os.Handler
-import android.os.Looper
 import io.github.cfraz89.slipstream.launcher.DashScale
+import io.github.cfraz89.slipstream.launcher.DashScales
 import io.github.cfraz89.slipstream.launcher.DashSettings
 import io.github.cfraz89.slipstream.launcher.DashSound
 import io.github.cfraz89.slipstream.launcher.HomeDash
@@ -18,18 +17,9 @@ import kotlinx.coroutines.flow.scan
 
 /** The dash's Settings, for the device connected and its profile. */
 object QuickSettings {
-    private val main = Handler(Looper.getMainLooper())
-    private val applyScale = Runnable {
-        val session = Session.current ?: return@Runnable
-        Dash.staysOpen()
-        session.layoutChanged()
-    }
-
     fun read(context: Context, profile: String) = DashSettings(
-        PhoneTheme.chosen(context, profile), scale(ScreenStream.scale(context)),
-        device = Profiles.activeDeviceName(context),
-        profile = (Profiles.all(context).firstOrNull { it.id == profile } ?: Profiles.default(context)).name,
-        sound = device(context)?.takeIf { it.takesSound != false }?.let { DashSound(it.sound, it.title, it.shownIcon.res) },
+        PhoneTheme.chosen(context, profile), scales(context),
+        device(context)?.takeIf { it.takesSound != false }?.let { DashSound(it.sound, it.title, it.shownIcon.res) },
     )
 
     private fun device(context: Context) = DevicePrefs.current(context)?.let { address ->
@@ -47,7 +37,10 @@ object QuickSettings {
             .distinctUntilChanged()
     }
 
-    private fun scale(percent: Int) = DashScale(percent, DeviceScale.RANGE, DeviceScale.STEP)
+    private fun scales(context: Context) = DashScales(
+        ScreenStream.scale(context), DevicePrefs.current(context)?.let { AppOverrides.scales(context, it) }.orEmpty(),
+        DeviceScale.RANGE, DeviceScale.STEP,
+    )
 
     /** Has the dash work them. */
     fun connect(context: Context) {
@@ -55,19 +48,16 @@ object QuickSettings {
         HomeDash.changeSound = { output ->
             device(context)?.let { device -> Devices.edit(context, device.address, device.name) { it.picking(output) } }
         }
-        HomeDash.changeScale = { change -> changeScale(context, change) }
+        HomeDash.changeScale = { change -> Dash.front?.let { changeScale(context, it, change) } }
         HomeDash.disconnect = {
             context.startService(Intent(context, SlipstreamService::class.java).setAction(SlipstreamService.ACTION_DISCONNECT))
         }
     }
 
-    private fun changeScale(context: Context, change: (DashScale) -> Int) {
+    private fun changeScale(context: Context, app: String, change: (DashScale) -> Int) {
         val address = DevicePrefs.current(context) ?: return
-        val now = scale(ScreenStream.scale(context, address))
+        val now = scales(context).of(app)
         val then = change(now)
-        if (then == now.percent) return
-        DeviceScale.save(context, address, then)
-        main.removeCallbacks(applyScale)
-        main.postDelayed(applyScale, DeviceScale.LIVE_SETTLE_MS)
+        if (then != now.percent) AppOverrides.edit(context, address, app) { it.copy(scale = then.takeIf { to -> to != now.default }) }
     }
 }

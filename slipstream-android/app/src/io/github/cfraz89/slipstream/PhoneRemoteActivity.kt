@@ -99,7 +99,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
@@ -1122,7 +1124,11 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 if (mode == HomeMode.OFF || mode == HomeMode.PAUSED) 0f else 1f, tween(PULSE_EASE_MS), label = "active",
             )
             val paused by animateFloatAsState(if (mode == HomeMode.PAUSED) 1f else 0f, tween(PULSE_EASE_MS), label = "paused")
-            Box(Modifier.shared(shared, LOGO).size(PULSE_LOGO), contentAlignment = Alignment.Center) {
+            val halo = colorResource(UiR.color.sl_icon_wave)
+            Box(
+                Modifier.shared(shared, LOGO).size(PULSE_LOGO).drawBehind { drawHalo(halo, (1f - loading) * active) },
+                contentAlignment = Alignment.Center,
+            ) {
                 Image(
                     painterResource(UiR.drawable.ic_sl_app), null,
                     Modifier.fillMaxSize().alpha((1f - loading) * (0.5f + 0.5f * active) * (1f - 0.6f * paused)),
@@ -1131,10 +1137,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 val swap = swap()
                 AnimatedContent(device, transitionSpec = { swap }, contentAlignment = Alignment.Center, label = "device") { icon ->
                     Box(Modifier.size(PULSE_LOGO), contentAlignment = Alignment.Center) {
-                        if (icon != null) {
-                            Box(Modifier.fillMaxSize(LOGO_DISC).background(colorResource(UiR.color.sl_icon_background), CircleShape))
-                            Icon(painterResource(icon.res), null, Modifier.size(DEVICE_GLYPH), tint = onPrimaryContainer)
-                        }
+                        if (icon != null) DeviceDisc(tones, icon, Modifier.fillMaxSize())
                     }
                 }
             }
@@ -1211,9 +1214,23 @@ private fun Modifier.screenPadding() = windowInsetsPadding(WindowInsets.systemBa
 private val PULSE = 200.dp
 private val PULSE_LOGO = 96.dp
 private val PAUSE_GLYPH = 56.dp
-private val DEVICE_GLYPH = 52.dp
-/** Of ic_sl_app's width. */
-private const val LOGO_DISC = 100f / 108
+private val HALO_RING = 1.5.dp
+private const val HALO_RING_ALPHA = 0.7f
+/** Of the disc's radius. */
+private const val HALO_REACH = 1.45f
+private const val HALO_ALPHA = 0.22f
+
+/** A ring and a glow, to lift the logo's disc off the background. */
+private fun DrawScope.drawHalo(color: Color, alpha: Float) {
+    if (alpha <= 0f) return
+    val disc = size.minDimension * LOGO_DISC / 2
+    val reach = disc * HALO_REACH
+    val glow = Brush.radialGradient(
+        1 / HALO_REACH to color.copy(alpha = HALO_ALPHA), 1f to color.copy(alpha = 0f), center = center, radius = reach,
+    )
+    drawCircle(glow, reach, alpha = alpha)
+    drawCircle(color, disc, alpha = HALO_RING_ALPHA * alpha, style = Stroke(HALO_RING.toPx() * 2))
+}
 /** So the narrowest of its shapes still clears the logo's ring. */
 private val LOADING_SIZE = 150.dp
 /** At the listening pace. */

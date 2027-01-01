@@ -18,6 +18,7 @@ class SeenTest {
         RootTaskInfo {
         override val token = Any()
         override val taskId = 0
+        override val displayId = 2
         override val baseActivity = ComponentName(app, "$app.Main")
         override val topActivity = baseActivity
         override val bounds = Rect()

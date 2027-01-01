@@ -80,6 +80,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import io.github.cfraz89.slipstream.aa.AndroidAuto
+import io.github.cfraz89.slipstream.launcher.Gesture
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -170,9 +171,10 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         private const val TABS = "tabs"
         private const val ARG_ID = "id"
         private const val DEVICE = "device/{$ARG_ID}"
-        private const val ARG_MAPPING = "mapping"
         private const val ARG_INPUT = "input"
-        private const val BUTTON = "$DEVICE/{$ARG_MAPPING}/{$ARG_INPUT}"
+        private const val ARG_GESTURE = "gesture"
+        private const val ARG_APP = "app"
+        private const val PRESS = "press/{$ARG_ID}/{$ARG_INPUT}/{$ARG_GESTURE}?$ARG_APP={$ARG_APP}"
         private const val PROFILE = "profile/{$ARG_ID}"
         private const val MENU = "menu"
         private const val LOGGING = "logging"
@@ -230,8 +232,11 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
 
     private fun openProfile(id: String) = nav?.navigate("profile/${Uri.encode(id)}")
 
-    private fun openButton(address: String, mapping: Mapping.Custom, input: Input) =
-        nav?.navigate("device/${Uri.encode(address)}/${Uri.encode(mapping.id)}/${input.name}")
+    /** [app] is null for the default. */
+    private fun openPress(address: String, app: String?, press: ButtonPress) {
+        val query = app?.let { "?$ARG_APP=${Uri.encode(it)}" }.orEmpty()
+        nav?.navigate("press/${Uri.encode(address)}/${press.input.name}/${press.gesture.name}$query")
+    }
 
     private fun openSection(section: Section) = sectionNav?.navigate(section.name)
 
@@ -360,12 +365,14 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             ) { entry ->
                 DeviceScreen(entry.arguments?.getString(ARG_ID).orEmpty())
             }
-            composable(BUTTON) { entry ->
-                fun arg(name: String) = entry.arguments?.getString(name).orEmpty()
-                val input = Input.entries.firstOrNull { it.name == arg(ARG_INPUT) }
-                val mapping = remember { Mappings.custom(this@SettingsActivity).firstOrNull { it.id == arg(ARG_MAPPING) } }
-                if (input != null && mapping != null) ButtonScreen(this@SettingsActivity, arg(ARG_ID), mapping, input, ::back)
-                else LaunchedEffect(Unit) { if (nav?.currentBackStackEntry == entry) back() }
+            val optionalApp = navArgument(ARG_APP) {
+                type = NavType.StringType
+                nullable = true
+            }
+            composable(PRESS, listOf(optionalApp)) { entry ->
+                fun arg(name: String) = entry.arguments?.getString(name)
+                val press = ButtonPress(Input.valueOf(arg(ARG_INPUT).orEmpty()), Gesture.valueOf(arg(ARG_GESTURE).orEmpty()))
+                PressScreen(this@SettingsActivity, arg(ARG_ID).orEmpty(), arg(ARG_APP), press, ::back)
             }
             composable(
                 PROFILE,
@@ -505,7 +512,9 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         // Outside the key, so typing doesn't rebuild under the text field.
         var title by remember(address) { mutableStateOf(read()?.title.orEmpty()) }
         var tab by rememberSaveable(address) { mutableStateOf(DeviceTab.GENERAL) }
-        var mapping by rememberSaveable(address) { mutableStateOf<String?>(null) }
+        // Kept when coming back from the app picker.
+        var switchgearApp by rememberSaveable(address) { mutableStateOf<String?>(null) }
+        var scaleApp by rememberSaveable(address) { mutableStateOf<String?>(null) }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 key(revision, address) {
@@ -522,10 +531,10 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
                             when (tab) {
                                 DeviceTab.GENERAL -> DeviceSettings(context, device, onRenamed = { title = it }, onChange = { revision++ })
                                 DeviceTab.PROFILE -> DeviceProfile(context, device, onChange = { revision++ }, onEditProfile = { openProfile(it) })
-                                DeviceTab.DISPLAY -> SegmentedList { DeviceDisplaySettings(context, device) }
-                                DeviceTab.SWITCHGEAR -> SwitchgearSettings(
-                                    context, address, mapping, onShow = { mapping = it }, onEdit = { shown, input -> openButton(address, shown, input) },
-                                )
+                                DeviceTab.DISPLAY -> DeviceDisplaySettings(context, device, scaleApp) { scaleApp = it }
+                                DeviceTab.SWITCHGEAR -> SwitchgearSettings(context, address, switchgearApp, { switchgearApp = it }) { app, press ->
+                                    openPress(address, app, press)
+                                }
                             }
                         }
                     }

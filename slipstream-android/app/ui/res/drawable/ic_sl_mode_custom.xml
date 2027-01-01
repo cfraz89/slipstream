@@ -1,0 +1,8 @@
+<!-- Sliders, each set its way. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FF000000" android:strokeWidth="2.2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M2,7H12.5M19.5,7H22M2,17H4.5M11.5,17H22M16,3.8A3.2,3.2 0,1 1,16 10.2A3.2,3.2 0,1 1,16 3.8M8,13.8A3.2,3.2 0,1 1,8 20.2A3.2,3.2 0,1 1,8 13.8" />
+</vector>

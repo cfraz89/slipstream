@@ -350,12 +350,12 @@ object AndroidAuto {
     /** For [presses]; set before each press. */
     private var audio: AudioManager? = null
 
-    /** In the first mode, as there's no dash to change it from. */
+    /** In the default mode, as there's no dash to change it from. */
     fun key(context: Context, code: Int, down: Boolean) {
         keys.post {
             audio = context.getSystemService(AudioManager::class.java)
             val input = Input.of(code)
-            if (input == null) session?.key(code, down) else presses.press(Mappings.active(context).modes.first(), input, down)
+            if (input == null) session?.key(code, down) else presses.press(Mappings.active(context).default, input, down)
         }
     }
 

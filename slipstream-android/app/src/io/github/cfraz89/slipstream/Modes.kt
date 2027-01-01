@@ -2,93 +2,86 @@ package io.github.cfraz89.slipstream
 
 import android.content.Context
 import io.github.cfraz89.slipstream.launcher.HomeDash
-import org.json.JSONObject
+import io.github.cfraz89.slipstream.launcher.NamedMode
+import io.github.cfraz89.slipstream.launcher.R as LauncherR
 
-/** The switchgear mode each app was last used in on each device; one not seen before gets the first. */
+/** The switchgear mode each app is in on the device, by its [AppOverride]; the rest get [Controls.default]. */
 object Modes {
-    private const val PREF = "switchgear_app_modes"
-    /** With no app in front. */
-    private const val NO_APP = "none"
-    /** Things chosen in the dash before a mode is no longer new to the rider. */
+    /** Things chosen in the dash before a device's buttons are no longer new to the rider. */
     private const val NEW_USES = 3
-
-    /** By device, then app. */
-    @Volatile private var cached: Map<String, Map<String, String>>? = null
 
     /** The mode the rider last knew of. */
     private var known: String? = null
 
-    private fun saved(context: Context) = cached ?: run {
-        val all = Profiles.global(context).getString(PREF, null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
-        all.keys().asSequence().associateWith { device ->
-            val apps = all.optJSONObject(device) ?: JSONObject()
-            apps.keys().asSequence().associateWith { apps.optString(it) }
-        }.also { cached = it }
-    }
-
     private fun device(context: Context) = Mappings.activeAddress(context).orEmpty()
 
-    fun current(context: Context, controls: Controls, app: String?) =
-        controls.mode(saved(context)[device(context)]?.get(app ?: NO_APP))
+    /** With no [app] in front, the default. */
+    fun current(context: Context, controls: Controls, app: String?) = Mappings.used(context, device(context), controls, app)
 
-    fun next(context: Context, app: String?) {
-        val controls = Mappings.active(context)
+    fun next(context: Context, app: String) {
+        val controls = Mappings.active(context).within(app)
         choose(context, app, controls.after(current(context, controls, app)).id)
     }
 
     /** [app] uses mode [id] from here on. */
     @Synchronized
-    fun choose(context: Context, app: String?, id: String) {
-        val controls = Mappings.active(context)
+    fun choose(context: Context, app: String, id: String) {
+        val controls = Mappings.active(context).within(app)
         val mode = controls.mode(id)
-        val key = app ?: NO_APP
-        val apps = saved(context)[device(context)].orEmpty()
-        val modes = saved(context) + (device(context) to if (mode.id == controls.modes.first().id) apps - key else apps + (key to mode.id))
-        cached = modes
-        Profiles.global(context).edit().putString(PREF, JSONObject(modes).toString()).apply()
-        show(context, controls, mode)
+        AppOverrides.edit(context, device(context), app) { it.copy(mapping = mode.id.takeIf { id -> id != controls.default.id }) }
+        show(context, controls, app, mode)
         announce(mode)
     }
 
-    /** [app] came to the front: names its mode if that's new to a rider using the buttons, or not the one in use. */
+    /** The device or settings changed the buttons, with [app] in front. Not named, as it may be the default that changed. */
+    @Synchronized
+    fun changed(context: Context, app: String?) {
+        val controls = Mappings.active(context).within(app)
+        val mode = current(context, controls, app)
+        show(context, controls, app, mode)
+        known = mode.id
+    }
+
+    /** [app] came to the front: names a mode of its own if the buttons are new to the rider, or it isn't the one in use. */
     @Synchronized
     fun entered(context: Context, app: String?) {
-        val controls = Mappings.active(context)
+        val controls = Mappings.active(context).within(app)
         val mode = current(context, controls, app)
-        show(context, controls, mode)
+        show(context, controls, app, mode)
         // Home has the dash up, which shows it.
-        val teach = isNew(context, mode) && !HomeDash.byTouch
-        if (app != null && (teach || mode.id != (known ?: controls.modes.first().id))) announce(mode)
+        val teach = isNew(context) && !HomeDash.byTouch
+        if (hasOwn(context, app) && (teach || mode.id != known)) announce(mode)
         known = mode.id
     }
 
     /** Something in the dash was chosen by button, with [app] in front. */
     @Synchronized
     fun used(context: Context, app: String?) {
-        val controls = Mappings.active(context)
-        val mode = current(context, controls, app)
-        if (!isNew(context, mode)) return
-        Profiles.global(context).edit().putInt(usesKey(context, mode), uses(context, mode) + 1).apply()
-        show(context, controls, mode)
+        if (!isNew(context)) return
+        Profiles.global(context).edit().putInt(usesKey(context), uses(context) + 1).apply()
+        val controls = Mappings.active(context).within(app)
+        show(context, controls, app, current(context, controls, app))
     }
 
-    private fun usesKey(context: Context, mode: Mapping) = "switchgear_uses:${device(context)}:${mode.id}"
+    private fun usesKey(context: Context) = "switchgear_uses:${device(context)}"
 
-    private fun uses(context: Context, mode: Mapping) = Profiles.global(context).getInt(usesKey(context, mode), 0)
+    private fun uses(context: Context) = Profiles.global(context).getInt(usesKey(context), 0)
 
-    private fun isNew(context: Context, mode: Mapping) = uses(context, mode) < NEW_USES
+    private fun isNew(context: Context) = uses(context) < NEW_USES
 
-    /** Settings changed them. */
-    fun reset() {
-        known = null
+    private fun show(context: Context, controls: Controls, app: String?, mode: Mapping) {
+        HomeDash.pad = Dash.pad(context, controls, mode)?.copy(isNew = isNew(context), inUse = inUse(context, app, mode))
     }
 
-    private fun show(context: Context, controls: Controls, mode: Mapping) {
-        HomeDash.pad = Dash.pad(context, controls, mode)?.copy(isNew = isNew(context, mode))
-    }
+    /** [mode]'s name, e.g. "Default - D-pad" where [app] has none of its own. */
+    private fun inUse(context: Context, app: String?, mode: Mapping) =
+        if (app == null || hasOwn(context, app)) mode.title else wording(LauncherR.string.default_value, mode.title)
+
+    private fun hasOwn(context: Context, app: String?) =
+        app != null && AppOverrides.of(context, device(context), app).mapping != null
 
     private fun announce(mode: Mapping) {
         known = mode.id
-        HomeDash.mode = HomeDash.pad?.current
+        HomeDash.named = HomeDash.pad?.let { NamedMode(it.current, HomeDash.front?.label) }
     }
 }

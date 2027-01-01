@@ -505,10 +505,11 @@ class SlipstreamService : Service() {
         notification.setActions(
             *notice.actions.map {
                 when (it) {
-                    NoticeAction.DISCONNECT -> disconnectAction
-                    NoticeAction.USE_SLIPSTREAM -> useSlipstreamAction
-                    NoticeAction.RETRY -> retryAction
-                    NoticeAction.STOP -> stopAction
+                    NoticeAction.Disconnect -> disconnectAction
+                    NoticeAction.UseSlipstream -> useSlipstreamAction
+                    NoticeAction.Retry -> retryAction
+                    NoticeAction.Stop -> stopAction
+                    is NoticeAction.Connect -> connectAction(this, it.device)
                 }
             }.toTypedArray(),
         )

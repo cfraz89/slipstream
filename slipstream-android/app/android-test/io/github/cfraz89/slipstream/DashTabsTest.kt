@@ -1,6 +1,7 @@
 package io.github.cfraz89.slipstream
 
 import android.graphics.Rect
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import androidx.compose.ui.geometry.Rect as Bounds
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.cfraz89.slipstream.launcher.HomeDash
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -22,7 +24,20 @@ class DashTabsTest {
     @get:Rule(order = 1) val screen = createEmptyComposeRule()
 
     @Test
-    fun theyShowLabelsWhenTheyFit() {
+    fun theTipsShowUntilAPressAndAgainOnceItsIdle() = home.onDevice(HomeDisplay.WIDTH, HomeDisplay.HEIGHT) {
+        fun awaitTips(shown: Boolean) = screen.waitUntil(5_000) { screen.onAllNodes(hasText("Move")).fetchSemanticsNodes().isNotEmpty() == shown }
+        home.waitFor("the dash") { HomeDash.hosted && HomeDash.isOpen }
+        awaitTips(true)
+        home.press(KEYCODE_DPAD_DOWN)
+        awaitTips(false)
+        screen.mainClock.advanceTimeBy(10_000)
+        awaitTips(true)
+        home.press(KEYCODE_DPAD_DOWN)
+        awaitTips(false)
+    }
+
+    @Test
+    fun theyShowLabelsWhenTheyFitElseTheChosenOnes() {
         val edge = Navbar.edge(home.context)
         val tab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         Navbar.setEdge(home.context, Navbar.Edge.LEFT)
@@ -41,8 +56,9 @@ class DashTabsTest {
             home.onDevice(SHORT_WIDTH, SHORT_HEIGHT) {
                 val display = Rect(0, 0, SHORT_WIDTH, SHORT_HEIGHT)
                 home.waitFor("the dash on all of it") { home.dashOnHomeAt(display) }
-                screen.onNode(hasContentDescription("Shortcuts") and tab).assertExists()
-                screen.onNode(hasText("Shortcuts") and tab).assertDoesNotExist()
+                screen.onNode(hasText("Shortcuts") and tab).assertExists()
+                screen.onNode(hasContentDescription("Apps") and tab).assertExists()
+                screen.onNode(hasText("Apps") and tab).assertDoesNotExist()
             }
         } finally {
             Navbar.setEdge(home.context, edge)

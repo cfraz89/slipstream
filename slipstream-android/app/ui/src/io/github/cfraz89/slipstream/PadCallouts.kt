@@ -158,7 +158,7 @@ fun PadCallouts(
             drawContent()
             val plan = plan(size.width, size.height)
             clipPath(plan.outline()) { for (callout in callouts) leader(plan, callout, look.overPad) }
-            for (callout in callouts) dot(plan.from(callout), look)
+            for (callout in callouts) dot(plan.from(callout), look, min(DOT.toPx(), plan.radius * DOT_SHARE))
         },
     ) { (titles, pictures, mains, mores), constraints ->
         val plan = plan(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
@@ -188,13 +188,15 @@ private fun DrawScope.leader(plan: CalloutPlan, callout: Callout, color: Color) 
     drawLine(color, bend, Offset(plan.end(callout), bend.y), LINE.toPx(), StrokeCap.Round)
 }
 
-internal fun DrawScope.dot(at: Offset, look: CalloutLook) {
-    drawCircle(look.pad.body, DOT.toPx() + LINE.toPx(), at)
-    drawCircle(look.dot, DOT.toPx(), at)
+internal fun DrawScope.dot(at: Offset, look: CalloutLook, radius: Float = DOT.toPx()) {
+    drawCircle(look.pad.body, radius * (1 + LINE / DOT), at)
+    drawCircle(look.dot, radius, at)
 }
 
 internal val LINE = 1.5.dp
 private val DOT = 4.dp
+/** Of a small pad's radius, clear of its marks. */
+private const val DOT_SHARE = 0.05f
 
 @Composable
 private fun CalloutLabel(place: PadPlace, part: Part, label: PadLabel, lit: Boolean, look: CalloutLook, touch: ButtonTouch<PadPlace>?) {

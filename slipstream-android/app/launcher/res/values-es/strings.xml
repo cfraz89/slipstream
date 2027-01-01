@@ -30,7 +30,9 @@
     <string name="pause">Pausar</string>
 
     <string name="profile">Perfil</string>
-    <string name="mapping">Asignación de mandos</string>
+    <string name="for_all_apps">Todas las apps</string>
+    <string name="setting_app">%1$s - %2$s</string>
+    <string name="switchgear">Mandos</string>
     <string name="theme">Tema</string>
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
@@ -38,15 +40,19 @@
     <string name="scale">Escala</string>
     <string name="scale_larger">Más grande</string>
     <string name="scale_smaller">Más pequeño</string>
+    <string name="scale_default">Predeterminada: %1$s×</string>
+    <string name="default_value">Por defecto - %1$s</string>
     <string name="sound">Sonido</string>
     <string name="disconnect">Desconectar</string>
     <string name="confirm">Confirmar</string>
 
     <string name="basic_move">Moverse</string>
     <string name="basic_select">Seleccionar</string>
+    <string name="basic_menu">Menú</string>
     <string name="basic_menus">Cambiar de menú</string>
     <string name="basic_how">%1$s: %2$s</string>
 
     <string name="mode_in_use">En uso</string>
+    <string name="app_mode">%1$s - %2$s</string>
     <string name="mode_opener">%1$s para abrir el panel</string>
 </resources>

@@ -4,15 +4,9 @@ import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
 import android.os.Looper
-import android.view.View
-import android.view.ViewGroup
-import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,47 +23,28 @@ class HintNotificationTest {
     private val builder by lazy { Notification.Builder(context, "test").setSmallIcon(R.drawable.ic_sl_notify) }
 
     private fun shown(hint: Hint?) =
-        builder.buildNotice(context, Notice(wording(R.string.status_waiting), hint, listOf(NoticeAction.STOP)))
+        builder.buildNotice(context, Notice(wording(R.string.status_waiting), hint, listOf(NoticeAction.Stop)))
 
     private fun Notification.text() = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
 
-    private fun device(name: String, enabled: Boolean = true) = HomeDevice(name, name, DeviceIcon.BIKE, enabled)
-
-    @Suppress("DEPRECATION")
-    private fun rows(notification: Notification) =
-        (notification.bigContentView.apply(context, FrameLayout(context)) as ViewGroup).run { (0 until childCount).map(::getChildAt) }
-
-    private fun View.name() = (findViewById<TextView>(R.id.name) ?: this as TextView).text.toString()
+    private fun device(name: String) = HomeDevice(name, name, DeviceIcon.BIKE, enabled = true)
 
     @Test
-    fun expandedItListsTheKnownDevicesWithTheirIconsAndMarksAutoconnect() {
-        val notification = shown(Hint.Known(listOf(device("Dash"), device("Bench", enabled = false))))
-        assertEquals("Dash, Bench", notification.text())
-        val rows = rows(notification)
-        assertEquals(listOf("Ready to connect", "Dash", "Bench"), rows.map { it.name() })
-        val devices = rows.drop(1)
-        devices.forEach { assertNotNull(it.findViewById<ImageView>(R.id.icon).drawable) }
-        assertEquals(listOf(View.VISIBLE, View.GONE), devices.map { it.findViewById<View>(R.id.autoconnect).visibility })
+    fun itNamesTheKnownDevices() {
+        assertEquals("Dash, Bench", shown(Hint.Known(listOf(device("Dash"), device("Bench")))).text())
     }
 
     @Test
-    fun eachDeviceConnectsOnATap() {
-        val rows = rows(shown(Hint.Known(listOf(device("Dash"), device("Bench", enabled = false))))).drop(1)
-        val connected = rows.map {
-            it.performClick()
+    fun aDevicesActionConnectsIt() {
+        val sent = listOf("Dash", "Bench").map { name ->
+            val action = connectAction(context, device(name))
+            assertEquals("Connect $name", action.title)
+            action.actionIntent.send()
             shadowOf(Looper.getMainLooper()).idle()
-            val sent = shadowOf(context).nextStartedService
-            assertEquals(SlipstreamService.ACTION_CONNECT, sent.action)
-            sent.getStringExtra(SlipstreamService.EXTRA_ADDRESS)
+            shadowOf(context).nextStartedService
         }
-        assertEquals(listOf("Dash", "Bench"), connected)
-    }
-
-    @Test
-    fun moreThanFitAreCounted() {
-        val rows = rows(shown(Hint.Known(('A'..'G').map { device("$it") })))
-        assertEquals(listOf("A", "B", "C", "D", "3 more"), rows.drop(1).map { it.name() })
-        assertFalse(rows.last().hasOnClickListeners())
+        assertEquals(setOf(SlipstreamService.ACTION_CONNECT), sent.map { it.action }.toSet())
+        assertEquals(listOf("Dash", "Bench"), sent.map { it.getStringExtra(SlipstreamService.EXTRA_ADDRESS) })
     }
 
     @Test
@@ -98,16 +73,12 @@ class HintNotificationTest {
         assertFalse(NotificationCompat.isRequestPromotedOngoing(shown(devices)))
     }
 
-    /** A session's can't be promoted with a view of its own. */
     @Test
-    @Suppress("DEPRECATION")
-    fun aTextTakesTheListsPlace() {
+    fun aTextTakesTheDevicesPlace() {
         shown(Hint.Known(listOf(device("Dash"))))
         fun says(text: String) = Hint.Text(Wording.Plain(text))
         for ((hint, text) in listOf(says("Connected to Dash") to "Connected to Dash", says("A\nB") to "A", null to null)) {
-            val notification = shown(hint)
-            assertEquals(text, notification.text())
-            assertNull(notification.bigContentView)
+            assertEquals(text, shown(hint).text())
         }
     }
 }

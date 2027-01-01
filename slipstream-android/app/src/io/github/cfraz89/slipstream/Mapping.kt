@@ -17,7 +17,8 @@ enum class Input(val code: Int, @StringRes val title: Int, val mark: Mark, val u
     RIGHT(22, R.string.right, Mark.Arrow(Offset.Zero, 90f, solid = true)),
     SELECT(23, R.string.basic_select, Mark.Words(Offset.Zero, "OK")),
     BACK(4, R.string.back, Mark.Back),
-    HOME(3, R.string.home, Mark.Home),
+    /** Always opens the dash: see [Controls.dashPresses]. */
+    HOME(3, R.string.home, Mark.Home, Action.DASH),
     VOICE(231, R.string.voice, Mark.Voice),
     PREVIOUS_TRACK(88, R.string.playing_previous, Mark.Skip(forward = false), Action.PREVIOUS_TRACK),
     NEXT_TRACK(87, R.string.playing_next, Mark.Skip(forward = true), Action.NEXT_TRACK);
@@ -55,8 +56,8 @@ enum class Action(val title: Wording, val group: ActionGroup?, val key: Int? = n
     LEFT(R.string.left, ActionGroup.ARROWS, KeyEvent.KEYCODE_DPAD_LEFT),
     RIGHT(R.string.right, ActionGroup.ARROWS, KeyEvent.KEYCODE_DPAD_RIGHT),
 
-    /** Pressed again there, it goes to the next menu. */
-    DASH(R.string.dash, ActionGroup.SLIPSTREAM, detail = R.string.action_dash_detail),
+    /** The device's, not a mapping's to choose: see [Controls.dashPresses]. */
+    DASH(R.string.dash, null),
     VOICE(R.string.action_voice, ActionGroup.SLIPSTREAM, KeyEvent.KEYCODE_VOICE_ASSIST),
 
     PLAY_PAUSE(R.string.action_play_pause, ActionGroup.MEDIA, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE),
@@ -131,6 +132,9 @@ enum class Action(val title: Wording, val group: ActionGroup?, val key: Int? = n
     }
 }
 
+/** A way to press a button. */
+data class ButtonPress(val input: Input, val gesture: Gesture)
+
 /** What each button does. See [Presses]. */
 sealed interface Mapping {
     val id: String
@@ -162,7 +166,30 @@ sealed interface Mapping {
         Gesture.HOLD -> longPress[input] ?: Action.NONE
     }
 
+    fun action(press: ButtonPress) = action(press.input, press.gesture)
+
     fun opensDash(input: Input) = Gesture.entries.any { action(input, it) == Action.DASH }
+
+    /** The same, but for what its buttons do. */
+    fun doing(actions: Map<Input, Action>, doublePress: Map<Input, Action>, longPress: Map<Input, Action>): Mapping
+
+    /**
+     * As it works on a [type] where the [dash] presses open the dash, and nothing else does. A built-in's
+     * action that loses its only press takes another of the same button's.
+     */
+    fun around(dash: Set<ButtonPress>, type: SwitchgearType): Mapping {
+        fun Map<Input, Action>.of(gesture: Gesture) = entries.associate { (input, action) -> ButtonPress(input, gesture) to action }
+        val all = actions.of(Gesture.PRESS) + doublePress.of(Gesture.TWICE) + longPress.of(Gesture.HOLD)
+        val kept = all.filter { (press, action) -> action != Action.DASH && press !in dash }
+        val moved = if (this is BuiltIn) dash.mapNotNull { press ->
+            val lost = action(press).takeIf { it != Action.NONE && it != Action.DASH && it !in kept.values } ?: return@mapNotNull null
+            listOf(Gesture.HOLD, Gesture.TWICE).filter { it in type.gestures(press.input) }.map { ButtonPress(press.input, it) }
+                .firstOrNull { it !in dash && it !in kept }?.let { it to lost }
+        }.toMap() else emptyMap()
+        val does = kept + moved + dash.associateWith { Action.DASH }
+        fun by(gesture: Gesture) = does.filterKeys { it.gesture == gesture }.mapKeys { it.key.input }
+        return doing(by(Gesture.PRESS), by(Gesture.TWICE), by(Gesture.HOLD))
+    }
 
     /** One a [SwitchgearType] comes with. */
     data class BuiltIn(
@@ -173,9 +200,15 @@ sealed interface Mapping {
         override val longPress: Map<Input, Action> = emptyMap(),
     ) : Mapping {
         override val title get() = wording(name)
+
+        override fun doing(actions: Map<Input, Action>, doublePress: Map<Input, Action>, longPress: Map<Input, Action>) =
+            copy(actions = actions, doublePress = doublePress, longPress = longPress)
     }
 
-    /** The user's, for the [SwitchgearType.id] in [type]; null suits any. */
+    /** Where a mapping is used on the device at [address]: in [app], or by default for null. */
+    data class Place(val address: String, val app: String?)
+
+    /** The user's, for the [SwitchgearType.id] in [type], and [place]; null suits any. A place has one per type. */
     data class Custom(
         override val id: String,
         val name: String,
@@ -183,8 +216,12 @@ sealed interface Mapping {
         override val doublePress: Map<Input, Action> = emptyMap(),
         override val longPress: Map<Input, Action> = emptyMap(),
         val type: String? = null,
+        val place: Place? = null,
     ) : Mapping {
-        override val title get() = Wording.Plain(name)
+        override val title get() = if (place == null) Wording.Plain(name) else wording(R.string.mapping_custom)
+
+        override fun doing(actions: Map<Input, Action>, doublePress: Map<Input, Action>, longPress: Map<Input, Action>) =
+            copy(actions = actions, doublePress = doublePress, longPress = longPress)
 
         fun with(input: Input, gesture: Gesture, action: Action): Custom {
             fun Map<Input, Action>.changed() = if (action == Action.NONE) this - input else this + (input to action)
@@ -204,15 +241,13 @@ sealed interface Mapping {
                 Input.UP to Action.UP, Input.DOWN to Action.DOWN,
                 Input.LEFT to Action.LEFT, Input.RIGHT to Action.RIGHT,
                 Input.SELECT to Action.SELECT, Input.BACK to Action.BACK,
-                Input.HOME to Action.DASH, Input.VOICE to Action.VOICE,
+                Input.VOICE to Action.VOICE,
             ),
-            longPress = mapOf(Input.SELECT to Action.DASH),
         )
 
         /** Up and down step through what's on screen. */
         val NAVIGATION = BuiltIn(
             "step", R.string.group_navigation, DPAD.actions + mapOf(Input.UP to Action.PREVIOUS, Input.DOWN to Action.NEXT),
-            longPress = DPAD.longPress,
         )
     }
 }

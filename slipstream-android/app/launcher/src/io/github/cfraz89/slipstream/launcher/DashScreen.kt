@@ -8,8 +8,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import io.github.cfraz89.slipstream.SoundOutput
+import io.github.cfraz89.slipstream.Wording
 import io.github.cfraz89.slipstream.shared
 import io.github.cfraz89.slipstream.ui.R as UiR
+import io.github.cfraz89.slipstream.wording
 
 /**
  * The dash as it is on one screen: where it's at, and acting on its keys and touches from any thread. What it lists is
@@ -18,17 +20,27 @@ import io.github.cfraz89.slipstream.ui.R as UiR
 sealed class DashScreen(start: DashState, val keyed: Boolean) {
     private val main = Handler(Looper.getMainLooper())
 
-    var state by shared { mutableStateOf(start) }
+    private var current by shared { mutableStateOf(start) }
+    var state
+        get() = current
+        set(value) {
+            if (value !is DashState.Open) lastUse = null
+            current = value
+        }
+    /** Uptime of the last press or touch, in ms; null since it opened. */
+    internal var lastUse by shared { mutableStateOf<Long?>(null) }
     val isOpen get() = state is DashState.Open
     val place get() = (state as? DashState.Open)?.let { it.place ?: start }
 
     /** Something is behind it, so it can close. */
     abstract val covered: Boolean
 
-    /** As [DashNavigation.start] has it. */
+    /** As [DashNavigation.press] has it. */
     protected abstract val layered: Boolean
 
-    internal val start get() = DashNavigation.start(layered)
+    protected open val startsOnMenu get() = layered
+
+    internal val start get() = DashNavigation.start(startsOnMenu)
 
     /** While it's up to be shown. */
     internal var nowPlaying by shared { mutableStateOf<NowPlaying?>(null) }
@@ -61,6 +73,7 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
     @Synchronized
     fun press(key: DashKey) {
         val out = DashNavigation.press(place ?: return, key, keys(), layered, covered, SystemClock.uptimeMillis())
+        lastUse = SystemClock.uptimeMillis()
         show(out.state)
         val (section, name) = out.choice ?: return
         if (section == Section.MEDIA) worked = Worked(name) else main.post { HomeDash.chosen() }
@@ -75,24 +88,22 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
 
     @Synchronized
     internal fun touch(section: Section, item: DashItem) {
-        if (item.look is ItemLook.PageTitle) return press(DashKey.OUT)
         val from = place?.takeIf { it.section == section } ?: Place.Start(section)
         show(DashNavigation.choose(from,item.key.name, keys(), SystemClock.uptimeMillis()).state)
         item.run()
     }
 
-    internal fun keys() = DashKeys(
+    fun keys() = DashKeys(
         Section.entries.associateWith { section -> items(section).map { it.key } },
         listOfNotNull(HomeDash.previous?.let { Section.SHORTCUTS to it }).toMap(),
     )
 
-    /** What shows at [place]: its section's items, or the page of the one it's in. */
-    internal fun shown(place: Place): List<DashItem> {
+    /** What shows at [place]: its section's items, or the page of the setting it's in. */
+    internal fun shown(place: Place): DashPage {
         val items = items(place.section)
         val within = items.firstOrNull { it.key.name == (place as? Place.Within)?.item }
-        val setting = (within?.look as? ItemLook.Setting)?.setting ?: return items
-        val page = if (within.key.inside is Inside.Steps) listOf(within.copy(look = ItemLook.Scale, heading = null)) else within.inside
-        return listOf(DashItem(ItemKey(":title"), ItemLook.PageTitle(setting))) + page
+        val setting = (within?.look as? ItemLook.Setting)?.setting ?: return DashPage(null, items)
+        return DashPage(setting, if (within.key.inside is Inside.Steps) listOf(within.copy(look = ItemLook.Scale, heading = null)) else within.inside)
     }
 
     private fun items(section: Section): List<DashItem> = when (section) {
@@ -124,7 +135,7 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
         fun choices(setting: QuickSetting, starts: String, inside: List<DashItem>) = DashItem(
             ItemKey(setting.name, inside = Inside.Choices(inside.map { it.key }, starts)), ItemLook.Setting(setting), inside,
         )
-        val mapping = HomeDash.pad?.let { pad ->
+        val mapping = HomeDash.pad?.takeIf { HomeDash.front != null }?.let { pad ->
             choices(QuickSetting.MAPPING, pad.current.id, pad.modes.map { mode ->
                 DashItem(ItemKey(mode.id, closes = covered), ItemLook.Mode(mode, mode == pad.current)) { HomeDash.changeMode(mode.id) }
             })
@@ -141,7 +152,7 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
                 DashItem(ItemKey(name(it), closes = false), ItemLook.SoundChoice(sound.title(it), sound.icon(it), it == sound.output)) { HomeDash.changeSound(it) }
             })
         }
-        val scale = settings?.let {
+        val scale = HomeDash.scale?.let {
             fun step(larger: Boolean) = DashItem(ItemKey(if (larger) ":larger" else ":smaller", closes = false), ItemLook.Step(larger)) {
                 HomeDash.changeScale { it.stepped(if (larger) 1 else -1) }
             }
@@ -155,10 +166,9 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
             HomeDash.disconnect()
         }
         val cancel = DashItem(ItemKey(":cancel", closes = false), ItemLook.Choice(R.string.cancel, UiR.drawable.ic_sl_close, destructive = false))
-        fun List<DashItem>.under(title: Int, of: String?) =
-            mapIndexed { i, item -> if (i == 0) item.copy(heading = Heading(title, of)) else item }
-        return listOfNotNull(mapping, scale, sound).under(R.string.device, settings?.device) +
-            listOfNotNull(theme).under(R.string.profile, settings?.profile) +
+        fun List<DashItem>.under(heading: Heading?) = mapIndexed { i, item -> if (i == 0) item.copy(heading = heading) else item }
+        return listOfNotNull(mapping, scale).under(HomeDash.front?.let { Heading(Wording.Plain(it.label), it.icon) }) +
+            listOfNotNull(theme, sound).under(Heading(wording(R.string.for_all_apps))) +
             choices(QuickSetting.DISCONNECT, confirm.key.name, listOf(confirm, cancel))
     }
 

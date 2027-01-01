@@ -54,14 +54,23 @@ object Shell {
     }
 
     /**
-     * Blocks. Apps lay out within [apps], relative to the display, null for all of it. With
-     * [yields], those hiding the system bars fill it.
+     * Blocks. Apps lay out within [apps], relative to the display, null for all of it. Those
+     * hiding the system bars fill [immersive], if any.
      */
-    fun setApps(apps: Rect?, home: ComponentName, yields: Boolean = false) {
-        val within = apps?.run { intArrayOf(left, top, right, bottom) } ?: IntArray(0)
+    fun setApps(apps: Rect?, home: ComponentName, immersive: Rect? = null) {
+        fun Rect?.edges() = this?.run { intArrayOf(left, top, right, bottom) } ?: IntArray(0)
         try {
-            active?.setApps(within, home.flattenToString(), yields)
+            active?.setApps(apps.edges(), home.flattenToString(), immersive.edges())
         } catch (ignored: RemoteException) {
+        }
+    }
+
+    /** Blocks. Apps' densities on the display, by package; the rest have the display's. */
+    fun setAppDensities(densities: Map<String, Int>) {
+        try {
+            active?.setAppDensities(densities.keys.toTypedArray(), densities.values.toIntArray())
+        } catch (e: RemoteException) {
+            Log.w(TAG, "Apps stay at the display's scale", e)
         }
     }
 

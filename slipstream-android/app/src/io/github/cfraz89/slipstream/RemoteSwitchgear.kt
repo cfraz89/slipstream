@@ -1,5 +1,6 @@
 package io.github.cfraz89.slipstream
 
+import android.content.Context
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,11 +39,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.cfraz89.slipstream.launcher.hudText
 
+/** In each profile. */
+private const val KEY_LABELS = "remote_switchgear_labels"
+
 /** The device's buttons, and what each does in [mode]. Pressed here or there, one lights. */
 @Composable
-fun RemoteSwitchgear(controls: Controls, mode: Mapping, tones: RemoteTones, press: RemotePress?) {
+fun RemoteSwitchgear(context: Context, controls: Controls, mode: Mapping, tones: RemoteTones, press: RemotePress?) {
     val view = LocalView.current
-    var showMappings by rememberSaveable { mutableStateOf(true) }
+    val prefs = Profiles.prefs(context)
+    val showMappings by remember(prefs) { PrefState(prefs) { prefs.getBoolean(KEY_LABELS, true) } }
     var held by remember { mutableStateOf(emptySet<Input>()) }
     val lit = held + setOfNotNull(litInput())
     val touch = press?.let {
@@ -75,12 +79,13 @@ fun RemoteSwitchgear(controls: Controls, mode: Mapping, tones: RemoteTones, pres
             }
             IconToggleButton(
                 checked = showMappings,
-                onCheckedChange = { showMappings = it },
+                onCheckedChange = { prefs.edit().putBoolean(KEY_LABELS, it).apply() },
                 modifier = Modifier.size(48.dp),
                 colors = IconButtonDefaults.iconToggleButtonColors(
+                    containerColor = tones.neutral,
                     contentColor = tones.onSurfaceVariant,
-                    checkedContentColor = tones.onPrimaryContainer,
-                    checkedContainerColor = tones.primaryContainer,
+                    checkedContentColor = tones.onPrimary,
+                    checkedContainerColor = tones.primary,
                 ),
             ) {
                 Icon(painterResource(R.drawable.ic_sl_mapping_label), stringResource(R.string.mapping_labels))

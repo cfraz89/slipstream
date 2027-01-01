@@ -28,8 +28,6 @@
     <string name="buttons">Buttons</string>
     <!-- The menu over the apps on the device. -->
     <string name="dash">Dash</string>
-    <!-- The device's buttons on the handlebar or steering wheel. -->
-    <string name="switchgear">Switchgear</string>
     <string name="touchscreen_only">Touchscreen only</string>
     <!-- E.g. devices left over in a list. -->
     <string name="count_more">%1$d more</string>
@@ -121,6 +119,8 @@
 
     <!-- Devices on home. -->
     <string name="connect">Connect</string>
+    <!-- A notification's button, e.g. "Connect Bike". -->
+    <string name="connect_device">Connect %1$s</string>
     <string name="reconnect">Reconnect</string>
     <string name="pair">Pair</string>
     <string name="tap_to_pair">Tap to pair</string>
@@ -331,7 +331,6 @@
     <string name="action_previous_detail">Steps back through everything on screen</string>
     <string name="action_next">Next item</string>
     <string name="action_next_detail">Steps through everything on screen</string>
-    <string name="action_dash_detail">Apps, notifications, media and mappings</string>
     <string name="action_voice">Voice assistant</string>
     <string name="action_play_pause">Play or pause</string>
     <string name="action_rewind">Rewind</string>
@@ -373,20 +372,19 @@
     <string name="gesture_twice">%1$s twice</string>
     <string name="gesture_hold">Hold %1$s</string>
     <string name="gesture_and_hold">%1$s and hold</string>
-    <string name="twice">Twice</string>
+    <string name="gesture_double">Double press %1$s</string>
     <string name="hold">Hold</string>
-    <string name="press_twice">Press twice</string>
+    <string name="double_press">Double press</string>
+    <!-- After a picture of the button, for a double press. -->
+    <string name="times_two">× 2</string>
     <!-- What it does when pressed that way. -->
-    <string name="twice_does">Twice: %1$s</string>
+    <string name="twice_does">Double: %1$s</string>
     <string name="hold_does">Hold: %1$s</string>
 
     <!-- Kinds of switchgear. -->
     <string name="cfmoto_pad">CFMoto pad</string>
-    <string name="cfmoto_pad_detail">Four ways and a voice button</string>
     <string name="d_pad">D-pad</string>
-    <string name="d_pad_detail">Arrows round a middle button</string>
     <string name="dial">Dial</string>
-    <string name="dial_detail">Turns, and presses in the middle</string>
     <string name="switchgear_override">Switchgear override</string>
     <string name="switchgear_override_note">Press its buttons with the phone remote\'s Switchgear module</string>
     <string name="d_pad_with_keys">D-pad with keys</string>
@@ -395,21 +393,32 @@
     <string name="dial_alone">Dial alone</string>
 
     <!-- A device's switchgear and its mappings. -->
-    <string name="switchgear_overridden">Overridden in Developer settings</string>
+    <string name="switchgear_pad">Pad</string>
     <string name="switchgear_unknown">Not known yet</string>
     <string name="switchgear_unknown_detail">Found when it next connects</string>
-    <string name="change">Change</string>
     <string name="which_switchgear">Which looks like yours?</string>
     <string name="which_switchgear_note">Press its buttons to see them light up here</string>
-    <string name="mappings">Mappings</string>
-    <string name="no_dash_button">No button opens the dash</string>
-    <string name="add_mapping">Add mapping</string>
-    <string name="mapping_start_from">Start from</string>
-    <string name="mapping_blank">Blank</string>
+    <!-- Where buttons do what's shown: the dash, and apps without their own. Also what it does, seen from an app. -->
+    <string name="mapping_default">Default</string>
+    <!-- Buttons changed for one app. -->
+    <string name="mapping_custom">Custom</string>
+    <!-- What the buttons do: D-pad, Navigation or Custom. -->
+    <string name="mapping_style">Style</string>
+    <!-- Takes an app out of those with their own buttons. -->
+    <string name="mapping_remove">Remove %1$s</string>
+    <string name="mapping_remove_ask">Remove %1$s and its custom buttons?</string>
+    <string name="custom_remove">Remove custom</string>
+    <string name="custom_remove_ask">Remove your custom buttons?</string>
+    <string name="mapping_replace_ask">Replace your custom buttons?</string>
+    <string name="mapping_replace_detail">This starts again from %1$s</string>
+    <string name="replace">Replace</string>
+    <string name="open_dash">Open dash</string>
+    <string name="open_dash_note">Open dash is the same in every app</string>
+    <string name="open_dash_same">Same in every app</string>
+    <string name="mapping_delete">Delete %1$s</string>
+    <string name="open_dash_move">To move it, choose Open dash on another press</string>
     <string name="mapping_delete_detail">Other devices with this switchgear lose it too</string>
-    <string name="mapping_built_in">Built in</string>
     <string name="mapping_tap_to_change">Tap to change</string>
-    <string name="mapping_number">Mapping %1$d</string>
     <string name="mapping_copy">%1$s copy</string>
     <string name="mapping_copy_number">%1$s copy %2$d</string>
 
@@ -500,6 +509,7 @@
     <string name="tab_profiles">Profiles</string>
     <string name="tab_general">General</string>
     <string name="tab_display">Display</string>
+    <string name="add_app">Add app</string>
     <string name="section_remote">Phone Remote</string>
     <string name="section_ui">Slipstream UI</string>
     <string name="wallpaper">Wallpaper</string>

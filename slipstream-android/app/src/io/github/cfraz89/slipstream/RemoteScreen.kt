@@ -6,7 +6,6 @@ import android.content.res.Configuration
 import android.graphics.Rect
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -50,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -127,7 +127,7 @@ class RemoteScene(
             if (!SlipstreamMode.isOn(context)) return null
             val address = Mappings.activeAddress(context)
             if (address != null && Mappings.switchgear(context, address) is DeviceSwitchgear.None) return null
-            val controls = Mappings.active(context)
+            val controls = Mappings.active(context).within(Dash.front)
             return MappedControls(controls, Modes.current(context, controls, Dash.front))
         }
 
@@ -164,7 +164,19 @@ fun RemoteControls(scene: RemoteScene, modifier: Modifier, header: @Composable (
     }
 }
 
-/** The logo, [title], and device, edit profile and disconnect buttons; null taps leave them inert. */
+/** Of ic_sl_app's width. */
+const val LOGO_DISC = 100f / 108
+/** Of the logo's width. */
+private const val DEVICE_GLYPH = 0.54f
+
+/** [icon] on the logo's disc, in place of its waves. */
+@Composable
+fun DeviceDisc(tones: RemoteTones, icon: DeviceIcon, modifier: Modifier) = Box(modifier, contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize(LOGO_DISC).background(colorResource(UiR.color.sl_icon_background), CircleShape))
+    Icon(painterResource(icon.res), null, Modifier.fillMaxSize(DEVICE_GLYPH), tint = tones.onPrimaryContainer)
+}
+
+/** The [device], [title], and device, edit profile and disconnect buttons; null taps leave them inert. */
 @Composable
 fun RemoteHeader(
     tones: RemoteTones,
@@ -189,12 +201,10 @@ fun RemoteHeader(
                 modifier = titled,
             )
         },
-        // The bar insets navigation icons for a 48 dp button's padding, which the logo lacks.
-        navigationIcon = {
-            Box(Modifier.padding(start = 12.dp)) { Image(painterResource(UiR.drawable.ic_sl_app), null, logo.size(44.dp)) }
-        },
+        // The bar insets navigation icons for a 48 dp button's padding, which the disc lacks.
+        navigationIcon = { Box(Modifier.padding(start = 12.dp)) { DeviceDisc(tones, device, logo.size(44.dp)) } },
     ) {
-        HeaderButton(tones, device.res, stringResource(R.string.device_settings), onDevice)
+        HeaderButton(tones, UiR.drawable.ic_sl_device_settings,stringResource(R.string.device_settings), onDevice)
         HeaderButton(tones, UiR.drawable.ic_sl_profiles, stringResource(R.string.edit_profile), onEditProfile)
         val disconnect = stringResource(R.string.disconnect)
         Tooltipped(disconnect) {
@@ -306,7 +316,7 @@ private fun Tile(scene: RemoteScene, control: RemoteControl, width: Dp) {
             }
         }
         RemoteControl.REMOTE -> RemoteTile(scene, width)
-        RemoteControl.SWITCHGEAR -> scene.switchgear?.let { RemoteSwitchgear(it.controls, it.mode, tones, scene.pressSwitchgear) }
+        RemoteControl.SWITCHGEAR -> scene.switchgear?.let { RemoteSwitchgear(scene.context, it.controls,it.mode, tones, scene.pressSwitchgear) }
     }
 }
 

@@ -31,9 +31,13 @@
     <string name="play">Play</string>
     <string name="pause">Pause</string>
 
-    <!-- Over the settings kept with each, before its name. -->
     <string name="profile">Profile</string>
-    <string name="mapping">Switchgear mapping</string>
+    <!-- Over the settings that aren't just the app in front's. -->
+    <string name="for_all_apps">All apps</string>
+    <!-- A setting of an app, e.g. "Switchgear - Maps". -->
+    <string name="setting_app">%1$s - %2$s</string>
+    <!-- The device's buttons on the handlebar or steering wheel. -->
+    <string name="switchgear">Switchgear</string>
     <string name="theme">Theme</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
@@ -41,6 +45,10 @@
     <string name="scale">Scale</string>
     <string name="scale_larger">Larger</string>
     <string name="scale_smaller">Smaller</string>
+    <!-- %1$s is a number, e.g. "1.5×". -->
+    <string name="scale_default">Default %1$s×</string>
+    <!-- What an app with no setting of its own has, e.g. "Default - D-pad". -->
+    <string name="default_value">Default - %1$s</string>
     <string name="sound">Sound</string>
     <string name="disconnect">Disconnect</string>
     <string name="confirm">Confirm</string>
@@ -48,11 +56,14 @@
     <!-- Beside a picture of the buttons that do it. -->
     <string name="basic_move">Move</string>
     <string name="basic_select">Select</string>
+    <string name="basic_menu">Menu</string>
     <string name="basic_menus">Change menu</string>
     <!-- E.g. "Twice: Change menu". -->
     <string name="basic_how">%1$s: %2$s</string>
 
     <string name="mode_in_use">In use</string>
+    <!-- An app and its mapping, e.g. "Maps - D-pad". -->
+    <string name="app_mode">%1$s - %2$s</string>
     <!-- E.g. "Hold middle for the dash". -->
     <string name="mode_opener">%1$s for the dash</string>
 </resources>

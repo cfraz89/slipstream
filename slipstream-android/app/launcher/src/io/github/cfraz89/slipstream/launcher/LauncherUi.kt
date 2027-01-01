@@ -4,19 +4,14 @@ import android.content.res.Configuration
 import androidx.compose.animation.core.animateFloatAsState
 import io.github.cfraz89.slipstream.focusIndicator
 import io.github.cfraz89.slipstream.ui.R as UiR
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -30,6 +25,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
@@ -64,10 +61,13 @@ object Palette {
     val textSecondary @Composable get() = pick(R.color.text_secondary, R.color.text_secondary_light)
     val accent @Composable get() = pick(R.color.accent, R.color.accent_light)
     val tab @Composable get() = pick(UiR.color.sl_icon_wave, UiR.color.sl_icon_background)
+    val logo @Composable get() = pick(UiR.color.sl_icon_middle_wave, UiR.color.sl_icon_background)
     val onAccent @Composable get() = pick(R.color.on_accent, R.color.on_accent_light)
     val tonal @Composable get() = pick(R.color.tonal, R.color.tonal_light)
     val onTonal @Composable get() = pick(R.color.on_tonal, R.color.on_tonal_light)
     val card @Composable get() = pick(R.color.slot, R.color.slot_light)
+    val pad @Composable get() = pick(R.color.background, R.color.tonal_light)
+    val padMiddle @Composable get() = pick(R.color.tonal, R.color.slot_light)
     val ripple @Composable get() = pick(R.color.ripple, R.color.ripple_light)
 
     @Composable
@@ -127,11 +127,20 @@ fun hudCaption(scale: Float = 1f): TextStyle =
 @Composable
 fun sp(id: Int): TextUnit = with(LocalDensity.current) { dimensionResource(id).toSp() }
 
-/** The dash's button. */
+/** The dash's button: the logo's waves, glowing. */
 @Composable
-fun DashIcon(modifier: Modifier = Modifier) = BoxWithConstraints(modifier.background(Palette.accent, CircleShape)) {
-    Icon(painterResource(UiR.drawable.ic_sl_waves), null, Modifier.fillMaxSize().padding(maxWidth * 0.17f), tint = Palette.onAccent)
+fun DashIcon(modifier: Modifier = Modifier) {
+    val glow = colorResource(UiR.color.sl_icon_wave)
+    Icon(
+        painterResource(UiR.drawable.ic_sl_dash), null,
+        modifier.drawBehind {
+            drawCircle(Brush.radialGradient(0f to glow.copy(alpha = GLOW), 0.5f to glow.copy(alpha = GLOW / 2), 1f to glow.copy(alpha = 0f)))
+        },
+        tint = Palette.logo,
+    )
 }
+
+private const val GLOW = 0.7f
 
 /**
  * Shrinks on press, so feedback shows despite stream lag, and draws an accent ring when focused;

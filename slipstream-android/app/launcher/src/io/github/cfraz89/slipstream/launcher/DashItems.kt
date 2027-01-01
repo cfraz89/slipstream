@@ -1,10 +1,15 @@
 package io.github.cfraz89.slipstream.launcher
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -48,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import io.github.cfraz89.slipstream.CalloutLook
 import io.github.cfraz89.slipstream.DrawableImage
+import io.github.cfraz89.slipstream.Illustration
 import io.github.cfraz89.slipstream.KeyPicture
 import io.github.cfraz89.slipstream.PadCallouts
 import io.github.cfraz89.slipstream.PadColors
@@ -66,8 +72,13 @@ internal val ITEM_CORNER = 20.dp
 private val SEGMENT_GAP = 2.dp
 private val SEGMENT_CORNER = 6.dp
 private val BUBBLE = 16.dp
-/** Three rows of labels, with the lines under the last. */
-private val PAD_HEIGHT = 132.dp
+private val DRAWING_MAX = 360.dp
+/** With room for the keys off the pad too. */
+private val KEYS_MIN = 240.dp
+private const val LABEL_LINES = 14
+private const val LABEL_LETTERS = 22
+private const val LABEL_MIN = 10f
+private const val LABEL_MAX = 21f
 private const val MESSAGES = 6
 private const val AGE_REFRESH_MS = 30_000L
 
@@ -81,7 +92,7 @@ internal fun ItemLook.gap(row: Dp) = when (this) {
     ItemLook.ClearAll -> 16.dp
     is ItemLook.Setting -> if (setting == QuickSetting.DISCONNECT) 24.dp else row / 10
     is ItemLook.App, is ItemLook.Group, is ItemLook.Media, is ItemLook.Mode, is ItemLook.ThemeChoice, is ItemLook.SoundChoice,
-    is ItemLook.Choice, ItemLook.Scale, is ItemLook.Step, is ItemLook.PageTitle -> row / 10
+    is ItemLook.Choice, ItemLook.Scale, is ItemLook.Step -> row / 10
 }
 
 /** The highlight, for whatever it's on. */
@@ -117,13 +128,12 @@ internal fun ItemView(item: DashItem, on: Boolean, row: Dp, entry: Entry, flies:
         is ItemLook.Group -> GroupCard(look, on, row, modifier.enters(entry), onClick)
         is ItemLook.GroupAction -> GroupAction(look, on, row, modifier.enters(entry), onClick)
         ItemLook.ClearAll -> ClearAll(on, modifier.graphicsLayer { alpha = entry.alpha }, onClick)
-        is ItemLook.Mode -> ModeCard(look, on, modifier.enters(entry), onClick)
+        is ItemLook.Mode -> IconCard(look.mode.name.text(), look.mode.icon, look.current, on, row, modifier.enters(entry), onClick)
         is ItemLook.Setting -> SettingRow(look, on, row, modifier.enters(entry), onClick)
         ItemLook.Scale -> ScaleCard(item.inside, row, modifier.graphicsLayer { alpha = entry.alpha }, onTouch)
         is ItemLook.ThemeChoice -> ThemeCard(look, on, row, modifier.enters(entry), onClick)
         is ItemLook.SoundChoice -> IconCard(look.title.text(), look.icon, look.current, on, row, modifier.enters(entry), onClick)
         is ItemLook.Choice -> ChoiceRow(look, on, row, modifier.enters(entry), onClick)
-        is ItemLook.PageTitle -> PageTitle(look, row, modifier.graphicsLayer { alpha = entry.alpha }, onClick)
         is ItemLook.Media, is ItemLook.Step -> {}
     }
 }
@@ -277,50 +287,44 @@ private fun ClearAll(on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     }
 }
 
-/** For a pad on [body]. */
 @Composable
-internal fun padColors(body: Color = Palette.background) = PadColors(body, Palette.tonal, Palette.text, Palette.accent, Palette.onAccent)
+internal fun padColors() = PadColors(Palette.pad, Palette.padMiddle,Palette.text, Palette.accent, Palette.onAccent)
 
+/** What the buttons do in [mode]. */
 @Composable
-private fun ModeCard(look: ItemLook.Mode, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val pad = HomeDash.pad ?: return
-    val colors = highlight(on)
-    val line = if (on) Palette.onAccent else Palette.accent
-    val dot = if (on) Palette.text else Palette.accent
-    Column(
-        modifier.fillMaxWidth().tappable(RoundedCornerShape(ITEM_CORNER), onClick = onClick).background(colors.fill)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-    ) {
-        val padColors = padColors(if (on) Palette.onAccent else Palette.background)
-        PadCallouts(
-            pad.illustration, look.mode.labels, emptySet(),
-            CalloutLook(
-                padColors, line.copy(alpha = 0.75f), dot, dot,
-                flatText(20.sp, FontWeight.SemiBold, colors.content), flatText(17.sp, color = colors.content.copy(alpha = 0.85f)),
-            ),
-            Modifier.fillMaxWidth().height(PAD_HEIGHT), scale = 0.6f,
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    look.mode.name.text(), Modifier.weight(1f, fill = false).alignByBaseline(),
-                    style = flatText(24.sp, FontWeight.Bold, colors.content), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                if (look.current && pad.modes.size > 1) {
-                    val tag = if (on) colors.content else Palette.accent
-                    Icon(painterResource(UiR.drawable.ic_sl_tick), null, Modifier.size(20.dp).align(Alignment.CenterVertically), tint = tag)
-                    Text(
-                        stringResource(R.string.mode_in_use), Modifier.alignByBaseline(),
-                        style = flatText(17.sp, FontWeight.SemiBold, tag), maxLines = 1,
-                    )
+internal fun ModeDrawing(mode: DashMode, modifier: Modifier) {
+    val illustration = HomeDash.pad?.illustration ?: return
+    Box(modifier, Alignment.TopCenter) {
+        AnimatedContent(
+            mode, Modifier.heightIn(max = DRAWING_MAX),
+            transitionSpec = { fadeIn(dashMotion.defaultEffectsSpec()) togetherWith fadeOut(dashMotion.fastEffectsSpec()) },
+            contentKey = { it.id }, label = "mode",
+        ) { shown ->
+            BoxWithConstraints {
+                val keys = shown.beside.takeIf { maxHeight >= KEYS_MIN }.orEmpty()
+                Column(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp)) {
+                    ModePad(illustration, shown, Modifier.weight(1f).fillMaxWidth())
+                    if (keys.isNotEmpty()) FlowRow(Modifier, Arrangement.spacedBy(16.dp), Arrangement.spacedBy(4.dp)) {
+                        for (button in keys) Beside(button, padColors(), flatText(16.sp, color = Palette.textSecondary))
+                    }
                 }
             }
         }
-        if (look.mode.beside.isNotEmpty()) {
-            FlowRow(Modifier.padding(top = 8.dp), Arrangement.spacedBy(16.dp), Arrangement.spacedBy(4.dp), maxLines = 2) {
-                for (button in look.mode.beside) Beside(button, padColors, flatText(16.sp, color = colors.content.copy(alpha = 0.85f)))
-            }
-        }
     }
+}
+
+@Composable
+private fun ModePad(illustration: Illustration, mode: DashMode, modifier: Modifier) = BoxWithConstraints(modifier) {
+    // So that no label reaches another.
+    val size = minOf(maxHeight / LABEL_LINES, maxWidth / LABEL_LETTERS).value.coerceIn(LABEL_MIN, LABEL_MAX)
+    PadCallouts(
+        illustration, mode.labels, emptySet(),
+        CalloutLook(
+            padColors(), Palette.accent.copy(alpha = 0.75f), Palette.accent, Palette.accent,
+            flatText(size.sp, FontWeight.SemiBold), flatText((size * 0.85f).sp, color = Palette.textSecondary),
+        ),
+        Modifier.fillMaxSize(), scale = 0.8f,
+    )
 }
 
 @Composable

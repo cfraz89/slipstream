@@ -22,7 +22,6 @@ import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.Icon
@@ -60,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -87,8 +87,8 @@ import io.github.cfraz89.slipstream.launcher.HomeDash
 import io.github.cfraz89.slipstream.launcher.DashIcon
 import io.github.cfraz89.slipstream.launcher.DashPad
 import io.github.cfraz89.slipstream.launcher.LocalDark
-import io.github.cfraz89.slipstream.launcher.ModeGlyph
 import io.github.cfraz89.slipstream.launcher.PhoneDash
+import io.github.cfraz89.slipstream.launcher.R as LauncherR
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import io.github.cfraz89.slipstream.launcher.Weather
 import kotlin.math.roundToInt
@@ -126,7 +126,6 @@ object BarWindow {
     /** The grip's pill, of the bar's thickness. */
     private const val GRIP_LENGTH = 1.5f
     private const val GRIP_THICKNESS = 0.12f
-    private const val GRIP_OUTLINE = 0.03f
     private const val GRIP_ALPHA = 0.7f
     /** How far inward of the grip a swipe may start, and how far it must travel. */
     private const val SWIPE_START_DP = 32
@@ -158,17 +157,18 @@ object BarWindow {
                 if (it.vertical) top = 0
             }
             it.kind to HomeBars.Panel(
-                rect, if (status) 0f else Navbar.corner(it.thickness), tint, flat, solid = it.vertical, derivedStateOf { look.value.flat },
+                rect, if (status) 0f else Navbar.corner(it.thickness), tint, flat, solid = it.vertical, Derived { look.value.flat },
                 // The status bar leaves no grip: it slides off the screen, and back with the navbar.
                 grip = if (status && collapses) Rect(rect).apply { offset(0, -rect.height()) } else grip,
-                collapsed = derivedStateOf { look.value.collapsed },
-                hidden = derivedStateOf { look.value.hidden },
+                collapsed = Derived { look.value.collapsed },
+                hidden = Derived { look.value.hidden },
             ) { collapsed -> shown.Panel(it, collapsed) }
         }
         val dock = HomeBars.Dock(Navbar.side(context, layout), tint, panels[Navbar.Kind.NAVBAR])
         val bars = HomeBars.Bars(id, insets, panels.values.toList(), dock, view, dashTop = layout.status?.thickness ?: 0)
         main.post { HomeBars.current = bars }
-        Shell.setApps(apps, ComponentName(context, HomeActivity::class.java), yields = collapses)
+        val immersive = if (collapses) Navbar.beside(whole, grip) else null
+        Shell.setApps(apps, ComponentName(context, HomeActivity::class.java), immersive)
         val swipe = if (!collapses) null else {
             val px = ScreenStream.density(context, DevicePrefs.current(context), null) / 160f
             val top = layout.status?.let { Rect(0, 0, whole.right, it.thickness) }
@@ -265,6 +265,11 @@ object BarWindow {
         data object Settings : Place(live = false)
     }
 
+    /** Worked out on each read, so it's right on any thread. */
+    private class Derived<T>(private val of: () -> T) : androidx.compose.runtime.State<T> {
+        override val value get() = of()
+    }
+
     /** The bars' contents. [settings] is read for the profile's choices. */
     class Shown(private val settings: Context, private val place: Place) {
         private val device = place as? Place.Device
@@ -275,7 +280,7 @@ object BarWindow {
         private val state = State(::modules, settings)
         private val grip = GripReveal(scope)
         private val looks = Navbar.Kind.entries.associateWith { kind ->
-            derivedStateOf {
+            Derived {
                 val seen = Dash.seen
                 NavbarLook.of(kind, !preview && HomeDash.covered, seen.immersive, device?.grips == true, grip.visible, Dash.isOpen)
             }
@@ -345,8 +350,6 @@ object BarWindow {
                 val thin = (bar.thickness * GRIP_THICKNESS).dp()
                 Box(
                     (if (bar.vertical) Modifier.size(thin, long) else Modifier.size(long, thin))
-                        // Seen on light and dark apps.
-                        .border((bar.thickness * GRIP_OUTLINE).dp(), colors.background.copy(alpha = GRIP_ALPHA), CircleShape)
                         .background(colors.foreground.copy(alpha = GRIP_ALPHA), CircleShape),
                 )
             }
@@ -426,10 +429,10 @@ object BarWindow {
 
         val temperature get() = state.status?.temperature
 
-        private val previewPad: DashPad? by lazy { Mappings.active(settings).let { Dash.pad(settings, it, it.modes.first()) } }
+        private val previewPad: DashPad? by lazy { Mappings.active(settings).within(null).let { Dash.pad(settings, it, it.default) } }
 
-        /** The device's, if it has a choice of modes. */
-        val pad: DashPad? get() = (if (preview) previewPad else HomeDash.pad)?.takeIf { it.modes.size > 1 }
+        /** The device's, with an app in front and a choice of modes for it. */
+        val pad: DashPad? get() = (if (preview) previewPad else HomeDash.pad.takeIf { HomeDash.front != null })?.takeIf { it.modes.size > 1 }
 
         /** One module as the bar draws it; a flexible one fills [modifier]. */
         @Composable
@@ -458,12 +461,11 @@ object BarWindow {
                     if (stacked) Column(modifier) { buttons() } else Row(modifier.fillMaxHeight()) { buttons() }
                 }
                 Navbar.Part.MODE -> pad?.let { pad ->
-                    val description = "${stringResource(part.title)}: ${pad.current.name.text()}"
-                    Button(bar, h, { Modes.next(settings, Dash.front) }, modifier) {
-                        ModeGlyph(
-                            pad.current, ink,
-                            Modifier.size((h * MODE_SIZE).dp()).semantics { contentDescription = description },
-                        )
+                    val name = stringResource(R.string.switchgear)
+                    val title = HomeDash.front?.let { stringResource(LauncherR.string.setting_app, name, it.label) } ?: stringResource(part.title)
+                    val description = "$title: ${pad.current.name.text()}"
+                    Button(bar, h, { Dash.front?.let { Modes.next(settings, it) } }, modifier) {
+                        Icon(painterResource(pad.current.icon), description, Modifier.size((h * MODE_SIZE).dp()), tint = ink)
                     }
                 }
                 Navbar.Part.TASKBAR -> TaskbarContent(bar, modifier)
@@ -525,6 +527,8 @@ object BarWindow {
             val length = (h * BUTTON).dp()
             Box(
                 (if (bar.vertical) modifier.fillMaxWidth().height(length) else modifier.fillMaxHeight().width(length))
+                    // Compose focuses the first one when an app is sent keys.
+                    .focusProperties { canFocus = place !is Place.Device }
                     .clickable(source, null) { tap(view, action) },
                 contentAlignment = Alignment.Center,
             ) {

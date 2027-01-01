@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.cfraz89.slipstream.DrawableImage
 import io.github.cfraz89.slipstream.scaleMultiplier
 import io.github.cfraz89.slipstream.text
 import io.github.cfraz89.slipstream.ui.R as UiR
@@ -54,7 +55,7 @@ import kotlin.math.roundToInt
 
 /** Of a row's height. */
 private const val ICON = 0.42f
-/** A tick, arrow or sign. */
+/** An arrow or sign. */
 private const val MARK = 0.36f
 private const val PICTURE = 0.6f
 /** With a value under its title. */
@@ -72,6 +73,7 @@ internal fun SettingRow(look: ItemLook.Setting, on: Boolean, row: Dp, modifier: 
     val title = stringResource(look.setting.title)
     val colors = highlight(on)
     val pad = HomeDash.pad
+    val scale = HomeDash.scale
     val settings = HomeDash.settings
     @Composable
     fun Pictured(value: String, picture: @Composable (Modifier) -> Unit) =
@@ -80,8 +82,11 @@ internal fun SettingRow(look: ItemLook.Setting, on: Boolean, row: Dp, modifier: 
         QuickSetting.SOUND -> settings?.sound?.let { sound ->
             Pictured(sound.title(sound.output).text()) { IconPicture(sound.icon(sound.output), colors.content, row, it) }
         }
-        QuickSetting.MAPPING -> if (pad != null) Pictured(pad.current.name.text()) { ModeGlyph(pad.current, colors.content, it) }
-        QuickSetting.SCALE -> if (settings != null) Pictured(settings.scale.label()) { ScaleLetters(settings.scale, colors.content, row * LETTERS, it) }
+        QuickSetting.MAPPING -> if (pad != null) Pictured(pad.inUse.text()) { IconPicture(pad.current.icon,colors.content, row, it) }
+        QuickSetting.SCALE -> if (scale != null) {
+            val value = scale.label().let { if (scale.percent == scale.default) stringResource(R.string.default_value, it) else it }
+            Pictured(value) { ScaleLetters(scale, colors.content, row * LETTERS, it) }
+        }
         QuickSetting.THEME -> if (settings != null) Pictured(stringResource(settings.theme.title)) { ThemeSwatch(settings.theme, colors.content, it) }
         QuickSetting.DISCONNECT -> DisconnectButton(title, look.setting.icon, destructive(on), row, modifier, onClick)
     }
@@ -149,20 +154,30 @@ private fun PictureRow(
 }
 
 @Composable
-internal fun HeadingText(heading: Heading, row: Dp, modifier: Modifier) = Text(
-    listOfNotNull(stringResource(heading.title), heading.of).joinToString(" · "),
-    modifier.padding(start = row * ROW_PADDING, bottom = 8.dp),
-    style = flatText((row.value * 0.26f).sp, FontWeight.SemiBold, Palette.textSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis,
-)
+internal fun HeadingText(heading: Heading, row: Dp, modifier: Modifier) = Row(
+    modifier.padding(start = row * ROW_PADDING, bottom = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+) {
+    heading.icon?.let { DrawableImage(it, Modifier.size(row * MARK)) }
+    Text(
+        heading.title.text(), style = flatText((row.value * 0.26f).sp, FontWeight.SemiBold, Palette.textSecondary),
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
+}
 
 @Composable
-internal fun PageTitle(look: ItemLook.PageTitle, row: Dp, modifier: Modifier, onClick: () -> Unit) {
+internal fun PageTitle(setting: QuickSetting, row: Dp, modifier: Modifier, onClick: () -> Unit) {
+    val name = stringResource(setting.title)
+    val app = HomeDash.front?.takeIf { setting.ofApp }
     Row(
         modifier.height((row * 0.75f).coerceAtLeast(48.dp)).tappable(CircleShape, onClick = onClick).padding(start = 8.dp, end = 20.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         Icon(painterResource(UiR.drawable.ic_sl_arrow_back), stringResource(R.string.back), Modifier.size(row * MARK), tint = Palette.text)
-        Text(stringResource(look.setting.title), style = flatText((row.value * 0.33f).sp, FontWeight.SemiBold), maxLines = 1)
+        Text(
+            app?.let { stringResource(R.string.setting_app, name, it.label) } ?: name,
+            style = flatText((row.value * 0.33f).sp, FontWeight.SemiBold),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -184,7 +199,7 @@ internal fun IconCard(title: String, icon: Int, current: Boolean, on: Boolean, r
 
 @Composable
 private fun InUse(on: Boolean, colors: Highlight, row: Dp) = Icon(
-    painterResource(UiR.drawable.ic_sl_tick), stringResource(R.string.mode_in_use), Modifier.size(row * MARK),
+    painterResource(UiR.drawable.ic_sl_check), stringResource(R.string.mode_in_use), Modifier.size(row * ICON),
     tint = if (on) colors.content else Palette.accent,
 )
 
@@ -244,7 +259,7 @@ private fun DashScale.label() = "${scaleMultiplier(percent)}×"
 /** A bar the device's buttons move, or touch by it or its [steps]: larger, then smaller. */
 @Composable
 internal fun ScaleCard(steps: List<DashItem>, row: Dp, modifier: Modifier, onTouch: (DashItem) -> Unit) {
-    val scale = HomeDash.settings?.scale ?: return
+    val scale = HomeDash.scale ?: return
     Row(
         modifier.fillMaxWidth().height(row * SCALE_CARD).clip(RoundedCornerShape(ITEM_CORNER)).background(Palette.card).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -252,6 +267,10 @@ internal fun ScaleCard(steps: List<DashItem>, row: Dp, modifier: Modifier, onTou
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             ScaleLetters(scale, Palette.text, row, Modifier.height(row * 1.4f))
             Text(scale.label(), style = flatText((row.value * 0.5f).sp, FontWeight.SemiBold), maxLines = 1)
+            Text(
+                stringResource(R.string.scale_default, scaleMultiplier(scale.default)),
+                style = flatText((row.value * 0.26f).sp, color = Palette.textSecondary), maxLines = 1,
+            )
         }
         ScaleBar(scale, Modifier.fillMaxHeight().width(SCALE_THUMB.width))
         Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.SpaceBetween, Alignment.CenterHorizontally) {

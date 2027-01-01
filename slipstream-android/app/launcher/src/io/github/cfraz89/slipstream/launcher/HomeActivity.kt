@@ -164,14 +164,14 @@ class HomeActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (HomeDash.host === this) HomeDash.homeInFront(true)
         SystemBars.hide(this)
         loadWallpaper()
     }
 
-    override fun onPause() {
-        if (HomeDash.host === this) HomeDash.homeInFront(false)
-        super.onPause()
+    /** Home stays resumed behind an app that leaves space for the grip. */
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        if (HomeDash.host === this) HomeDash.homeInFront(isTopResumedActivity)
     }
 
     override fun onStop() {
@@ -234,6 +234,8 @@ class HomeActivity : ComponentActivity() {
         Backdrop(Modifier.fillMaxSize())
         if (bars != null) {
             key(visits) { DashPanel(bars.dock, bars.top, remember { Entry { 1f } }, closable = false) }
+            // Plain where it shows behind the grip's bar and the dash.
+            if (HomeDash.covered && HomeDash.immersive) Box(Modifier.fillMaxSize().background(Palette.background))
             val density = LocalDensity.current
             DisposableEffect(bars, density) {
                 // Home isn't laid out for a new device while an app covers it.
@@ -352,7 +354,7 @@ class HomeActivity : ComponentActivity() {
         return dialog::dismiss
     }
 
-    /** Names [HomeDash.mode] for a moment. Returns what closes its window. */
+    /** Shows [HomeDash.named] for a moment. Returns what closes its window. */
     private fun modePill(bars: HomeBars.Bars, screen: Rect): () -> Unit {
         val dialog = panelDialog(GradientDrawable())
         val density = resources.displayMetrics.density
@@ -363,18 +365,18 @@ class HomeActivity : ComponentActivity() {
             ComposeView(dialog.context).apply {
                 setContent {
                     LauncherTheme {
-                        val mode = HomeDash.mode
-                        LaunchedEffect(mode) {
-                            if (mode == null) {
+                        val named = HomeDash.named
+                        LaunchedEffect(named) {
+                            if (named == null) {
                                 // Gone once faded out, as it takes the touches under it.
                                 delay(MODE_OUT_MS)
                                 dialog.hide()
                                 return@LaunchedEffect
                             }
                             dialog.showIfDisplayed()
-                            HomeDash.expire(mode)
+                            HomeDash.expire(named)
                         }
-                        ModePill(mode)
+                        ModePill(named)
                     }
                 }
             },
@@ -406,7 +408,8 @@ class HomeActivity : ComponentActivity() {
                 blurs -> (SHADE_BAR * 255).roundToInt()
                 else -> (SHADE_BAR_UNBLURRED * 255).roundToInt()
             }
-            val alpha = lerp(0, lerp(lerp(android.graphics.Color.alpha(tint), overApp, shape), 0, collapse), presence)
+            // Nothing but home is behind the grip.
+            val alpha = lerp(0, lerp(lerp(android.graphics.Color.alpha(tint), overApp, shape), 255, collapse), presence)
             dialog.shade(background, tint, alpha)
             frame.alpha = abs(2f * collapse - 1f) * presence
             dialog.window?.setBackgroundBlurRadius(if (collapse > 0) 0 else lerp(0, blur, presence))

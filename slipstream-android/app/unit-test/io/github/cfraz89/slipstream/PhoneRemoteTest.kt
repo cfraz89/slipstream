@@ -67,9 +67,9 @@ class PhoneRemoteTest {
     fun theSwitchgearIsTheDevicesInItsMode() {
         val address = "AA:BB:CC:00:00:10"
         Mappings.identified(context, DeviceIdentity(null, null, "FA85", null, address = address))
-        assertEquals(RemoteScene.MappedControls(Mappings.active(context), SwitchgearType.CfmotoPad.mappings[0]), RemoteScene.switchgear(context))
-        Modes.next(context, null)
-        assertEquals(SwitchgearType.CfmotoPad.mappings[1], RemoteScene.switchgear(context)?.mode)
+        val controls = Mappings.active(context)
+        assertEquals(SwitchgearType.CfmotoPad, controls.type)
+        assertEquals(RemoteScene.MappedControls(controls, controls.default), RemoteScene.switchgear(context))
         Profiles.prefs(context).edit().putString("mode", "android_auto").commit()
         assertNull(RemoteScene.switchgear(context))
     }
