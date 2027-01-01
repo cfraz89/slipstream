@@ -777,7 +777,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             onDisplay = when {
                 !menu -> null
                 slipstream -> { -> openSection(Section.UI) }
-                AndroidAuto.installed(context) -> { -> startActivity(AndroidAuto.settings()) }
+                AndroidAuto.installed(context) -> { -> SetupActions.open(this@SettingsActivity, AndroidAuto.settings()) }
                 else -> null
             },
             onPhone = if (menu) { -> openSection(Section.REMOTE) } else null,

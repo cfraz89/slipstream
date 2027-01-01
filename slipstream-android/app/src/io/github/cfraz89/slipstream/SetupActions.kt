@@ -48,7 +48,7 @@ object SetupActions {
 
     fun steps(activity: Activity): Loadable<List<SetupStep>> = SetupIssue.of(activity).map { issues -> issues.map { step(activity, it) } }
 
-    private fun step(activity: Activity, issue: SetupIssue): SetupStep = when (issue) {
+    internal fun step(activity: Activity, issue: SetupIssue): SetupStep = when (issue) {
         SetupIssue.DEVELOPER_OPTIONS -> SetupStep(issue, R.string.open,SetupHelp.developerOptions) {
             open(activity, Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
         }
@@ -70,7 +70,7 @@ object SetupActions {
             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${AndroidAuto.PACKAGE}")))
         }
         SetupIssue.ANDROID_AUTO_SERVER -> SetupStep(issue, R.string.open,SetupHelp.headUnitServer) {
-            activity.startActivity(AndroidAuto.settings())
+            open(activity, AndroidAuto.settings())
         }
         SetupIssue.PERMISSIONS -> SetupStep(issue, R.string.step_allow,SetupHelp.permissions) {
             activity.requestPermissions(SettingsActivity.PERMISSIONS, REQUEST_PERMISSIONS)
@@ -114,12 +114,12 @@ object SetupActions {
         }
     }
 
-    /** Some skins drop the specific settings pages. */
-    private fun open(activity: Activity, intent: Intent) {
+    /** Some skins drop the specific settings pages, and Android Auto has none while disabled. */
+    fun open(activity: Activity, intent: Intent) {
         try {
             activity.startActivity(intent)
         } catch (_: ActivityNotFoundException) {
-            activity.startActivity(Intent(Settings.ACTION_SETTINGS))
+            activity.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(intent.flags))
         }
     }
 
