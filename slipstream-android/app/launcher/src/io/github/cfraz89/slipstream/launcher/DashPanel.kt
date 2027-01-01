@@ -28,7 +28,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -180,9 +179,7 @@ private const val BASICS_AFTER_MS = 10_000L
 private const val STAGGER_MS = 67L
 /** As many as a small display has rows. */
 private const val TURNS = 6
-private const val ITEM_FROM = 0.8f
-/** Of the first's way in, per basic after it. */
-private const val BASIC_STAGGER = 0.6f
+internal const val ITEM_FROM = 0.8f
 private const val BASIC_FROM = 0.85f
 private val BASIC_TRAVEL = 28.dp
 
@@ -208,40 +205,64 @@ private enum class TabLook(val beside: Boolean, val size: Float, val gap: Dp) {
 internal fun flatText(size: TextUnit, weight: FontWeight = FontWeight.Medium, color: Color = Palette.text) =
     hudText(size, weight, color).copy(shadow = null)
 
-/** Takes the dash in and out, its icons flying between [navbar]'s places and [dash]'s. [open]: it starts in. */
-internal class Entry(private val navbar: Map<String, Rect> = emptyMap(), open: Boolean = false) {
-    private val whole = Animatable(if (open) 1f else 0f)
-    private val sizes = List(TURNS) { Animatable(if (open) 1f else 0f) }
+/** Things coming and going one after another. [open]: they start in. */
+private class Turns(open: Boolean = false) {
+    private val places = List(TURNS) { Animatable(if (open) 1f else 0f) }
     private val fades = List(TURNS) { Animatable(if (open) 1f else 0f) }
 
-    val progress get() = whole.value
-    val alpha get() = progress.coerceIn(0f, 1f)
-    val isRunning get() = whole.isRunning || (sizes + fades).any { it.isRunning }
+    val isRunning get() = (places + fades).any { it.isRunning }
 
-    /** Items take turns coming in, and go together. */
-    suspend fun openTo(open: Boolean) = coroutineScope {
+    /** From 0, springing past 1. */
+    fun place(turn: Int) = places[turn.coerceIn(places.indices)].value
+
+    fun alpha(turn: Int) = fades[turn.coerceIn(fades.indices)].value.coerceIn(0f, 1f)
+
+    /** [after]: how many go before each. */
+    suspend fun openTo(open: Boolean, after: (Int) -> Int) = coroutineScope {
         val to = if (open) 1f else 0f
         val pace = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-        launch { whole.animateTo(to, dashMotion.defaultSpatialSpec()) }
         repeat(TURNS) { turn ->
             launch {
-                if (open) delay((turn * STAGGER_MS * pace).toLong())
-                launch { sizes[turn].animateTo(to, dashMotion.run { if (open) fastSpatialSpec() else defaultSpatialSpec() }) }
-                fades[turn].animateTo(to, dashMotion.run { if (open) defaultEffectsSpec() else defaultSpatialSpec() })
+                delay((after(turn) * STAGGER_MS * pace).toLong())
+                launch { places[turn].animateTo(to, dashMotion.run { if (open) fastSpatialSpec() else defaultSpatialSpec() }) }
+                fades[turn].animateTo(to, dashMotion.defaultEffectsSpec())
             }
         }
     }
 
+    suspend fun reset() = (places + fades).forEach { it.snapTo(0f) }
+}
+
+/** Takes the dash in and out, its icons flying between [navbar]'s places and [dash]'s. [open]: it starts in. */
+internal class Entry(private val navbar: Map<String, Rect> = emptyMap(), open: Boolean = false) {
+    private val place = Animatable(if (open) 1f else 0f)
+    private val fade = Animatable(if (open) 1f else 0f)
+    private val items = Turns(open)
+
+    /** Of what moves, springing past 1. */
+    val progress get() = place.value
+    val alpha get() = fade.value.coerceIn(0f, 1f)
+    val isRunning get() = place.isRunning || fade.isRunning || items.isRunning
+
+    /** Items take turns coming in, and go together. */
+    suspend fun openTo(open: Boolean) = coroutineScope {
+        val to = if (open) 1f else 0f
+        launch { place.animateTo(to, dashMotion.defaultSpatialSpec()) }
+        launch { fade.animateTo(to, dashMotion.slowEffectsSpec()) }
+        items.openTo(open) { if (open) it else 0 }
+    }
+
     suspend fun reset() {
-        whole.snapTo(0f)
-        (sizes + fades).forEach { it.snapTo(0f) }
+        place.snapTo(0f)
+        fade.snapTo(0f)
+        items.reset()
     }
 
     /** Grows and fades in place at its [turn]. */
     fun enters(turn: () -> Int) = Modifier.graphicsLayer {
-        val at = turn().coerceIn(0, TURNS - 1)
-        val scale = lerp(ITEM_FROM, 1f, sizes[at].value)
-        alpha = fades[at].value.coerceIn(0f, 1f)
+        val at = turn()
+        val scale = lerp(ITEM_FROM, 1f, items.place(at))
+        alpha = items.alpha(at)
         scaleX = scale
         scaleY = scale
     }
@@ -321,15 +342,13 @@ private fun DashPanel(
     // The mapping page's drawing needs the room.
     val idle = idle(dash.lastUse) && (place as? Place.Within)?.item != QuickSetting.MAPPING.name
     val opening by remember { derivedStateOf { entry.progress > 0f } }
-    val hints = remember { Animatable(0f) }
+    val hints = remember { Turns() }
     LaunchedEffect(opening, idle) {
-        when {
-            !opening -> hints.snapTo(0f)
-            idle -> hints.animateTo(1f, dashMotion.slowSpatialSpec())
-            else -> hints.animateTo(0f, dashMotion.fastSpatialSpec())
-        }
+        val last = HomeDash.pad?.basics.orEmpty().lastIndex
+        // The first in is the last out.
+        if (opening) hints.openTo(idle) { if (idle) it else (last - it).coerceAtLeast(0) } else hints.reset()
     }
-    val hinted by remember { derivedStateOf { dash.keyed && hints.value > 0f } }
+    val hinted by remember { derivedStateOf { dash.keyed && hints.alpha(0) > 0f } }
     BoxWithConstraints(Modifier.fillMaxSize().then(touches).clickable(remember { MutableInteractionSource() }, null, onClick = onOutside)) {
         val landscape = maxWidth > maxHeight
         val side = orientations.side(navbarDock.side, landscape)
@@ -370,7 +389,7 @@ private fun DashPanel(
             var covered by remember { mutableIntStateOf(0) }
             BoxWithConstraints(
                 Modifier.fillMaxSize().graphicsLayer { alpha = presence.value }
-                    .fadesUnder({ covered * hints.value.coerceIn(0f, 1f) }, atTop = side == Side.TOP)
+                    .fadesUnder({ covered * hints.alpha(0) }, atTop = side == Side.TOP)
                     .then(if (onMenu) Modifier.clearAndSetSemantics {} else Modifier)
                     // Within the layers, which clip a row springing past its size.
                     .padding(horizontal = MARGIN),
@@ -381,13 +400,13 @@ private fun DashPanel(
             if (hinted) FlowRow(
                 Modifier.onSizeChanged { covered = it.height }.hinting(!onMenu) { presence.value }.padding(horizontal = MARGIN, vertical = 12.dp),
                 Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-            ) { Basics(if (side == Side.TOP) Side.TOP else Side.BOTTOM) { hints.value } }
+            ) { Basics(if (side == Side.TOP) Side.TOP else Side.BOTTOM, hints) }
         }
         val beside = (maxWidth - MENU_WIDTH) / 2 - MARGIN * 2
         if (hinted && beside >= BASICS_WIDTH) Box(
             Modifier.align(AbsoluteAlignment.CenterRight).padding(top = top).padding(horizontal = MARGIN).width(beside), Alignment.Center,
         ) {
-            Column(Modifier.hinting(onMenu) { 1 - presence.value }, Arrangement.spacedBy(16.dp)) { Basics(Side.RIGHT) { hints.value } }
+            Column(Modifier.hinting(onMenu) { 1 - presence.value }, Arrangement.spacedBy(16.dp)) { Basics(Side.RIGHT, hints) }
         }
         AnimatedContent(
             onMenu, Modifier.fillMaxSize().padding(top = top),
@@ -425,10 +444,10 @@ private fun idle(lastUse: Long?): Boolean {
 
 /** How to use the dash, arriving from [side]. */
 @Composable
-private fun Basics(side: Side, progress: () -> Float) {
+private fun Basics(side: Side, turns: Turns) {
     val pad = HomeDash.pad ?: return
     for ((turn, hint) in pad.basics.withIndex()) Row(
-        Modifier.graphicsLayer { arrive(side, BASIC_TRAVEL, staggered(progress(), turn)) }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+        Modifier.graphicsLayer { arrive(side, BASIC_TRAVEL, turns.place(turn), turns.alpha(turn)) }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
         if (hint.places.isNotEmpty()) PlacesGlyph(pad.current.labels.keys, hint.places, Palette.text, Modifier.size(BASIC_ICON))
         val title = stringResource(hint.basic.title)
@@ -462,8 +481,8 @@ internal fun Modifier.backdrop(dock: HomeBars.Dock, corner: () -> Dp, entry: Ent
     var place by remember { mutableStateOf(Rect.Zero) }
     val fill = lerp(Palette.background.copy(alpha = 0.94f), Color(dock.tint.of(LocalDark.current)), 0.25f)
     return onPlaced { place = Rect(it.positionInRoot(), it.size.toSize()) }.drawBehind {
-        val at = lerp(dock.origin(place).translate(-place.topLeft), Rect(Offset.Zero, size), entry.alpha)
-        val rounded = lerp(dock.navbar?.corner ?: 0f, corner().toPx(), entry.alpha)
+        val at = lerp(dock.origin(place).translate(-place.topLeft), Rect(Offset.Zero, size), entry.progress)
+        val rounded = lerp(dock.navbar?.corner ?: 0f, corner().toPx(), entry.progress).coerceAtLeast(0f)
         drawRoundRect(fill, at.topLeft, at.size, CornerRadius(rounded), alpha = entry.alpha)
     }
 }
@@ -574,14 +593,11 @@ private fun Tab(menu: Section, on: Boolean, look: TabLook, labelSize: TextUnit, 
     }
 }
 
-/** Later turns start behind, and all end at 1 together. */
-private fun staggered(progress: Float, turn: Int) = 1 - (1 - progress) * (1 + turn * BASIC_STAGGER)
-
-/** In from [side], unseen with [at] 0 and there at 1. */
-private fun GraphicsLayerScope.arrive(side: Side, distance: Dp, at: Float) {
+/** In from [side], [distance] off with [at] 0 and there at 1. */
+private fun GraphicsLayerScope.arrive(side: Side, distance: Dp, at: Float, shown: Float) {
     val off = (1 - at) * distance.toPx()
-    val scale = lerp(BASIC_FROM, 1f,at.coerceAtLeast(0f))
-    alpha = at.coerceIn(0f, 1f)
+    val scale = lerp(BASIC_FROM, 1f, at)
+    alpha = shown
     scaleX = scale
     scaleY = scale
     when (side) {
@@ -729,7 +745,8 @@ private fun SectionItems(
                     Modifier.iconPlaced(icon) { entry.dash[name] = it }
                 }
                 val enters = remember(entry, index) { entry.enters { index - list.firstVisibleItemIndex } }
-                Column(Modifier.animateItem().padding(top = above).then(placed).then(enters)) {
+                val moves = dashMotion.run { Modifier.animateItem(defaultEffectsSpec(), defaultSpatialSpec(), fastEffectsSpec()) }
+                Column(moves.padding(top = above).then(placed).then(enters)) {
                     item.heading?.let { HeadingText(it, row, Modifier) }
                     ItemView(item, focused && index == chosen, row, { flies && entry.flies(name) }) {
                         dash.touch(section, it)
@@ -746,11 +763,17 @@ private suspend fun LazyListState.centre(index: Int) {
         visibleItemsInfo.firstOrNull { it.index == index }?.let { it.offset + it.size / 2f - (viewportStartOffset + viewportEndOffset) / 2f }
     }
     if (off() == null) {
-        animateScrollToItem(index)
-        off()?.let { scrollBy(it) }
-    } else {
-        off()?.let { animateScrollBy(it, dashMotion.defaultSpatialSpec()) }
+        val shown = layoutInfo.visibleItemsInfo
+        if (shown.isEmpty()) return scrollToItem(index)
+        // From no more than a screen away, by the size of the rows in view.
+        val near = if (index > shown.last().index) maxOf(index - shown.size * 2, firstVisibleItemIndex) else minOf(index + shown.size, firstVisibleItemIndex)
+        if (near != firstVisibleItemIndex) scrollToItem(near)
+        val seen = layoutInfo.visibleItemsInfo
+        val row = seen.run { last().offset + last().size - first().offset } / seen.size.toFloat()
+        animateScrollBy((index - seen[seen.size / 2].index) * row, dashMotion.defaultSpatialSpec())
+        if (off() == null) scrollToItem(index)
     }
+    off()?.let { animateScrollBy(it, dashMotion.defaultSpatialSpec()) }
 }
 
 /** Tells [onPlaced] where its [icon] is from the root, null once it's gone. */

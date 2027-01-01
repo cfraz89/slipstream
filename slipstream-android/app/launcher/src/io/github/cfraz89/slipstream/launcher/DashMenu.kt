@@ -98,7 +98,10 @@ internal class SharedMenus(
 
     @Composable
     fun Modifier.label(menu: Section) = if (labelled) with(scope) {
-        sharedBounds(rememberSharedContentState("label:$menu"), visibility, boundsTransform = travel, renderInOverlayDuringTransition = false)
+        sharedBounds(
+            rememberSharedContentState("label:$menu"), visibility,
+            fadeIn(dashMotion.defaultEffectsSpec()), fadeOut(dashMotion.defaultEffectsSpec()), travel, renderInOverlayDuringTransition = false,
+        )
     } else with(visibility) {
         animateEnterExit(fadeIn(dashMotion.defaultEffectsSpec()), fadeOut(dashMotion.fastEffectsSpec()))
     }

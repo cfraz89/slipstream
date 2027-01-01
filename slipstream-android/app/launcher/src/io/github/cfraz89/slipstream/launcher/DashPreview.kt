@@ -36,7 +36,7 @@ internal fun AppPreview(item: DashItem, ratio: Float, modifier: Modifier, onClic
         item,
         modifier,
         transitionSpec = {
-            (fadeIn(dashMotion.defaultEffectsSpec()) + scaleIn(dashMotion.defaultSpatialSpec(), 0.92f)) togetherWith
+            (fadeIn(dashMotion.defaultEffectsSpec()) + scaleIn(dashMotion.fastSpatialSpec(), ITEM_FROM)) togetherWith
                 fadeOut(dashMotion.fastEffectsSpec())
         },
         contentAlignment = Alignment.Center,
