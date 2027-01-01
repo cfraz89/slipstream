@@ -4,8 +4,8 @@
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
     <path android:fillColor="@color/sl_icon_background"
-        android:strokeColor="@color/sl_icon_middle_wave" android:strokeWidth="4"
-        android:pathData="M54,3a51,51 0,1 1,0 102a51,51 0,1 1,0 -102z" />
+        android:strokeColor="@color/sl_icon_middle_wave" android:strokeWidth="2.8"
+        android:pathData="M54,2.4a51.6,51.6 0,1 1,0 103.2a51.6,51.6 0,1 1,0 -103.2z" />
     <group android:pivotX="54" android:pivotY="54" android:scaleX="1.6" android:scaleY="1.6">
         <path android:fillColor="@color/sl_icon_middle_wave"
             android:pathData="M29.607,59.922 C32.97,55.78 36.3,52.06 40.98,50.62 C45.44,49.25 50.41,50.03 54.76,51.22 C59.12,52.42 62.77,53.66 66.13,53.32 C69.66,52.97 73.55,50.41 78.392,48.078 C75.03,52.22 71.7,55.94 67.02,57.38 C62.56,58.75 57.59,57.97 53.24,56.78 C48.88,55.58 45.23,54.34 41.87,54.68 C38.34,55.03 34.45,57.59 29.607,59.922 Z" />
