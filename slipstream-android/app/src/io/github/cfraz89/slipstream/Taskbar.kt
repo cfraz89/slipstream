@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 
-/** The launcher's shortcuts, then the display's other open apps. */
+/** The launcher's shortcuts, then other apps used lately. */
 object Taskbar {
     /** Of the navbar's contents. */
     const val ICON = 0.85f
@@ -13,9 +13,9 @@ object Taskbar {
     const val PITCH = 1.2f
 
     /**
-     * The launcher's shortcuts as components, then the open apps of [recent] (top first) not among
-     * them as packages. Open apps keep their places in [shown], newly opened ones join the end, and
-     * the least recent go when there's no room. Shortcuts leave room for one.
+     * The launcher's shortcuts as components, then the apps of [recent] (latest first) not among
+     * them as packages. Those keep their places in [shown], new ones join the end, and the least
+     * recent go when there's no room. Shortcuts leave room for one.
      */
     fun arrange(shown: List<String>, pinned: List<ComponentName>, recent: List<String>, capacity: Int): List<String> {
         val shortcuts = pinned.take(if (capacity > 1) capacity - 1 else capacity).map { it.flattenToString() }

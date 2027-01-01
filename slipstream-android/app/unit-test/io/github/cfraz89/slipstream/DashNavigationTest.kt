@@ -49,7 +49,7 @@ class DashNavigationTest {
     }
 
     /** From where it opens. */
-    private fun layered(vararg presses: DashKey) = press(*presses, at = DashNavigation.start(layered = true), layered = true)
+    private fun layered(vararg presses: DashKey) = press(*presses, at = DashNavigation.start(onMenu = true), layered = true)
 
     @Test
     fun layeredItOpensOnTheMenuBarAndMenusChangeOnlyThere() {
@@ -60,7 +60,7 @@ class DashNavigationTest {
         assertEquals(Place.OnMenu(Section.ALL_APPS), place(DOWN, IN, DOWN, OUT))
         assertEquals(DashChoice(Section.SHORTCUTS, "music"), layered(IN, IN).choice)
         assertEquals(DashOutcome(Closed(NOW)), layered(OUT))
-        assertEquals(Place.Start(Section.SHORTCUTS), DashNavigation.start(layered = false))
+        assertEquals(Place.Start(Section.SHORTCUTS), DashNavigation.start(onMenu = false))
     }
 
     private fun place(vararg presses: DashKey, from: Section = Section.SHORTCUTS, layered: Boolean = false) =
@@ -241,6 +241,16 @@ class DashNavigationTest {
         assertEquals("maps", AppHistory.previous(history, "music", listed - "radio"))
         assertEquals("music", AppHistory.previous(listOf("maps"), "maps", listed))
         assertNull(AppHistory.previous(history, "maps", listOf("maps")))
+    }
+
+    @Test
+    fun recentsAreTheOpenAppsThenEarlierOnes() {
+        val history = listOf("radio", "maps", "music")
+        assertEquals(listOf("maps", "radio"), AppHistory.recents(listOf("maps"), history, setOf("music")))
+        assertEquals(history, AppHistory.recents(emptyList(), history, emptySet()))
+        val many = (1..20).map { "app$it" }
+        assertEquals(many.take(8), AppHistory.recents(emptyList(), many, emptySet()))
+        assertEquals("every open one", many, AppHistory.recents(many, history, emptySet()))
     }
 
     private companion object {

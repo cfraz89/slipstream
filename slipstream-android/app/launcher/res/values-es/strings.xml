@@ -8,7 +8,8 @@
     <string name="settings">Ajustes</string>
     <string name="close">Cerrar</string>
     <string name="open">Abrir</string>
-    <string name="no_apps">Sin favoritos ni apps abiertas</string>
+    <string name="no_apps">Aún no hay nada</string>
+    <string name="no_apps_note">Aquí aparecen los favoritos y las apps recientes</string>
     <string name="apps_failed">No se han podido cargar las apps</string>
 
     <string name="no_notifications">Sin notificaciones</string>

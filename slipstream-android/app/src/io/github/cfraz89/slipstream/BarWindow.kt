@@ -297,7 +297,7 @@ object BarWindow {
             scope.launch { Navbar.statuses(settings).collect { state.status = it } }
             scope.launch { refreshTemperature() }
             if (!preview) scope.launch {
-                snapshotFlow { Triple(Dash.favourites, Dash.seen.recent, state.capacity) }.collect { (favourites, recent, capacity) ->
+                snapshotFlow { Triple(Dash.favourites, Dash.recents, state.capacity) }.collect { (favourites, recent, capacity) ->
                     state.apps = Taskbar.arrange(state.apps, favourites, recent, capacity)
                 }
             }

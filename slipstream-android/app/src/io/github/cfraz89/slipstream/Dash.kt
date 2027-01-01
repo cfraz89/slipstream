@@ -52,8 +52,6 @@ object Dash {
     /** After [SLOW_REPEATS], for a long list. */
     private const val FAST_REPEAT_MS = 45L
     private const val SLOW_REPEATS = 8
-    /** Open apps listed after the favourites. */
-    private const val OPEN_APPS = 8
     private const val PREF_HISTORY = "app_history"
 
     /** [Shell.seen], once the apps in it are loaded. */
@@ -61,6 +59,10 @@ object Dash {
         private set
 
     var favourites by shared { mutableStateOf(emptyList<ComponentName>()) }
+        private set
+
+    /** Besides [favourites], open or from earlier sessions, latest first. */
+    var recents by shared { mutableStateOf(emptyList<String>()) }
         private set
 
     val front get() = seen.front
@@ -83,7 +85,7 @@ object Dash {
         val app = context.applicationContext
         HomeDash.changeMode = { mode -> front?.let { Modes.choose(app, it, mode) } }
         HomeDash.chosen = { Modes.used(app, front) }
-        HomeDash.snapshot = { Shell.snapshot(Taskbar.appOf(it)) }
+        HomeDash.snapshot = { AppLooks.of(app, Taskbar.appOf(it)) }
         val live = LauncherPreview.profile == null
         val settings = QuickSettings.read(app, Profiles.currentId(context))
         HomeDash.settings = settings
@@ -113,6 +115,16 @@ object Dash {
         if (live) scope.launch(Dispatchers.IO) {
             QuickSettings.follow(context).map { it.theme }.distinctUntilChanged().collect { PhoneTheme.show(app, it) }
         }
+        if (live) scope.launch(Dispatchers.IO) {
+            AppLooks.retain(app, (history(app) + ShortcutStore.all(app).map { it.packageName }).toSet())
+            var last: String? = null
+            // As the dash covers an app, or another replaces it.
+            snapshotFlow { front to isOpen }.collect { (front, open) ->
+                if (front != last) last?.let { AppLooks.keep(app, it) }
+                if (open) front?.let { AppLooks.keep(app, it) }
+                last = front
+            }
+        }
         scope.launch(Dispatchers.IO) {
             var set = AppOverrides.densities(app)
             Shell.setAppDensities(set)
@@ -141,6 +153,8 @@ object Dash {
         }
         return Runnable {
             scope.cancel()
+            // Taken before the display goes.
+            if (live) front?.let { left -> Shell.snapshot(left)?.let { thread(name = "slipstream-look") { AppLooks.save(app, left, it) } } }
             // The next display's starts afresh.
             HomeDash.close()
         }
@@ -184,7 +198,10 @@ object Dash {
         val entered = front != null && front != before.front
         if (entered && LauncherPreview.profile == null) visited(context, front)
         val pinned = ShortcutStore.all(context)
-        entries = Taskbar.arrange(entries, pinned, now.recent, pinned.size + OPEN_APPS)
+        val pm = context.packageManager
+        val installed = history(context).filter { it in now.recent || pm.getLaunchIntentForPackage(it) != null }
+        val recents = AppHistory.recents(now.recent, installed, pinned.map { it.packageName }.toSet())
+        entries = Taskbar.arrange(entries, pinned, recents, pinned.size + recents.size + 1)
         // Before [seen], as loading the apps takes a while.
         val apps = entries.map { app(context, it, Taskbar.appOf(it) == front) }
         val previous = AppHistory.previous(history(context), front, entries.map(Taskbar::appOf))
@@ -195,6 +212,7 @@ object Dash {
         settle(was = before.covered && before.front == front, now.covered)
         if (front != before.front) Modes.entered(context, front)
         favourites = pinned
+        this.recents = recents
     }
 
     private fun app(context: Context, entry: String, current: Boolean) =
@@ -202,6 +220,9 @@ object Dash {
 
     private fun history(context: Context) = history
         ?: Profiles.global(context).getString(PREF_HISTORY, null).orEmpty().split('\n').filter { it.isNotEmpty() }.also { history = it }
+
+    /** Whether an app has been used in a session. */
+    fun hasHistory(context: Context) = history(context).isNotEmpty()
 
     private fun visited(context: Context, app: String) {
         val now = AppHistory.visited(history(context), app)

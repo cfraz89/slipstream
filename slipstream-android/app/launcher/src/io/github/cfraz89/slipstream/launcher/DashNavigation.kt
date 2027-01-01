@@ -222,9 +222,15 @@ object DashNavigation {
 
 /** The apps last in front, latest first. */
 object AppHistory {
-    private const val KEPT = 12
+    /** Favourites are among them too. */
+    private const val KEPT = 24
+    private const val RECENTS = 8
 
     fun visited(history: List<String>, app: String) = (listOf(app) + (history - app)).take(KEPT)
+
+    /** The [open] apps, top first, filled up from [history], without [favourites]. */
+    fun recents(open: List<String>, history: List<String>, favourites: Set<String>) =
+        (open - favourites).let { (it + (history - favourites)).distinct().take(maxOf(it.size, RECENTS)) }
 
     /** Of the apps [listed], the last before [current], else the first that isn't it. */
     fun previous(history: List<String>, current: String?, listed: List<String>) =

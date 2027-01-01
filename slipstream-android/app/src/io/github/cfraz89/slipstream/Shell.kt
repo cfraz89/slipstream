@@ -182,6 +182,12 @@ object Shell {
         null
     }
 
+    /** As [snapshot], from the phone's recents. */
+    fun phoneSnapshot(pkg: String): Bitmap? = withService(null) { s -> s.phoneSnapshot(pkg)?.use { Bitmap.wrapHardwareBuffer(it, null) } }
+
+    /** The packages used most on the phone lately, most first. Blocks. */
+    fun mostUsed(): List<String> = withService(emptyList()) { it.mostUsed().toList() }
+
     /** False without a display. */
     fun bringOver(component: ComponentName): Boolean {
         val s = active ?: return false

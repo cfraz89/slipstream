@@ -157,6 +157,12 @@ interface IDisplayService {
     /** How {@code pkg} last looked on the display; null where it isn't there or forbids it. */
     HardwareBuffer snapshot(String pkg) = 62;
 
+    /** As {@link #snapshot}, from the phone's recents. */
+    HardwareBuffer phoneSnapshot(String pkg) = 73;
+
+    /** The packages used on the phone over the last weeks, by time in front, longest first. */
+    String[] mostUsed() = 74;
+
     /** What keeping the display took since the last call, for the log. */
     String workload() = 52;
 

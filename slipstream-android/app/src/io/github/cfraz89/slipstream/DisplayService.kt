@@ -3,6 +3,7 @@ package io.github.cfraz89.slipstream
 import android.annotation.SuppressLint
 import android.app.AppOpsManager
 import android.app.WallpaperManager
+import android.app.usage.UsageStatsManager
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
@@ -108,6 +109,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         const val REOPEN_MS = 5_000L
         const val IMMERSIVE_MS = 1_000L
         const val MAX_RECENTS = 100
+        const val USAGE_DAYS = 28L
         /** UserHandle.USER_CURRENT. */
         const val USER_CURRENT = -2
         /** TaskSnapshotManager.RESOLUTION_HIGH. */
@@ -610,8 +612,23 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     override fun snapshot(pkg: String): HardwareBuffer? {
         val task = displayId?.let { id -> task(id) { it.baseActivity?.packageName == pkg } }
         if (task?.isVisible == true) keepLook(task)
-        val look = task?.let { looks[it.taskId] } ?: recentLook(pkg) ?: return null
-        return if (Build.VERSION.SDK_INT > Build.VERSION_CODES.BAKLAVA) look.wrapToBitmap()?.hardwareBuffer else look.getHardwareBuffer()
+        return task?.let { looks[it.taskId] }?.buffer()
+    }
+
+    override fun phoneSnapshot(pkg: String) = recentLook(pkg)?.buffer()
+
+    private fun TaskSnapshot.buffer() =
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.BAKLAVA) wrapToBitmap()?.hardwareBuffer else getHardwareBuffer()
+
+    override fun mostUsed(): Array<String> = try {
+        val now = System.currentTimeMillis()
+        Hidden.new(UsageStatsManager::class.java, shellContext(), Hidden.binder(Context.USAGE_STATS_SERVICE, "android.app.usage.IUsageStatsManager"))
+            .queryAndAggregateUsageStats(now - TimeUnit.DAYS.toMillis(USAGE_DAYS), now).values
+            .filter { it.totalTimeInForeground > 0 }.sortedByDescending { it.totalTimeInForeground }
+            .map { it.packageName }.toTypedArray()
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "No app usage", e)
+        emptyArray()
     }
 
     /** From the phone's recents, which outlive the app and a restart. */

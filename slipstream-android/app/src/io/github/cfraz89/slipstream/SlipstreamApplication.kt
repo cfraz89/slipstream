@@ -13,6 +13,7 @@ class SlipstreamApplication : Application() {
         Server.onConnected = {
             LogFiles.applySystem(this)
             AndroidAutoBlocker.serverConnected(this)
+            FirstFavourites.suggest(this)
         }
         Wallpapers.phoneFramed = Shell::framedWallpaper
         // The launcher isn't a ProfileEditor, so a preview passes its profile explicitly.

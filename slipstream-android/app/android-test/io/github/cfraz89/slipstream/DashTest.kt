@@ -25,12 +25,14 @@ import io.github.cfraz89.slipstream.launcher.Section
 import io.github.cfraz89.slipstream.launcher.Theme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 
 /** The dash by the device's switchgear, in D-pad mode. */
 @RunWith(AndroidJUnit4::class)
@@ -218,6 +220,26 @@ class DashTest {
     }
 
     @Test
+    fun anAppThatsClosedIsStillRecentNextSession() {
+        val app = home.otherApp()
+        DeviceDisplay.switchTo(home.context, app)
+        awaitApp(app)
+        home.waitFor("$app to draw") { Shell.snapshot(app) != null }
+        press(KEYCODE_HOME)
+        val kept = File(home.context.noBackupFilesDir, "looks/$app.webp")
+        home.waitFor("its look to be kept", 5_000) { kept.exists() }
+        home.sh("am force-stop $app")
+        home.reconnect()
+        home.waitFor("$app in the dash") { HomeDash.apps.any { it.entry == app && !it.current } }
+        assertTrue(app in Dash.recents)
+        assertFalse(app in Dash.seen.recent)
+        assertNull(Shell.snapshot(app))
+        assertNotNull(HomeDash.snapshot(app))
+        DeviceDisplay.switchTo(home.context, app)
+        awaitApp(app)
+    }
+
+    @Test
     fun anAppOnlyOpenedOnThePhoneHasItsSnapshot() {
         val app = home.otherApp()
         home.sh("am start -W --display 0 -n ${home.launcher(app).flattenToString()}")
@@ -227,6 +249,7 @@ class DashTest {
         home.sh("input -d 0 keyevent KEYCODE_HOME")
         home.waitFor("the phone's snapshot of $app", 10_000) { HomeDash.snapshot(app) != null }
         assertNull("it's on the display", home.bounds(app))
+        assertTrue("Android says it's been used", app in Shell.mostUsed())
     }
 
     @Test

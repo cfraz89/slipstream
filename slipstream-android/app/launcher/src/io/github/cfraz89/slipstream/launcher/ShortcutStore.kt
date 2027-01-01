@@ -9,6 +9,7 @@ object ShortcutStore {
 
     /** Stored slots read back; more than any screen shows. */
     private const val MAX = 48
+    private const val CHOSEN = "shortcuts_chosen"
 
     private fun key(index: Int) = "shortcut_$index"
 
@@ -23,8 +24,18 @@ object ShortcutStore {
     fun all(context: Context): List<ComponentName> =
         (0 until MAX).mapNotNull { get(context, it) }.distinct()
 
+    /** Whether they've been set, to none too. */
+    fun chosen(context: Context) = Prefs.get(context).getBoolean(CHOSEN, false) || all(context).isNotEmpty()
+
+    /** [shortcuts] where none have been [chosen]. */
+    @Synchronized
+    fun suggest(context: Context, shortcuts: List<ComponentName>) {
+        if (shortcuts.isNotEmpty() && !chosen(context)) setAll(context, shortcuts)
+    }
+
+    @Synchronized
     fun setAll(context: Context, shortcuts: List<ComponentName>) {
-        val edit = Prefs.get(context).edit()
+        val edit = Prefs.get(context).edit().putBoolean(CHOSEN, true)
         for (index in 0 until MAX) {
             val component = shortcuts.getOrNull(index)
             if (component != null) edit.putString(key(index), component.flattenToString()) else edit.remove(key(index))

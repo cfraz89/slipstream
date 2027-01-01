@@ -8,7 +8,8 @@
     <string name="settings">Settings</string>
     <string name="close">Close</string>
     <string name="open">Open</string>
-    <string name="no_apps">No favourites or open apps</string>
+    <string name="no_apps">Nothing here yet</string>
+    <string name="no_apps_note">Favourites and recent apps show here</string>
     <string name="apps_failed">Couldn\'t list the apps</string>
 
     <string name="no_notifications">No notifications</string>

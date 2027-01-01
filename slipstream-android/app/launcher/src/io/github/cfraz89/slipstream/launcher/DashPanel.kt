@@ -57,10 +57,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -98,6 +101,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -555,9 +559,9 @@ private fun Sections(place: Place, side: Side, row: Dp, ratio: Float, entry: Ent
                         apps, whole, color = Palette.accent,
                         failed = { Notice(UiR.drawable.ic_sl_warning, stringResource(R.string.apps_failed), it.message, whole) },
                     ) {}
-                    items.isEmpty() -> Notice(
-                        section.icon, stringResource(if (section == Section.NOTIFICATIONS) R.string.no_notifications else R.string.no_apps), null, whole,
-                    )
+                    items.isEmpty() ->
+                        if (section == Section.NOTIFICATIONS) Notice(section.icon, stringResource(R.string.no_notifications), null, whole)
+                        else Notice(section.icon, stringResource(R.string.no_apps), stringResource(R.string.no_apps_note), whole)
                     else -> {
                         val chosen = if (dash.keyed) {
                             val on = dash.keys().highlighted(at)
@@ -657,13 +661,16 @@ private fun Modifier.iconPlaced(icon: Rect, onPlaced: (() -> Rect?) -> Unit) = o
 }
 
 /** In place of a section's items: it has none, or why it can't show them. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Notice(icon: Int, title: String, reason: String?, modifier: Modifier) {
     Column(modifier, Arrangement.Center, Alignment.CenterHorizontally) {
-        Icon(painterResource(icon), null, Modifier.size(48.dp), tint = Palette.textSecondary)
-        Spacer(Modifier.height(12.dp))
-        Text(title, style = flatText(24.sp, color = Palette.text))
-        if (reason != null) Text(reason, style = flatText(18.sp, color = Palette.textSecondary))
+        Box(Modifier.size(96.dp).background(Palette.tonal, MaterialShapes.Cookie9Sided.toShape()), Alignment.Center) {
+            Icon(painterResource(icon), null, Modifier.size(48.dp), tint = Palette.onTonal)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(title, style = flatText(24.sp, FontWeight.SemiBold, Palette.text), textAlign = TextAlign.Center)
+        if (reason != null) Text(reason, style = flatText(18.sp, color = Palette.textSecondary), textAlign = TextAlign.Center)
     }
 }
 

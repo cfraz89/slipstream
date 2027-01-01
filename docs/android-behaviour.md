@@ -166,8 +166,10 @@ The process restart check does not exercise a phone reboot.
   [DashNavigationTest], [DashTest]
 - [x] Shortcuts starts on the last app used of those listed but the one in front, else the first
   other, so opening the dash then selecting swaps apps. [DashNavigationTest], [DashTest]
-- [x] Beside the shortcuts is how the highlighted app last looked on the display, else in the phone's
-  recents, or its icon where it's in neither or forbids screenshots. [DashTest]
+- [x] Beside the shortcuts is how the highlighted app last looked on the display, in an earlier session too, else in the phone's
+  recents, or its icon where it's in neither or forbids screenshots. The look is kept, in the app's private files, as the dash opens over
+  an app, another app replaces it or the session ends, for favourites and recent apps. [DashTest]
+- [ ] **Device** With no favourites or recent apps, Shortcuts says they show there, under a star in a cookie shape.
 - [x] The highlight follows its item as lists change. [DashNavigationTest]
 - [x] Media is a player: up is the previous track, select plays or pauses and down is the next
   track, with no highlight. It's for whatever is playing, else the first player with a track. With
@@ -285,9 +287,15 @@ The process restart check does not exercise a phone reboot.
 
 ## Taskbar, navbar and status bar
 
-- [x] Favourites come first in slot order. Open favourites appear once. New apps join the end,
+- [x] Favourites come first in slot order, then recent apps, here and in Shortcuts. Open favourites appear once. New apps join the end,
   existing entries keep their places and the least recent drop off at capacity. Favourites leave a
-  slot for the latest open app. [TaskbarTest]
+  slot for the latest recent app. [TaskbarTest]
+- [x] Recent apps are those open on the display, then the last used in this session or earlier ones, closed or not, up to 8.
+  Uninstalled ones go. [DashNavigationTest], [DashTest]
+- [x] A new install's favourites are the four apps used most on the phone over the last four weeks that can be opened, without its home app. They're
+  picked once the shell server first runs, unless favourites have been set or an app used in a session.
+  Once the user has changed them, to none too, they're left alone. [FirstFavouritesTest], [DashTest]
+- [ ] **Phone** On a new install, finish setup and check Favourites has the apps used most.
 - [x] An entry identifies the app to open. An existing task is raised. A launch less than 5 s old
   is left to start, until the app has come up: one closed can be opened again at once.
   [TaskbarTest], [OpeningTest], [DashTest]
@@ -555,6 +563,7 @@ The process restart check does not exercise a phone reboot.
 [BlockAndroidAutoTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/BlockAndroidAutoTest.kt
 [BarModulesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/BarModulesTest.kt
 [BarStatusTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/BarStatusTest.kt
+[FirstFavouritesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/FirstFavouritesTest.kt
 [FrameRateTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/FrameRateTest.kt
 [NavbarTouchTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/NavbarTouchTest.kt
 [ServiceProbeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ServiceProbeTest.kt
