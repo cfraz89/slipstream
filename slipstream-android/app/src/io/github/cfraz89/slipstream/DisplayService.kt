@@ -725,13 +725,15 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         atRisk = null
         if (display?.surface == null) return
         try {
+            // Read before the phone's, so a task moving there is never in neither.
+            val here = appTasks.on(id)
             val (taken, phone) = atm.getAllRootTaskInfosOnDisplay(Display.DEFAULT_DISPLAY).partition { it.taskId in before?.tasks.orEmpty() }
             for (task in taken) {
                 atm.moveRootTaskToDisplay(task.taskId, id)
                 Log.i(TAG, "Took ${task.baseActivity?.packageName} back from the phone's power saving screen")
             }
             if (taken.isNotEmpty()) task(id) { it.taskId == before?.front }?.let { raise(it) }
-            val device = appTasks.on(id)
+            val device = if (taken.isEmpty()) here else appTasks.on(id)
             atRisk = AtRisk(MinMode.atRisk(phone, device), device.firstOrNull()?.taskId)
         } catch (e: RuntimeException) {
             Log.w(TAG, "Couldn't check for a power saving screen", e)

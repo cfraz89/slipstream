@@ -19,9 +19,11 @@ class MinModeTest {
         home.waitFor("the app on the device") { on(Shell.displayId, APP) && Shell.seen?.front == PACKAGE }
         home.sh("am start --display 0 -a com.android.systemui.action.START_MINMODE -f $FLAGS -n $SAVING")
         home.waitFor("its power saving screen on the phone") { on(Display.DEFAULT_DISPLAY, SAVING) }
-        // The server hears of it after the phone shows it.
-        Thread.sleep(1_000)
+        letServerHear()
     }
+
+    /** It looks after the phone changes, and nothing says when. */
+    private fun letServerHear() = Thread.sleep(3_000)
 
     @After
     fun close() {
@@ -41,6 +43,7 @@ class MinModeTest {
     fun anotherAppStaysInFront() {
         DeviceDisplay.switchTo(home.context, HomeDisplay.APP)
         home.waitFor("another app in front") { Shell.seen?.front == HomeDisplay.APP }
+        letServerHear()
         openOnPhone()
         home.waitFor("the app back under the other") {
             on(Shell.displayId, APP) && Shell.seen?.run { front == HomeDisplay.APP && PACKAGE in recent } == true
@@ -51,6 +54,7 @@ class MinModeTest {
     fun openingTheAppLeavesItOnThePhone() {
         home.sh("input -d 0 keyevent KEYCODE_HOME")
         home.waitFor("the phone's home") { !home.taskVisible(SAVING) }
+        letServerHear()
         openOnPhone()
         home.waitFor("the app on the phone") { on(Display.DEFAULT_DISPLAY, APP) }
         DeviceDisplay.switchTo(home.context, APP)
