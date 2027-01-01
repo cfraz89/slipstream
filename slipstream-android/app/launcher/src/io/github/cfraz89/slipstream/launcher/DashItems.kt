@@ -288,7 +288,7 @@ internal fun ModeDrawing(mode: DashMode, modifier: Modifier) {
     Box(modifier, Alignment.TopCenter) {
         AnimatedContent(
             mode, Modifier.heightIn(max = DRAWING_MAX),
-            transitionSpec = { fadeIn(dashMotion.defaultEffectsSpec()) togetherWith fadeOut(dashMotion.fastEffectsSpec()) },
+            transitionSpec = { fadeIn(dashMotion.fastEffectsSpec()) togetherWith fadeOut(dashMotion.fastEffectsSpec()) },
             contentKey = { it.id }, label = "mode",
         ) { shown ->
             BoxWithConstraints {

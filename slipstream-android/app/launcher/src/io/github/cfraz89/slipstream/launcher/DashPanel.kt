@@ -224,8 +224,8 @@ private class Turns(open: Boolean = false) {
         repeat(TURNS) { turn ->
             launch {
                 delay((after(turn) * STAGGER_MS * pace).toLong())
-                launch { places[turn].animateTo(to, dashMotion.run { if (open) fastSpatialSpec() else defaultSpatialSpec() }) }
-                fades[turn].animateTo(to, dashMotion.defaultEffectsSpec())
+                launch { places[turn].animateTo(to, dashMotion.fastSpatialSpec()) }
+                fades[turn].animateTo(to, dashMotion.fastEffectsSpec())
             }
         }
     }
@@ -247,8 +247,8 @@ internal class Entry(private val navbar: Map<String, Rect> = emptyMap(), open: B
     /** Items take turns coming in, and go together. */
     suspend fun openTo(open: Boolean) = coroutineScope {
         val to = if (open) 1f else 0f
-        launch { place.animateTo(to, dashMotion.defaultSpatialSpec()) }
-        launch { fade.animateTo(to, dashMotion.slowEffectsSpec()) }
+        launch { place.animateTo(to, dashMotion.fastSpatialSpec()) }
+        launch { fade.animateTo(to, dashMotion.fastEffectsSpec()) }
         items.openTo(open) { if (open) it else 0 }
     }
 
@@ -326,7 +326,7 @@ private fun DashPanel(
     var place by remember { mutableStateOf(dash.place ?: dash.start) }
     dash.place?.let { place = it }
     val onMenu = dash.keyed && place is Place.OnMenu
-    val presence = animateFloatAsState(if (onMenu) 0f else 1f, dashMotion.defaultEffectsSpec(), label = "presence")
+    val presence = animateFloatAsState(if (onMenu) 0f else 1f, dashMotion.fastEffectsSpec(), label = "presence")
     val chosen = MaterialTheme.colorScheme.run {
         highlight(onMenu, Palette.tab, Palette.onAccent, tertiary, onTertiary)
     }
@@ -556,7 +556,7 @@ private fun labelSize(menus: List<Section>, size: Float, room: Dp): TextUnit {
 private fun Tab(menu: Section, on: Boolean, look: TabLook, labelSize: TextUnit, menus: SharedMenus, modifier: Modifier) = with(menus) {
     val dash = LocalDash.current
     val title = stringResource(menu.title)
-    val tint by animateColorAsState(if (on) onPill else Palette.textSecondary, dashMotion.defaultEffectsSpec(), label = "tint")
+    val tint by animateColorAsState(if (on) onPill else Palette.textSecondary, dashMotion.fastEffectsSpec(), label = "tint")
     val chosenOnly = look == TabLook.CHOSEN
     val named = on || !chosenOnly
     val icon = @Composable { frame: Modifier ->
@@ -570,7 +570,7 @@ private fun Tab(menu: Section, on: Boolean, look: TabLook, labelSize: TextUnit, 
         }
     }
     val label = @Composable {
-        val ink by animateColorAsState(if (on) Palette.accent else Palette.textSecondary, dashMotion.defaultEffectsSpec(), label = "label")
+        val ink by animateColorAsState(if (on) Palette.accent else Palette.textSecondary, dashMotion.fastEffectsSpec(), label = "label")
         Text(title, Modifier.label(menu), style = flatText(labelSize, FontWeight.SemiBold, ink), maxLines = 1, softWrap = false)
     }
     Tappable(on, { dash.touch(menu) }, modifier) {
@@ -585,8 +585,8 @@ private fun Tab(menu: Section, on: Boolean, look: TabLook, labelSize: TextUnit, 
                 icon(if (chosenOnly) frame.heightIn(max = TAB_FRAME).aspectRatio(1f, matchHeightConstraintsFirst = true) else frame.size(TAB_FRAME))
                 AnimatedVisibility(
                     named,
-                    enter = expandVertically(dashMotion.defaultSpatialSpec()) + fadeIn(dashMotion.defaultEffectsSpec()),
-                    exit = shrinkVertically(dashMotion.defaultSpatialSpec()) + fadeOut(dashMotion.fastEffectsSpec()),
+                    enter = expandVertically(dashMotion.fastSpatialSpec()) + fadeIn(dashMotion.fastEffectsSpec()),
+                    exit = shrinkVertically(dashMotion.fastSpatialSpec()) + fadeOut(dashMotion.fastEffectsSpec()),
                 ) { label() }
             }
         }
@@ -643,16 +643,16 @@ private fun Sections(place: Place, side: Side, row: Dp, ratio: Float, entry: Ent
         transitionSpec = {
             if (targetState.section == initialState.section) {
                 val (from, to) = if (targetState.page != null) 0.85f to 1.1f else 1.1f to 0.85f
-                return@AnimatedContent (scaleIn(dashMotion.defaultSpatialSpec(), from) + fadeIn(dashMotion.defaultEffectsSpec())) togetherWith
-                    (scaleOut(dashMotion.defaultSpatialSpec(), to) + fadeOut(dashMotion.fastEffectsSpec()))
+                return@AnimatedContent (scaleIn(dashMotion.fastSpatialSpec(), from) + fadeIn(dashMotion.fastEffectsSpec())) togetherWith
+                    (scaleOut(dashMotion.fastSpatialSpec(), to) + fadeOut(dashMotion.fastEffectsSpec()))
             }
             // Wrapping round carries on the same way.
             val step = targetState.section.ordinal - initialState.section.ordinal
             val on = if (abs(step) == Section.entries.lastIndex) step < 0 else step > 0
             val way = if (on) 1 else -1
             fun away(by: Int, width: Int, height: Int) = if (side.vertical) IntOffset(0, by * height / 3) else IntOffset(by * width / 3, 0)
-            (slideIn(dashMotion.defaultSpatialSpec()) { away(way, it.width, it.height) } + fadeIn(dashMotion.defaultEffectsSpec())) togetherWith
-                (slideOut(dashMotion.defaultSpatialSpec()) { away(-way, it.width, it.height) } + fadeOut(dashMotion.fastEffectsSpec()))
+            (slideIn(dashMotion.fastSpatialSpec()) { away(way, it.width, it.height) } + fadeIn(dashMotion.fastEffectsSpec())) togetherWith
+                (slideOut(dashMotion.fastSpatialSpec()) { away(-way, it.width, it.height) } + fadeOut(dashMotion.fastEffectsSpec()))
         },
         label = "section",
     ) { shown ->
@@ -745,7 +745,7 @@ private fun SectionItems(
                     Modifier.iconPlaced(icon) { entry.dash[name] = it }
                 }
                 val enters = remember(entry, index) { entry.enters { index - list.firstVisibleItemIndex } }
-                val moves = dashMotion.run { Modifier.animateItem(defaultEffectsSpec(), defaultSpatialSpec(), fastEffectsSpec()) }
+                val moves = dashMotion.run { Modifier.animateItem(fastEffectsSpec(), fastSpatialSpec(), fastEffectsSpec()) }
                 Column(moves.padding(top = above).then(placed).then(enters)) {
                     item.heading?.let { HeadingText(it, row, Modifier) }
                     ItemView(item, focused && index == chosen, row, { flies && entry.flies(name) }) {
@@ -770,10 +770,10 @@ private suspend fun LazyListState.centre(index: Int) {
         if (near != firstVisibleItemIndex) scrollToItem(near)
         val seen = layoutInfo.visibleItemsInfo
         val row = seen.run { last().offset + last().size - first().offset } / seen.size.toFloat()
-        animateScrollBy((index - seen[seen.size / 2].index) * row, dashMotion.defaultSpatialSpec())
+        animateScrollBy((index - seen[seen.size / 2].index) * row, dashMotion.fastSpatialSpec())
         if (off() == null) scrollToItem(index)
     }
-    off()?.let { animateScrollBy(it, dashMotion.defaultSpatialSpec()) }
+    off()?.let { animateScrollBy(it, dashMotion.fastSpatialSpec()) }
 }
 
 /** Tells [onPlaced] where its [icon] is from the root, null once it's gone. */
@@ -813,7 +813,7 @@ internal fun ModePill(named: NamedMode?) {
         named,
         Modifier.fillMaxSize(),
         transitionSpec = {
-            (scaleIn(dashMotion.defaultSpatialSpec(), 0.7f) + fadeIn(dashMotion.fastEffectsSpec())) togetherWith
+            (scaleIn(dashMotion.fastSpatialSpec(), 0.7f) + fadeIn(dashMotion.fastEffectsSpec())) togetherWith
                 (scaleOut(dashMotion.fastSpatialSpec(), 0.85f) + fadeOut(dashMotion.fastEffectsSpec()))
         },
         contentAlignment = Alignment.Center,

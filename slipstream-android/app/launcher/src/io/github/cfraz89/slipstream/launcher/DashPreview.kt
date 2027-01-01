@@ -36,7 +36,7 @@ internal fun AppPreview(item: DashItem, ratio: Float, modifier: Modifier, onClic
         item,
         modifier,
         transitionSpec = {
-            (fadeIn(dashMotion.defaultEffectsSpec()) + scaleIn(dashMotion.fastSpatialSpec(), ITEM_FROM)) togetherWith
+            (fadeIn(dashMotion.fastEffectsSpec()) + scaleIn(dashMotion.fastSpatialSpec(), ITEM_FROM)) togetherWith
                 fadeOut(dashMotion.fastEffectsSpec())
         },
         contentAlignment = Alignment.Center,
@@ -51,7 +51,7 @@ internal fun AppPreview(item: DashItem, ratio: Float, modifier: Modifier, onClic
                 Modifier.aspectRatio(ratio).tappable(RoundedCornerShape(ITEM_CORNER), onClick = onClick).background(Palette.tonal),
                 Alignment.Center,
             ) {
-                Crossfade(shot, animationSpec = dashMotion.defaultEffectsSpec(), label = "snapshot") { loaded ->
+                Crossfade(shot, animationSpec = dashMotion.fastEffectsSpec(), label = "snapshot") { loaded ->
                     val bitmap = loaded.getOrNull()
                     Box(Modifier.fillMaxSize(), Alignment.Center) {
                         when {

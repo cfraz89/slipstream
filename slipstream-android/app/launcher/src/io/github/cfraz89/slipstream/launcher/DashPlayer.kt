@@ -118,7 +118,7 @@ private fun Playing(track: NowPlaying.Track, items: List<DashItem>, modifier: Mo
 
 @Composable
 private fun Art(track: NowPlaying.Track, size: Dp) {
-    Crossfade(track.art, Modifier.size(size).clip(RoundedCornerShape(CORNER)).background(Palette.card), dashMotion.defaultEffectsSpec(), "art") { art ->
+    Crossfade(track.art, Modifier.size(size).clip(RoundedCornerShape(CORNER)).background(Palette.card), dashMotion.fastEffectsSpec(), "art") { art ->
         if (art != null) {
             val image = remember(art) { art.asImageBitmap() }
             Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -181,7 +181,7 @@ private fun ColumnScope.Control(item: DashItem, playing: Boolean) {
         dipped = false
     }
     val scale by animateFloatAsState(if (dipped) WORKED_SCALE else 1f, dashMotion.fastSpatialSpec(), label = "worked")
-    val round by animateFloatAsState(if (toggle && !playing) 1f else 0f, dashMotion.defaultSpatialSpec(), label = "round")
+    val round by animateFloatAsState(if (toggle && !playing) 1f else 0f, dashMotion.fastSpatialSpec(), label = "round")
     val lit = toggle || dipped
     val (icon, title) = when (control) {
         MediaKeys.PREVIOUS -> R.drawable.ic_skip_previous to R.string.playing_previous

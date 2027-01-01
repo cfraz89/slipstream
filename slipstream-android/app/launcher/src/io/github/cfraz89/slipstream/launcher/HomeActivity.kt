@@ -429,9 +429,7 @@ class HomeActivity : ComponentActivity() {
             val fade = remember { Animatable(presence) }
             LaunchedEffect(hidden) {
                 if (!hidden) dialog.showIfDisplayed()
-                // In step with the dash over an app; home's is there at once.
-                val spec = dashMotion.run { if (HomeDash.covered) slowEffectsSpec<Float>() else fastEffectsSpec() }
-                fade.animateTo(if (hidden) 0f else 1f, spec) {
+                fade.animateTo(if (hidden) 0f else 1f, dashMotion.fastEffectsSpec()) {
                     presence = value.coerceIn(0f, 1f)
                     place()
                 }

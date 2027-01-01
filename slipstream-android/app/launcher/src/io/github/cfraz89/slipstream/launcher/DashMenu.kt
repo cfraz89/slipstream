@@ -63,7 +63,7 @@ private val MENU_CORNER = MENU_ROW / 2 + MENU_PADDING
 /** Of an icon's frame on the bar. */
 private const val BAR_PILL = 0.84f
 
-private val travel = BoundsTransform { _, _ -> dashMotion.defaultSpatialSpec() }
+private val travel = BoundsTransform { _, _ -> dashMotion.fastSpatialSpec() }
 
 /** The same highlight travels from the tab icon to the full row in the central menu. */
 @Composable
@@ -100,10 +100,10 @@ internal class SharedMenus(
     fun Modifier.label(menu: Section) = if (labelled) with(scope) {
         sharedBounds(
             rememberSharedContentState("label:$menu"), visibility,
-            fadeIn(dashMotion.defaultEffectsSpec()), fadeOut(dashMotion.defaultEffectsSpec()), travel, renderInOverlayDuringTransition = false,
+            fadeIn(dashMotion.fastEffectsSpec()), fadeOut(dashMotion.fastEffectsSpec()), travel, renderInOverlayDuringTransition = false,
         )
     } else with(visibility) {
-        animateEnterExit(fadeIn(dashMotion.defaultEffectsSpec()), fadeOut(dashMotion.fastEffectsSpec()))
+        animateEnterExit(fadeIn(dashMotion.fastEffectsSpec()), fadeOut(dashMotion.fastEffectsSpec()))
     }
 
     @Composable
@@ -114,7 +114,7 @@ internal class SharedMenus(
     /** With [corner], and [other] at the other end. */
     @Composable
     fun Backdrop(dock: HomeBars.Dock, corner: Dp, entry: Entry, modifier: Modifier) {
-        val rounded by visibility.transition.animateDp({ dashMotion.defaultSpatialSpec() }, "corner") {
+        val rounded by visibility.transition.animateDp({ dashMotion.fastSpatialSpec() }, "corner") {
             if (it == EnterExitState.Visible) corner else MENU_CORNER - corner
         }
         Box(modifier.element("backdrop").backdrop(dock, { rounded.coerceAtLeast(0.dp) }, entry))

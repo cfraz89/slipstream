@@ -237,7 +237,7 @@ private fun Disc(modifier: Modifier) {
 /** A letter at 1×, dimmed, beside one at the [scale]: the larger is [largest]. */
 @Composable
 private fun ScaleLetters(scale: DashScale, color: Color, largest: Dp, modifier: Modifier = Modifier) {
-    val shown by animateFloatAsState(scale.percent / 100f, dashMotion.defaultSpatialSpec(), label = "scale")
+    val shown by animateFloatAsState(scale.percent / 100f, dashMotion.fastSpatialSpec(), label = "scale")
     // A spring may overshoot the smallest.
     val times = shown.coerceAtLeast(0.1f)
     Box(modifier, Alignment.Center) {
