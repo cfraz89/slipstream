@@ -104,7 +104,7 @@ object Mappings {
         true, "Unmapped: each input as its nearest Android key",
     )
 
-    private class BuiltIn(val mapping: Mapping, val matches: (DeviceIdentity) -> Boolean)
+    private class BuiltIn(val mapping: Mapping, val matches: (DeviceIdentity) -> Boolean, val pad: Pad = Pad.STANDARD)
 
     /** The 1000MT-X dash. */
     private fun cfmoto(device: DeviceIdentity) = device.model.equals("FA85", ignoreCase = true)
@@ -124,9 +124,9 @@ object Mappings {
                 ),
                 true, "Arrows move; the middle button selects, hold for the navbar",
                 longPress = mapOf(Input.VOICE to Action.NAVBAR),
-                pad = cfmotoPad,
             ),
             ::cfmoto,
+            cfmotoPad,
         ),
         BuiltIn(
             Mapping(
@@ -137,9 +137,9 @@ object Mappings {
                     Input.VOICE to Action.VOICE,
                 ),
                 true, "Up and down step through items, left is back, right selects",
-                pad = cfmotoPad,
             ),
             ::cfmoto,
+            cfmotoPad,
         ),
     )
 
@@ -191,6 +191,12 @@ object Mappings {
     }
 
     fun automatic(context: Context, address: String): Mapping = forDevice(context, address).firstOrNull() ?: direct
+
+    /** [address]'s physical controls, independent of the chosen action mapping. */
+    fun padFor(context: Context, address: String): Pad {
+        val device = identity(context, address) ?: return Pad.STANDARD
+        return builtIns.firstOrNull { it.matches(device) }?.pad ?: Pad.STANDARD
+    }
 
     fun of(context: Context, address: String): Mapping {
         val id = chosen(context, address) ?: return automatic(context, address)

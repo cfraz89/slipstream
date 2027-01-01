@@ -3,6 +3,7 @@ package io.github.cfraz89.slipstream
 import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.graphics.Path
@@ -12,6 +13,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -24,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -81,6 +84,7 @@ private fun SwitchgearScreen(context: Context, device: KnownDevice, onClose: () 
     @Suppress("UNUSED_EXPRESSION") revision
     val address = device.address
     val chosen = Mappings.chosen(context, address)
+    val pad = Mappings.padFor(context, address)
     fun choose(id: String?) {
         Mappings.choose(context, address, id)
         revision++
@@ -93,7 +97,7 @@ private fun SwitchgearScreen(context: Context, device: KnownDevice, onClose: () 
                 Heading("For ${device.title}")
                 SegmentedList {
                     for (mapping in ownMappings) {
-                        MappingRow(mapping, chosen == mapping.id) { choose(mapping.id) }
+                        MappingRow(mapping, pad, chosen == mapping.id) { choose(mapping.id) }
                     }
                 }
             }
@@ -129,11 +133,11 @@ private fun SwitchgearScreen(context: Context, device: KnownDevice, onClose: () 
                 }
                 for (mapping in matches) {
                     if (mapping === auto) {
-                        MappingRow(auto, chosen == null, glyph = UiR.drawable.ic_sl_device) { choose(null) }
+                        MappingRow(auto, pad, chosen == null, glyph = UiR.drawable.ic_sl_device) { choose(null) }
                         continue
                     }
                     MappingRow(
-                        mapping, chosen == mapping.id,
+                        mapping, pad, chosen == mapping.id,
                         onEdit = if (mapping.builtIn) null else ({ editing = Editing(mapping, new = false) }),
                     ) { choose(mapping.id) }
                 }
@@ -147,7 +151,7 @@ private fun SwitchgearScreen(context: Context, device: KnownDevice, onClose: () 
 
         editing?.let { e ->
             MappingEditor(
-                e,
+                e, pad,
                 onSave = {
                     Mappings.save(context, it)
                     if (e.new) Mappings.choose(context, address, it.id)
@@ -168,6 +172,7 @@ private fun SwitchgearScreen(context: Context, device: KnownDevice, onClose: () 
 @Composable
 private fun MappingRow(
     mapping: Mapping,
+    pad: Pad,
     selected: Boolean,
     glyph: Int? = null,
     onEdit: (() -> Unit)? = null,
@@ -193,12 +198,11 @@ private fun MappingRow(
         shapes = ListItemDefaults.segmentShapes(choice = true),
         colors = ListItemDefaults.segmentColors(choice = true),
     ) { Text(mapping.name) }
-    if (showing) MappingDiagram(mapping) { showing = false }
+    if (showing) MappingDiagram(mapping, pad) { showing = false }
 }
 
 @Composable
-private fun MappingDiagram(mapping: Mapping, onClose: () -> Unit) {
-    val pad = mapping.pad
+private fun MappingDiagram(mapping: Mapping, pad: Pad, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(mapping.name) },
@@ -222,7 +226,28 @@ private val PAD_LABEL = 68.dp
 private val LINE = 2.5.dp
 
 @Composable
-private fun PadDrawing(mapping: Mapping, pad: Pad) {
+private fun PadDrawing(
+    mapping: Mapping,
+    pad: Pad,
+    onInputClick: ((Input, String) -> Unit)? = null,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        PadRing(mapping, pad, onInputClick)
+        // The centre circle only has room for the action.
+        if (listOf(mapping.doublePress, mapping.longPress).any { (it[pad.centre] ?: Action.NONE) != Action.NONE }) {
+            Text(
+                "Centre",
+                Modifier.padding(top = 12.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            GestureLabels(mapping, pad.centre)
+        }
+    }
+}
+
+@Composable
+private fun PadRing(mapping: Mapping, pad: Pad, onInputClick: ((Input, String) -> Unit)?) {
     val line = MaterialTheme.colorScheme.onSurface
     Box(Modifier.size(PAD_RING * 2 + PAD_LABEL * 2 + 8.dp, PAD_RING * 2 + 112.dp)) {
         Canvas(Modifier.align(Alignment.Center).size(PAD_RING * 2)) {
@@ -247,14 +272,25 @@ private fun PadDrawing(mapping: Mapping, pad: Pad) {
         PadLabel(mapping, pad.down, Modifier.align(Alignment.BottomCenter).width(PAD_RING * 2))
         PadLabel(mapping, pad.left, Modifier.align(Alignment.CenterStart).width(PAD_LABEL))
         PadLabel(mapping, pad.right, Modifier.align(Alignment.CenterEnd).width(PAD_LABEL))
-        PadLabel(mapping, pad.centre, Modifier.align(Alignment.Center).width(PAD_CENTRE * 2 - 8.dp))
+        ActionLabel(mapping, pad.centre, Modifier.align(Alignment.Center).width(PAD_CENTRE * 2 - 8.dp))
+        if (onInputClick != null) {
+            val offset = (PAD_RING + PAD_CENTRE) / 2
+            PadInputTarget(pad.up, "Up", Modifier.align(Alignment.Center).offset(y = -offset), onInputClick)
+            PadInputTarget(pad.down, "Down", Modifier.align(Alignment.Center).offset(y = offset), onInputClick)
+            PadInputTarget(pad.left, "Left", Modifier.align(Alignment.Center).offset(x = -offset), onInputClick)
+            PadInputTarget(pad.right, "Right", Modifier.align(Alignment.Center).offset(x = offset), onInputClick)
+            PadInputTarget(pad.centre, "Centre", Modifier.align(Alignment.Center), onInputClick)
+        }
     }
 }
 
 @Composable
-private fun SideButton(mapping: Mapping, input: Input) {
+private fun SideButton(mapping: Mapping, input: Input, onInputClick: ((Input, String) -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.width(PAD_LABEL), horizontalAlignment = Alignment.CenterHorizontally) {
+    val modifier = Modifier.width(PAD_LABEL).then(onInputClick?.let { click ->
+        Modifier.clickable(onClickLabel = "Edit ${input.title} button") { click(input, input.title) }
+    } ?: Modifier)
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(52.dp).border(LINE, colors.onSurface, CircleShape), contentAlignment = Alignment.Center) {
             when (input) {
                 Input.BACK -> Icon(painterResource(UiR.drawable.ic_sl_nav_back), null)
@@ -270,34 +306,57 @@ private fun SideButton(mapping: Mapping, input: Input) {
 
 @Composable
 private fun PadLabel(mapping: Mapping, input: Input, modifier: Modifier) {
-    val colors = MaterialTheme.colorScheme
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            mapping.action(input).title,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-        )
-        mapping.doublePress[input]?.let {
-            Text("2× ${it.title}", style = MaterialTheme.typography.labelSmall, color = colors.primary, textAlign = TextAlign.Center, maxLines = 1)
-        }
-        mapping.longPress[input]?.let {
-            Text("Hold: ${it.title}", style = MaterialTheme.typography.labelSmall, color = colors.primary, textAlign = TextAlign.Center, maxLines = 1)
-        }
+        ActionLabel(mapping, input)
+        GestureLabels(mapping, input)
     }
 }
 
-private enum class Press(val title: String) { SINGLE("Inputs"), DOUBLE("Double press"), LONG("Long press") }
+@Composable
+private fun ActionLabel(mapping: Mapping, input: Input, modifier: Modifier = Modifier) {
+    Text(
+        mapping.action(input).title,
+        modifier,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+    )
+}
 
 @Composable
-private fun MappingEditor(editing: Editing, onSave: (Mapping) -> Unit, onDelete: () -> Unit, onClose: () -> Unit) {
+private fun GestureLabels(mapping: Mapping, input: Input) {
+    val labels = listOfNotNull(
+        mapping.doublePress[input]?.takeIf { it != Action.NONE }?.let { "2× ${it.title}" },
+        mapping.longPress[input]?.takeIf { it != Action.NONE }?.let { "Hold: ${it.title}" },
+    )
+    for (label in labels) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+        )
+    }
+}
+
+@Composable
+private fun PadInputTarget(input: Input, title: String, modifier: Modifier, onInputClick: (Input, String) -> Unit) {
+    Box(modifier.size(48.dp).clickable(onClickLabel = "Edit $title button") { onInputClick(input, title) })
+}
+
+private enum class Press(val title: String) { SINGLE("Single press"), DOUBLE("Double press"), LONG("Long press") }
+
+@Composable
+private fun MappingEditor(editing: Editing, pad: Pad, onSave: (Mapping) -> Unit, onDelete: () -> Unit, onClose: () -> Unit) {
     val mapping = editing.mapping
     var name by remember { mutableStateOf(mapping.name) }
     var actions by remember {
         mutableStateOf(mapOf(Press.SINGLE to mapping.actions, Press.DOUBLE to mapping.doublePress, Press.LONG to mapping.longPress))
     }
-    var picking by remember { mutableStateOf<Pair<Press, Input>?>(null) }
+    var selectedInput by remember { mutableStateOf<Pair<Input, String>?>(null) }
+    var picking by remember { mutableStateOf<Press?>(null) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Page({ TopBar(if (editing.new) "New mapping" else "Edit mapping", onClose) }) {
             OutlinedTextField(
@@ -306,18 +365,48 @@ private fun MappingEditor(editing: Editing, onSave: (Mapping) -> Unit, onDelete:
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             )
-            for (press in Press.entries) {
-                Heading(press.title)
+            val preview = mapping.copy(
+                actions = actions.getValue(Press.SINGLE),
+                doublePress = actions.getValue(Press.DOUBLE),
+                longPress = actions.getValue(Press.LONG),
+                pad = pad,
+            )
+            if (selectedInput == null) {
+                Heading("Physical controls", Modifier.padding(top = 24.dp, bottom = 2.dp))
+                HeadingNote("Tap a button to set its actions")
+                SectionCard(MaterialTheme.colorScheme.surfaceContainer, padding = PaddingValues(vertical = 16.dp)) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        PadDrawing(preview, pad) { input, title -> selectedInput = input to title }
+                        if (pad.buttons.isNotEmpty()) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                                for (input in pad.buttons) {
+                                    SideButton(preview, input) { _, title -> selectedInput = input to title }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                val (input, title) = selectedInput!!
+                Heading("$title button", Modifier.padding(top = 24.dp, bottom = 2.dp))
+                HeadingNote("Input received: ${input.title}", Modifier)
+                Heading("Action on screen")
                 SegmentedList {
-                    for (input in Input.entries) {
+                    for (press in Press.entries) {
                         ListItem(
-                            onClick = { picking = press to input },
+                            onClick = { picking = press },
                             leadingContent = { GlyphBadge(UiR.drawable.ic_sl_remote) },
                             supportingContent = { Text((actions.getValue(press)[input] ?: Action.NONE).title) },
                             trailingContent = { Chevron() },
                             shapes = ListItemDefaults.segmentShapes(),
                             colors = ListItemDefaults.segmentColors(),
-                        ) { Text(input.title) }
+                        ) { Text(press.title) }
+                    }
+                }
+                Row(Modifier.padding(start = 16.dp, top = 12.dp)) {
+                    PlainButton("Back to controls") {
+                        selectedInput = null
+                        picking = null
                     }
                 }
             }
@@ -331,17 +420,23 @@ private fun MappingEditor(editing: Editing, onSave: (Mapping) -> Unit, onDelete:
                             actions = actions.getValue(Press.SINGLE),
                             doublePress = gestures(Press.DOUBLE),
                             longPress = gestures(Press.LONG),
+                            pad = pad,
                         ),
                     )
                 }
                 if (!editing.new) PlainButton("Delete", onDelete)
             }
         }
-        picking?.let { (press, input) ->
+        picking?.let { press ->
+            val (input, title) = selectedInput ?: return@let
             val options = Action.entries
             val current = actions.getValue(press)
-            val title = if (press == Press.SINGLE) input.title else "${input.title}, ${press.title.lowercase()}"
-            ChoiceDialog(title, options.map { it.title }, options.indexOf(current[input] ?: Action.NONE), { picking = null }) {
+            ChoiceDialog(
+                "Action for $title button · ${press.title.lowercase()}",
+                options.map { it.title },
+                options.indexOf(current[input] ?: Action.NONE),
+                { picking = null },
+            ) {
                 actions = actions + (press to current + (input to options[it]))
                 picking = null
             }
