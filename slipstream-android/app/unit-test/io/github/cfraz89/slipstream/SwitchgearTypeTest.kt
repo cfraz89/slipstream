@@ -61,8 +61,8 @@ class SwitchgearTypeTest {
         val type = SwitchgearType.Dial(dial)
         assertTrue(type.layout is SwitchgearLayout.Dial)
         assertEquals(listOf(Input.BACK), type.layout.beside)
-        assertEquals("Turn left", type.title(Input.UP))
-        assertEquals("Back", type.title(Input.BACK))
+        assertEquals(R.string.turn_left, type.title(Input.UP))
+        assertEquals(R.string.back, type.title(Input.BACK))
     }
 
     @Test
@@ -80,8 +80,9 @@ class SwitchgearTypeTest {
         val mode = Mapping.Custom("m", "m", longPress = mapOf(Input.BACK to Action.DASH))
         val pad = Controls(SwitchgearType.CfmotoPad, listOf(mode))
         assertNull(pad.opener(mode))
-        assertEquals(PadLabel("Nothing"), pad.label(mode, Input.BACK))
+        assertEquals(PadLabel(wording(R.string.action_nothing)), pad.label(mode, Input.BACK))
         val dial = Controls(SwitchgearType.Dial(dial), listOf(mode))
-        assertEquals(PadPress("Hold back", null, Gesture.HOLD), dial.opener(mode))
+        val hold = wording(R.string.gesture_hold, Wording.Lowercase(wording(R.string.back)))
+        assertEquals(PadPress(hold, null, Gesture.HOLD), dial.opener(mode))
     }
 }

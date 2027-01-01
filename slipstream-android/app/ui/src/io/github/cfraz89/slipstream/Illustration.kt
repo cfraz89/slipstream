@@ -1,11 +1,15 @@
 package io.github.cfraz89.slipstream
 
+import androidx.annotation.StringRes
 import androidx.compose.ui.geometry.Offset
+import io.github.cfraz89.slipstream.ui.R
 import kotlin.math.PI
 import kotlin.math.atan2
 
 /** A button's place on a pad, clockwise from the top. */
-enum class PadPlace(val title: String) { UP("Up"), RIGHT("Right"), DOWN("Down"), LEFT("Left"), MIDDLE("Middle") }
+enum class PadPlace(@StringRes val title: Int) {
+    UP(R.string.up), RIGHT(R.string.right), DOWN(R.string.down), LEFT(R.string.left), MIDDLE(R.string.middle)
+}
 
 /** An area of a drawing. */
 sealed interface Figure {
@@ -70,7 +74,7 @@ data class Callout(val anchor: Offset, val side: Side, val row: Row) {
 }
 
 /** A button: [title] is what a rider would call it, and [area] what's tapped and lit. */
-data class Part(val title: String, val area: Figure, val mark: Mark?, val effect: PressEffect, val callout: Callout)
+data class Part(@StringRes val title: Int, val area: Figure, val mark: Mark?, val effect: PressEffect, val callout: Callout)
 
 /** How switchgear looks. Lengths are of its radius, and positions from its centre. [hub] is the ring round the middle button. */
 sealed class Illustration(val body: Figure, val hub: Float, val parts: Map<PadPlace, Part>) {
@@ -90,22 +94,22 @@ sealed class Illustration(val body: Figure, val hub: Float, val parts: Map<PadPl
         hub = 0.39f,
         parts = mapOf(
             PadPlace.UP to Part(
-                "Up", Figure.Polygon(ARM_UP, CORNER), Mark.Arrow(Offset(0f, -0.68f), 0f, solid = true), PressEffect.Light,
+                R.string.up, Figure.Polygon(ARM_UP, CORNER), Mark.Arrow(Offset(0f, -0.68f), 0f, solid = true), PressEffect.Light,
                 Callout(Offset(0.21f, -0.7f), Callout.Side.RIGHT, Callout.Row.TOP),
             ),
             PadPlace.RIGHT to Part(
-                "Right", Figure.Polygon(ARM_RIGHT, CORNER), Mark.Words(Offset(0.66f, 0f), "SET"), PressEffect.Light,
+                R.string.right, Figure.Polygon(ARM_RIGHT, CORNER), Mark.Words(Offset(0.66f, 0f), "SET"), PressEffect.Light,
                 Callout(Offset(0.9f, 0f), Callout.Side.RIGHT, Callout.Row.MIDDLE),
             ),
             PadPlace.DOWN to Part(
-                "Down", Figure.Polygon(ARM_UP.mirrored(1, -1), CORNER), Mark.Arrow(Offset(0f, 0.68f), 180f, solid = true), PressEffect.Light,
+                R.string.down, Figure.Polygon(ARM_UP.mirrored(1, -1), CORNER), Mark.Arrow(Offset(0f, 0.68f), 180f, solid = true), PressEffect.Light,
                 Callout(Offset(0.21f, 0.7f), Callout.Side.RIGHT, Callout.Row.BOTTOM),
             ),
             PadPlace.LEFT to Part(
-                "Left", Figure.Polygon(ARM_RIGHT.mirrored(-1, 1), CORNER), Mark.Words(Offset(-0.66f, 0f), "BACK"), PressEffect.Light,
+                R.string.left, Figure.Polygon(ARM_RIGHT.mirrored(-1, 1), CORNER), Mark.Words(Offset(-0.66f, 0f), "BACK"), PressEffect.Light,
                 Callout(Offset(-0.9f, 0f), Callout.Side.LEFT, Callout.Row.MIDDLE),
             ),
-            PadPlace.MIDDLE to middle("Middle", 0.32f, Mark.Voice),
+            PadPlace.MIDDLE to middle(R.string.middle,0.32f, Mark.Voice),
         ),
     )
 
@@ -115,22 +119,22 @@ sealed class Illustration(val body: Figure, val hub: Float, val parts: Map<PadPl
         hub = 0.46f,
         parts = mapOf(
             PadPlace.UP to Part(
-                "Up", quarter(-90f, 0.46f), Mark.Arrow(Offset(0f, -0.73f), 0f, solid = false), PressEffect.Light,
+                R.string.up, quarter(-90f, 0.46f), Mark.Arrow(Offset(0f, -0.73f), 0f, solid = false), PressEffect.Light,
                 Callout(Offset(0.34f, -0.76f), Callout.Side.RIGHT, Callout.Row.TOP),
             ),
             PadPlace.RIGHT to Part(
-                "Right", quarter(0f, 0.46f), Mark.Arrow(Offset(0.73f, 0f), 90f, solid = false), PressEffect.Light,
+                R.string.right, quarter(0f, 0.46f), Mark.Arrow(Offset(0.73f, 0f), 90f, solid = false), PressEffect.Light,
                 Callout(Offset(0.9f, 0f), Callout.Side.RIGHT, Callout.Row.MIDDLE),
             ),
             PadPlace.DOWN to Part(
-                "Down", quarter(90f, 0.46f), Mark.Arrow(Offset(0f, 0.73f), 180f, solid = false), PressEffect.Light,
+                R.string.down, quarter(90f, 0.46f), Mark.Arrow(Offset(0f, 0.73f), 180f, solid = false), PressEffect.Light,
                 Callout(Offset(0.34f, 0.76f), Callout.Side.RIGHT, Callout.Row.BOTTOM),
             ),
             PadPlace.LEFT to Part(
-                "Left", quarter(180f, 0.46f), Mark.Arrow(Offset(-0.73f, 0f), 270f, solid = false), PressEffect.Light,
+                R.string.left, quarter(180f, 0.46f), Mark.Arrow(Offset(-0.73f, 0f), 270f, solid = false), PressEffect.Light,
                 Callout(Offset(-0.9f, 0f), Callout.Side.LEFT, Callout.Row.MIDDLE),
             ),
-            PadPlace.MIDDLE to middle("Middle", 0.4f, null),
+            PadPlace.MIDDLE to middle(R.string.middle,0.4f, null),
         ),
     )
 
@@ -139,14 +143,14 @@ sealed class Illustration(val body: Figure, val hub: Float, val parts: Map<PadPl
         hub = 0.62f,
         parts = mapOf(
             PadPlace.RIGHT to Part(
-                "Turn right", quarter(0f, 0.62f), Mark.Turn(0.8f, clockwise = true), PressEffect.Turn(14f),
+                R.string.turn_right, quarter(0f, 0.62f), Mark.Turn(0.8f, clockwise = true), PressEffect.Turn(14f),
                 Callout(Offset(0.93f, 0f), Callout.Side.RIGHT, Callout.Row.MIDDLE),
             ),
             PadPlace.LEFT to Part(
-                "Turn left", quarter(180f, 0.62f), Mark.Turn(0.8f, clockwise = false), PressEffect.Turn(-14f),
+                R.string.turn_left, quarter(180f, 0.62f), Mark.Turn(0.8f, clockwise = false), PressEffect.Turn(-14f),
                 Callout(Offset(-0.93f, 0f), Callout.Side.LEFT, Callout.Row.MIDDLE),
             ),
-            PadPlace.MIDDLE to middle("Press", 0.55f, null),
+            PadPlace.MIDDLE to middle(R.string.press,0.55f, null),
         ),
     )
 }
@@ -170,7 +174,7 @@ private fun List<Offset>.mirrored(x: Int, y: Int) = map { Offset(it.x * x, it.y 
 
 private fun quarter(middle: Float, hub: Float) = Figure.Sector(middle, 68f, hub, 0.94f)
 
-private fun middle(title: String, radius: Float, mark: Mark?) = Part(
+private fun middle(@StringRes title: Int, radius: Float, mark: Mark?) = Part(
     title, Figure.Circle(radius), mark, PressEffect.Light,
     Callout(Offset(-radius, radius) * 0.7f, Callout.Side.LEFT, Callout.Row.BOTTOM),
 )

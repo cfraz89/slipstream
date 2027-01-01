@@ -7,32 +7,33 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.provider.Settings
 import android.os.Build
+import androidx.annotation.StringRes
 import io.github.cfraz89.slipstream.aa.AndroidAuto
 
 /** Problems that prevent a session, or where it doesn't [block], are only warned about. [SetupWatch] hears of an [announced] one's fix. */
-enum class SetupIssue(val text: String, val blocks: Boolean = true, private val announced: Boolean = true) {
-    DEVELOPER_OPTIONS("Developer options off", announced = false),
-    WIRELESS_DEBUGGING("Wireless debugging off", announced = false),
-    NOT_PAIRED("Not paired with wireless debugging", announced = false),
-    SERVER_STOPPED("Slipstream's service not running", announced = false),
-    USB_DEBUGGING("USB debugging off"),
-    SETTINGS_REFUSED("Can't keep Slipstream's service running", blocks = false, announced = false),
-    INPUT_BLOCKED("Touch and buttons blocked", blocks = false, announced = false),
-    BLOCK_REFUSED("Can't block wireless Android Auto", blocks = false, announced = false),
-    BLOCK_DISABLES("Android Auto can take the device", blocks = false),
-    ANDROID_AUTO_MISSING("Android Auto not installed"),
-    ANDROID_AUTO_SERVER("Android Auto server not running", announced = false),
-    PERMISSIONS("Slipstream needs permissions", announced = false),
-    BLUETOOTH_OFF("Bluetooth is off"),
-    TAILSCALE("Tailscale blocks the device: exclude Slipstream in split tunneling"),
-    VPN("A VPN blocks the device: exclude Slipstream, or turn it off"),
+enum class SetupIssue(@StringRes val text: Int, val blocks: Boolean = true, private val announced: Boolean = true) {
+    DEVELOPER_OPTIONS(R.string.issue_developer_options, announced = false),
+    WIRELESS_DEBUGGING(R.string.issue_wireless_debugging, announced = false),
+    NOT_PAIRED(R.string.issue_not_paired, announced = false),
+    SERVER_STOPPED(R.string.issue_server_stopped, announced = false),
+    USB_DEBUGGING(R.string.issue_usb_debugging),
+    SETTINGS_REFUSED(R.string.issue_settings_refused, blocks = false, announced = false),
+    INPUT_BLOCKED(R.string.issue_input_blocked, blocks = false, announced = false),
+    BLOCK_REFUSED(R.string.issue_block_refused, blocks = false, announced = false),
+    BLOCK_DISABLES(R.string.issue_block_disables, blocks = false),
+    ANDROID_AUTO_MISSING(R.string.issue_android_auto_missing),
+    ANDROID_AUTO_SERVER(R.string.issue_android_auto_server, announced = false),
+    PERMISSIONS(R.string.issue_permissions, announced = false),
+    BLUETOOTH_OFF(R.string.issue_bluetooth_off),
+    TAILSCALE(R.string.issue_tailscale),
+    VPN(R.string.issue_vpn),
     ;
 
     companion object {
         const val TAILSCALE_PACKAGE = "com.tailscale.ipn"
 
         /** What [Home.state] says needs setting up. */
-        fun blocking(issues: List<SetupIssue>): List<String> = issues.filter { it.blocks }.map { it.text }
+        fun blocking(issues: List<SetupIssue>): List<Wording> = issues.filter { it.blocks }.map { wording(it.text) }
 
         /** Whether to look again unprompted. */
         fun recheck(found: Loadable<List<SetupIssue>>): Boolean = found.getOrNull()?.any { !it.announced } ?: true

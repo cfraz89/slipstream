@@ -6,7 +6,6 @@ import io.github.cfraz89.slipstream.launcher.BasicHint
 import io.github.cfraz89.slipstream.launcher.Gesture
 import io.github.cfraz89.slipstream.launcher.HomeDash
 import io.github.cfraz89.slipstream.launcher.NavigationOrientations
-import io.github.cfraz89.slipstream.launcher.PadPress
 import io.github.cfraz89.slipstream.launcher.Side
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -27,7 +26,14 @@ class MappingsTest {
         return address
     }
 
-    private fun names(address: String) = Mappings.controls(context, address).modes.map { it.name }
+    private fun Controls.names() = modes.map { it.title.text(context) }
+
+    private fun names(address: String) = Mappings.controls(context, address).names()
+
+    private fun Controls.says(mode: Mapping, place: PadPlace) =
+        labels(mode).getValue(place).let { listOf(it.text) + it.more }.map { it.text(context) }
+
+    private fun Controls.opens(mode: Mapping) = opener(mode)?.let { Triple(it.title.text(context), it.place, it.gesture) }
 
     private fun Controls.does(mode: Mapping) = PadPlace.entries.map { mode.action(layout.pad.getValue(it)) }
 
@@ -35,20 +41,20 @@ class MappingsTest {
     fun theCfmotoStartsAsADpadAndHasItsFactoryMapping() {
         val controls = Mappings.controls(context, cfmoto("00:00:00:00:01:01"))
         val (dpad, navigation) = controls.modes
-        assertEquals(listOf("D-pad", "Navigation"), controls.modes.map { it.name })
+        assertEquals(listOf("D-pad", "Navigation"), controls.names())
         assertEquals(listOf(Action.PREVIOUS, Action.SELECT, Action.NEXT, Action.BACK, Action.DASH), controls.does(navigation))
         assertEquals(listOf(Action.UP, Action.RIGHT, Action.DOWN, Action.LEFT, Action.SELECT), controls.does(dpad))
         assertEquals(dpad, controls.after(navigation))
         assertEquals(navigation, controls.after(dpad))
-        assertEquals(PadPress("Middle", PadPlace.MIDDLE), controls.opener(navigation))
-        assertEquals(PadPress("Hold middle", PadPlace.MIDDLE, Gesture.HOLD), controls.opener(dpad))
+        assertEquals(Triple("Middle", PadPlace.MIDDLE, Gesture.PRESS), controls.opens(navigation))
+        assertEquals(Triple("Hold middle", PadPlace.MIDDLE, Gesture.HOLD), controls.opens(dpad))
         assertEquals(setOf(PadPlace.UP, PadPlace.DOWN), controls.moves(navigation))
         assertEquals(PadPlace.entries.toSet() - PadPlace.MIDDLE, controls.moves(dpad))
         assertEquals(listOf(false, true), controls.modes.map(controls::steps))
-        assertEquals(PadLabel("Open/hide dash"), controls.labels(navigation)[PadPlace.MIDDLE])
-        assertEquals(PadLabel("Select", listOf("Twice: Back", "Hold: Open/hide dash")), controls.labels(dpad)[PadPlace.MIDDLE])
-        assertEquals(PadLabel("Previous item"), controls.labels(navigation)[PadPlace.UP])
-        assertEquals(PadLabel("Up"), controls.labels(dpad)[PadPlace.UP])
+        assertEquals(listOf("Open/hide dash"), controls.says(navigation, PadPlace.MIDDLE))
+        assertEquals(listOf("Select", "Twice: Back", "Hold: Open/hide dash"), controls.says(dpad, PadPlace.MIDDLE))
+        assertEquals(listOf("Previous item"), controls.says(navigation, PadPlace.UP))
+        assertEquals(listOf("Up"), controls.says(dpad, PadPlace.UP))
     }
 
     @Test
@@ -105,7 +111,7 @@ class MappingsTest {
         assertEquals(
             listOf(
                 BasicHint(Basic.MOVE, setOf(PadPlace.LEFT, PadPlace.RIGHT)), BasicHint(Basic.SELECT, setOf(PadPlace.MIDDLE)),
-                BasicHint(Basic.BACK, setOf(PadPlace.MIDDLE), "Twice"),
+                BasicHint(Basic.BACK, setOf(PadPlace.MIDDLE), wording(R.string.twice)),
             ),
             dial.basics(dial.modes.single()),
         )
@@ -117,7 +123,7 @@ class MappingsTest {
         val address = "00:00:00:00:01:12"
         Mappings.declared(context, address, intArrayOf(19, 20, 21, 22, 23, 4, 3))
         val controls = Mappings.controls(context, address)
-        assertEquals(listOf("D-pad", "Navigation"), controls.modes.map { it.name })
+        assertEquals(listOf("D-pad", "Navigation"), controls.names())
         assertEquals(listOf(false, true), controls.modes.map(controls::layered))
         val dash = controls.dash(controls.modes[1])
         assertEquals(listOf(Action.UP, Action.SELECT, Action.DOWN, Action.BACK, Action.SELECT), controls.does(dash))
@@ -155,9 +161,9 @@ class MappingsTest {
         Mappings.declared(context, address, intArrayOf(23, 19, 20, 79, 6, 87, 88))
         val controls = Mappings.controls(context, address)
         val mode = controls.modes.single()
-        assertEquals("Navigation", mode.name)
-        assertEquals(PadPress("Press twice", PadPlace.MIDDLE, Gesture.TWICE), controls.opener(mode))
-        assertEquals(PadLabel("Select", listOf("Twice: Open dash/back")), controls.labels(mode)[PadPlace.MIDDLE])
+        assertEquals(listOf("Navigation"), controls.names())
+        assertEquals(Triple("Press twice", PadPlace.MIDDLE, Gesture.TWICE), controls.opens(mode))
+        assertEquals(listOf("Select", "Twice: Open dash/back"), controls.says(mode, PadPlace.MIDDLE))
         val dash = controls.dash(mode)
         assertEquals(Action.SELECT, dash.action(Input.SELECT))
         assertEquals(Action.BACK, dash.doublePress[Input.SELECT])
@@ -280,11 +286,12 @@ class MappingsTest {
     fun eachAppKeepsItsModeAndNewOnesGetTheFirst() {
         val address = cfmoto("00:00:00:00:01:08")
         val controls = Mappings.controls(context, address)
-        fun mode(app: String?) = Modes.current(context, controls, app).name
+        fun mode(app: String?) = Modes.current(context, controls, app).title.text(context)
+        fun shown() = HomeDash.mode?.name?.text(context)
         assertEquals("D-pad", mode("maps"))
         Modes.next(context, "maps")
         assertEquals("Navigation", mode("maps"))
-        assertEquals("Navigation", HomeDash.mode?.name)
+        assertEquals("Navigation", shown())
         assertEquals("D-pad", mode("music"))
         HomeDash.mode = null
         HomeDash.byTouch = true
@@ -295,7 +302,7 @@ class MappingsTest {
         repeat(3) {
             HomeDash.mode = null
             Modes.entered(context, "maps")
-            assertEquals("Navigation", HomeDash.mode?.name)
+            assertEquals("Navigation", shown())
             assertEquals(true, HomeDash.pad?.isNew)
             Modes.used(context, "maps")
         }
@@ -304,7 +311,7 @@ class MappingsTest {
         Modes.entered(context, "maps")
         assertNull(HomeDash.mode)
         Modes.entered(context, "music")
-        assertEquals("D-pad", HomeDash.mode?.name)
+        assertEquals("D-pad", shown())
         Modes.choose(context, "maps", controls.modes[0].id)
         assertEquals("D-pad", mode("maps"))
     }
@@ -313,7 +320,7 @@ class MappingsTest {
     fun anAppsModeIsItsDevicesAlone() {
         fun mode(address: String): String {
             cfmoto(address)
-            return Modes.current(context, Mappings.active(context), "maps").name
+            return Modes.current(context, Mappings.active(context), "maps").title.text(context)
         }
         val (one, other) = listOf("00:00:00:00:01:12", "00:00:00:00:01:13")
         mode(one)

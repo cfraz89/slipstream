@@ -258,7 +258,7 @@ class DashTest {
     @Test
     fun choosingAModeReturnsToTheApp() {
         openFirstFavourite()
-        assertEquals("D-pad", HomeDash.pad?.current?.name)
+        assertEquals(Mapping.DPAD.id, HomeDash.pad?.current?.id)
         fun choose(vararg keys: Int) {
             press(KEYCODE_HOME)
             openSetting(QuickSetting.MAPPING)
@@ -266,19 +266,20 @@ class DashTest {
             press(KEYCODE_DPAD_CENTER)
             awaitApp(APP)
         }
+        fun mode() = HomeDash.pad?.current?.id
         choose(KEYCODE_DPAD_DOWN)
-        home.waitFor("Navigation mode") { HomeDash.pad?.current?.name == "Navigation" }
+        home.waitFor("Navigation mode") { mode() == Mapping.NAVIGATION.id }
         Modes.next(home.context, APP)
-        assertEquals("D-pad", HomeDash.pad?.current?.name)
+        assertEquals(Mapping.DPAD.id, mode())
         choose()
         Thread.sleep(SETTLE_MS)
-        assertEquals("it didn't start on the mode in use", "D-pad", HomeDash.pad?.current?.name)
+        assertEquals("it didn't start on the mode in use", Mapping.DPAD.id, mode())
     }
 
     @Test
     fun inNavigationItOpensOnTheMenuBar() {
         val context = home.context
-        val navigation = Mappings.active(context).modes.first { it.name == "Navigation" }.id
+        val navigation = Mapping.NAVIGATION.id
         fun awaitMenu(section: Section) = awaitPlace("$section in the menu bar") { it == Place.OnMenu(section) }
         try {
             Modes.choose(context, null, navigation)
@@ -333,7 +334,7 @@ class DashTest {
             home.inSession(address) {
                 Devices.edit(home.context, address, "") { it.copy(label = "Barbie") }
                 awaitSound(SoundOutput.DEVICE)
-                home.waitFor("the device's name") { HomeDash.settings?.sound?.title(SoundOutput.DEVICE) == "Barbie" }
+                home.waitFor("the device's name") { HomeDash.settings?.sound?.title(SoundOutput.DEVICE) == Wording.Plain("Barbie") }
                 openSetting(QuickSetting.SOUND)
                 press(KEYCODE_DPAD_DOWN)
                 press(KEYCODE_DPAD_CENTER)

@@ -16,6 +16,7 @@ import android.telephony.TelephonyCallback
 import android.telephony.TelephonyDisplayInfo
 import android.telephony.TelephonyManager
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -42,13 +43,13 @@ object Navbar {
     const val KEY_SIZE = "system_bar_size"
     private const val KEY_EDGE = "navbar_edge"
 
-    enum class Edge(val title: String) {
+    enum class Edge(@StringRes val title: Int) {
         /** [BOTTOM] of a portrait display, [LEFT] of a landscape one. */
-        AUTO("Auto"),
-        BOTTOM("Bottom"),
-        LEFT("Left"),
-        RIGHT("Right"),
-        TOP("Top"),
+        AUTO(R.string.auto),
+        BOTTOM(R.string.bottom),
+        LEFT(R.string.left),
+        RIGHT(R.string.right),
+        TOP(R.string.top),
         ;
 
         val pref get() = name.lowercase()
@@ -67,9 +68,9 @@ object Navbar {
      * [NAVBAR] docks along an [Edge]; [STATUS], the slim one, spans the top. [height] in the display's
      * dp, at least [least] px.
      */
-    enum class Kind(val title: String, val height: Int, val least: Int, val keyOn: String, val keySize: String) {
-        NAVBAR("Navbar", HEIGHT_DP + 2 * PADDING_DP, 32, "system_bar", KEY_SIZE),
-        STATUS("Status bar", 28, 12, "status_bar", "status_bar_size"),
+    enum class Kind(@StringRes val title: Int, val height: Int, val least: Int, val keyOn: String, val keySize: String) {
+        NAVBAR(R.string.navbar, HEIGHT_DP + 2 * PADDING_DP, 32, "system_bar", KEY_SIZE),
+        STATUS(R.string.status_bar,28, 12, "status_bar", "status_bar_size"),
     }
 
     /**
@@ -114,16 +115,16 @@ object Navbar {
     }
 
     /** A module on a bar; [TASKBAR] and [SPACER] take the room the others leave. */
-    enum class Part(val pref: String, val title: String) {
-        BUTTONS("system_bar_buttons", "Navigation buttons"),
-        TASKBAR("taskbar", "Taskbar"),
+    enum class Part(val pref: String, @StringRes val title: Int) {
+        BUTTONS("system_bar_buttons", R.string.module_buttons),
+        TASKBAR("taskbar", R.string.module_taskbar),
         /** The switchgear's mode, for a device with a choice of them. */
-        MODE("navbar_mode", "Button mode"),
-        SIGNAL("system_bar_signal", "Mobile signal"),
-        BATTERY("system_bar_battery", "Phone battery"),
-        TEMPERATURE("system_bar_temperature", "Ambient temperature"),
-        CLOCK("navbar_clock", "Clock"),
-        SPACER("navbar_spacer", "Spacer"),
+        MODE("navbar_mode", R.string.module_mode),
+        SIGNAL("system_bar_signal", R.string.module_signal),
+        BATTERY("system_bar_battery", R.string.module_battery),
+        TEMPERATURE("system_bar_temperature", R.string.module_temperature),
+        CLOCK("navbar_clock", R.string.module_clock),
+        SPACER("navbar_spacer", R.string.module_spacer),
         ;
 
         val flexible get() = this == TASKBAR || this == SPACER

@@ -37,7 +37,7 @@ object LogBundle {
             .putExtra(Intent.EXTRA_SUBJECT, if (title.isEmpty()) "Slipstream issue report" else "Slipstream issue: $title")
             .putExtra(Intent.EXTRA_TEXT, "What happened, and roughly when:\n\n$description")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        return Intent.createChooser(send, "Send report")
+        return Intent.createChooser(send, context.getString(R.string.send_report))
     }
 
     private fun build(context: Context, video: Boolean): File {
@@ -94,7 +94,7 @@ object LogBundle {
 
     private fun info(context: Context) = buildString {
         try {
-            append("Slipstream ").append(Updates.label(context)).append('\n')
+            append("Slipstream ").append(Updates.label(context.inEnglish())).append('\n')
         } catch (ignored: Exception) {
         }
         append(Build.MANUFACTURER).append(' ').append(Build.MODEL)

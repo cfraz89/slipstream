@@ -26,7 +26,7 @@ import io.github.cfraz89.slipstream.ui.R as UiR
 fun ThemeEditor(context: Context, profile: String) {
     val chosen by remember(profile) { PrefState(Profiles.prefsOf(context, profile)) { PhoneTheme.chosen(context, profile) } }
     val motion = MaterialTheme.motionScheme
-    HeadingNote("While connected, this phone's apps use it too")
+    HeadingNote(stringResource(R.string.theme_note))
     SegmentedList {
         for (theme in Theme.entries) ListItem(
             selected = theme == chosen,
@@ -34,7 +34,7 @@ fun ThemeEditor(context: Context, profile: String) {
             leadingContent = { ThemeSwatch(theme, MaterialTheme.colorScheme.onSurface, Modifier.size(40.dp)) },
             trailingContent = {
                 AnimatedVisibility(theme == chosen, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
-                    Icon(painterResource(UiR.drawable.ic_sl_check), "Chosen", tint = MaterialTheme.colorScheme.primary)
+                    Icon(painterResource(UiR.drawable.ic_sl_check), stringResource(R.string.chosen), tint = MaterialTheme.colorScheme.primary)
                 }
             },
             shapes = ListItemDefaults.segmentShapes(choice = true),

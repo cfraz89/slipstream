@@ -21,7 +21,7 @@ class Session(
     private val handler: Handler,
     private val channel: IapChannel,
     private val wifi: AccessoryWifi,
-    private val status: (String) -> Unit,
+    private val status: (Wording) -> Unit,
     private val streaming: (Boolean) -> Unit,
     private val listener: (Session) -> Unit,
 ) : Native.Callbacks {
@@ -75,7 +75,7 @@ class Session(
     @Volatile var unauthenticated = false
         private set
     /** What went wrong, in the user's terms, where known. */
-    @Volatile var failure: String? = null
+    @Volatile var failure: Wording? = null
         private set
 
     /** RFCOMM is relayed through a socket pair: the core needs a plain fd. */
@@ -160,15 +160,15 @@ class Session(
     }
 
     override fun joinWifi(ssid: String, passphrase: String?, bssid: String?) {
-        status("Joining $ssid")
+        status(wording(R.string.status_joining, ssid))
         val details = WifiDetails(ssid, passphrase)
         val saved = SavedWifi(context)
         val address = socket.remoteDevice.address
         val result = object : AccessoryWifi.Result {
             override fun joined(iface: String, mac: String?) {
-                status("Starting the stream")
+                status(wording(R.string.status_starting_stream))
                 // Some devices stream to the placeholder; others hang up, the CFMOTO doing either.
-                if (mac == null) failure = "Couldn't read this phone's Wi-Fi address"
+                if (mac == null) failure = wording(R.string.no_wifi_address)
                 Native.wifiJoined(handle, iface, mac ?: HIDDEN_MAC)
                 ServerStarter.startOverAccessoryWifi(context)
                 // An early join is only ever the phone's main network.
@@ -176,8 +176,9 @@ class Session(
             }
 
             override fun failed(reason: String) {
-                status("Couldn't join $ssid")
-                failure = "Couldn't join $ssid"
+                val text = wording(R.string.status_not_joined, ssid)
+                status(text)
+                failure = text
                 Native.wifiJoined(handle, null, reason)
                 saved.forget(address)
             }
@@ -228,7 +229,7 @@ class Session(
         } catch (e: SecurityException) {
             null
         } ?: socket.remoteDevice.address
-        status("Connected to $device")
+        status(wording(R.string.status_in_use, device))
         streaming(true)
         val v = Video(width, height, fps, viewX, viewY, viewWidth, viewHeight, hevc, dpi)
         handler.post {
@@ -362,7 +363,7 @@ class Session(
         Log.i(TAG, "Session ended" + if (error == null) "" else ": $error")
         this.error = error
         streaming(false)
-        status("Session ended")
+        status(wording(R.string.status_ended))
         val cleanup = Runnable {
             settings.unregisterOnSharedPreferenceChangeListener(settingsChanged)
             playback.stop()

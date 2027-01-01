@@ -39,13 +39,14 @@ class IllustrationTest {
     @Test
     fun keysGoInPairsWithTheTrackKeysTogether() {
         fun rows(vararg inputs: Input) =
-            keyRows(inputs.map { SideKey(it.title, it.mark, PadLabel(""), false, null) }).map { row -> row.map { it.title } }
+            keyRows(inputs.map { SideKey(it.title, it.mark, PadLabel(Wording.Plain("")), false, null) })
+                .map { row -> row.map { key -> inputs.first { it.title == key.title } } }
         assertEquals(
-            listOf(listOf("Back", "Home"), listOf("Voice"), listOf("Previous track", "Next track")),
+            listOf(listOf(Input.BACK, Input.HOME), listOf(Input.VOICE), listOf(Input.PREVIOUS_TRACK, Input.NEXT_TRACK)),
             rows(Input.BACK, Input.HOME, Input.VOICE, Input.PREVIOUS_TRACK, Input.NEXT_TRACK),
         )
-        assertEquals(listOf(listOf("Back"), listOf("Next track")), rows(Input.BACK, Input.NEXT_TRACK))
-        assertEquals(emptyList<List<String>>(), rows())
+        assertEquals(listOf(listOf(Input.BACK), listOf(Input.NEXT_TRACK)), rows(Input.BACK, Input.NEXT_TRACK))
+        assertEquals(emptyList<List<Input>>(), rows())
     }
 
     @Test

@@ -39,7 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import io.github.cfraz89.slipstream.ui.R
+import androidx.compose.ui.res.stringResource
 
 /** While [live], sets the backlight from [LuxCurve], lowered after [timeout] untouched. */
 class RemoteDim(private val activity: Activity, private val live: () -> Boolean) {
@@ -146,7 +146,8 @@ class RemoteDim(private val activity: Activity, private val live: () -> Boolean)
         fun timeout(context: Context): Int =
             Profiles.setting(context, KEY_TIMEOUT, "").toIntOrNull()?.takeIf { it in TIMEOUTS } ?: DEFAULT_TIMEOUT
 
-        private fun timeoutName(seconds: Int) = if (seconds < 60) "$seconds seconds" else "${seconds / 60} minute"
+        private fun timeoutName(context: Context, seconds: Int) =
+            if (seconds == 60) context.getString(R.string.one_minute) else context.getString(R.string.seconds, seconds)
 
         @Composable
         fun SettingsRows(onChange: () -> Unit) {
@@ -164,16 +165,16 @@ class RemoteDim(private val activity: Activity, private val live: () -> Boolean)
                 trailingContent = { RowSwitch(auto) },
                 shapes = ListItemDefaults.segmentShapes(),
                 colors = ListItemDefaults.segmentColors(),
-            ) { Text("Auto brightness") }
+            ) { Text(stringResource(R.string.brightness_auto)) }
             if (auto) {
                 SliderRow(
-                    "Adjustment", true, adjust(context), -1f..1f, centered = true,
+                    stringResource(R.string.brightness_adjustment), true, adjust(context), -1f..1f, centered = true,
                     label = { adjustName(it) },
                     preview = { if (lux.isNaN()) null else LuxCurve.brightness(lux) * multiplier(it) },
                 ) { put(KEY_ADJUST, it) }
             } else {
                 SliderRow(
-                    "Brightness", true, fixed(context).toFloat(), 1f..100f,
+                    stringResource(R.string.brightness), true, fixed(context).toFloat(), 1f..100f,
                     label = { "${it.roundToInt()}%" },
                     preview = { linear(it.roundToInt()) },
                 ) { put(KEY_FIXED, it.roundToInt()) }
@@ -189,13 +190,16 @@ class RemoteDim(private val activity: Activity, private val live: () -> Boolean)
                 trailingContent = { RowSwitch(on) },
                 shapes = ListItemDefaults.segmentShapes(),
                 colors = ListItemDefaults.segmentColors(),
-            ) { Text("Dim when idle") }
+            ) { Text(stringResource(R.string.dim_when_idle)) }
             SliderRow(
-                "Idle brightness", on, idle(context).toFloat(), IDLE_MIN..IDLE_MAX,
+                stringResource(R.string.idle_brightness), on, idle(context).toFloat(), IDLE_MIN..IDLE_MAX,
                 label = { "${it.roundToInt()}%" },
                 preview = { (active(context, lux) ?: systemBrightness(context)) * linear(it.roundToInt()) },
             ) { put(KEY_IDLE, it.roundToInt()) }
-            ChoiceRow(R.drawable.ic_sl_clock, "Dim after", KEY_TIMEOUT, TIMEOUTS, timeout(context), ::timeoutName, on, onChange)
+            ChoiceRow(
+                R.drawable.ic_sl_clock, stringResource(R.string.dim_after), KEY_TIMEOUT, TIMEOUTS, timeout(context),
+                { timeoutName(context, it) }, on, onChange,
+            )
         }
 
         /** Thick track and bar thumb, like the system brightness slider. */

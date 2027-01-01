@@ -1,11 +1,13 @@
 package io.github.cfraz89.slipstream
 
+import androidx.annotation.StringRes
+
 /** What tapping a device on home does. */
-enum class DeviceAction(val label: String) {
-    CONNECT("Connect"),
-    RETRY("Try again"),
-    RECONNECT("Reconnect"),
-    PAIR("Pair"),
+enum class DeviceAction(@StringRes val label: Int) {
+    CONNECT(R.string.connect),
+    RETRY(R.string.try_again),
+    RECONNECT(R.string.reconnect),
+    PAIR(R.string.pair),
 }
 
 /** A device on home, which is a button while it [State.Offers] something. */
@@ -26,7 +28,7 @@ data class DeviceRow(
     }
 
     sealed interface State {
-        data class Offers(val action: DeviceAction, val note: String? = null) : State
+        data class Offers(val action: DeviceAction, val note: Wording? = null) : State
         data object Connecting : State
         data object Removing : State
 
@@ -37,7 +39,7 @@ data class DeviceRow(
     /** Whether home is connecting, and to which device where that's known. */
     data class Connecting(val address: String?)
 
-    data class Failure(val address: String, val message: String)
+    data class Failure(val address: String, val message: Wording)
 
     companion object {
         /** The known [devices] in their order, so none moves under a finger, then those only found [nearby]. */
@@ -75,8 +77,8 @@ data class DeviceRow(
         }
 
         private fun offer(nearby: NearbyDevice.State?, failed: Failure?) = when {
-            nearby == NearbyDevice.State.UNPAIRED -> State.Offers(DeviceAction.PAIR, "Tap to pair")
-            nearby == NearbyDevice.State.DISCONNECTED -> State.Offers(DeviceAction.RECONNECT, "Disconnected")
+            nearby == NearbyDevice.State.UNPAIRED -> State.Offers(DeviceAction.PAIR, wording(R.string.tap_to_pair))
+            nearby == NearbyDevice.State.DISCONNECTED -> State.Offers(DeviceAction.RECONNECT, wording(R.string.disconnected))
             failed != null -> State.Offers(DeviceAction.RETRY, failed.message)
             else -> State.Offers(DeviceAction.CONNECT)
         }

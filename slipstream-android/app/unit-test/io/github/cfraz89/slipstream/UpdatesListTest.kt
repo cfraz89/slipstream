@@ -100,12 +100,12 @@ class UpdatesListTest {
 
     @Test
     fun githubsLimitIsToldFromOtherRefusals() {
-        val limited = "Too many checks from this network. Try again within the hour."
+        val limited = wording(R.string.github_too_many)
         assertNull(Updates.refusal(200, "0"))
         assertEquals(limited, Updates.refusal(403, "0"))
         assertEquals(limited, Updates.refusal(429, null))
-        assertEquals("GitHub answered with error 403", Updates.refusal(403, "12"))
-        assertEquals("GitHub answered with error 500", Updates.refusal(500, null))
+        assertEquals(wording(R.string.github_error, 403), Updates.refusal(403, "12"))
+        assertEquals(wording(R.string.github_error, 500), Updates.refusal(500, null))
     }
 
     @Test

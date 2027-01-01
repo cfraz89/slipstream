@@ -2,25 +2,32 @@ package io.github.cfraz89.slipstream
 
 import android.content.Context
 import android.view.KeyEvent
+import androidx.annotation.StringRes
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
 /** The phone remote's Remote tile: d-pads and buttons placed on a grid. Per profile. */
 data class RemoteLayout(val pieces: List<Piece>) {
-    enum class Mode(val title: String) { DPAD("D-pad"), BUTTONS("Buttons") }
-    enum class Shape(val title: String) { ROUNDED("Rounded"), CIRCLE("Circle") }
-    enum class Colour(val title: String) {
-        NEUTRAL("Grey"), ACCENT("Accent"), RED("Red"), ORANGE("Orange"), YELLOW("Yellow"),
-        GREEN("Green"), BLUE("Blue"), PURPLE("Purple"),
+    enum class Mode(@StringRes val title: Int) { DPAD(R.string.d_pad), BUTTONS(R.string.buttons) }
+    enum class Shape(@StringRes val title: Int) { ROUNDED(R.string.shape_rounded), CIRCLE(R.string.shape_circle) }
+    enum class Colour(@StringRes val title: Int) {
+        NEUTRAL(R.string.colour_grey),
+        ACCENT(R.string.colour_accent),
+        RED(R.string.colour_red),
+        ORANGE(R.string.colour_orange),
+        YELLOW(R.string.colour_yellow),
+        GREEN(R.string.colour_green),
+        BLUE(R.string.colour_blue),
+        PURPLE(R.string.colour_purple),
     }
     /** [icon] is the [RemoteIcons] arrow it shows. */
-    enum class Direction(val title: String, val key: Int, val icon: String) {
-        UP("Up", KeyEvent.KEYCODE_DPAD_UP, "chevron_up"),
-        DOWN("Down", KeyEvent.KEYCODE_DPAD_DOWN, "chevron_down"),
-        LEFT("Left", KeyEvent.KEYCODE_DPAD_LEFT, "chevron_left"),
-        RIGHT("Right", KeyEvent.KEYCODE_DPAD_RIGHT, "chevron_right"),
-        CENTER("Centre", KeyEvent.KEYCODE_DPAD_CENTER, ""),
+    enum class Direction(@StringRes val title: Int, val key: Int, val icon: String) {
+        UP(R.string.up, KeyEvent.KEYCODE_DPAD_UP, "chevron_up"),
+        DOWN(R.string.down, KeyEvent.KEYCODE_DPAD_DOWN, "chevron_down"),
+        LEFT(R.string.left, KeyEvent.KEYCODE_DPAD_LEFT, "chevron_left"),
+        RIGHT(R.string.right, KeyEvent.KEYCODE_DPAD_RIGHT, "chevron_right"),
+        CENTER(R.string.direction_centre,KeyEvent.KEYCODE_DPAD_CENTER, ""),
     }
 
     /** A controller button, 0 for button 1, and what it shows: [icon] from [RemoteIcons] over [label]. */

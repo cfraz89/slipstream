@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.cfraz89.slipstream.scaleMultiplier
+import io.github.cfraz89.slipstream.text
 import io.github.cfraz89.slipstream.ui.R as UiR
 import kotlin.math.roundToInt
 
@@ -77,9 +78,9 @@ internal fun SettingRow(look: ItemLook.Setting, on: Boolean, row: Dp, modifier: 
         PictureRow(title, value, colors, row, modifier, onClick, picture) { Chevron(colors, row) }
     when (look.setting) {
         QuickSetting.SOUND -> settings?.sound?.let { sound ->
-            Pictured(sound.title(sound.output)) { IconPicture(sound.icon(sound.output), colors.content, row, it) }
+            Pictured(sound.title(sound.output).text()) { IconPicture(sound.icon(sound.output), colors.content, row, it) }
         }
-        QuickSetting.MAPPING -> if (pad != null) Pictured(pad.current.name) { ModeGlyph(pad.current, colors.content, it) }
+        QuickSetting.MAPPING -> if (pad != null) Pictured(pad.current.name.text()) { ModeGlyph(pad.current, colors.content, it) }
         QuickSetting.SCALE -> if (settings != null) Pictured(settings.scale.label()) { ScaleLetters(settings.scale, colors.content, row * LETTERS, it) }
         QuickSetting.THEME -> if (settings != null) Pictured(stringResource(settings.theme.title)) { ThemeSwatch(settings.theme, colors.content, it) }
         QuickSetting.DISCONNECT -> DisconnectButton(title, look.setting.icon, destructive(on), row, modifier, onClick)

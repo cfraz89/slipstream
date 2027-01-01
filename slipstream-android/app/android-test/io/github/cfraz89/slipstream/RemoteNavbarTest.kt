@@ -53,10 +53,11 @@ class RemoteNavbarTest {
                 assertEquals(APP, Dash.front)
                 screen.waitForIdle()
                 screen.mainClock.advanceTimeBy(NAMED_MS)
-                val before = HomeDash.pad!!.current.name
+                fun mode() = HomeDash.pad!!.current.name.text(context)
+                val before = mode()
                 tap("Buttons: $before")
-                home.waitFor("another mode") { HomeDash.pad!!.current.name != before }
-                val name = HomeDash.pad!!.current.name
+                home.waitFor("another mode") { mode() != before }
+                val name = mode()
                 fun named() = screen.onAllNodesWithText(name).fetchSemanticsNodes()
                     .any { (it.root as ViewRootForTest).view.display?.displayId == Display.DEFAULT_DISPLAY }
                 home.waitFor("$name on the phone") { named() }

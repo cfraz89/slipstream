@@ -110,6 +110,7 @@ import io.github.cfraz89.slipstream.DrawableImage
 import io.github.cfraz89.slipstream.Loadable
 import io.github.cfraz89.slipstream.Loaded
 import io.github.cfraz89.slipstream.PlacesGlyph
+import io.github.cfraz89.slipstream.text
 import io.github.cfraz89.slipstream.ui.R as UiR
 import kotlin.math.abs
 
@@ -327,7 +328,7 @@ private fun Basics(modifier: Modifier) {
             for (hint in mode.basics) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (hint.places.isNotEmpty()) PlacesGlyph(mode.labels.keys, hint.places, Palette.text, Modifier.size(BASIC_ICON))
                 val title = stringResource(hint.basic.title)
-                Text(hint.how?.let { stringResource(R.string.basic_how, it, title) } ?: title, style = flatText(BASIC_TEXT), maxLines = 1)
+                Text(hint.how?.let { stringResource(R.string.basic_how, it.text(), title) } ?: title, style = flatText(BASIC_TEXT), maxLines = 1)
             }
         }
     }
@@ -644,8 +645,8 @@ internal fun ModePill(mode: DashMode?) {
             ) {
                 ModeGlyph(shown, Palette.onAccent, Modifier.size(64.dp))
                 Column {
-                    Text(shown.name, style = flatText(30.sp, FontWeight.SemiBold, Palette.onAccent), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    shown.opener?.let { Text(stringResource(R.string.mode_opener, it.title), style = flatText(19.sp, color = Palette.onAccent), maxLines = 1) }
+                    Text(shown.name.text(), style = flatText(30.sp, FontWeight.SemiBold, Palette.onAccent), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    shown.opener?.let { Text(stringResource(R.string.mode_opener, it.title.text()), style = flatText(19.sp, color = Palette.onAccent), maxLines = 1) }
                 }
             }
         }

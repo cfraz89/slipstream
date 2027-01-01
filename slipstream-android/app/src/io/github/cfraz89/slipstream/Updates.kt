@@ -8,6 +8,7 @@ import android.content.pm.PackageInstaller
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,10 +37,10 @@ object Updates {
     private const val CHANNEL = "update_channel"
 
     /** Each offers the ones before it too. */
-    enum class Channel(val label: String, val summary: String) {
-        STABLE("Stable", "Tested releases"),
-        BETA("Beta", "Early releases, may have rough edges"),
-        DEV("Dev", "Every change as it lands, may be broken"),
+    enum class Channel(@StringRes val label: Int, @StringRes val summary: Int) {
+        STABLE(R.string.channel_stable, R.string.channel_stable_detail),
+        BETA(R.string.channel_beta, R.string.channel_beta_detail),
+        DEV(R.string.channel_dev, R.string.channel_dev_detail),
     }
 
     /** [build] is null for releases from before build numbers, [notes] is HTML, and [apk] a URL. */
@@ -53,7 +54,7 @@ object Updates {
         val apk: String,
     ) {
         /** What sets it apart on its channel: dev builds share a version. */
-        val name = if (channel == Channel.DEV && build != null) "Build $build" else "v$version"
+        val name = if (channel == Channel.DEV && build != null) wording(R.string.build, build) else Wording.Plain("v$version")
 
         /** In place of an install that can be swapped for builds from [oldest] on. */
         fun replaces(oldest: Long): Boolean = build != null && build >= oldest
@@ -117,7 +118,8 @@ object Updates {
 
     /** The installed version, build and commit, for showing. */
     fun label(context: Context): String =
-        listOfNotNull("v${installed(context)}", "build ${build(context)}", commit(context)).joinToString(" · ")
+        listOfNotNull("v${installed(context)}", context.getString(R.string.build_inline, build(context)), commit(context))
+            .joinToString(" · ")
 
     /** Every channel's; checks in the background when that's stale. */
     fun all(): Loadable<List<Release>> = releases.get(Unit)
@@ -231,18 +233,21 @@ object Updates {
         // Notes as HTML.
         connection.setRequestProperty("Accept", "application/vnd.github.html+json")
         return try {
-            refusal(connection.responseCode, connection.getHeaderField("X-RateLimit-Remaining"))?.let { throw IOException(it) }
+            val status = connection.responseCode
+            refusal(status, connection.getHeaderField("X-RateLimit-Remaining"))?.let { throw Refused(status, it) }
             JSONArray(connection.inputStream.bufferedReader().readText()).objects()
         } finally {
             connection.disconnect()
         }
     }
 
+    private class Refused(status: Int, override val reason: Wording) : IOException("HTTP $status"), Worded
+
     /** Why GitHub's answer has no releases, or null where it does; [remaining] is what's left of its hourly limit. */
-    fun refusal(status: Int, remaining: String?): String? = when {
+    fun refusal(status: Int, remaining: String?): Wording? = when {
         status == 200 -> null
-        status == 429 || status == 403 && remaining == "0" -> "Too many checks from this network. Try again within the hour."
-        else -> "GitHub answered with error $status"
+        status == 429 || status == 403 && remaining == "0" -> wording(R.string.github_too_many)
+        else -> wording(R.string.github_error, status)
     }
 
     private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
@@ -277,7 +282,7 @@ object Updates {
 
     private fun failed(context: Context) {
         install = Install.Idle
-        main { PhoneRemoteActivity.failed("Couldn't install that version") }
+        main { PhoneRemoteActivity.failed(wording(R.string.install_failed)) }
     }
 
     /** The installer's progress: the confirmation to show, then the outcome. */

@@ -51,6 +51,7 @@ import io.github.cfraz89.slipstream.DrawableImage
 import io.github.cfraz89.slipstream.KeyPicture
 import io.github.cfraz89.slipstream.PadCallouts
 import io.github.cfraz89.slipstream.PadColors
+import io.github.cfraz89.slipstream.text
 import io.github.cfraz89.slipstream.ui.R as UiR
 import kotlinx.coroutines.delay
 
@@ -120,7 +121,7 @@ internal fun ItemView(item: DashItem, on: Boolean, row: Dp, entry: Entry, flies:
         is ItemLook.Setting -> SettingRow(look, on, row, modifier.enters(entry), onClick)
         ItemLook.Scale -> ScaleCard(item.inside, row, modifier.graphicsLayer { alpha = entry.alpha }, onTouch)
         is ItemLook.ThemeChoice -> ThemeCard(look, on, row, modifier.enters(entry), onClick)
-        is ItemLook.SoundChoice -> IconCard(look.title,look.icon, look.current, on, row, modifier.enters(entry), onClick)
+        is ItemLook.SoundChoice -> IconCard(look.title.text(), look.icon, look.current, on, row, modifier.enters(entry), onClick)
         is ItemLook.Choice -> ChoiceRow(look, on, row, modifier.enters(entry), onClick)
         is ItemLook.PageTitle -> PageTitle(look, row, modifier.graphicsLayer { alpha = entry.alpha }, onClick)
         is ItemLook.Media, is ItemLook.Step -> {}
@@ -301,7 +302,7 @@ private fun ModeCard(look: ItemLook.Mode, on: Boolean, modifier: Modifier, onCli
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    look.mode.name, Modifier.weight(1f, fill = false).alignByBaseline(),
+                    look.mode.name.text(), Modifier.weight(1f, fill = false).alignByBaseline(),
                     style = flatText(24.sp, FontWeight.Bold, colors.content), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 if (look.current && pad.modes.size > 1) {
@@ -324,8 +325,9 @@ private fun ModeCard(look: ItemLook.Mode, on: Boolean, modifier: Modifier, onCli
 
 @Composable
 private fun Beside(button: DashButton, key: PadColors, style: TextStyle) {
+    val title = stringResource(button.title)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        KeyPicture(button.mark, false, key, Modifier.size(36.dp, 26.dp).semantics { contentDescription = button.title })
-        Text(button.label.line, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        KeyPicture(button.mark, false, key, Modifier.size(36.dp, 26.dp).semantics { contentDescription = title })
+        Text(button.label.line.text(), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

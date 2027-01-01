@@ -1,6 +1,8 @@
 package io.github.cfraz89.slipstream
 
 import android.graphics.drawable.Drawable
+import androidx.annotation.ArrayRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -77,6 +79,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -170,19 +174,19 @@ fun LazyPage(topBar: @Composable () -> Unit, content: LazyListScope.() -> Unit) 
     }
 }
 
-class Help(val title: String, val why: String, val steps: List<String>, val warning: String? = null)
+class Help(@StringRes val title: Int, val why: Wording, @ArrayRes val steps: Int, @StringRes val warning: Int? = null)
 
 @Composable
 fun HelpScreen(help: Help, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Page({ TopBar(help.title, onClose) }) {
+        Page({ TopBar(stringResource(help.title), onClose) }) {
             Text(
-                help.why,
+                help.why.text(),
                 fontSize = 16.sp,
                 modifier = Modifier.padding(bottom = 16.dp),
             )
             SectionCard(MaterialTheme.colorScheme.surfaceContainer, padding = PaddingValues(16.dp)) {
-                help.steps.forEachIndexed { index, step ->
+                stringArrayResource(help.steps).forEachIndexed { index, step ->
                     Row(Modifier.padding(top = if (index == 0) 0.dp else 16.dp)) {
                         Text(
                             "${index + 1}",
@@ -210,7 +214,7 @@ fun HelpScreen(help: Help, onClose: () -> Unit) {
                             tint = MaterialTheme.colorScheme.onErrorContainer,
                         )
                         Spacer(Modifier.width(12.dp))
-                        Text(warning, color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 15.sp)
+                        Text(stringResource(warning), color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 15.sp)
                     }
                 }
             }
@@ -249,9 +253,10 @@ fun TopBar(title: String, onBack: () -> Unit, subtitle: String? = null, actions:
             }
         },
         navigationIcon = {
-            Tooltipped("Back") {
+            val back = stringResource(R.string.back)
+            Tooltipped(back) {
                 IconButton(onClick = onBack) {
-                    Icon(painterResource(R.drawable.ic_sl_arrow_back), contentDescription = "Back")
+                    Icon(painterResource(R.drawable.ic_sl_arrow_back), contentDescription = back)
                 }
             }
         },
@@ -296,8 +301,9 @@ fun Heading(text: String, note: String, modifier: Modifier = Modifier, action: @
 /** Puts something back to its defaults. */
 @Composable
 fun ResetButton(onReset: () -> Unit) {
-    Tooltipped("Reset to default") {
-        IconButton(onReset) { Icon(painterResource(R.drawable.ic_sl_reset), "Reset to default") }
+    val label = stringResource(R.string.reset_to_default)
+    Tooltipped(label) {
+        IconButton(onReset) { Icon(painterResource(R.drawable.ic_sl_reset), label) }
     }
 }
 
@@ -506,7 +512,7 @@ fun ChoiceDialog(
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 

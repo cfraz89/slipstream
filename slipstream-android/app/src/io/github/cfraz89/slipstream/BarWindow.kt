@@ -29,7 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
-import io.github.cfraz89.slipstream.ui.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -444,12 +444,13 @@ object BarWindow {
             when (part) {
                 Navbar.Part.BUTTONS -> {
                     val buttons: @Composable () -> Unit = {
-                        Button(bar, h, { Dash.back(settings) }) { Glyph(h, R.drawable.ic_sl_nav_back, "Back") }
+                        Button(bar, h, { Dash.back(settings) }) { Glyph(h, R.drawable.ic_sl_nav_back, stringResource(R.string.back)) }
                         Button(bar, h, { if (place is Place.Phone) PhoneDash.open() else Dash.toggle(settings) }) {
+                            val dash = stringResource(R.string.dash)
                             CompositionLocalProvider(LocalDark provides (colors == BarColors.DARK)) {
                                 DashIcon(
                                     Modifier.size((h * MARK).dp()).placed(bar, HomeBars.DASH)
-                                        .semantics { contentDescription = "Dash" },
+                                        .semantics { contentDescription = dash },
                                 )
                             }
                         }
@@ -457,10 +458,11 @@ object BarWindow {
                     if (stacked) Column(modifier) { buttons() } else Row(modifier.fillMaxHeight()) { buttons() }
                 }
                 Navbar.Part.MODE -> pad?.let { pad ->
+                    val buttons = wording(R.string.bar_buttons, pad.current.name).text(settings)
                     Button(bar, h, { Modes.next(settings, Dash.front) }, modifier) {
                         ModeGlyph(
                             pad.current, ink,
-                            Modifier.size((h * MODE_SIZE).dp()).semantics { contentDescription = "Buttons: ${pad.current.name}" },
+                            Modifier.size((h * MODE_SIZE).dp()).semantics { contentDescription = buttons },
                         )
                     }
                 }

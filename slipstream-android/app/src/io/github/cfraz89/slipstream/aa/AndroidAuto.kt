@@ -20,6 +20,7 @@ import android.os.HandlerThread
 import android.os.PowerManager
 import android.view.KeyEvent
 import android.view.Surface
+import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -146,7 +147,6 @@ object AndroidAuto {
     private const val STUCK_MS = 10_000L
     private const val CHANNEL = "androidauto"
     private const val STUCK_ID = 7
-    private const val START_SERVER = "In Android Auto's settings on the phone: ⋮ → Start head unit server."
 
     /** Restarts a stuck server's app once, leaving the server for the user to start. */
     private fun silent(context: Context, silentMs: Long): Boolean {
@@ -154,11 +154,11 @@ object AndroidAuto {
         stuck = true
         AaLog.w("Android Auto's head unit server isn't answering; restarting Android Auto")
         if (Shell.forceStop(PACKAGE)) {
-            notice("Android Auto was stuck", "It's been restarted. $START_SERVER")
-            notifyStuck(context, "Start its head unit server")
+            notice(context, R.string.aa_stuck_restarted, R.string.aa_stuck_restarted_steps)
+            notifyStuck(context, R.string.aa_start_server)
         } else {
-            notice("Android Auto is stuck", "In Android Auto's settings on the phone: ⋮ → Stop head unit server, then ⋮ → Start head unit server.")
-            notifyStuck(context, "Stop and start its head unit server")
+            notice(context, R.string.aa_stuck, R.string.aa_stuck_steps)
+            notifyStuck(context, R.string.aa_restart_server)
         }
         return true
     }
@@ -183,12 +183,11 @@ object AndroidAuto {
                         socket.close()
                         found(context, false)
                         missing = true
-                        if (stuck) notice("Android Auto was stuck", "It's been restarted. $START_SERVER") else notice(
-                            "Android Auto isn't ready",
-                            "Start Android Auto's head unit server on the phone: in Android Auto's settings, tap " +
-                                "Version 10 times, then ⋮ → Start head unit server.\n\nOr switch Slipstream to " +
-                                "Slipstream mode.",
-                        )
+                        if (stuck) {
+                            notice(context, R.string.aa_stuck_restarted, R.string.aa_stuck_restarted_steps)
+                        } else {
+                            notice(context, R.string.aa_not_ready, R.string.aa_not_ready_steps)
+                        }
                         if (tries++ % LOG_EVERY == 0) {
                             AaLog.w(
                                 "No head unit server on :$PORT; in Android Auto's settings tap Version " +
@@ -218,13 +217,13 @@ object AndroidAuto {
     }
 
     /** Draws once per heading, so a retry loop doesn't redraw it every pass. */
-    private var noticeHeading: String? = null
+    private var noticeHeading: Int? = null
 
-    private fun notice(heading: String, steps: String) {
+    private fun notice(context: Context, @StringRes heading: Int, @StringRes steps: Int) {
         synchronized(surfaceLock) {
             if (noticeShown && noticeHeading == heading) return
             val t = target ?: return
-            if (showNotice(t, heading, steps)) {
+            if (showNotice(t, context.getString(heading), context.getString(steps))) {
                 noticeShown = true
                 noticeHeading = heading
             }
@@ -241,10 +240,10 @@ object AndroidAuto {
         target
     }
 
-    private fun notifyStuck(context: Context, text: String) {
+    private fun notifyStuck(context: Context, @StringRes text: Int) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Android Auto", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(CHANNEL, context.getString(R.string.android_auto), NotificationManager.IMPORTANCE_HIGH),
         )
         val open = PendingIntent.getActivity(
             context, 0, settings().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE,
@@ -253,8 +252,8 @@ object AndroidAuto {
             STUCK_ID,
             Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_sl_notify)
-                .setContentTitle("Android Auto is stuck")
-                .setContentText(text)
+                .setContentTitle(context.getString(R.string.aa_stuck))
+                .setContentText(context.getString(text))
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build(),

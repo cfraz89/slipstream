@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -36,9 +37,13 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** What a button does, and [more] for its other presses, e.g. "Hold: Open/hide dash". */
-data class PadLabel(val text: String, val more: List<String> = emptyList()) {
+data class PadLabel(val text: Wording, val more: List<Wording> = emptyList()) {
     /** All on one line. */
-    val line get() = (listOf(text) + more).joinToString(" · ")
+    val line: Wording get() = Wording.Joined(listOf(text) + more, " · ")
+
+    /** Read out for the button called [title]. */
+    @Composable
+    fun described(title: String): String = "$title: ${Wording.Joined(listOf(text) + more, ", ").text()}"
 }
 
 /** [line] joins a button to its label, and [overPad] is that line where it crosses the pad. */
@@ -186,14 +191,15 @@ private fun CalloutLabel(place: PadPlace, part: Part, label: PadLabel, lit: Bool
         if (lit) look.dot else look.text.color, MaterialTheme.motionScheme.fastEffectsSpec(), label = "label",
     )
     val right = part.callout.side == Callout.Side.RIGHT
-    val described = Modifier.semantics { contentDescription = (listOf("${part.title}: ${label.text}") + label.more).joinToString() }
+    val description = label.described(stringResource(part.title))
+    val described = Modifier.semantics { contentDescription = description }
     Box(
         if (touch == null) described
         else described.clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)).touches(touch, place).heightIn(min = TOUCH),
         contentAlignment = if (right) Alignment.BottomEnd else Alignment.BottomStart,
     ) {
         Text(
-            label.text, style = look.text, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            label.text.text(), style = look.text, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis,
             textAlign = if (right) TextAlign.End else TextAlign.Start,
         )
     }
@@ -203,6 +209,6 @@ private fun CalloutLabel(place: PadPlace, part: Part, label: PadLabel, lit: Bool
 internal fun More(side: Callout.Side, label: PadLabel, look: CalloutLook) {
     // Read out with the label.
     Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = if (side == Callout.Side.RIGHT) Alignment.End else Alignment.Start) {
-        for (text in label.more) Text(text, style = look.more, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        for (more in label.more) Text(more.text(), style = look.more, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

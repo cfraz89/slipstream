@@ -1,17 +1,20 @@
 package io.github.cfraz89.slipstream
 
 import android.content.Context
+import androidx.annotation.StringRes
 
 /** Tiles the phone remote can show. */
-enum class RemoteControl(private val legacyPrefs: List<String>, val title: String, val icon: Int, private val byDefault: Boolean) {
+enum class RemoteControl(
+    private val legacyPrefs: List<String>, @StringRes val title: Int, val icon: Int, private val byDefault: Boolean,
+) {
     /** The device's, whether or not it's on there. Slipstream mode only; always a row of its own. */
-    NAVBAR(listOf("remote_apps"), "Navbar", R.drawable.ic_sl_bar_edge, true),
+    NAVBAR(listOf("remote_apps"), R.string.navbar, R.drawable.ic_sl_bar_edge, true),
     /** D-pads and buttons; see [RemoteLayout]. */
-    REMOTE(listOf("remote_dpad", "remote_buttons_shown"), "Remote", R.drawable.ic_sl_remote, false),
-    MEDIA(listOf("remote_media"), "Media buttons", R.drawable.ic_sl_music, false),
-    NAV(listOf("remote_nav"), "System navigation", R.drawable.ic_sl_home, true),
+    REMOTE(listOf("remote_dpad", "remote_buttons_shown"), R.string.remote, R.drawable.ic_sl_remote, false),
+    MEDIA(listOf("remote_media"), R.string.remote_media, R.drawable.ic_sl_music, false),
+    NAV(listOf("remote_nav"), R.string.remote_nav, R.drawable.ic_sl_home, true),
     /** The device's, as they're mapped. Slipstream mode only. */
-    SWITCHGEAR(emptyList(), "Switchgear", R.drawable.ic_sl_dpad, false);
+    SWITCHGEAR(emptyList(), R.string.switchgear, R.drawable.ic_sl_dpad, false);
 
     private val solo get() = this == NAVBAR || this == NAV || this == SWITCHGEAR
 

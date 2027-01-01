@@ -47,7 +47,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
-import io.github.cfraz89.slipstream.ui.R
+import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -73,13 +73,13 @@ private class Favourites(private val context: android.content.Context) {
         }
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(pageMargin)) {
-                HeadingNote("Shown on home in this order. Drag to reorder, swipe away to remove.")
+                HeadingNote(stringResource(R.string.favourites_note))
                 if (shortcuts.isNotEmpty()) SegmentedList { List() }
                 // Clear of the button.
                 Spacer(Modifier.height(80.dp))
             }
             ExtendedFloatingActionButton(
-                { Text("Add favourite") },
+                { Text(stringResource(R.string.add_favourite)) },
                 { Icon(painterResource(R.drawable.ic_sl_add), null) },
                 {
                     add.launch(Profiles.editing(context, Intent(context, AppPickerActivity::class.java)))
@@ -118,7 +118,8 @@ private class Favourites(private val context: android.content.Context) {
                     save()
                     scope.launch {
                         val undo = snackbars.showSnackbar(
-                            "Removed ${label(component) ?: component.packageName}", "Undo", duration = SnackbarDuration.Short,
+                            context.getString(R.string.removed, label(component) ?: component.packageName),
+                            context.getString(R.string.undo), duration = SnackbarDuration.Short,
                         )
                         if (undo == SnackbarResult.ActionPerformed && component !in shortcuts) {
                             shortcuts.add(at.coerceAtMost(shortcuts.size), component)
@@ -131,7 +132,7 @@ private class Favourites(private val context: android.content.Context) {
                     leadingContent = { PictureBadge(runCatching { packageManager.getActivityIcon(component) }.getOrNull()) },
                     trailingContent = {
                         Icon(
-                            painterResource(R.drawable.ic_sl_drag), "Reorder",
+                            painterResource(R.drawable.ic_sl_drag), stringResource(R.string.reorder),
                             Modifier.padding(12.dp).pointerInput(component) {
                                 detectDragGestures(
                                     onDragStart = { dragging = component; offset = 0f },

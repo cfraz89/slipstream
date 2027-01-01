@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
 /** Picks an app, returned as [EXTRA_PACKAGE]. */
@@ -39,7 +40,7 @@ class AppPickerActivity : ComponentActivity(), ProfileEditor {
         }, "slipstream-apps").start()
         setContent {
             SlipstreamTheme {
-                Page({ TopBar("Choose an app", onBack = { finish() }) }) {
+                Page({ TopBar(stringResource(R.string.choose_app), onBack = { finish() }) }) {
                     Spacer(Modifier.height(12.dp))
                     Loaded(apps, Modifier.fillMaxWidth().padding(vertical = 32.dp)) { all ->
                         SegmentedList {

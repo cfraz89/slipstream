@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import kotlin.math.roundToInt
 import androidx.compose.runtime.mutableStateOf
@@ -24,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import io.github.cfraz89.slipstream.ui.R
 
 /** CarPlay hosts, as name and address. */
 fun pairedDevices(context: Context): List<Pair<String, String>> {
@@ -45,7 +45,7 @@ fun devicesSummary(context: Context, id: String): String {
     val known = Devices.all(context)
     return Profiles.devicesOf(context, id)
         .joinToString("\n") { d -> known.firstOrNull { it.address.equals(d.address, ignoreCase = true) }?.title ?: d.name }
-        .ifEmpty { "No devices" }
+        .ifEmpty { context.getString(R.string.no_devices) }
 }
 
 /** Lets stepping or typing settle before it applies. */
@@ -63,7 +63,7 @@ fun ScaleField(value: Int, range: IntRange, step: Int, onChange: (Int) -> Unit) 
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         FilledTonalIconButton({ step(-1) }, enabled = value > range.first) {
-            Icon(painterResource(R.drawable.ic_sl_remove), "Smaller")
+            Icon(painterResource(R.drawable.ic_sl_remove), stringResource(R.string.scale_smaller))
         }
         OutlinedTextField(
             typed,
@@ -77,7 +77,7 @@ fun ScaleField(value: Int, range: IntRange, step: Int, onChange: (Int) -> Unit) 
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         )
         FilledTonalIconButton({ step(1) }, enabled = value < range.last) {
-            Icon(painterResource(R.drawable.ic_sl_add), "Larger")
+            Icon(painterResource(R.drawable.ic_sl_add), stringResource(R.string.scale_larger))
         }
     }
 }

@@ -3,6 +3,7 @@ package io.github.cfraz89.slipstream
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import androidx.annotation.StringRes
 
 /** Slipstream mode or Android Auto, per profile and switchable mid-session; plus the listening switch. */
 object SlipstreamMode {
@@ -22,7 +23,8 @@ object SlipstreamMode {
         Session.current?.layoutChanged()
     }
 
-    fun name(context: Context) = if (isOn(context)) "Slipstream mode" else "Android Auto"
+    @StringRes
+    fun name(context: Context) = if (isOn(context)) R.string.slipstream_mode else R.string.android_auto
 
     /** What a connected-device foreground service needs to start. */
     fun ready(context: Context) = SetupIssue.permissionsGranted(context)
@@ -67,5 +69,8 @@ object SlipstreamMode {
     }
 
     private fun refused(context: Context, e: Exception) =
-        Listening.failed(context, "Slipstream couldn't start", "Android refused: ${e.message ?: e.javaClass.simpleName}", e)
+        Listening.failed(
+            context, wording(R.string.slipstream_not_started),
+            wording(R.string.android_refused, e.message ?: e.javaClass.simpleName), e,
+        )
 }

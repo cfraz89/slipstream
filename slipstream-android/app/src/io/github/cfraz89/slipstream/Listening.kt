@@ -15,7 +15,16 @@ import androidx.compose.runtime.setValue
 import java.util.concurrent.CopyOnWriteArraySet
 
 /** A failure as the user sees it. */
-class UserError(val title: String, val reason: String, cause: Throwable? = null) : Exception("$title: $reason", cause)
+class UserError(val title: Wording, override val reason: Wording, cause: Throwable? = null, message: String? = null) :
+    Exception(message, cause), Worded {
+    /** With a message, for logs and reports. */
+    fun described(context: Context): UserError {
+        val english = context.inEnglish()
+        val described = UserError(title, reason, cause, "${title.text(english)}: ${reason.text(english)}")
+        described.stackTrace = stackTrace
+        return described
+    }
+}
 
 /** Whether devices can reach Slipstream. Loading while it starts, is off or paused, or Bluetooth is off. */
 object Listening {
@@ -45,7 +54,8 @@ object Listening {
         if (failingMs == null || failingMs < PATIENCE_MS) {
             Loadable.Loading
         } else {
-            Loadable.Failed(UserError("Can't accept connections", "Bluetooth refused: ${error.message ?: error.javaClass.simpleName}", error))
+            val reason = wording(R.string.bluetooth_refused, error.message ?: error.javaClass.simpleName)
+            Loadable.Failed(UserError(wording(R.string.cant_accept), reason, error))
         }
 
     fun set(context: Context, next: Loadable<Unit>) {
@@ -56,8 +66,9 @@ object Listening {
             current = next
             val manager = context.getSystemService(NotificationManager::class.java)
             if (next is Loadable.Failed) {
-                Log.e(TAG, "Not listening", next.error)
-                Reports.error(next.error)
+                val error = (next.error as? UserError)?.described(context) ?: next.error
+                Log.e(TAG, "Not listening", error)
+                Reports.error(error)
                 alert(context, manager, next.error)
             } else {
                 manager.cancel(NOTIFICATION_ID)
@@ -66,7 +77,7 @@ object Listening {
         listeners.forEach { it() }
     }
 
-    fun failed(context: Context, title: String, reason: String, cause: Throwable? = null) =
+    fun failed(context: Context, title: Wording, reason: Wording, cause: Throwable? = null) =
         set(context, Loadable.Failed(UserError(title, reason, cause)))
 
     /** Drops a failure, for another try. */
@@ -86,7 +97,7 @@ object Listening {
             check = Runnable {
                 synchronized(this) { check = null }
                 if (current is Loadable.Loading && !SlipstreamService.running && SlipstreamMode.isListening(app) && SlipstreamMode.ready(app)) {
-                    failed(app, "Slipstream couldn't start", "Android didn't start it in time")
+                    failed(app, wording(R.string.slipstream_not_started), wording(R.string.android_too_slow))
                 }
             }.also { main.postDelayed(it, START_MS) }
         }
@@ -94,7 +105,9 @@ object Listening {
 
     /** Alerts, as the service's notification is silent, or gone. */
     private fun alert(context: Context, manager: NotificationManager, error: Throwable) {
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Errors", NotificationManager.IMPORTANCE_HIGH))
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL, context.getString(R.string.channel_errors), NotificationManager.IMPORTANCE_HIGH),
+        )
         val retry = PendingIntent.getForegroundService(
             context, 0,
             Intent(context, SlipstreamService::class.java).setAction(SlipstreamService.ACTION_RETRY),
@@ -110,11 +123,11 @@ object Listening {
             Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_sl_notify)
                 .setCategory(Notification.CATEGORY_ERROR)
-                .setContentTitle((error as? UserError)?.title ?: "Slipstream failed")
-                .setContentText((error as? UserError)?.reason ?: error.message)
+                .setContentTitle(((error as? UserError)?.title ?: wording(R.string.slipstream_failed)).text(context))
+                .setContentText(error.reason()?.text(context))
                 .setContentIntent(open)
                 .setAutoCancel(true)
-                .setActions(Notification.Action.Builder(null, "Retry", retry).build())
+                .setActions(Notification.Action.Builder(null, context.getString(R.string.retry), retry).build())
                 .build(),
         )
     }

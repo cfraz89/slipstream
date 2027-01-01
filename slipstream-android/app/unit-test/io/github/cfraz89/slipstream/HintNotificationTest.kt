@@ -73,7 +73,8 @@ class HintNotificationTest {
     @Suppress("DEPRECATION")
     fun aTextTakesTheListsPlace() {
         shown(Hint.Known(listOf(device("Dash"))))
-        for ((hint, text) in listOf(Hint.Text("Connected to Dash") to "Connected to Dash", Hint.Text("A\nB") to "A", null to null)) {
+        fun says(text: String) = Hint.Text(Wording.Plain(text))
+        for ((hint, text) in listOf(says("Connected to Dash") to "Connected to Dash", says("A\nB") to "A", null to null)) {
             val notification = shown(hint)
             assertEquals(text, notification.text())
             assertNull(notification.bigContentView)

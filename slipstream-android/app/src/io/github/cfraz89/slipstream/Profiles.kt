@@ -9,15 +9,15 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.util.Log
-import io.github.cfraz89.slipstream.ui.R
+import androidx.annotation.StringRes
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-enum class DeviceIcon(val res: Int, val title: String) {
-    SCREEN(R.drawable.ic_sl_screen, "Screen"),
-    CAR(R.drawable.ic_sl_car, "Car"),
-    BIKE(R.drawable.ic_sl_bike, "Bike"),
+enum class DeviceIcon(val res: Int, @StringRes val title: Int) {
+    SCREEN(R.drawable.ic_sl_screen, R.string.icon_screen),
+    CAR(R.drawable.ic_sl_car, R.string.icon_car),
+    BIKE(R.drawable.ic_sl_bike, R.string.icon_bike),
     ;
 
     companion object {
@@ -151,16 +151,14 @@ object Profiles {
     fun prefsOf(context: Context, id: String): SharedPreferences =
         context.applicationContext.getSharedPreferences("${GLOBAL}_vehicle_$id", Context.MODE_PRIVATE)
 
-    /** The default always shows as [DEFAULT_NAME]. */
+    /** The default's name is fixed. */
     @Synchronized
     fun all(context: Context): List<Profile> {
         val stored = stored(context)
         val defaultId = global(context).getString(KEY_DEFAULT, null)?.takeIf { id -> stored.any { it.id == id } }
             ?: stored.first().id
-        return stored.map { if (it.id == defaultId) it.copy(name = DEFAULT_NAME) else it }
+        return stored.map { if (it.id == defaultId) it.copy(name = context.getString(R.string.profile_default)) else it }
     }
-
-    const val DEFAULT_NAME = "Default"
 
     @Synchronized
     private fun stored(context: Context): List<Profile> {
@@ -171,7 +169,7 @@ object Profiles {
                 val o = array.getJSONObject(it)
                 Profile(
                     o.getString("id"),
-                    if (o.isNull("name")) defaultName(it) else o.getString("name"),
+                    if (o.isNull("name")) defaultName(context, it) else o.getString("name"),
                 )
             }.ifEmpty { listOf(firstProfile(context)) }
         } catch (e: Exception) {
@@ -180,11 +178,11 @@ object Profiles {
         }
     }
 
-    fun defaultName(index: Int) = "Profile ${index + 1}"
+    fun defaultName(context: Context, index: Int): String = context.getString(R.string.profile_number, index + 1)
 
     fun add(context: Context, name: String): Profile {
         val stored = stored(context)
-        val profile = Profile(UUID.randomUUID().toString(), name.trim().ifEmpty { defaultName(stored.size) })
+        val profile = Profile(UUID.randomUUID().toString(), name.trim().ifEmpty { defaultName(context, stored.size) })
         write(context, stored + profile)
         return profile
     }
@@ -346,7 +344,7 @@ object Profiles {
     @Synchronized
     private fun firstProfile(context: Context): Profile {
         val global = global(context)
-        val profile = Profile(UUID.randomUUID().toString(), defaultName(0))
+        val profile = Profile(UUID.randomUUID().toString(), defaultName(context, 0))
         val moving = global.all.filterKeys { it !in GLOBAL_KEYS }
         prefsOf(context, profile.id).edit().apply {
             for ((key, value) in moving) {

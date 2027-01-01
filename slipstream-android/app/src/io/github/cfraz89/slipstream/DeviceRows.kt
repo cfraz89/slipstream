@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -89,23 +90,24 @@ fun DeviceRows(tones: RemoteTones, rows: List<DeviceRow>, edits: DeviceEdits, on
 private fun DeviceItem(tones: RemoteTones, device: DeviceRow, onMenu: () -> Unit, onTap: (DeviceAction) -> Unit) {
     val offer = device.state as? DeviceRow.State.Offers
     val busy = when (device.state) {
-        DeviceRow.State.Connecting -> "Connecting"
-        DeviceRow.State.Removing -> "Removing"
+        DeviceRow.State.Connecting -> stringResource(R.string.connecting)
+        DeviceRow.State.Removing -> stringResource(R.string.removing)
         is DeviceRow.State.Offers, DeviceRow.State.Waiting -> null
     }
+    val tapLabel = offer?.let { stringResource(it.action.label) }
     val alpha = Modifier.alpha(if (device.state == DeviceRow.State.Waiting) WAITING_ALPHA else 1f)
     ListItem(
         onClick = { offer?.let { onTap(it.action) } },
         enabled = offer != null,
         modifier = Modifier.semantics {
             busy?.let { stateDescription = it }
-            offer?.let { onClick(it.action.label, null) }
+            tapLabel?.let { onClick(it, null) }
         },
         leadingContent = { DeviceBadge(tones, device, alpha) },
         supportingContent = offer?.note?.let { note ->
             {
                 val failed = offer.action == DeviceAction.RETRY
-                Text(note, style = text(14, FontWeight.Normal, if (failed) MaterialTheme.colorScheme.error else tones.onSurfaceVariant))
+                Text(note.text(), style = text(14, FontWeight.Normal, if (failed) MaterialTheme.colorScheme.error else tones.onSurfaceVariant))
             }
         },
         trailingContent = {
@@ -115,16 +117,19 @@ private fun DeviceItem(tones: RemoteTones, device: DeviceRow, onMenu: () -> Unit
                 } else {
                     Row(alpha, Arrangement.spacedBy(12.dp)) {
                         if (device.detected) {
-                            Icon(painterResource(UiR.drawable.ic_sl_nearby), "Nearby", Modifier.size(24.dp), tint = tones.primary)
+                            Icon(painterResource(UiR.drawable.ic_sl_nearby), stringResource(R.string.nearby), Modifier.size(24.dp), tint = tones.primary)
                         }
                         if (device.kind == DeviceRow.Kind.Known(autoconnect = true)) {
-                            Icon(painterResource(UiR.drawable.ic_sl_autoconnect), "Autoconnect", Modifier.size(24.dp), tint = tones.onSurfaceVariant)
+                            Icon(
+                                painterResource(UiR.drawable.ic_sl_autoconnect), stringResource(R.string.autoconnect),
+                                Modifier.size(24.dp), tint = tones.onSurfaceVariant,
+                            )
                         }
                     }
                 }
                 if (device.kind is DeviceRow.Kind.Known) {
                     IconButton(onMenu, Modifier.size(56.dp), enabled = device.state != DeviceRow.State.Removing) {
-                        Icon(painterResource(UiR.drawable.ic_sl_more), "${device.title} options", tint = tones.onSurface)
+                        Icon(painterResource(UiR.drawable.ic_sl_more), stringResource(R.string.device_options, device.title), tint = tones.onSurface)
                     }
                 }
             }
@@ -191,9 +196,11 @@ private fun DeviceSheet(
                     },
                     verticalAlignment = Alignment.CenterVertically,
                     shapes = ListItemDefaults.segmentShapes(), colors = itemColors(tones),
-                ) { SheetLabel("Autoconnect", tones.onSurface) }
-                SheetAction(tones, UiR.drawable.ic_sl_edit, "Edit", tones.onSurface) { closeThen(onEdit) }
-                SheetAction(tones, UiR.drawable.ic_sl_delete, "Remove", MaterialTheme.colorScheme.error) { closeThen(onRemove) }
+                ) { SheetLabel(stringResource(R.string.autoconnect), tones.onSurface) }
+                SheetAction(tones, UiR.drawable.ic_sl_edit, stringResource(R.string.edit), tones.onSurface) { closeThen(onEdit) }
+                SheetAction(tones, UiR.drawable.ic_sl_delete, stringResource(R.string.remove), MaterialTheme.colorScheme.error) {
+                    closeThen(onRemove)
+                }
             }
         }
     }

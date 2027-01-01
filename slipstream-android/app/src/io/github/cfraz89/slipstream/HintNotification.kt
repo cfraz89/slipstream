@@ -12,10 +12,12 @@ private const val KNOWN_ROWS = 5
 fun Notification.Builder.setHint(context: Context, title: CharSequence, hint: Hint?): Notification.Builder {
     setContentTitle(title)
     return when (hint) {
-        is Hint.Known -> setContentText(hint.summary).setStyle(Notification.DecoratedCustomViewStyle())
+        is Hint.Known -> setContentText(hint.summary.text(context)).setStyle(Notification.DecoratedCustomViewStyle())
             .setCustomBigContentView(known(context, title, hint.devices))
-        is Hint.Text -> setContentText(hint.text.substringBefore('\n')).setCustomBigContentView(null)
-            .setStyle(hint.text.takeIf { '\n' in it }?.let { Notification.BigTextStyle().bigText(it) })
+        is Hint.Text -> hint.text.text(context).let { text ->
+            setContentText(text.substringBefore('\n')).setCustomBigContentView(null)
+                .setStyle(text.takeIf { '\n' in it }?.let { Notification.BigTextStyle().bigText(it) })
+        }
         null -> setContentText(null).setCustomBigContentView(null).setStyle(null)
     }
 }
@@ -35,7 +37,7 @@ private fun known(context: Context, title: CharSequence, devices: List<HomeDevic
     }
     if (shown.size < devices.size) {
         val more = RemoteViews(context.packageName, R.layout.known_device)
-        more.setTextViewText(R.id.name, "${devices.size - shown.size} more")
+        more.setTextViewText(R.id.name, context.getString(R.string.count_more, devices.size - shown.size))
         list.addView(R.id.known_devices, more)
     }
     return list

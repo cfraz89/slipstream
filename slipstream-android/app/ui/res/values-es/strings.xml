@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="back">Atrás</string>
+    <string name="cancel">Cancelar</string>
+    <string name="retry">Reintentar</string>
+    <string name="error">Error</string>
+    <string name="report_issue">Informar del problema</string>
+    <string name="reset_to_default">Restablecer</string>
+
+    <string name="up">Arriba</string>
+    <string name="down">Abajo</string>
+    <string name="left">Izquierda</string>
+    <string name="right">Derecha</string>
+    <string name="middle">Centro</string>
+    <string name="turn_left">Giro a la izquierda</string>
+    <string name="turn_right">Giro a la derecha</string>
+    <string name="press">Pulsar</string>
+
+    <string name="device">Dispositivo</string>
+    <string name="phone">Teléfono</string>
+</resources>

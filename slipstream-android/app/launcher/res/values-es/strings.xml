@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Slipstream Launcher</string>
+    <string name="shortcuts">Accesos</string>
+    <string name="all_apps">Apps</string>
+    <string name="notifications">Notificaciones</string>
+    <string name="media">Multimedia</string>
+    <string name="settings">Ajustes</string>
+    <string name="close">Cerrar</string>
+    <string name="open">Abrir</string>
+    <string name="no_apps">Sin favoritos ni apps abiertas</string>
+    <string name="apps_failed">No se han podido cargar las apps</string>
+
+    <string name="no_notifications">Sin notificaciones</string>
+    <string name="clear_all">Borrar todo</string>
+    <string name="open_app">Abrir %1$s</string>
+    <string name="mark_read">Marcar como leído</string>
+    <string name="dismiss">Descartar</string>
+    <string name="age_now">Ahora</string>
+    <string name="age_minutes">%1$d min</string>
+    <string name="age_hours">%1$d h</string>
+    <string name="age_days">%1$d d</string>
+
+    <string name="nothing_playing">No se está reproduciendo nada</string>
+    <string name="playing_failed">No se puede ver lo que suena</string>
+    <string name="playing_no_access">Sin acceso a las notificaciones</string>
+    <string name="playing_previous">Pista anterior</string>
+    <string name="playing_next">Pista siguiente</string>
+    <string name="play">Reproducir</string>
+    <string name="pause">Pausar</string>
+
+    <string name="profile">Perfil</string>
+    <string name="mapping">Asignación de mandos</string>
+    <string name="theme">Tema</string>
+    <string name="theme_light">Claro</string>
+    <string name="theme_dark">Oscuro</string>
+    <string name="theme_system">Sistema</string>
+    <string name="scale">Escala</string>
+    <string name="scale_larger">Más grande</string>
+    <string name="scale_smaller">Más pequeño</string>
+    <string name="sound">Sonido</string>
+    <string name="disconnect">Desconectar</string>
+    <string name="confirm">Confirmar</string>
+
+    <string name="basic_move">Moverse</string>
+    <string name="basic_select">Seleccionar</string>
+    <string name="basic_menus">Cambiar de menú</string>
+    <string name="basic_how">%1$s: %2$s</string>
+
+    <string name="mode_in_use">En uso</string>
+    <string name="mode_opener">%1$s para abrir el panel</string>
+</resources>

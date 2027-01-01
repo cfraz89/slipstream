@@ -1,5 +1,6 @@
 package io.github.cfraz89.slipstream
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -32,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -41,7 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /** A key off the pad, printed with [mark], and what it does. */
-data class SideKey(val title: String, val mark: Mark, val label: PadLabel, val lit: Boolean, val touch: ButtonTouch<Unit>?)
+data class SideKey(@StringRes val title: Int, val mark: Mark, val label: PadLabel, val lit: Boolean, val touch: ButtonTouch<Unit>?)
 
 /** In pairs, those that skip together; one left over has a row alone. */
 fun keyRows(keys: List<SideKey>): List<List<SideKey>> {
@@ -108,9 +110,10 @@ private fun RowScope.Label(key: SideKey, side: Callout.Side, look: CalloutLook) 
         if (key.lit) look.dot else look.text.color, remember { MotionScheme.expressive() }.fastEffectsSpec(), label = "label",
     )
     val tap = if (key.touch == null) Modifier else Modifier.clip(RoundedCornerShape(12.dp)).touches(key.touch, Unit)
+    val description = key.label.described(stringResource(key.title))
     Column(
         Modifier.weight(1f).fillMaxHeight()
-            .semantics(mergeDescendants = true) { contentDescription = (listOf("${key.title}: ${key.label.text}") + key.label.more).joinToString() }
+            .semantics(mergeDescendants = true) { contentDescription = description }
             .drawBehind {
                 // Over the gap to the key.
                 val end = KEY_GAP.toPx()
@@ -123,7 +126,7 @@ private fun RowScope.Label(key: SideKey, side: Callout.Side, look: CalloutLook) 
     ) {
         Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = 3.dp), if (left) Alignment.BottomStart else Alignment.BottomEnd) {
             Text(
-                key.label.text, style = look.text, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                key.label.text.text(), style = look.text, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 textAlign = if (left) TextAlign.Start else TextAlign.End,
             )
         }

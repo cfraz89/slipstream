@@ -157,7 +157,7 @@ object Dash {
         val modes =controls.modes.map { m ->
             val beside = controls.layout.beside.map { DashButton(it.title, it.mark,controls.label(m, it)) }
             DashMode(
-                m.id, m.name, controls.labels(m), beside, controls.moves(m), controls.steps(m), controls.layered(m),
+                m.id, m.title, controls.labels(m), beside, controls.moves(m), controls.steps(m), controls.layered(m),
                 controls.dash(m).navigationOrientations,
                 controls.opener(m), controls.basics(m),
             )

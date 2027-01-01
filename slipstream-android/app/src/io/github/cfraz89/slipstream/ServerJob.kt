@@ -37,7 +37,8 @@ class ServerJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         Thread({
             val started = ServerStarter.start(applicationContext)
-            Log.i(TAG, if (started) "Started the server in the background" else "Background start failed: ${ServerStarter.lastError}")
+            val error = ServerStarter.lastError?.text(inEnglish())
+            Log.i(TAG, if (started) "Started the server in the background" else "Background start failed: $error")
             jobFinished(params, !started && ServerStarter.paired(applicationContext))
         }, "slipstream-server-job").start()
         return true

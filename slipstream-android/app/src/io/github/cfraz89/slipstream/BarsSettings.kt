@@ -3,6 +3,7 @@ package io.github.cfraz89.slipstream
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Rect
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -71,6 +72,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -86,7 +88,6 @@ import androidx.compose.ui.unit.toSize
 import io.github.cfraz89.slipstream.Navbar.Kind
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import io.github.cfraz89.slipstream.launcher.Wallpapers
-import io.github.cfraz89.slipstream.ui.R
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -238,20 +239,21 @@ class BarsSettings(private val context: Context) {
                     if (statusModules.isNotEmpty()) {
                         Box(
                             Modifier.fillMaxWidth().height((statusHeight * scale).toDp()).background(BarColors.themed.background)
-                                .clearAndSetSemantics { contentDescription = "Status bar preview" },
+                                .clearAndSetSemantics { contentDescription = context.getString(R.string.status_bar_preview) },
                         ) {
                             shown.Modules(status, statusModules)
                             shown.ScreenCorners(Modifier.fillMaxSize())
                         }
                     }
                     if (navbarModules.isNotEmpty()) {
+                        val preview = stringResource(R.string.navbar_preview, stringResource(placed.title))
                         Box(Modifier.fillMaxSize().padding(top = (statusHeight * scale).toDp())) {
                             Box(
                                 Modifier.align(alignment).padding((margin * scale).toDp())
                                     .size((rect.width() * scale).toDp(), (rect.height() * scale).toDp())
                                     .clip(RoundedCornerShape((Navbar.corner(thickness) * scale).toDp()))
                                     .background(BarColors.themed.background)
-                                    .clearAndSetSemantics { contentDescription = "Navbar preview, ${placed.title}" },
+                                    .clearAndSetSemantics { contentDescription = preview },
                             ) { shown.Modules(bar, navbarModules) }
                         }
                     }
@@ -327,7 +329,7 @@ class BarsSettings(private val context: Context) {
                 ) {
                     Sample(shown, bar, held.slot.part, Modifier.fillMaxWidth().height(32.dp))
                     Text(
-                        if (remove) "Remove" else held.slot.part.title,
+                        stringResource(if (remove) R.string.remove else held.slot.part.title),
                         color = if (remove) MaterialTheme.colorScheme.onError else BarColors.themed.foreground,
                         style = MaterialTheme.typography.labelSmall,
                     )
@@ -343,7 +345,10 @@ class BarsSettings(private val context: Context) {
         } else {
             val color = MaterialTheme.colorScheme.outline
             Box(modifier.dashedOutline(color, 20.dp), contentAlignment = Alignment.Center) {
-                Text(kind.title, Modifier.rotate(if (vertical) 90f else 0f), color = color, softWrap = false, overflow = TextOverflow.Visible)
+                Text(
+                    stringResource(kind.title), Modifier.rotate(if (vertical) 90f else 0f), color = color,
+                    softWrap = false, overflow = TextOverflow.Visible,
+                )
             }
         }
     }
@@ -362,6 +367,9 @@ class BarsSettings(private val context: Context) {
         }
     }
 
+    private fun naming(@StringRes sentence: Int, @StringRes title: Int) =
+        wording(sentence, Wording.Lowercase(wording(title))).text(context)
+
     @Composable
     private fun ShowSwitch(kind: Kind, vertical: Boolean, modifier: Modifier) {
         val on = kind in modules.on
@@ -373,7 +381,7 @@ class BarsSettings(private val context: Context) {
         val thumb by animateColorAsState(if (on) colors.onTertiary else colors.outline, label = "thumb")
         Box(
             modifier.toggleable(on, role = Role.Switch) { save(modules.turned(kind, it)) }
-                .semantics { contentDescription = "Show ${kind.title.lowercase()}" },
+                .semantics { contentDescription = naming(R.string.bar_show, kind.title) },
             contentAlignment = Alignment.Center,
         ) {
             Box(
@@ -479,8 +487,10 @@ class BarsSettings(private val context: Context) {
                 Box(
                     first.onGloballyPositioned { grip = it }
                         .semantics {
-                            contentDescription = "Navbar position"
-                            stateDescription = if (position == Navbar.Edge.AUTO) "Auto, ${placed.title}" else position.title
+                            contentDescription = context.getString(R.string.navbar_position)
+                            stateDescription = context.getString(placed.title).let {
+                                if (position == Navbar.Edge.AUTO) context.getString(R.string.auto_position, it) else it
+                            }
                         }
                         .clickable { picking = true }
                         .pointerInput(centre, auto, dock, reach) {
@@ -511,9 +521,9 @@ class BarsSettings(private val context: Context) {
                     DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
                         Navbar.Edge.entries.forEach { side ->
                             DropdownMenuItem(
-                                text = { Text(side.title) },
+                                text = { Text(stringResource(side.title)) },
                                 trailingIcon = {
-                                    if (edge == side) Icon(painterResource(R.drawable.ic_sl_check), "Selected")
+                                    if (edge == side) Icon(painterResource(R.drawable.ic_sl_check), stringResource(R.string.chosen))
                                 },
                                 onClick = {
                                     picking = false
@@ -522,7 +532,7 @@ class BarsSettings(private val context: Context) {
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text("Reset position and size") },
+                            text = { Text(stringResource(R.string.reset_position_size)) },
                             onClick = {
                                 picking = false
                                 applySize(Kind.NAVBAR, 100)
@@ -555,7 +565,8 @@ class BarsSettings(private val context: Context) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(R.drawable.ic_sl_bar_auto), null, Modifier.size(20.dp), tint = tint)
                         Text(
-                            if (selected) "Auto · ${placed.title}" else Navbar.Edge.AUTO.title,
+                            if (selected) stringResource(R.string.auto_position_shown, stringResource(placed.title))
+                            else stringResource(Navbar.Edge.AUTO.title),
                             color = tint,
                             style = MaterialTheme.typography.titleMedium,
                         )
@@ -634,10 +645,10 @@ class BarsSettings(private val context: Context) {
         Box(
             modifier
                 .semantics {
-                    contentDescription = "Resize ${kind.title.lowercase()}"
+                    contentDescription = naming(R.string.bar_resize, kind.title)
                     stateDescription = ratio
                 }
-                .clickable(onClickLabel = "Edit ${kind.title.lowercase()} size") { open = true }
+                .clickable(onClickLabel = naming(R.string.bar_edit_size, kind.title)) { open = true }
                 .pointerInput(dock) {
                     val step = Navbar.SIZE_STEP
                     val pitch = 12.dp.toPx()
@@ -667,7 +678,10 @@ class BarsSettings(private val context: Context) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
                     val min = scaleMultiplier(Navbar.SIZES.first)
                     val max = scaleMultiplier(Navbar.SIZES.last)
-                    Text("${kind.title} size · $min–${max}×", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(bottom = 8.dp))
+                    Text(
+                        stringResource(R.string.bar_size, stringResource(kind.title), min, max),
+                        style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(bottom = 8.dp),
+                    )
                     ScaleField(percent, Navbar.SIZES, Navbar.SIZE_STEP, { applySize(kind, it) })
                 }
             }
@@ -708,7 +722,9 @@ class BarsSettings(private val context: Context) {
                 .onGloballyPositioned { strips[kind] = Bounds(it.positionInRoot(), it.size.toSize()) },
             contentAlignment = Alignment.Center,
         ) {
-            if (preview.isEmpty()) Text("Drop here", Modifier.rotate(if (vertical) 90f else 0f), color = BarColors.themed.foreground)
+            if (preview.isEmpty()) Text(
+                stringResource(R.string.drop_here), Modifier.rotate(if (vertical) 90f else 0f), color = BarColors.themed.foreground,
+            )
             Cells(vertical, preview.size) { i, tile ->
                 val slot = preview[i]
                 // Concentric with the strip's corners.
@@ -726,18 +742,16 @@ class BarsSettings(private val context: Context) {
                 key(slot) {
                     Box(
                         tile.lift(slot).semantics {
-                            contentDescription = slot.part.title
+                            contentDescription = context.getString(slot.part.title)
                             customActions = buildList {
                                 fun keep(on: BarModules, next: List<Slot>) = on.with(kind, next.map { it.part })
                                 fun move(to: Int) = save(keep(modules, slots.toMutableList().apply { add(to, removeAt(i)) }))
-                                add(CustomAccessibilityAction("Remove") { save(keep(modules, slots - slot)); true })
-                                if (i > 0) add(CustomAccessibilityAction("Move earlier") { move(i - 1); true })
-                                if (i < slots.lastIndex) add(CustomAccessibilityAction("Move later") { move(i + 1); true })
-                                for (other in modules.on - kind) {
-                                    add(CustomAccessibilityAction("Move to ${other.title.lowercase()}") {
-                                        save(keep(modules, slots - slot).let { it.with(other, it.shown(other) + slot.part) })
-                                        true
-                                    })
+                                fun offer(title: String, action: () -> Unit) = add(CustomAccessibilityAction(title) { action(); true })
+                                offer(context.getString(R.string.remove)) { save(keep(modules, slots - slot)) }
+                                if (i > 0) offer(context.getString(R.string.move_earlier)) { move(i - 1) }
+                                if (i < slots.lastIndex) offer(context.getString(R.string.move_later)) { move(i + 1) }
+                                for (other in modules.on - kind) offer(naming(R.string.bar_move_to, other.title)) {
+                                    save(keep(modules, slots - slot).let { it.with(other, it.shown(other) + slot.part) })
                                 }
                             }
                         },
@@ -763,7 +777,7 @@ class BarsSettings(private val context: Context) {
     @Composable
     private fun Tray(shown: BarWindow.Shown, bar: Navbar.Bar) {
         val columns = 3
-        Heading("Modules", "Drag to rearrange, remove, or add modules", Modifier.padding(top = 24.dp)) {
+        Heading(stringResource(R.string.modules), stringResource(R.string.modules_note), Modifier.padding(top = 24.dp)) {
             ResetButton {
                 save(modules.copy(held = BarModules.DEFAULT))
             }
@@ -783,18 +797,18 @@ class BarsSettings(private val context: Context) {
                             Box(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(8.dp)).background(BarColors.themed.background)) {
                                 Sample(shown, bar, part, Modifier.fillMaxSize().padding(end = 16.dp))
                                 Icon(
-                                    painterResource(R.drawable.ic_sl_add), "Add",
+                                    painterResource(R.drawable.ic_sl_add), stringResource(R.string.add),
                                     Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).size(14.dp), tint = BarColors.themed.foreground,
                                 )
                             }
                             val title = when (part) {
-                                Navbar.Part.BUTTONS -> "Navigation"
-                                Navbar.Part.TEMPERATURE -> "Temperature"
-                                Navbar.Part.SIGNAL -> "Signal"
-                                Navbar.Part.BATTERY -> "Battery"
+                                Navbar.Part.BUTTONS -> R.string.module_buttons_short
+                                Navbar.Part.TEMPERATURE -> R.string.module_temperature_short
+                                Navbar.Part.SIGNAL -> R.string.module_signal_short
+                                Navbar.Part.BATTERY -> R.string.module_battery_short
                                 else -> part.title
                             }
-                            Text(title, style = MaterialTheme.typography.labelMedium)
+                            Text(stringResource(title),style = MaterialTheme.typography.labelMedium)
                         }
                     }
                     repeat(columns - row.size) { Box(Modifier.weight(1f)) }

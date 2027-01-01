@@ -8,14 +8,15 @@ import io.github.cfraz89.slipstream.Mark
 import io.github.cfraz89.slipstream.ModeGlyph
 import io.github.cfraz89.slipstream.PadLabel
 import io.github.cfraz89.slipstream.PadPlace
+import io.github.cfraz89.slipstream.Wording
 
 enum class Gesture { PRESS, TWICE, HOLD }
 
 /** A way to press something, e.g. "Hold middle"; [place] is null off the pad. */
-data class PadPress(val title: String, val place: PadPlace?, val gesture: Gesture = Gesture.PRESS)
+data class PadPress(val title: Wording, val place: PadPlace?, val gesture: Gesture = Gesture.PRESS)
 
 /** A button off the pad, printed with [mark], and what it does. */
-data class DashButton(val title: String, val mark: Mark, val label: PadLabel)
+data class DashButton(val title: Int, val mark: Mark, val label: PadLabel)
 
 /** What it takes to use the dash. */
 enum class Basic(val title: Int) {
@@ -23,7 +24,7 @@ enum class Basic(val title: Int) {
 }
 
 /** The [places] on the pad that do a [basic]; [how], where it's not just a press of one, e.g. "Twice". */
-data class BasicHint(val basic: Basic, val places: Set<PadPlace>, val how: String? = null)
+data class BasicHint(val basic: Basic, val places: Set<PadPlace>, val how: Wording? = null)
 
 /** The ways a mapping's buttons move the selection. */
 enum class NavigationOrientations {
@@ -40,7 +41,7 @@ enum class NavigationOrientations {
 /** What the buttons do in a mode:[labels] on the pad, and [beside] it. */
 data class DashMode(
     val id: String,
-    val name: String,
+    val name: Wording,
     val labels: Map<PadPlace, PadLabel>,
     val beside: List<DashButton>,
     /** Those that move the selection. */

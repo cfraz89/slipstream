@@ -32,7 +32,7 @@ class ErrorCardTest {
 
     @Test
     fun aFailureShowsWhyUntilRetried() {
-        Listening.failed(context, "Slipstream couldn't start", "Android refused: test")
+        Listening.failed(context, wording(R.string.slipstream_not_started), wording(R.string.android_refused, "test"))
         val home = instrumentation.startActivitySync(
             Intent(context, PhoneRemoteActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )

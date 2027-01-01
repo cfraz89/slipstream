@@ -1,6 +1,7 @@
 package io.github.cfraz89.slipstream
 
 import android.content.Context
+import androidx.annotation.StringRes
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.view.HapticFeedbackConstants
@@ -46,6 +47,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -185,9 +187,9 @@ fun RemoteHeader(
             Box(Modifier.padding(start = 12.dp)) { Image(painterResource(UiR.drawable.ic_sl_app), null, logo.size(44.dp)) }
         },
     ) {
-        HeaderButton(tones, device.res, "Device settings", onDevice)
-        HeaderButton(tones, UiR.drawable.ic_sl_profiles, "Edit profile", onEditProfile)
-        HeaderButton(tones, UiR.drawable.ic_sl_power, "Disconnect", onDisconnect)
+        HeaderButton(tones, device.res, stringResource(R.string.device_settings), onDevice)
+        HeaderButton(tones, UiR.drawable.ic_sl_profiles, stringResource(R.string.edit_profile), onEditProfile)
+        HeaderButton(tones, UiR.drawable.ic_sl_power, stringResource(R.string.disconnect), onDisconnect)
     }
 }
 
@@ -274,10 +276,12 @@ private fun Tile(scene: RemoteScene, control: RemoteControl, width: Dp) {
         RemoteControl.NAV -> {
             val size = minOf(NAV_MAX, (width - 20.dp) / 2)
             Row(horizontalArrangement = Arrangement.spacedBy(size * 0.18f)) {
-                KeyButton(scene, KeyEvent.KEYCODE_BACK, R.drawable.ic_sl_nav_back, "Back", size, tones.tertiaryContainer, tones.onTertiaryContainer)
                 KeyButton(
-                    scene, KeyEvent.KEYCODE_HOME,
-                    R.drawable.ic_sl_waves, "Dash",
+                    scene, KeyEvent.KEYCODE_BACK, R.drawable.ic_sl_nav_back, R.string.back,
+                    size, tones.tertiaryContainer, tones.onTertiaryContainer,
+                )
+                KeyButton(
+                    scene, KeyEvent.KEYCODE_HOME, R.drawable.ic_sl_waves, R.string.dash,
                     size, tones.tertiaryContainer, tones.onTertiaryContainer,
                 )
             }
@@ -285,12 +289,12 @@ private fun Tile(scene: RemoteScene, control: RemoteControl, width: Dp) {
         RemoteControl.MEDIA -> {
             val scale = minOf(1f, width / MEDIA_WIDTH)
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp * scale), verticalAlignment = Alignment.CenterVertically) {
-                KeyButton(scene, KeyEvent.KEYCODE_MEDIA_PREVIOUS, R.drawable.ic_sl_skip_previous, "Previous track", 64.dp * scale)
+                KeyButton(scene, KeyEvent.KEYCODE_MEDIA_PREVIOUS, R.drawable.ic_sl_skip_previous, R.string.playing_previous, 64.dp * scale)
                 KeyButton(
-                    scene, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, R.drawable.ic_sl_play_pause, "Play or pause", 80.dp * scale,
+                    scene, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, R.drawable.ic_sl_play_pause, R.string.action_play_pause, 80.dp * scale,
                     tones.primaryContainer, tones.onPrimaryContainer,
                 )
-                KeyButton(scene, KeyEvent.KEYCODE_MEDIA_NEXT, R.drawable.ic_sl_skip_next, "Next track", 64.dp * scale)
+                KeyButton(scene, KeyEvent.KEYCODE_MEDIA_NEXT, R.drawable.ic_sl_skip_next, R.string.playing_next, 64.dp * scale)
             }
         }
         RemoteControl.REMOTE -> RemoteTile(scene, width)
@@ -317,11 +321,12 @@ private fun KeyButton(
     scene: RemoteScene,
     code: Int,
     icon: Int,
-    description: String,
+    @StringRes title: Int,
     size: Dp,
     fill: Color = scene.tones.neutral,
     tint: Color = scene.tones.onSurface,
 ) {
+    val description = stringResource(title)
     val view = LocalView.current
     var pressed by remember { mutableStateOf(false) }
     val press = scene.press

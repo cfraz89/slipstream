@@ -1,5 +1,6 @@
 package io.github.cfraz89.slipstream
 
+import androidx.annotation.StringRes
 import io.github.cfraz89.slipstream.launcher.Gesture
 
 /** Where a device's buttons are, whatever they're mapped to: on its [pad], and [beside] it. */
@@ -25,14 +26,15 @@ sealed interface SwitchgearLayout {
 sealed class SwitchgearType(
     /** Saved. */
     val id: String,
-    val name: String,
-    val description: String,
+    @StringRes val name: Int,
+    @StringRes val description: Int,
     val illustration: Illustration,
     val layout: SwitchgearLayout,
     val mappings: List<Mapping.BuiltIn>,
     private val instant: Set<Input> = emptySet(),
 ) {
     /** What a rider would call [input]. */
+    @StringRes
     fun title(input: Input) = layout.place(input)?.let(illustration::title) ?: input.title
 
     fun canHold(input: Input) = input !in instant
@@ -44,7 +46,7 @@ sealed class SwitchgearType(
 
     /** The 1000MT-X's. Its pad sends back for left, select for right and voice for the middle. */
     data object CfmotoPad : SwitchgearType(
-        "cfmoto-pad", "CFMoto pad", "Four ways and a voice button",
+        "cfmoto-pad", R.string.cfmoto_pad, R.string.cfmoto_pad_detail,
         Illustration.CfmotoPad,
         SwitchgearLayout.FourWay(
             mapOf(
@@ -55,7 +57,7 @@ sealed class SwitchgearType(
         ),
         listOf(
             Mapping.BuiltIn(
-                "cfmoto-1000mtx-dpad", "D-pad",
+                "cfmoto-1000mtx-dpad", R.string.d_pad,
                 mapOf(
                     Input.UP to Action.UP, Input.DOWN to Action.DOWN,
                     Input.BACK to Action.LEFT, Input.SELECT to Action.RIGHT,
@@ -65,7 +67,7 @@ sealed class SwitchgearType(
                 longPress = mapOf(Input.VOICE to Action.DASH),
             ),
             Mapping.BuiltIn(
-                "cfmoto-1000mtx-standard", "Navigation",
+                "cfmoto-1000mtx-standard", R.string.group_navigation,
                 mapOf(
                     Input.UP to Action.PREVIOUS, Input.DOWN to Action.NEXT,
                     Input.BACK to Action.BACK, Input.SELECT to Action.SELECT,
@@ -80,7 +82,7 @@ sealed class SwitchgearType(
 
     /** Of any device with these [heard]. */
     data class DPad(val heard: Set<Input>) : SwitchgearType(
-        "ring", "D-pad", "Arrows round a middle button",
+        "ring", R.string.d_pad, R.string.d_pad_detail,
         Illustration.DPad,
         SwitchgearLayout.FourWay(ARROWS.having(heard), heard.beside(ARROWS)),
         listOf(Mapping.DPAD, Mapping.NAVIGATION),
@@ -88,7 +90,7 @@ sealed class SwitchgearType(
 
     /** Likewise. */
     data class Dial(val heard: Set<Input>) : SwitchgearType(
-        "knob", "Dial", "Turns, and presses in the middle",
+        "knob", R.string.dial, R.string.dial_detail,
         Illustration.Dial,
         SwitchgearLayout.Dial(TURNS.having(heard), heard.beside(TURNS)),
         listOf(

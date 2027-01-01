@@ -151,9 +151,15 @@ object Mappings {
     /** A new one for [address]'s type: a copy of [from], or with nothing mapped. */
     fun add(context: Context, address: String, from: Mapping? = null): Mapping.Custom {
         val (type, mappings) = controls(context, address)
-        val names = mappings.map { it.name }
+        val names = mappings.map { it.title.text(context) }
         val name = generateSequence(1) { it + 1 }
-            .map { n -> if (from == null) "Mapping $n" else "${from.name} copy" + if (n == 1) "" else " $n" }
+            .map { n ->
+                when {
+                    from == null -> wording(R.string.mapping_number, n)
+                    n == 1 -> wording(R.string.mapping_copy, from.title)
+                    else -> wording(R.string.mapping_copy_number, from.title, n)
+                }.text(context)
+            }
             .first { it !in names }
         val added = Mapping.Custom(
             newId(), name,

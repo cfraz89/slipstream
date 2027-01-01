@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -51,7 +52,7 @@ fun ErrorCard(
     ) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp)) {
             Row {
-                Icon(painterResource(R.drawable.ic_sl_warning), "Error", Modifier.size(26.dp))
+                Icon(painterResource(R.drawable.ic_sl_warning), stringResource(R.string.error), Modifier.size(26.dp))
                 Spacer(Modifier.width(16.dp))
                 Column {
                     Text(title, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, fontFamily = font)
@@ -70,11 +71,11 @@ fun ErrorCard(
                 TextButton(
                     onReport, Modifier.heightIn(min = 52.dp),
                     colors = ButtonDefaults.textButtonColors(contentColor = colors.onErrorContainer),
-                ) { Text("Report issue", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = font) }
+                ) { Text(stringResource(R.string.report_issue), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = font) }
                 Button(
                     onRetry, Modifier.heightIn(min = 52.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = colors.onErrorContainer, contentColor = colors.errorContainer),
-                ) { Text("Retry", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = font) }
+                ) { Text(stringResource(R.string.retry), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = font) }
             }
         }
     }

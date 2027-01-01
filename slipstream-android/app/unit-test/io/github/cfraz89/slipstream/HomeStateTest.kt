@@ -16,12 +16,14 @@ class HomeStateTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val left = Turn.AndroidAuto("00:11:22:33:44:55", linked = true, projecting = false)
 
+    private val x = Wording.Plain("x")
+
     private fun state(
-        status: String = SlipstreamService.WAITING,
+        status: Wording = SlipstreamService.WAITING,
         retryable: Boolean = false,
         paused: Boolean = false,
         projecting: Boolean = false,
-        setup: Loadable<List<String>> = Loadable.Loaded(emptyList()),
+        setup: Loadable<List<Wording>> =Loadable.Loaded(emptyList()),
         enabled: Boolean = true,
         pairing: String? = null,
         listening: Loadable<Unit> = Loadable.Loaded(Unit),
@@ -34,9 +36,10 @@ class HomeStateTest {
 
     private val dash = HomeDevice("00:11:22:33:44:00", "Dash", DeviceIcon.BIKE, enabled = true)
 
-    private val stopped = Loadable.Failed(UserError("Slipstream stopped", "Android stopped it"))
+    private val stop = UserError(wording(R.string.slipstream_stopped), wording(R.string.android_stopped_it))
+    private val stopped = Loadable.Failed(stop)
 
-    private fun issues(vararg texts: String) = Loadable.Loaded(texts.toList())
+    private val a = Loadable.Loaded(listOf<Wording>(Wording.Plain("A")))
 
     @Test
     fun waitingWithNothingWrong() {
@@ -60,21 +63,21 @@ class HomeStateTest {
         )
         val hint = state(devices = devices).hint as Hint.Known
         assertEquals(devices, hint.devices)
-        assertEquals("CFMOTO, Car", hint.summary)
-        assertEquals(Hint.Text("No known devices"), state(devices = emptyList()).hint)
+        assertEquals(Wording.Plain("CFMOTO, Car"), hint.summary)
+        assertEquals(Hint.Text(wording(R.string.no_known_devices)),state(devices = emptyList()).hint)
     }
 
     @Test
     fun aDeviceDisconnectedByHandIsSaidOverTheList() {
         assertEquals(Hint.Known(listOf(dash)), state().hint)
         val hint = state(disconnected = "Dash").hint as Hint.Known
-        assertEquals("Disconnected from Dash", hint.summary)
+        assertEquals("Disconnected from Dash", hint.summary.text(context))
         assertEquals(listOf(dash), hint.devices)
     }
 
     @Test
     fun setupStillBeingCheckedIsLoading() {
-        assertEquals(HomeState(HomeMode.LOADING, "", null), state(setup = Loadable.Loading))
+        assertEquals(HomeState(HomeMode.LOADING, Wording.Plain(""), null), state(setup = Loadable.Loading))
     }
 
     @Test
@@ -84,37 +87,36 @@ class HomeStateTest {
 
     @Test
     fun aRetryableStatusFailsWithRetry() {
-        assertEquals(
-            HomeState(HomeMode.FAILED, "Couldn't connect", null, HomeAction.RETRY),
-            state("Couldn't connect", retryable = true),
-        )
+        assertEquals(HomeState(HomeMode.FAILED, x, null, HomeAction.RETRY), state(x, retryable = true))
     }
 
     @Test
     fun anyOtherStatusIsConnecting() {
-        assertEquals(HomeState(HomeMode.CONNECTING, "Connecting to Dash", null), state("Connecting to Dash"))
+        assertEquals(HomeState(HomeMode.CONNECTING, x, null), state(x))
     }
 
     @Test
     fun anEndedSessionIsWaitingAgain() {
-        assertEquals(HomeMode.WAITING, state("Session ended: unplugged").mode)
+        assertEquals(HomeMode.WAITING, state(wording(R.string.status_ended)).mode)
     }
 
     @Test
     fun pairingShowsAsConnecting() {
-        assertEquals(HomeState(HomeMode.CONNECTING, "Pairing with Dash", null), state(pairing = "Dash"))
+        assertEquals(HomeState(HomeMode.CONNECTING, wording(R.string.pairing_with, "Dash"), null), state(pairing = "Dash"))
     }
 
     @Test
     fun setupIssuesWhileWaiting() {
-        assertEquals(HomeState(HomeMode.WAITING, "Setup needed", "A\nB"), state(setup = issues("A", "B")))
+        val home = state(setup = Loadable.Loaded(SetupIssue.blocking(listOf(SetupIssue.BLUETOOTH_OFF, SetupIssue.USB_DEBUGGING))))
+        assertEquals(HomeMode.WAITING to "Setup needed", home.mode to home.headline.text(context))
+        assertEquals("Bluetooth is off\nUSB debugging off", (home.hint as Hint.Text).text.text(context))
     }
 
     @Test
     fun blockedInputOnlyWarns() {
         assertEquals(state(), state(setup = Loadable.Loaded(SetupIssue.blocking(listOf(SetupIssue.INPUT_BLOCKED)))))
         assertEquals(
-            state(setup = issues(SetupIssue.VPN.text)),
+            state(setup = Loadable.Loaded(listOf(wording(SetupIssue.VPN.text)))),
             state(setup = Loadable.Loaded(SetupIssue.blocking(listOf(SetupIssue.INPUT_BLOCKED, SetupIssue.VPN)))),
         )
     }
@@ -134,10 +136,10 @@ class HomeStateTest {
     fun aDeviceLeftToAndroidAutoOffersSlipstream() {
         Devices.setEnabled(context, left.address, "Dash", false)
         assertEquals(
-            HomeState(HomeMode.PAUSED, "Leaving ${left.address} to Android Auto", null, HomeAction.USE_SLIPSTREAM),
+            HomeState(HomeMode.PAUSED, wording(R.string.leaving_to_android_auto, left.address), null, HomeAction.USE_SLIPSTREAM),
             state(paused = true),
         )
-        assertEquals("${left.address} using Android Auto", state(paused = true, projecting = true).headline)
+        assertEquals("${left.address} using Android Auto", state(paused = true, projecting = true).headline.text(context))
     }
 
     @Test
@@ -145,13 +147,13 @@ class HomeStateTest {
 
     @Test
     fun notListeningYetIsStarting() {
-        assertEquals(HomeState(HomeMode.LOADING, "Starting", null), state(listening = Loadable.Loading))
+        assertEquals(HomeState(HomeMode.LOADING, SlipstreamService.STARTING, null), state(listening = Loadable.Loading))
     }
 
     @Test
     fun failingToListenIsAnErrorWithRetry() {
         assertEquals(
-            HomeState(HomeMode.FAILED, "Slipstream stopped", "Android stopped it", HomeAction.RETRY),
+            HomeState(HomeMode.FAILED, stop.title, stop.reason, HomeAction.RETRY),
             state(listening = stopped),
         )
     }
@@ -159,19 +161,19 @@ class HomeStateTest {
     /** Bluetooth off or missing permissions, say. */
     @Test
     fun aSetupIssueExplainsNotListening() {
-        assertEquals("Setup needed", state(setup = issues("A"), listening = Loadable.Loading).headline)
+        assertEquals(wording(R.string.setup_needed), state(setup = a, listening = Loadable.Loading).headline)
     }
 
     /** Loading, then disabled, then not listening, then paused, then failed, then connecting, then pairing, then issues. */
     @Test
     fun precedence() {
         assertEquals(HomeMode.OFF, state(enabled = false, listening = stopped).mode)
-        assertEquals("Slipstream stopped", state("x", true, true, setup = issues("A"), pairing = "p", listening = stopped).headline)
-        assertEquals(HomeMode.LOADING, state("x", true, true, setup = Loadable.Loading, enabled = false, pairing = "p").mode)
-        assertEquals(HomeMode.OFF, state("x", true, true, setup = issues("A"), enabled = false, pairing = "p").mode)
-        assertEquals(HomeMode.PAUSED, state("x", true, true, setup = issues("A"), pairing = "p").mode)
-        assertEquals(HomeMode.FAILED, state("x", true, false, setup = issues("A"), pairing = "p").mode)
-        assertEquals(HomeState(HomeMode.CONNECTING, "x", null), state("x", false, false, setup = issues("A"), pairing = "p"))
-        assertEquals(HomeState(HomeMode.CONNECTING, "Pairing with p", null), state(setup = issues("A"), pairing = "p"))
+        assertEquals(stop.title, state(x, true, true, setup = a, pairing = "p", listening = stopped).headline)
+        assertEquals(HomeMode.LOADING, state(x, true, true, setup = Loadable.Loading, enabled = false, pairing = "p").mode)
+        assertEquals(HomeMode.OFF, state(x, true, true, setup = a, enabled = false, pairing = "p").mode)
+        assertEquals(HomeMode.PAUSED, state(x, true, true, setup = a, pairing = "p").mode)
+        assertEquals(HomeMode.FAILED, state(x, true, false, setup = a, pairing = "p").mode)
+        assertEquals(HomeState(HomeMode.CONNECTING, x, null), state(x, false, false, setup = a, pairing = "p"))
+        assertEquals(HomeState(HomeMode.CONNECTING, wording(R.string.pairing_with, "p"), null), state(setup = a, pairing = "p"))
     }
 }

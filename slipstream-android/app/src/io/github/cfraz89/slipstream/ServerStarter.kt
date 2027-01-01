@@ -33,7 +33,7 @@ object ServerStarter {
     private val grantLock = Any()
     private var grantTriedAt: Long? = null
     private var lastRefused: Boolean? = null
-    @Volatile var lastError: String? = null
+    @Volatile var lastError: Wording? = null
         private set
 
     /** While a start is under way, so the setup list can wait for its outcome. */
@@ -127,7 +127,7 @@ object ServerStarter {
         val app = context.applicationContext
         Thread({
             Log.i(TAG, "Starting the server over the accessory's WiFi")
-            if (!start(app)) Log.w(TAG, "Couldn't start the server over the accessory's WiFi: $lastError")
+            if (!start(app)) Log.w(TAG, "Couldn't start the server over the accessory's WiFi: ${lastError?.text(app.inEnglish())}")
         }, "slipstream-server-start").start()
     }
 
@@ -165,7 +165,7 @@ object ServerStarter {
                 Adb.shell(Adb.key(context), port, command)
             } catch (e: IOException) {
                 Log.w(TAG, "Couldn't start the server: ${e.message}")
-                lastError = e.message
+                lastError = e.reason()
                 if (e.message?.contains("not paired") == true && port != CLASSIC_PORT) setPaired(context, false)
                 return false
             }
@@ -183,7 +183,7 @@ object ServerStarter {
             }
             Thread.sleep(ARRIVE_MS)
         }
-        lastError = "The server didn't start"
+        lastError = wording(R.string.server_not_started)
         return false
     }
 
@@ -191,11 +191,11 @@ object ServerStarter {
         // Wireless debugging goes off with each restart; once granted, it's put back. Its setting can
         // read on while Developer options is off, so both are written regardless.
         if (!enableDebugging(context) && !wirelessDebugging(context)) {
-            lastError = "Wireless debugging is off"
+            lastError = wording(R.string.wireless_debugging_off)
             return null
         }
         return Adb.discover(context, Adb.CONNECT, DISCOVER_MS) ?: run {
-            lastError = "Wireless debugging isn't reachable: is the phone on Wi-Fi?"
+            lastError = wording(R.string.wireless_debugging_unreachable)
             null
         }
     }
@@ -205,7 +205,7 @@ object ServerStarter {
         Adb.tcpip(Adb.key(context), port, CLASSIC_PORT)?.let { error ->
             Log.w(TAG, "Couldn't open adb's classic port: $error")
             if (error.contains("not paired")) {
-                lastError = "not paired"
+                lastError = wording(R.string.not_paired)
                 setPaired(context, false)
                 return null
             }

@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -47,7 +48,7 @@ fun RemoteSwitchgear(controls: Controls, mode: Mapping, tones: RemoteTones, pres
         PadCallouts(
             controls.type.illustration, controls.labels(mode), controls.layout.pad.filterValues { it in lit }.keys, look,
             modifier, touch = touch?.named(controls.layout.pad::getValue),
-        ) { if (controls.modes.size > 1) Text(mode.name, style = look.more, maxLines = 1) }
+        ) { if (controls.modes.size > 1) Text(mode.title.text(), style = look.more, maxLines = 1) }
     }
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val labelled = maxHeight - KEY_ROW * keyRows(keys).size - GAP >= PAD_MIN
@@ -71,10 +72,11 @@ fun RemoteSwitchgear(controls: Controls, mode: Mapping, tones: RemoteTones, pres
 private fun BareKeys(keys: List<SideKey>, look: CalloutLook) {
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(GAP)) {
         for (key in keys) {
+            val description = "${stringResource(key.title)}: ${key.label.text.text()}"
             Box(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).touches(key.touch, Unit)) {
                 KeyPicture(
                     key.mark, key.lit, look.pad,
-                    Modifier.fillMaxWidth().height(KEY).semantics { contentDescription = "${key.title}: ${key.label.text}" },
+                    Modifier.fillMaxWidth().height(KEY).semantics { contentDescription = description },
                 )
             }
         }

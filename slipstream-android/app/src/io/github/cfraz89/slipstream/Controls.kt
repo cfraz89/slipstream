@@ -45,7 +45,7 @@ data class Controls(val type: SwitchgearType, val modes: List<Mapping>) {
         val opener = if (layered && Action.BACK !in presses.values) Action.BACK else Action.CLOSE_DASH
         fun Map<Input, Action>.dash() = filterValues { it == Action.DASH }.mapValues { opener }
         fun Map<Input, Action>.dashOrBack() = filterValues { it == Action.BACK } + dash()
-        return Mapping.BuiltIn("dash", "Dash", presses + presses.dash(), mode.doublePress.dashOrBack(), mode.longPress.dashOrBack())
+        return Mapping.BuiltIn("dash", R.string.dash,presses + presses.dash(), mode.doublePress.dashOrBack(), mode.longPress.dashOrBack())
     }
 
     /**
@@ -59,12 +59,14 @@ data class Controls(val type: SwitchgearType, val modes: List<Mapping>) {
         return ways.firstOrNull { it.place != null } ?: ways.firstOrNull()
     }
 
-    private fun title(input: Input, gesture: Gesture): String {
-        val name = type.title(input)
+    private fun title(input: Input, gesture: Gesture): Wording {
+        val name = wording(type.title(input))
         return when (gesture) {
             Gesture.PRESS -> name
-            Gesture.TWICE -> "$name twice"
-            Gesture.HOLD -> if (layout is SwitchgearLayout.Dial && layout.place(input) != null) "$name and hold" else "Hold ${name.lowercase()}"
+            Gesture.TWICE -> wording(R.string.gesture_twice, name)
+            Gesture.HOLD ->
+                if (layout is SwitchgearLayout.Dial && layout.place(input) != null) wording(R.string.gesture_and_hold, name)
+                else wording(R.string.gesture_hold, Wording.Lowercase(name))
         }
     }
 
@@ -87,8 +89,8 @@ data class Controls(val type: SwitchgearType, val modes: List<Mapping>) {
         fun by(basic: Basic, action: Action) = press(dash, action)?.let {
             val how = when {
                 it.place == null -> it.title
-                it.gesture == Gesture.TWICE -> "Twice"
-                it.gesture == Gesture.HOLD -> "Hold"
+                it.gesture == Gesture.TWICE -> wording(R.string.twice)
+                it.gesture == Gesture.HOLD -> wording(R.string.hold)
                 else -> null
             }
             BasicHint(basic, setOfNotNull(it.place), how)
@@ -96,7 +98,7 @@ data class Controls(val type: SwitchgearType, val modes: List<Mapping>) {
         return listOfNotNull(
             pressing(Basic.MOVE, Action.UP, Action.DOWN),
             by(Basic.SELECT, Action.SELECT),
-            pressing(Basic.MENUS, Action.LEFT, Action.RIGHT) ?: by(Basic.BACK, Action.BACK)?.takeUnless { it.how == Input.BACK.title },
+            pressing(Basic.MENUS, Action.LEFT, Action.RIGHT) ?: by(Basic.BACK, Action.BACK)?.takeUnless { it.how == wording(Input.BACK.title) },
         )
     }
 
@@ -108,18 +110,18 @@ data class Controls(val type: SwitchgearType, val modes: List<Mapping>) {
 
     fun label(mode: Mapping, input: Input): PadLabel {
         val inDash = dash(mode)
-        fun title(gesture: Gesture): String {
+        fun title(gesture: Gesture): Wording {
             val action = mode.action(input, gesture)
             return if (action != Action.DASH) action.title else when (inDash.action(input, gesture)) {
-                Action.BACK -> "Open dash/back"
-                else -> "Open/hide dash"
+                Action.BACK -> wording(R.string.open_dash_or_back)
+                else -> wording(R.string.open_or_hide_dash)
             }
         }
         return PadLabel(
             title(Gesture.PRESS),
             listOfNotNull(
-                "Twice: ${title(Gesture.TWICE)}".takeIf { input in mode.doublePress },
-                "Hold: ${title(Gesture.HOLD)}".takeIf { input in mode.longPress && type.canHold(input) },
+                wording(R.string.twice_does, title(Gesture.TWICE)).takeIf { input in mode.doublePress },
+                wording(R.string.hold_does, title(Gesture.HOLD)).takeIf { input in mode.longPress && type.canHold(input) },
             ),
         )
     }

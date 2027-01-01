@@ -3,6 +3,7 @@
 package io.github.cfraz89.slipstream
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -59,6 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.cfraz89.slipstream.launcher.Gesture
@@ -75,9 +77,9 @@ private const val MIDDLE = 0.16f
 private const val LIT_MS = 500L
 
 private val Gesture.title get() = when (this) {
-    Gesture.PRESS -> "Press"
-    Gesture.TWICE -> "Press twice"
-    Gesture.HOLD -> "Hold"
+    Gesture.PRESS -> R.string.press
+    Gesture.TWICE -> R.string.press_twice
+    Gesture.HOLD -> R.string.hold
 }
 
 /** What [address]'s switchgear is, and its mappings: the one with the id [shown], else the first. */
@@ -130,9 +132,9 @@ private fun TypeRow(switchgear: DeviceSwitchgear, onChange: (() -> Unit)?) {
     val type = (switchgear as? DeviceSwitchgear.Known)?.type
     val (title, detail) = when (switchgear) {
         is DeviceSwitchgear.Known -> switchgear.type.name to
-            if (switchgear.by == DeviceSwitchgear.By.OVERRIDE) "Overridden in Developer settings" else switchgear.type.description
-        is DeviceSwitchgear.None -> "Touchscreen only" to null
-        else -> "Not known yet" to "Found when it next connects"
+            if (switchgear.by == DeviceSwitchgear.By.OVERRIDE) R.string.switchgear_overridden else switchgear.type.description
+        is DeviceSwitchgear.None -> R.string.touchscreen_only to null
+        else -> R.string.switchgear_unknown to R.string.switchgear_unknown_detail
     }
     SegmentedList(Modifier.padding(bottom = 24.dp)) {
         ListItem(
@@ -142,11 +144,13 @@ private fun TypeRow(switchgear: DeviceSwitchgear, onChange: (() -> Unit)?) {
                 if (type == null) GlyphBadge(UiR.drawable.ic_sl_info)
                 else PadPicture(type.illustration, type.layout.pad.keys, emptySet(), padColors(), Modifier.size(TYPE_ICON), marked = false)
             },
-            supportingContent = detail?.let { { Text(it) } },
-            trailingContent = if (onChange == null) null else ({ Text("Change", color = MaterialTheme.colorScheme.primary) }),
+            supportingContent = detail?.let { { Text(stringResource(it)) } },
+            trailingContent = if (onChange == null) null else ({
+                Text(stringResource(R.string.change), color = MaterialTheme.colorScheme.primary)
+            }),
             shapes = ListItemDefaults.segmentShapes(),
             colors = ListItemDefaults.segmentColors(),
-        ) { Text(title) }
+        ) { Text(stringResource(title)) }
     }
 }
 
@@ -154,8 +158,8 @@ private fun TypeRow(switchgear: DeviceSwitchgear, onChange: (() -> Unit)?) {
 @Composable
 private fun TypeChoice(types: List<SwitchgearType>, chosen: SwitchgearType?, onChoose: (SwitchgearType) -> Unit) {
     val lit = litInput()
-    Heading("Which looks like yours?", Modifier)
-    HeadingNote("Press its buttons to see them light up here")
+    Heading(stringResource(R.string.which_switchgear), Modifier)
+    HeadingNote(stringResource(R.string.which_switchgear_note))
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (row in types.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (type in row) {
@@ -168,7 +172,7 @@ private fun TypeChoice(types: List<SwitchgearType>, chosen: SwitchgearType?, onC
                     Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally,
                 ) {
                     PadPicture(type.illustration, pad.keys, pad.filterValues { it == lit }.keys, padColors(), Modifier.fillMaxWidth().aspectRatio(1f))
-                    Text(type.name, style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(type.name), style = MaterialTheme.typography.titleMedium)
                 }
             }
             if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -191,12 +195,12 @@ private fun MappingsEditor(
     }
     fun add(from: Mapping?) = edit { onShow(Mappings.add(context, address, from).id) }
 
-    Heading("Mappings", Modifier)
+    Heading(stringResource(R.string.mappings), Modifier)
     Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         ConnectedChoice(
             controls.modes.map { it.id }, mapping.id, onShow,
             Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
-        ) { id -> Text(controls.mode(id).name) }
+        ) { id -> Text(controls.mode(id).title.text()) }
         AddMapping(controls.modes, ::add)
     }
     if (controls.opener(mapping) == null) {
@@ -204,7 +208,7 @@ private fun MappingsEditor(
             ListItem(
                 leadingContent = { GlyphBadge(UiR.drawable.ic_sl_warning) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            ) { Text("No button opens the dash", color = MaterialTheme.colorScheme.onErrorContainer) }
+            ) { Text(stringResource(R.string.no_dash_button), color = MaterialTheme.colorScheme.onErrorContainer) }
         }
     }
 
@@ -230,7 +234,7 @@ private fun MappingsEditor(
         if (mapping is Mapping.Custom) {
             key(mapping.id) { NameField(mapping) { edit { Mappings.save(context, it) } } }
         }
-        if (at > 0) ActionRow("Move earlier", UiR.drawable.ic_sl_arrow_back) {
+        if (at > 0) ActionRow(R.string.move_earlier,UiR.drawable.ic_sl_arrow_back) {
             edit { Mappings.setOrder(context, address, controls.modes.toMutableList().apply { add(at - 1, removeAt(at)) }) }
         }
         if (mapping is Mapping.Custom) DeleteRow(mapping) {
@@ -255,17 +259,18 @@ private fun AddMapping(mappings: List<Mapping>, onAdd: (Mapping?) -> Unit) {
         },
     )
     Box {
-        Tooltipped("Add mapping") {
-            FilledTonalIconButton({ open = true }) { Icon(painterResource(UiR.drawable.ic_sl_add), "Add mapping") }
+        val add = stringResource(R.string.add_mapping)
+        Tooltipped(add) {
+            FilledTonalIconButton({ open = true }) { Icon(painterResource(UiR.drawable.ic_sl_add), add) }
         }
         DropdownMenu(open, { open = false }) {
             Text(
-                "Start from", Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                stringResource(R.string.mapping_start_from), Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            for (mapping in mappings) Item(mapping.name, mapping)
+            for (mapping in mappings) Item(mapping.title.text(), mapping)
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
-            Item("Blank", null)
+            Item(stringResource(R.string.mapping_blank), null)
         }
     }
 }
@@ -281,7 +286,7 @@ private fun NameField(mapping: Mapping.Custom, onChange: (Mapping.Custom) -> Uni
                 name = it
                 if (it.isNotBlank()) onChange(mapping.copy(name = it.trim()))
             },
-            Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true,
+            Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.name)) }, singleLine = true,
         )
     }
 }
@@ -289,31 +294,31 @@ private fun NameField(mapping: Mapping.Custom, onChange: (Mapping.Custom) -> Uni
 @Composable
 private fun DeleteRow(mapping: Mapping.Custom, onDelete: () -> Unit) {
     var confirming by remember { mutableStateOf(false) }
-    ActionRow("Delete", UiR.drawable.ic_sl_delete) { confirming = true }
+    ActionRow(R.string.delete, UiR.drawable.ic_sl_delete) { confirming = true }
     if (confirming) {
         AlertDialog(
             onDismissRequest = { confirming = false },
-            title = { Text("Delete ${mapping.name}?") },
-            text = { Text("Other devices with this switchgear lose it too") },
+            title = { Text(stringResource(R.string.delete_ask, mapping.name)) },
+            text = { Text(stringResource(R.string.mapping_delete_detail)) },
             confirmButton = {
                 TextButton({
                     confirming = false
                     onDelete()
-                }) { Text("Delete") }
+                }) { Text(stringResource(R.string.delete)) }
             },
-            dismissButton = { TextButton({ confirming = false }) { Text("Cancel") } },
+            dismissButton = { TextButton({ confirming = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
 
 @Composable
-private fun ActionRow(title: String, icon: Int, onClick: () -> Unit) {
+private fun ActionRow(@StringRes title: Int, icon: Int, onClick: () -> Unit) {
     ListItem(
         onClick = onClick,
         leadingContent = { GlyphBadge(icon) },
         shapes = ListItemDefaults.segmentShapes(),
         colors = ListItemDefaults.segmentColors(),
-    ) { Text(title) }
+    ) { Text(stringResource(title)) }
 }
 
 /** The device's buttons drawn on a segment, with what each does in [mapping]. */
@@ -330,7 +335,10 @@ private fun ButtonsMap(controls: Controls, mapping: Mapping, onPick: ((Input) ->
     )
     Column(Modifier.segment().padding(16.dp), Arrangement.spacedBy(8.dp)) {
         val title = @Composable {
-            Text(if (onPick == null) "Built in" else "Tap to change", style = type.labelMedium, color = colors.onSurfaceVariant)
+            Text(
+                stringResource(if (onPick == null) R.string.mapping_built_in else R.string.mapping_tap_to_change),
+                style = type.labelMedium, color = colors.onSurfaceVariant,
+            )
         }
         if (layout.pad.isEmpty()) {
             title()
@@ -363,17 +371,17 @@ fun ButtonScreen(context: Context, address: String, mapping: Mapping.Custom, inp
     }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            TopBar(type.title(input), onBack, subtitle = edited.name)
+            TopBar(stringResource(type.title(input)), onBack, subtitle = edited.name)
             ConnectedChoice(
                 type.gestures(input), gesture, { gesture = it },
                 Modifier.fillMaxWidth().padding(horizontal = pageMargin, vertical = 8.dp), fill = true,
-            ) { Text(it.title) }
+            ) { Text(stringResource(it.title)) }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = pageMargin, end = pageMargin, top = 8.dp, bottom = 24.dp)) {
                 SegmentedList { ActionChoice(Action.NONE, chosen, ::choose) }
                 for (group in ActionGroup.entries) {
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp), Arrangement.spacedBy(2.dp)) {
-                        Heading(group.title, Modifier)
-                        group.note?.let { HeadingNote(it, Modifier) }
+                        Heading(stringResource(group.title), Modifier)
+                        group.note?.let { HeadingNote(stringResource(it), Modifier) }
                     }
                     SegmentedList {
                         for (action in Action.entries) if (action.group == group) ActionChoice(action, chosen, ::choose)
@@ -389,13 +397,13 @@ private fun ActionChoice(action: Action, chosen: Action, onChoose: (Action) -> U
     ListItem(
         selected = action == chosen,
         onClick = { onChoose(action) },
-        supportingContent = action.detail?.let { { Text(it) } },
+        supportingContent = action.detail?.let { { Text(stringResource(it)) } },
         trailingContent = {
             AnimatedVisibility(action == chosen, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {
-                Icon(painterResource(UiR.drawable.ic_sl_check), "Chosen", tint = MaterialTheme.colorScheme.primary)
+                Icon(painterResource(UiR.drawable.ic_sl_check), stringResource(R.string.chosen), tint = MaterialTheme.colorScheme.primary)
             }
         },
         shapes = ListItemDefaults.segmentShapes(choice = true),
         colors = ListItemDefaults.segmentColors(choice = true),
-    ) { Text(action.title) }
+    ) { Text(action.title.text()) }
 }

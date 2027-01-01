@@ -270,6 +270,14 @@ The process restart check does not exercise a phone reboot.
 - [ ] **Phone and device** Check Auto uses the last connected device's orientation. Start a
   session with an app in front on the phone. It must stay there. Check recents after disconnect.
 
+## Language
+
+- [x] Slipstream is in English and Spanish. It follows the phone's language, or the one picked
+  for it in Android's app settings. Every string is in both. [TranslationTest], [WordingTest]
+- [x] Logs and reports stay in English. [WordingTest]
+- [ ] **Phone and device** In Spanish, check the settings tabs, the dash, the switchgear's labels
+  and the notification for cut-off or untranslated text.
+
 ## Phone remote
 
 - [x] Rows hold at most two modules. Navigation, the navbar and the switchgear each occupy a
@@ -532,4 +540,6 @@ The process restart check does not exercise a phone reboot.
 [UpdatesListTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/UpdatesListTest.kt
 [VersionsScreenTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/VersionsScreenTest.kt
 [OlderBuildTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/OlderBuildTest.kt
+[TranslationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/TranslationTest.kt
+[WordingTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/WordingTest.kt
 [WirelessPairingTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/WirelessPairingTest.kt

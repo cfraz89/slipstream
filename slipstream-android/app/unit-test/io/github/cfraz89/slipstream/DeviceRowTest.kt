@@ -35,7 +35,7 @@ class DeviceRowTest {
     fun aKnownDeviceNearbyIsListedOnce() {
         val rows = rows(nearby(car.address, NearbyDevice.State.DISABLED), nearby(bike.address, NearbyDevice.State.DISCONNECTED))
         assertEquals(listOf("Bike", "Bench", "Car"), rows.map { it.title })
-        assertEquals(Offers(DeviceAction.RECONNECT, "Disconnected"), rows[0].state)
+        assertEquals(Offers(DeviceAction.RECONNECT, wording(R.string.disconnected)), rows[0].state)
         assertEquals(Offers(DeviceAction.CONNECT), rows[2].state)
     }
 
@@ -51,13 +51,13 @@ class DeviceRowTest {
         val new = rows(nearby("AA:BB:CC:DD:EE:04", NearbyDevice.State.UNPAIRED)).last()
         assertEquals("Found", new.title)
         assertEquals(Kind.New, new.kind)
-        assertEquals(Offers(DeviceAction.PAIR, "Tap to pair"), new.state)
+        assertEquals(Offers(DeviceAction.PAIR, wording(R.string.tap_to_pair)), new.state)
     }
 
     @Test
     fun aKnownDeviceThatLostItsPairingOffersIt() {
         assertEquals(
-            Offers(DeviceAction.PAIR, "Tap to pair"),
+            Offers(DeviceAction.PAIR, wording(R.string.tap_to_pair)),
             rows(nearby(bike.address, NearbyDevice.State.UNPAIRED)).first().state,
         )
     }
@@ -76,9 +76,10 @@ class DeviceRowTest {
 
     @Test
     fun aFailureIsOnItsDeviceUntilItConnectsAgain() {
-        val failure = DeviceRow.Failure(bench.address, "No answer")
+        val why = wording(R.string.no_answer)
+        val failure = DeviceRow.Failure(bench.address, why)
         assertEquals(
-            listOf(Offers(DeviceAction.CONNECT), Offers(DeviceAction.RETRY, "No answer"), Offers(DeviceAction.CONNECT)),
+            listOf(Offers(DeviceAction.CONNECT), Offers(DeviceAction.RETRY, why), Offers(DeviceAction.CONNECT)),
             states(rows(failure = failure)),
         )
         assertEquals(Connecting, rows(connecting = DeviceRow.Connecting(bench.address), failure = failure)[1].state)

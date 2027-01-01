@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -213,7 +214,7 @@ fun RemoteEditor(preview: (List<List<RemoteControl>>?) -> Unit, onChanged: () ->
             ) {
                 if (base.isEmpty() && dragging == null) {
                     Text(
-                        "Drag tiles here",
+                        stringResource(R.string.remote_drag_here),
                         color = colors.onSurfaceVariant,
                         modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 36.dp),
                     )
@@ -250,7 +251,7 @@ fun RemoteEditor(preview: (List<List<RemoteControl>>?) -> Unit, onChanged: () ->
             }
             Spacer(Modifier.height(16.dp))
             Text(
-                "Unused",
+                stringResource(R.string.remote_unused),
                 color = colors.onSurfaceVariant,
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.padding(bottom = 8.dp),
@@ -331,6 +332,7 @@ private fun Space(modifier: Modifier) {
 private fun Tile(control: RemoteControl, modifier: Modifier, lifted: Boolean = false, onSettings: (() -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     val tint = if (lifted) colors.onPrimaryContainer else colors.onSecondaryContainer
+    val title = stringResource(control.title)
     Row(
         modifier
             .height(TILE_HEIGHT)
@@ -342,7 +344,7 @@ private fun Tile(control: RemoteControl, modifier: Modifier, lifted: Boolean = f
         Icon(painterResource(control.icon), null, tint = tint, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
         Text(
-            control.title,
+            title,
             Modifier.weight(1f),
             color = tint,
             style = MaterialTheme.typography.bodyMedium,
@@ -351,7 +353,10 @@ private fun Tile(control: RemoteControl, modifier: Modifier, lifted: Boolean = f
         )
         if (onSettings != null) {
             IconButton(onClick = onSettings) {
-                Icon(painterResource(UiR.drawable.ic_sl_settings), "${control.title} settings", tint = tint, modifier = Modifier.size(20.dp))
+                Icon(
+                    painterResource(UiR.drawable.ic_sl_settings), stringResource(R.string.tile_settings, title),
+                    tint = tint, modifier = Modifier.size(20.dp),
+                )
             }
         }
     }

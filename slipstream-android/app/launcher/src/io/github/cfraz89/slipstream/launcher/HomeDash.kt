@@ -9,10 +9,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import io.github.cfraz89.slipstream.Loadable
 import io.github.cfraz89.slipstream.SoundOutput
+import io.github.cfraz89.slipstream.Wording
 import io.github.cfraz89.slipstream.shared
 import io.github.cfraz89.slipstream.steppedScale
 import io.github.cfraz89.slipstream.ui.R as UiR
 import io.github.cfraz89.slipstream.updatedBy
+import io.github.cfraz89.slipstream.wording
 import kotlin.concurrent.thread
 import kotlinx.coroutines.delay
 
@@ -33,7 +35,7 @@ sealed interface ItemLook {
 
     data class Setting(val setting: QuickSetting) : ItemLook
     data class ThemeChoice(val theme: Theme, val current: Boolean) : ItemLook
-    data class SoundChoice(val title: String, val icon: Int, val current: Boolean) : ItemLook
+    data class SoundChoice(val title: Wording, val icon: Int, val current: Boolean) : ItemLook
     data class Choice(val title: Int, val icon: Int, val destructive: Boolean) : ItemLook
 
     /** [HomeDash.settings]'s, moved by its [Step]s. */
@@ -73,8 +75,8 @@ data class DashScale(val percent: Int, val range: IntRange, val step: Int) {
 /** A device's [output], and its name and icon. */
 data class DashSound(val output: SoundOutput, private val device: String, private val deviceIcon: Int) {
     fun title(output: SoundOutput) = when (output) {
-        SoundOutput.DEVICE -> device
-        SoundOutput.PHONE -> output.title
+        SoundOutput.DEVICE -> Wording.Plain(device)
+        SoundOutput.PHONE -> wording(output.title)
     }
 
 

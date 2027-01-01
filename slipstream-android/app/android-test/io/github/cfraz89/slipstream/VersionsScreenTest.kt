@@ -93,7 +93,7 @@ class VersionsScreenTest {
         )
         open("General")
         open("Updates")
-        shown(channel.summary)
+        shown(context.getString(channel.summary))
         screen.onNodeWithText("Dev").performClick()
     }
 

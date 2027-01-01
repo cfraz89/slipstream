@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.cfraz89.slipstream.aa.AaPicture
 import io.github.cfraz89.slipstream.ui.R as UiR
@@ -77,7 +78,7 @@ fun DeviceDisplaySettings(context: Context, device: KnownDevice) {
         supportingContent = { ScaleField(scale, DeviceScale.RANGE, DeviceScale.STEP) { scale = it } },
         shapes = ListItemDefaults.segmentShapes(),
         colors = ListItemDefaults.segmentColors(),
-    ) { Text("Scale") }
+    ) { Text(stringResource(R.string.scale)) }
 
     val density = ScreenStream.density(context, address, scale)
     val noKeyboard = !SlipstreamMode.isOn(profile) &&
@@ -85,11 +86,14 @@ fun DeviceDisplaySettings(context: Context, device: KnownDevice) {
     if (noKeyboard) {
         ListItem(
             leadingContent = {
-                Icon(painterResource(UiR.drawable.ic_sl_warning), "Warning", tint = MaterialTheme.colorScheme.tertiary)
+                Icon(
+                    painterResource(UiR.drawable.ic_sl_warning), stringResource(R.string.warning),
+                    tint = MaterialTheme.colorScheme.tertiary,
+                )
             },
             shapes = ListItemDefaults.segmentShapes(),
             colors = ListItemDefaults.segmentColors(),
-        ) { Text("Android Auto will not display keyboard at this scale") }
+        ) { Text(stringResource(R.string.scale_no_keyboard)) }
     }
 
     VideoInsetsRow(address) {}
@@ -102,9 +106,9 @@ private fun ScalePreview(context: Context, profile: Context, profileId: String, 
     val panel = device.screen
     val note = when {
         live -> null
-        !slipstream -> "Android Auto applies it from the next connection"
-        panel == null -> "Previews once ${device.title} has connected"
-        PhoneRemoteActivity.connected -> "Previews once the session ends"
+        !slipstream -> stringResource(R.string.scale_next_connection)
+        panel == null -> stringResource(R.string.scale_preview_connected, device.title)
+        PhoneRemoteActivity.connected -> stringResource(R.string.scale_preview_ended)
         else -> null
     }
     var still by remember { mutableStateOf<Bitmap?>(null) }

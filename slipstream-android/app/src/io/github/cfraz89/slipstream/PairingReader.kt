@@ -1,10 +1,12 @@
 package io.github.cfraz89.slipstream
 
 import android.accessibilityservice.AccessibilityService
+import android.app.LocaleManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -236,8 +238,10 @@ class PairingReader : AccessibilityService() {
         return target?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
     }
 
+    /** In the phone's language, as Settings is, which may not be the app's. */
     private fun settingsString(name: String, fallback: String): String = try {
-        val resources = packageManager.getResourcesForApplication(SETTINGS)
+        val phone = Configuration().apply { setLocales(getSystemService(LocaleManager::class.java).systemLocales) }
+        val resources = createPackageContext(SETTINGS, 0).createConfigurationContext(phone).resources
         val id = resources.getIdentifier(name, "string", SETTINGS)
         if (id != 0) resources.getString(id) else fallback
     } catch (e: PackageManager.NameNotFoundException) {

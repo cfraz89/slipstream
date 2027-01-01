@@ -1,6 +1,7 @@
 package io.github.cfraz89.slipstream
 
 import android.view.KeyEvent
+import androidx.annotation.StringRes
 import androidx.compose.ui.geometry.Offset
 import io.github.cfraz89.slipstream.launcher.Gesture
 import io.github.cfraz89.slipstream.launcher.NavigationOrientations
@@ -9,17 +10,17 @@ import io.github.cfraz89.slipstream.launcher.NavigationOrientations
  * Key codes as the core reports them. [mark] is what's printed on its key when it's off the pad, and [unmapped] what it
  * does in a mapping that doesn't say.
  */
-enum class Input(val code: Int, val title: String, val mark: Mark, val unmapped: Action = Action.NONE) {
-    UP(19, "Up", Mark.Arrow(Offset.Zero, 0f, solid = true)),
-    DOWN(20, "Down", Mark.Arrow(Offset.Zero, 180f, solid = true)),
-    LEFT(21, "Left", Mark.Arrow(Offset.Zero, 270f, solid = true)),
-    RIGHT(22, "Right", Mark.Arrow(Offset.Zero, 90f, solid = true)),
-    SELECT(23, "Select", Mark.Words(Offset.Zero, "OK")),
-    BACK(4, "Back", Mark.Back),
-    HOME(3, "Home", Mark.Home),
-    VOICE(231, "Voice", Mark.Voice),
-    PREVIOUS_TRACK(88, "Previous track", Mark.Skip(forward = false), Action.PREVIOUS_TRACK),
-    NEXT_TRACK(87, "Next track", Mark.Skip(forward = true), Action.NEXT_TRACK);
+enum class Input(val code: Int, @StringRes val title: Int, val mark: Mark, val unmapped: Action = Action.NONE) {
+    UP(19, R.string.up, Mark.Arrow(Offset.Zero, 0f, solid = true)),
+    DOWN(20, R.string.down, Mark.Arrow(Offset.Zero, 180f, solid = true)),
+    LEFT(21, R.string.left, Mark.Arrow(Offset.Zero, 270f, solid = true)),
+    RIGHT(22, R.string.right, Mark.Arrow(Offset.Zero, 90f, solid = true)),
+    SELECT(23, R.string.basic_select, Mark.Words(Offset.Zero, "OK")),
+    BACK(4, R.string.back, Mark.Back),
+    HOME(3, R.string.home, Mark.Home),
+    VOICE(231, R.string.voice, Mark.Voice),
+    PREVIOUS_TRACK(88, R.string.playing_previous, Mark.Skip(forward = false), Action.PREVIOUS_TRACK),
+    NEXT_TRACK(87, R.string.playing_next, Mark.Skip(forward = true), Action.NEXT_TRACK);
 
     companion object {
         /** On a steering wheel or handlebar as often as by the pad, so they don't tell which pad it is. */
@@ -29,97 +30,100 @@ enum class Input(val code: Int, val title: String, val mark: Mark, val unmapped:
     }
 }
 
-enum class ActionGroup(val title: String, val note: String? = null) {
-    NAVIGATION("Navigation"),
-    ARROWS("Arrows"),
-    SLIPSTREAM("Slipstream"),
-    MEDIA("Media"),
-    SOUND("Volume and calls"),
+enum class ActionGroup(@StringRes val title: Int, @StringRes val note: Int? = null) {
+    NAVIGATION(R.string.group_navigation),
+    ARROWS(R.string.group_arrows),
+    SLIPSTREAM(R.string.slipstream),
+    MEDIA(R.string.media),
+    SOUND(R.string.group_volume),
     /** Android gives these no meaning. */
-    APP("App keys", "For apps that let you choose what their buttons do"),
-    KEYBOARD("Keyboard"),
-    FUNCTION("Function keys"),
-    GAMEPAD("Game controller"),
+    APP(R.string.group_app_keys, R.string.group_app_keys_note),
+    KEYBOARD(R.string.group_keyboard),
+    FUNCTION(R.string.group_function_keys),
+    GAMEPAD(R.string.group_gamepad),
 }
 
 /** What a press can do. [key] is the Android key it sends, where it's just that; [detail] what isn't plain from the [title]. */
-enum class Action(val title: String, val group: ActionGroup?, val key: Int? = null, val detail: String? = null) {
-    PREVIOUS("Previous item", ActionGroup.NAVIGATION, detail = "Steps back through everything on screen"),
-    NEXT("Next item", ActionGroup.NAVIGATION, detail = "Steps through everything on screen"),
-    SELECT("Select", ActionGroup.NAVIGATION, KeyEvent.KEYCODE_DPAD_CENTER),
-    BACK("Back", ActionGroup.NAVIGATION, KeyEvent.KEYCODE_BACK),
+enum class Action(val title: Wording, val group: ActionGroup?, val key: Int? = null, @StringRes val detail: Int? = null) {
+    PREVIOUS(R.string.action_previous, ActionGroup.NAVIGATION, detail = R.string.action_previous_detail),
+    NEXT(R.string.action_next, ActionGroup.NAVIGATION, detail = R.string.action_next_detail),
+    SELECT(R.string.basic_select, ActionGroup.NAVIGATION, KeyEvent.KEYCODE_DPAD_CENTER),
+    BACK(R.string.back, ActionGroup.NAVIGATION, KeyEvent.KEYCODE_BACK),
 
-    UP("Up", ActionGroup.ARROWS, KeyEvent.KEYCODE_DPAD_UP),
-    DOWN("Down", ActionGroup.ARROWS, KeyEvent.KEYCODE_DPAD_DOWN),
-    LEFT("Left", ActionGroup.ARROWS, KeyEvent.KEYCODE_DPAD_LEFT),
-    RIGHT("Right", ActionGroup.ARROWS, KeyEvent.KEYCODE_DPAD_RIGHT),
+    UP(R.string.up, ActionGroup.ARROWS, KeyEvent.KEYCODE_DPAD_UP),
+    DOWN(R.string.down, ActionGroup.ARROWS, KeyEvent.KEYCODE_DPAD_DOWN),
+    LEFT(R.string.left, ActionGroup.ARROWS, KeyEvent.KEYCODE_DPAD_LEFT),
+    RIGHT(R.string.right, ActionGroup.ARROWS, KeyEvent.KEYCODE_DPAD_RIGHT),
 
     /** Pressed again there, it goes to the next menu. */
-    DASH("Dash", ActionGroup.SLIPSTREAM, detail = "Apps, notifications, media and mappings"),
-    VOICE("Voice assistant", ActionGroup.SLIPSTREAM, KeyEvent.KEYCODE_VOICE_ASSIST),
+    DASH(R.string.dash, ActionGroup.SLIPSTREAM, detail = R.string.action_dash_detail),
+    VOICE(R.string.action_voice, ActionGroup.SLIPSTREAM, KeyEvent.KEYCODE_VOICE_ASSIST),
 
-    PLAY_PAUSE("Play or pause", ActionGroup.MEDIA, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE),
-    PREVIOUS_TRACK("Previous track", ActionGroup.MEDIA, KeyEvent.KEYCODE_MEDIA_PREVIOUS),
-    NEXT_TRACK("Next track", ActionGroup.MEDIA, KeyEvent.KEYCODE_MEDIA_NEXT),
-    REWIND("Rewind", ActionGroup.MEDIA, KeyEvent.KEYCODE_MEDIA_REWIND),
-    FAST_FORWARD("Fast forward", ActionGroup.MEDIA, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD),
-    STOP("Stop", ActionGroup.MEDIA, KeyEvent.KEYCODE_MEDIA_STOP),
+    PLAY_PAUSE(R.string.action_play_pause, ActionGroup.MEDIA, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE),
+    PREVIOUS_TRACK(R.string.playing_previous, ActionGroup.MEDIA, KeyEvent.KEYCODE_MEDIA_PREVIOUS),
+    NEXT_TRACK(R.string.playing_next, ActionGroup.MEDIA, KeyEvent.KEYCODE_MEDIA_NEXT),
+    REWIND(R.string.action_rewind, ActionGroup.MEDIA, KeyEvent.KEYCODE_MEDIA_REWIND),
+    FAST_FORWARD(R.string.action_fast_forward, ActionGroup.MEDIA, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD),
+    STOP(R.string.action_stop, ActionGroup.MEDIA, KeyEvent.KEYCODE_MEDIA_STOP),
 
-    VOLUME_UP("Volume up", ActionGroup.SOUND, KeyEvent.KEYCODE_VOLUME_UP),
-    VOLUME_DOWN("Volume down", ActionGroup.SOUND, KeyEvent.KEYCODE_VOLUME_DOWN),
-    MUTE("Mute", ActionGroup.SOUND, KeyEvent.KEYCODE_VOLUME_MUTE),
-    HEADSET("Headset button", ActionGroup.SOUND, KeyEvent.KEYCODE_HEADSETHOOK, "Answers or ends a call, else plays or pauses"),
+    VOLUME_UP(R.string.action_volume_up, ActionGroup.SOUND, KeyEvent.KEYCODE_VOLUME_UP),
+    VOLUME_DOWN(R.string.action_volume_down, ActionGroup.SOUND, KeyEvent.KEYCODE_VOLUME_DOWN),
+    MUTE(R.string.action_mute, ActionGroup.SOUND, KeyEvent.KEYCODE_VOLUME_MUTE),
+    HEADSET(R.string.action_headset, ActionGroup.SOUND, KeyEvent.KEYCODE_HEADSETHOOK, R.string.action_headset_detail),
 
-    GAMEPAD_1("App key 1", ActionGroup.APP, KeyEvent.KEYCODE_BUTTON_1),
-    GAMEPAD_2("App key 2", ActionGroup.APP, KeyEvent.KEYCODE_BUTTON_2),
-    GAMEPAD_3("App key 3", ActionGroup.APP, KeyEvent.KEYCODE_BUTTON_3),
-    GAMEPAD_4("App key 4", ActionGroup.APP, KeyEvent.KEYCODE_BUTTON_4),
-    GAMEPAD_5("App key 5", ActionGroup.APP, KeyEvent.KEYCODE_BUTTON_5),
-    GAMEPAD_6("App key 6", ActionGroup.APP, KeyEvent.KEYCODE_BUTTON_6),
-    GAMEPAD_7("App key 7", ActionGroup.APP, KeyEvent.KEYCODE_BUTTON_7),
-    GAMEPAD_8("App key 8", ActionGroup.APP, KeyEvent.KEYCODE_BUTTON_8),
+    GAMEPAD_1(wording(R.string.action_app_key, 1), ActionGroup.APP, KeyEvent.KEYCODE_BUTTON_1),
+    GAMEPAD_2(wording(R.string.action_app_key, 2), ActionGroup.APP, KeyEvent.KEYCODE_BUTTON_2),
+    GAMEPAD_3(wording(R.string.action_app_key, 3), ActionGroup.APP, KeyEvent.KEYCODE_BUTTON_3),
+    GAMEPAD_4(wording(R.string.action_app_key, 4), ActionGroup.APP, KeyEvent.KEYCODE_BUTTON_4),
+    GAMEPAD_5(wording(R.string.action_app_key, 5), ActionGroup.APP, KeyEvent.KEYCODE_BUTTON_5),
+    GAMEPAD_6(wording(R.string.action_app_key, 6), ActionGroup.APP, KeyEvent.KEYCODE_BUTTON_6),
+    GAMEPAD_7(wording(R.string.action_app_key, 7), ActionGroup.APP, KeyEvent.KEYCODE_BUTTON_7),
+    GAMEPAD_8(wording(R.string.action_app_key, 8), ActionGroup.APP, KeyEvent.KEYCODE_BUTTON_8),
 
-    ENTER("Enter",ActionGroup.KEYBOARD, KeyEvent.KEYCODE_ENTER),
-    SPACE("Space", ActionGroup.KEYBOARD, KeyEvent.KEYCODE_SPACE),
-    ESCAPE("Escape", ActionGroup.KEYBOARD, KeyEvent.KEYCODE_ESCAPE),
-    PAGE_UP("Page up", ActionGroup.KEYBOARD, KeyEvent.KEYCODE_PAGE_UP),
-    PAGE_DOWN("Page down", ActionGroup.KEYBOARD, KeyEvent.KEYCODE_PAGE_DOWN),
-    START("Home key", ActionGroup.KEYBOARD, KeyEvent.KEYCODE_MOVE_HOME, "Goes to the start"),
-    END("End key", ActionGroup.KEYBOARD, KeyEvent.KEYCODE_MOVE_END, "Goes to the end"),
-    PLUS("Plus", ActionGroup.KEYBOARD, KeyEvent.KEYCODE_PLUS),
-    MINUS("Minus", ActionGroup.KEYBOARD, KeyEvent.KEYCODE_MINUS),
-    ZOOM_IN("Zoom in", ActionGroup.KEYBOARD, KeyEvent.KEYCODE_ZOOM_IN),
-    ZOOM_OUT("Zoom out", ActionGroup.KEYBOARD, KeyEvent.KEYCODE_ZOOM_OUT),
-    MENU("Menu", ActionGroup.KEYBOARD, KeyEvent.KEYCODE_MENU),
-    SEARCH("Search", ActionGroup.KEYBOARD, KeyEvent.KEYCODE_SEARCH),
-    CAMERA("Camera", ActionGroup.KEYBOARD, KeyEvent.KEYCODE_CAMERA),
+    ENTER(R.string.action_enter, ActionGroup.KEYBOARD, KeyEvent.KEYCODE_ENTER),
+    SPACE(R.string.action_space, ActionGroup.KEYBOARD, KeyEvent.KEYCODE_SPACE),
+    ESCAPE(R.string.action_escape, ActionGroup.KEYBOARD, KeyEvent.KEYCODE_ESCAPE),
+    PAGE_UP(R.string.action_page_up, ActionGroup.KEYBOARD, KeyEvent.KEYCODE_PAGE_UP),
+    PAGE_DOWN(R.string.action_page_down, ActionGroup.KEYBOARD, KeyEvent.KEYCODE_PAGE_DOWN),
+    START(R.string.action_home_key, ActionGroup.KEYBOARD, KeyEvent.KEYCODE_MOVE_HOME, R.string.action_home_key_detail),
+    END(R.string.action_end_key, ActionGroup.KEYBOARD, KeyEvent.KEYCODE_MOVE_END, R.string.action_end_key_detail),
+    PLUS(R.string.action_plus, ActionGroup.KEYBOARD, KeyEvent.KEYCODE_PLUS),
+    MINUS(R.string.action_minus, ActionGroup.KEYBOARD, KeyEvent.KEYCODE_MINUS),
+    ZOOM_IN(R.string.action_zoom_in, ActionGroup.KEYBOARD, KeyEvent.KEYCODE_ZOOM_IN),
+    ZOOM_OUT(R.string.action_zoom_out, ActionGroup.KEYBOARD, KeyEvent.KEYCODE_ZOOM_OUT),
+    MENU(R.string.action_menu, ActionGroup.KEYBOARD, KeyEvent.KEYCODE_MENU),
+    SEARCH(R.string.action_search, ActionGroup.KEYBOARD, KeyEvent.KEYCODE_SEARCH),
+    CAMERA(R.string.action_camera, ActionGroup.KEYBOARD, KeyEvent.KEYCODE_CAMERA),
 
-    F1("F1", ActionGroup.FUNCTION, KeyEvent.KEYCODE_F1),
-    F2("F2", ActionGroup.FUNCTION, KeyEvent.KEYCODE_F2),
-    F3("F3", ActionGroup.FUNCTION, KeyEvent.KEYCODE_F3),
-    F4("F4", ActionGroup.FUNCTION, KeyEvent.KEYCODE_F4),
-    F5("F5", ActionGroup.FUNCTION, KeyEvent.KEYCODE_F5),
-    F6("F6", ActionGroup.FUNCTION, KeyEvent.KEYCODE_F6),
-    F7("F7", ActionGroup.FUNCTION, KeyEvent.KEYCODE_F7),
-    F8("F8", ActionGroup.FUNCTION, KeyEvent.KEYCODE_F8),
-    F9("F9", ActionGroup.FUNCTION, KeyEvent.KEYCODE_F9),
-    F10("F10", ActionGroup.FUNCTION, KeyEvent.KEYCODE_F10),
-    F11("F11", ActionGroup.FUNCTION, KeyEvent.KEYCODE_F11),
-    F12("F12", ActionGroup.FUNCTION, KeyEvent.KEYCODE_F12),
+    F1(Wording.Plain("F1"), ActionGroup.FUNCTION, KeyEvent.KEYCODE_F1),
+    F2(Wording.Plain("F2"), ActionGroup.FUNCTION, KeyEvent.KEYCODE_F2),
+    F3(Wording.Plain("F3"), ActionGroup.FUNCTION, KeyEvent.KEYCODE_F3),
+    F4(Wording.Plain("F4"), ActionGroup.FUNCTION, KeyEvent.KEYCODE_F4),
+    F5(Wording.Plain("F5"), ActionGroup.FUNCTION, KeyEvent.KEYCODE_F5),
+    F6(Wording.Plain("F6"), ActionGroup.FUNCTION, KeyEvent.KEYCODE_F6),
+    F7(Wording.Plain("F7"), ActionGroup.FUNCTION, KeyEvent.KEYCODE_F7),
+    F8(Wording.Plain("F8"), ActionGroup.FUNCTION, KeyEvent.KEYCODE_F8),
+    F9(Wording.Plain("F9"), ActionGroup.FUNCTION, KeyEvent.KEYCODE_F9),
+    F10(Wording.Plain("F10"), ActionGroup.FUNCTION, KeyEvent.KEYCODE_F10),
+    F11(Wording.Plain("F11"), ActionGroup.FUNCTION, KeyEvent.KEYCODE_F11),
+    F12(Wording.Plain("F12"), ActionGroup.FUNCTION, KeyEvent.KEYCODE_F12),
 
-    BUTTON_A("A", ActionGroup.GAMEPAD, KeyEvent.KEYCODE_BUTTON_A),
-    BUTTON_B("B", ActionGroup.GAMEPAD, KeyEvent.KEYCODE_BUTTON_B),
-    BUTTON_X("X", ActionGroup.GAMEPAD, KeyEvent.KEYCODE_BUTTON_X),
-    BUTTON_Y("Y", ActionGroup.GAMEPAD, KeyEvent.KEYCODE_BUTTON_Y),
-    BUTTON_L1("Left shoulder", ActionGroup.GAMEPAD, KeyEvent.KEYCODE_BUTTON_L1),
-    BUTTON_R1("Right shoulder", ActionGroup.GAMEPAD, KeyEvent.KEYCODE_BUTTON_R1),
-    BUTTON_START("Start", ActionGroup.GAMEPAD, KeyEvent.KEYCODE_BUTTON_START),
-    BUTTON_SELECT("Select button", ActionGroup.GAMEPAD, KeyEvent.KEYCODE_BUTTON_SELECT),
+    BUTTON_A(Wording.Plain("A"), ActionGroup.GAMEPAD, KeyEvent.KEYCODE_BUTTON_A),
+    BUTTON_B(Wording.Plain("B"), ActionGroup.GAMEPAD, KeyEvent.KEYCODE_BUTTON_B),
+    BUTTON_X(Wording.Plain("X"), ActionGroup.GAMEPAD, KeyEvent.KEYCODE_BUTTON_X),
+    BUTTON_Y(Wording.Plain("Y"), ActionGroup.GAMEPAD, KeyEvent.KEYCODE_BUTTON_Y),
+    BUTTON_L1(R.string.action_l1, ActionGroup.GAMEPAD, KeyEvent.KEYCODE_BUTTON_L1),
+    BUTTON_R1(R.string.action_r1, ActionGroup.GAMEPAD, KeyEvent.KEYCODE_BUTTON_R1),
+    BUTTON_START(R.string.action_start, ActionGroup.GAMEPAD, KeyEvent.KEYCODE_BUTTON_START),
+    BUTTON_SELECT(R.string.action_select_button, ActionGroup.GAMEPAD, KeyEvent.KEYCODE_BUTTON_SELECT),
 
     /** Only in [Controls.dash]. */
-    CLOSE_DASH("Hide dash", null),
+    CLOSE_DASH(R.string.action_hide_dash, null),
 
-    NONE("Nothing", null);
+    NONE(R.string.action_nothing, null);
+
+    constructor(@StringRes title: Int, group: ActionGroup?, key: Int? = null, @StringRes detail: Int? = null) :
+        this(wording(title), group, key, detail)
 
     companion object {
         /** Released as HOME. */
@@ -130,7 +134,7 @@ enum class Action(val title: String, val group: ActionGroup?, val key: Int? = nu
 /** What each button does. See [Presses]. */
 sealed interface Mapping {
     val id: String
-    val name: String
+    val title: Wording
     val actions: Map<Input, Action>
     val doublePress: Map<Input, Action>
     val longPress: Map<Input, Action>
@@ -163,21 +167,25 @@ sealed interface Mapping {
     /** One a [SwitchgearType] comes with. */
     data class BuiltIn(
         override val id: String,
-        override val name: String,
+        @StringRes val name: Int,
         override val actions: Map<Input, Action>,
         override val doublePress: Map<Input, Action> = emptyMap(),
         override val longPress: Map<Input, Action> = emptyMap(),
-    ) : Mapping
+    ) : Mapping {
+        override val title get() = wording(name)
+    }
 
     /** The user's, for the [SwitchgearType.id] in [type]; null suits any. */
     data class Custom(
         override val id: String,
-        override val name: String,
+        val name: String,
         override val actions: Map<Input, Action> = emptyMap(),
         override val doublePress: Map<Input, Action> = emptyMap(),
         override val longPress: Map<Input, Action> = emptyMap(),
         val type: String? = null,
     ) : Mapping {
+        override val title get() = Wording.Plain(name)
+
         fun with(input: Input, gesture: Gesture, action: Action): Custom {
             fun Map<Input, Action>.changed() = if (action == Action.NONE) this - input else this + (input to action)
             return when (gesture) {
@@ -191,7 +199,7 @@ sealed interface Mapping {
     companion object {
         /** Each input as its nearest Android key. */
         val DPAD = BuiltIn(
-            "direct", "D-pad",
+            "direct", R.string.d_pad,
             mapOf(
                 Input.UP to Action.UP, Input.DOWN to Action.DOWN,
                 Input.LEFT to Action.LEFT, Input.RIGHT to Action.RIGHT,
@@ -203,7 +211,7 @@ sealed interface Mapping {
 
         /** Up and down step through what's on screen. */
         val NAVIGATION = BuiltIn(
-            "step", "Navigation", DPAD.actions + mapOf(Input.UP to Action.PREVIOUS, Input.DOWN to Action.NEXT),
+            "step", R.string.group_navigation, DPAD.actions + mapOf(Input.UP to Action.PREVIOUS, Input.DOWN to Action.NEXT),
             longPress = DPAD.longPress,
         )
     }

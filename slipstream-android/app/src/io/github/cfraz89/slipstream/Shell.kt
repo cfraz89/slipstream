@@ -77,7 +77,7 @@ object Shell {
         (if (Looper.myLooper() == Looper.getMainLooper()) Server.current() else Server.get()) != null
 
     /** User-facing; null when available. */
-    fun problem(): String? = if (available()) null else "Slipstream's service isn't running"
+    fun problem(): Wording? = if (available()) null else wording(R.string.service_not_running)
 
     /** [fallback] if the server is down or the call fails. */
     private inline fun <T> withService(fallback: T, call: (IDisplayService) -> T): T {

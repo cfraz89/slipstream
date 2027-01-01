@@ -1,0 +1,576 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pairing_reader_label">Vinculación de Slipstream</string>
+    <string name="pairing_reader_description">Abre el diálogo de vinculación de la depuración inalámbrica y lee el código. Se desactiva al terminar.</string>
+
+    <string name="slipstream_mode">Modo Slipstream</string>
+    <string name="off">Desactivado</string>
+    <string name="auto">Automático</string>
+    <string name="custom">Personalizado</string>
+    <string name="add">Añadir</string>
+    <string name="edit">Editar</string>
+    <string name="remove">Quitar</string>
+    <string name="delete">Eliminar</string>
+    <string name="chosen">Elegido</string>
+    <string name="warning">Aviso</string>
+    <string name="name">Nombre</string>
+    <string name="enable">Activar</string>
+    <string name="disable">Desactivar</string>
+    <string name="install">Instalar</string>
+    <string name="installed">Instalada</string>
+    <string name="home">Inicio</string>
+    <string name="top">Arriba</string>
+    <string name="bottom">Abajo</string>
+    <string name="buttons">Botones</string>
+    <string name="dash">Panel</string>
+    <string name="switchgear">Mandos</string>
+    <string name="touchscreen_only">Solo pantalla táctil</string>
+    <string name="count_more">%1$d más</string>
+    <string name="move_earlier">Mover antes</string>
+    <string name="move_later">Mover después</string>
+
+    <string name="status_waiting">Listo para conectar</string>
+    <string name="status_starting">Iniciando</string>
+    <string name="status_connected">%1$s conectado</string>
+    <string name="status_connecting">Conectando con %1$s</string>
+    <string name="status_resetting">Restableciendo la conexión con %1$s</string>
+    <string name="status_trying">Reintentando con %1$s</string>
+    <string name="status_trying_in">Reintentando con %1$s en %2$d s</string>
+    <string name="status_holding">No se ha podido conectar con %1$s; se reintentará en %2$d min</string>
+    <string name="status_in_session">Ya hay una sesión en curso</string>
+    <string name="status_blocked">%2$s; no se puede conectar con %1$s</string>
+    <string name="status_joining">Uniéndose a %1$s</string>
+    <string name="status_starting_stream">Iniciando la transmisión</string>
+    <string name="status_not_joined">No se ha podido unir a %1$s</string>
+    <string name="status_in_use">Conectado a %1$s</string>
+    <string name="status_ended">Sesión terminada</string>
+
+    <string name="no_answer">Sin respuesta</string>
+    <string name="couldnt_connect">No se ha podido conectar</string>
+    <string name="no_wifi_address">No se ha podido leer la dirección Wi-Fi de este teléfono</string>
+    <string name="refused_carplay">%1$s ha rechazado CarPlay: no se ha podido leer la dirección Bluetooth de este teléfono</string>
+    <string name="failed_authentication">Ha fallado la autenticación de CarPlay con %1$s</string>
+    <string name="service_not_running">El servicio de Slipstream no está en marcha</string>
+    <string name="bluetooth_address_unread">%1$s y Slipstream aún no ha leído la dirección Bluetooth del teléfono</string>
+    <string name="cant_connect_to">No se puede conectar con %1$s</string>
+    <string name="start_then_retry">%1$s. Inícialo y reintenta.</string>
+    <string name="slipstream_stopped">Slipstream se ha detenido</string>
+    <string name="android_stopped_it">Android lo ha detenido</string>
+    <string name="slipstream_not_started">Slipstream no se ha podido iniciar</string>
+    <string name="android_refused">Android lo ha rechazado: %1$s</string>
+    <string name="android_too_slow">Android no lo ha iniciado a tiempo</string>
+    <string name="cant_accept">No se pueden aceptar conexiones</string>
+    <string name="bluetooth_refused">Bluetooth lo ha rechazado: %1$s</string>
+    <string name="slipstream_failed">Slipstream ha fallado</string>
+
+    <string name="channel_connection">Conexión</string>
+    <string name="channel_new_devices">Dispositivos nuevos</string>
+    <string name="channel_blocked">No se puede conectar</string>
+    <string name="channel_errors">Errores</string>
+    <string name="channel_pairing">Vinculación</string>
+
+    <string name="slipstream_enabled">Slipstream activado</string>
+    <string name="slipstream_disabled">Slipstream desactivado</string>
+    <string name="enabled">Activado</string>
+    <string name="use_slipstream">Usar Slipstream</string>
+    <string name="setup_needed">Falta configurar</string>
+    <string name="pairing_with">Vinculando con %1$s</string>
+    <string name="disconnected_from">Desconectado de %1$s</string>
+    <string name="no_known_devices">Ningún dispositivo conocido</string>
+    <string name="using_android_auto">%1$s está usando Android Auto</string>
+    <string name="leaving_to_android_auto">Dejando %1$s para Android Auto</string>
+    <string name="device_nearby">%1$s cerca</string>
+    <string name="tap_to_connect">Toca para conectar</string>
+    <string name="not_ready">No está listo</string>
+    <string name="how_to">Cómo hacerlo</string>
+    <string name="connected">Conectado</string>
+    <string name="disconnect_ask">¿Desconectar?</string>
+    <string name="disconnect_detail">Termina la sesión con %1$s hasta la próxima vez.</string>
+    <string name="the_device">el dispositivo</string>
+    <string name="encoding_failed">Ha fallado la codificación por hardware</string>
+    <string name="software_encoding">Ha fallado la codificación por hardware y se usa la de software. El rendimiento será menor.</string>
+    <string name="aa_was_stuck">Android Auto se había bloqueado y se ha reiniciado. Inicia su servidor (head unit server).</string>
+    <string name="aa_server_missing">El servidor de Android Auto (head unit server) no está en marcha. Inícialo desde sus ajustes.</string>
+    <string name="update_to">Actualizar a la compilación %1$d</string>
+
+    <string name="connect">Conectar</string>
+    <string name="try_again">Reintentar</string>
+    <string name="reconnect">Reconectar</string>
+    <string name="pair">Vincular</string>
+    <string name="tap_to_pair">Toca para vincular</string>
+    <string name="disconnected">Desconectado</string>
+    <string name="connecting">Conectando</string>
+    <string name="removing">Quitando</string>
+    <string name="nearby">Cerca</string>
+    <string name="autoconnect">Conexión automática</string>
+    <string name="device_options">Opciones de %1$s</string>
+
+    <string name="issue_developer_options">Opciones para desarrolladores desactivadas</string>
+    <string name="issue_wireless_debugging">Depuración inalámbrica desactivada</string>
+    <string name="issue_not_paired">Sin vincular con la depuración inalámbrica</string>
+    <string name="issue_server_stopped">El servicio de Slipstream no está en marcha</string>
+    <string name="issue_usb_debugging">Depuración por USB desactivada</string>
+    <string name="issue_settings_refused">No se puede mantener en marcha el servicio de Slipstream</string>
+    <string name="issue_input_blocked">Pantalla táctil y botones bloqueados</string>
+    <string name="issue_block_refused">No se puede bloquear Android Auto inalámbrico</string>
+    <string name="issue_block_disables">Android Auto puede quedarse con el dispositivo</string>
+    <string name="issue_android_auto_missing">Android Auto no está instalado</string>
+    <string name="issue_android_auto_server">El servidor de Android Auto no está en marcha</string>
+    <string name="issue_permissions">Slipstream necesita permisos</string>
+    <string name="issue_bluetooth_off">El Bluetooth está desactivado</string>
+    <string name="issue_tailscale">Tailscale bloquea el dispositivo: excluye Slipstream en el túnel dividido</string>
+    <string name="issue_vpn">Una VPN bloquea el dispositivo: excluye Slipstream o desactívala</string>
+
+    <string name="step_pair">Vincular</string>
+    <string name="step_start">Iniciar</string>
+    <string name="step_allow">Permitir</string>
+    <string name="step_turn_on">Activar</string>
+    <string name="step_choose">Elegir</string>
+
+    <string name="disable_aa_ask">¿Desactivar Android Auto?</string>
+    <string name="disable_aa_detail">Se desactiva mientras Slipstream espera un dispositivo, también por USB. Slipstream lo vuelve a activar para un dispositivo que lo use o cuando Slipstream está desactivado.</string>
+    <string name="leave_on">Dejar activado</string>
+    <string name="pair_automatically">Vincular automáticamente</string>
+    <string name="pair_automatically_detail">La vinculación automática abre el diálogo y lee el código, así que el servicio de accesibilidad de Slipstream tiene que estar activado. Actívalo en la siguiente pantalla. Se desactiva solo al terminar.\n\nSi el interruptor aparece en gris, abre la información de la aplicación de Slipstream, toca ⋮ y permite los ajustes restringidos.</string>
+    <string name="pair_manually">Vincular a mano</string>
+
+    <string name="help_why">Slipstream usa la depuración inalámbrica para elevar sus privilegios y poder hacer cosas que Android normalmente restringe. Es necesario para la compatibilidad con CarPlay y para el modo de proyección de Slipstream, que extiende el teléfono al dispositivo, ejecuta apps externas y funciona con la pantalla apagada, sin Android Auto.</string>
+
+    <string name="help_developer_options">Activa las Opciones para desarrolladores</string>
+    <string name="help_developer_options_why">%1$s La depuración inalámbrica está en Opciones para desarrolladores.</string>
+    <string-array name="help_developer_options_steps">
+        <item>Toca Abrir para ir a la información del teléfono.</item>
+        <item>Toca Número de compilación siete veces e introduce tu PIN si te lo pide.</item>
+    </string-array>
+
+    <string name="help_wireless_debugging">Activa la depuración inalámbrica</string>
+    <string name="help_wireless_debugging_why">%1$s Necesita Wi-Fi, solo para empezar; después de la primera vez, Slipstream la activa por su cuenta.</string>
+    <string-array name="help_wireless_debugging_steps">
+        <item>Conecta el teléfono a una red Wi-Fi.</item>
+        <item>Toca Abrir para ir a Opciones para desarrolladores. Si no aparecen, abre antes la información del teléfono y toca Número de compilación siete veces.</item>
+        <item>Activa Depuración inalámbrica y permítela en esta red.</item>
+    </string-array>
+
+    <string name="help_pair">Vincula con la depuración inalámbrica</string>
+    <string name="help_pair_why">%1$s La vinculación le da acceso, una sola vez.</string>
+    <string-array name="help_pair_steps">
+        <item>Toca Vincular. Con el servicio de accesibilidad de Slipstream activado, abre el diálogo de vinculación y lee el código por su cuenta.</item>
+        <item>Si no, toca Vincular a mano. En la depuración inalámbrica, toca la opción de vincular o emparejar el dispositivo con un código; luego despliega la notificación de Slipstream, toca Introducir código y escríbelo.</item>
+    </string-array>
+
+    <string name="help_server_stopped">Inicia el servicio de Slipstream</string>
+    <string name="help_server_stopped_why">Slipstream lo inicia mediante la depuración inalámbrica después de cada reinicio, y para eso necesita Wi-Fi.</string>
+    <string name="help_server_stopped_last">%1$s Último intento: %2$s.</string>
+    <string-array name="help_server_stopped_steps">
+        <item>Conecta el teléfono a una red Wi-Fi.</item>
+        <item>Toca Iniciar.</item>
+    </string-array>
+
+    <string name="help_install_aa">Instala Android Auto</string>
+    <string name="help_install_aa_why">Fuera del modo Slipstream, el dispositivo muestra Android Auto, que viene de la app Android Auto de Google.</string>
+    <string-array name="help_install_aa_steps">
+        <item>Toca Instalar para abrir Android Auto en Play Store e instálalo.</item>
+        <item>Ábrelo una vez y acepta lo que pida.</item>
+    </string-array>
+
+    <string name="help_aa_server">Inicia el servidor de Android Auto</string>
+    <string name="help_aa_server_why">Fuera del modo Slipstream, Slipstream obtiene Android Auto a través del servidor (head unit server) que este ejecuta en el teléfono, y no estaba en marcha la última vez que se conectó el dispositivo. Android Auto solo lo ejecuta cuando se le pide y lo detiene cuando se reinicia el teléfono o se actualiza Android Auto.</string>
+    <string-array name="help_aa_server_steps">
+        <item>Toca Abrir para ir a los ajustes de Android Auto.</item>
+        <item>Solo la primera vez: baja hasta el final, toca Versión diez veces y confirma, para activar los ajustes de desarrollador.</item>
+        <item>Toca ⋮ arriba a la derecha y luego Start head unit server. Si ya está en marcha, detenlo y vuelve a iniciarlo.</item>
+        <item>Deja su notificación como está. El aviso desaparece la próxima vez que se conecte el dispositivo.</item>
+    </string-array>
+
+    <string name="help_permissions">Permisos</string>
+    <string name="help_permissions_why">Bluetooth y dispositivos cercanos para encontrar el dispositivo, comunicarse con él y unirse a su Wi-Fi; notificaciones para el estado de Slipstream; fotos para el fondo de pantalla.</string>
+    <string-array name="help_permissions_steps">
+        <item>Toca Permitir y acepta cada permiso que pida Android.</item>
+        <item>Si antes rechazaste alguno, permítelo en Ajustes → Aplicaciones → Slipstream → Permisos.</item>
+    </string-array>
+
+    <string name="help_usb_debugging">Activa la depuración por USB</string>
+    <string name="help_usb_debugging_why">El servicio de Slipstream funciona mediante adb, y ambos se detienen cuando la depuración inalámbrica se desactiva al perder el Wi-Fi, salvo que la depuración por USB esté activada. Con ella, el servicio sigue en marcha en la carretera y se reinicia sin Wi-Fi.</string>
+    <string-array name="help_usb_debugging_steps">
+        <item>Toca Activar.</item>
+        <item>O activa Depuración por USB en Opciones para desarrolladores.</item>
+    </string-array>
+
+    <string name="help_settings_refused">Deja que Slipstream mantenga su servicio en marcha</string>
+    <string name="help_settings_refused_why">Este teléfono impide que Slipstream mantenga activadas la depuración por USB y la inalámbrica. Su servicio puede detenerse cuando cambia el Wi-Fi, incluso en marcha, y no se iniciará solo después de un reinicio.</string>
+    <string-array name="help_settings_refused_steps">
+        <item>Toca Abrir para ir a Opciones para desarrolladores.</item>
+        <item>Activa Depuración por USB.</item>
+        <item>En realme, OPPO y OnePlus, activa la opción que desactiva la supervisión de permisos (Disable permission monitoring).</item>
+        <item>En Xiaomi, activa Depuración USB (Ajustes de seguridad).</item>
+        <item>Si este aviso no desaparece, reinicia el teléfono.</item>
+    </string-array>
+
+    <string name="help_input_blocked">Activa Depuración USB (Ajustes de seguridad)</string>
+    <string name="help_input_blocked_why">HyperOS y MIUI de Xiaomi impiden que Slipstream pase los toques y las pulsaciones de los mandos al dispositivo hasta que esto se active. Slipstream se conecta igualmente sin ello, y el modo Android Auto no lo necesita.</string>
+    <string-array name="help_input_blocked_steps">
+        <item>Toca Abrir para ir a Opciones para desarrolladores.</item>
+        <item>Activa Depuración USB (Ajustes de seguridad). Puede que te pida iniciar sesión en una cuenta Mi.</item>
+        <item>Si este aviso no desaparece, reinicia el teléfono.</item>
+    </string-array>
+
+    <string name="help_block_refused">Deja que Slipstream bloquee Android Auto</string>
+    <string name="help_block_refused_why">Este teléfono impide que Slipstream bloquee Android Auto inalámbrico, que puede quedarse con el dispositivo antes de que se conecte CarPlay. Cuando eso no ocurre, Slipstream se conecta igualmente.</string>
+    <string-array name="help_block_refused_steps">
+        <item>Toca Abrir para ir a Opciones para desarrolladores.</item>
+        <item>En realme, OPPO y OnePlus, activa la opción que desactiva la supervisión de permisos (Disable permission monitoring).</item>
+        <item>En Xiaomi, activa Depuración USB (Ajustes de seguridad).</item>
+        <item>Si este aviso no desaparece, reinicia el teléfono.</item>
+    </string-array>
+
+    <string name="help_block_disables">Evita que Android Auto use el dispositivo</string>
+    <string name="help_block_disables_why">Android Auto puede quedarse con el dispositivo antes de que se conecte CarPlay. Este teléfono no deja que Slipstream bloquee solo Android Auto inalámbrico, pero puede desactivar Android Auto hasta que otro dispositivo lo necesite.</string>
+    <string-array name="help_block_disables_steps">
+        <item>Toca Elegir para desactivar Android Auto o dejarlo activado.</item>
+        <item>En Ajustes tienes la misma opción, en General.</item>
+        <item>Para bloquear solo Android Auto inalámbrico en realme, OPPO y OnePlus, activa en Opciones para desarrolladores la opción que desactiva la supervisión de permisos (Disable permission monitoring).</item>
+    </string-array>
+
+    <string name="help_bluetooth">Bluetooth</string>
+    <string name="help_bluetooth_why">El dispositivo encuentra el teléfono e inicia cada sesión por Bluetooth.</string>
+    <string-array name="help_bluetooth_steps">
+        <item>Toca Activar o activa el Bluetooth en Ajustes rápidos.</item>
+    </string-array>
+
+    <string name="help_tailscale_why">Con Tailscale activado, el tráfico de Slipstream pasa por él y no puede llegar al Wi-Fi del dispositivo, así que la imagen nunca aparece. Si excluyes Slipstream, conservas Tailscale para todo lo demás.</string>
+    <string-array name="help_tailscale_steps">
+        <item>Toca Tailscale y abre sus ajustes.</item>
+        <item>Abre \"App-based split tunneling\".</item>
+        <item>Excluye Slipstream.</item>
+        <item>Si este paso no desaparece, desactiva Tailscale y vuelve a activarlo.</item>
+    </string-array>
+
+    <string name="help_vpn_why">Con una VPN activada, el tráfico de Slipstream pasa por ella y no puede llegar al Wi-Fi del dispositivo, así que la imagen nunca aparece.</string>
+    <string-array name="help_vpn_steps">
+        <item>Abre los ajustes de tu app de VPN.</item>
+        <item>Busca el túnel dividido (split tunneling) o las apps excluidas y excluye Slipstream.</item>
+        <item>Si no tiene esa opción, desactiva la VPN mientras conduces.</item>
+    </string-array>
+
+    <string name="server_not_started">El servidor no se ha iniciado</string>
+    <string name="wireless_debugging_off">La depuración inalámbrica está desactivada</string>
+    <string name="wireless_debugging_unreachable">No se puede acceder a la depuración inalámbrica: ¿está el teléfono conectado a una red Wi-Fi?</string>
+    <string name="not_paired">sin vincular</string>
+    <string name="pairing_reads_code">Slipstream abre el diálogo de vinculación y lee el código. Si no lo hace, introdúcelo aquí</string>
+    <string name="pairing_asks_code">Toca la opción de vincular o emparejar el dispositivo con un código e introdúcelo aquí</string>
+    <string name="pairing_code">Código de vinculación</string>
+    <string name="enter_code">Introducir código</string>
+    <string name="pairing">Vinculando…</string>
+    <string name="pairing_looking">Buscando la depuración inalámbrica</string>
+    <string name="pairing_not_found">No se ha encontrado el servicio de vinculación de la depuración inalámbrica. Mantén abierto el diálogo de vinculación mientras introduces el código, no te desconectes del Wi-Fi y desactiva cualquier VPN.</string>
+    <string name="pairing_failed">Ha fallado la vinculación</string>
+    <string name="paired">Vinculado</string>
+    <string name="service_starting">Iniciando el servicio de Slipstream</string>
+    <string name="slipstream_ready">Slipstream está listo</string>
+    <string name="wireless_debugging_ready">La depuración inalámbrica está configurada</string>
+    <string name="service_not_started">No se ha podido iniciar el servicio</string>
+
+    <string name="aa_stuck_restarted">Android Auto se había bloqueado</string>
+    <string name="aa_stuck_restarted_steps">Se ha reiniciado. En los ajustes de Android Auto del teléfono: ⋮ → Start head unit server.</string>
+    <string name="aa_stuck">Android Auto se ha bloqueado</string>
+    <string name="aa_stuck_steps">En los ajustes de Android Auto del teléfono: ⋮ → Stop head unit server y luego ⋮ → Start head unit server.</string>
+    <string name="aa_not_ready">Android Auto no está listo</string>
+    <string name="aa_not_ready_steps">Inicia el servidor de Android Auto en el teléfono: en los ajustes de Android Auto, toca Versión 10 veces y luego ⋮ → Start head unit server.\n\nO cambia Slipstream al modo Slipstream.</string>
+    <string name="aa_start_server">Inicia su servidor (head unit server)</string>
+    <string name="aa_restart_server">Detén e inicia su servidor (head unit server)</string>
+
+    <string name="icon_screen">Pantalla</string>
+    <string name="icon_car">Coche</string>
+    <string name="icon_bike">Moto</string>
+
+    <string name="profile_default">Predeterminado</string>
+    <string name="profile_number">Perfil %1$d</string>
+
+    <string name="voice">Voz</string>
+    <string name="group_navigation">Navegación</string>
+    <string name="group_arrows">Flechas</string>
+    <string name="group_volume">Volumen y llamadas</string>
+    <string name="group_app_keys">Teclas de app</string>
+    <string name="group_app_keys_note">Para apps que te dejan elegir qué hacen sus botones</string>
+    <string name="group_keyboard">Teclado</string>
+    <string name="group_function_keys">Teclas de función</string>
+    <string name="group_gamepad">Mando de juegos</string>
+    <string name="action_previous">Elemento anterior</string>
+    <string name="action_previous_detail">Retrocede por todo lo que hay en pantalla</string>
+    <string name="action_next">Elemento siguiente</string>
+    <string name="action_next_detail">Avanza por todo lo que hay en pantalla</string>
+    <string name="action_dash_detail">Apps, notificaciones, multimedia y asignaciones</string>
+    <string name="action_voice">Asistente de voz</string>
+    <string name="action_play_pause">Reproducir o pausar</string>
+    <string name="action_rewind">Rebobinar</string>
+    <string name="action_fast_forward">Avance rápido</string>
+    <string name="action_stop">Detener</string>
+    <string name="action_volume_up">Subir volumen</string>
+    <string name="action_volume_down">Bajar volumen</string>
+    <string name="action_mute">Silenciar</string>
+    <string name="action_headset">Botón de auriculares</string>
+    <string name="action_headset_detail">Responde o termina una llamada; si no hay, reproduce o pausa</string>
+    <string name="action_app_key">Tecla de app %1$d</string>
+    <string name="action_enter">Intro</string>
+    <string name="action_space">Espacio</string>
+    <string name="action_escape">Escape</string>
+    <string name="action_page_up">Retroceder página</string>
+    <string name="action_page_down">Avanzar página</string>
+    <string name="action_home_key">Tecla Inicio</string>
+    <string name="action_home_key_detail">Va al principio</string>
+    <string name="action_end_key">Tecla Fin</string>
+    <string name="action_end_key_detail">Va al final</string>
+    <string name="action_plus">Más</string>
+    <string name="action_minus">Menos</string>
+    <string name="action_zoom_in">Acercar</string>
+    <string name="action_zoom_out">Alejar</string>
+    <string name="action_menu">Menú</string>
+    <string name="action_search">Buscar</string>
+    <string name="action_camera">Cámara</string>
+    <string name="action_l1">Gatillo izquierdo</string>
+    <string name="action_r1">Gatillo derecho</string>
+    <string name="action_start">Botón Start</string>
+    <string name="action_select_button">Botón Select</string>
+    <string name="action_hide_dash">Cerrar panel</string>
+    <string name="action_nothing">Nada</string>
+
+    <string name="open_dash_or_back">Abrir panel/atrás</string>
+    <string name="open_or_hide_dash">Abrir/cerrar panel</string>
+    <string name="gesture_twice">%1$s dos veces</string>
+    <string name="gesture_hold">Mantener %1$s</string>
+    <string name="gesture_and_hold">%1$s y mantener</string>
+    <string name="twice">Dos veces</string>
+    <string name="hold">Mantener</string>
+    <string name="press_twice">Pulsar dos veces</string>
+    <string name="twice_does">Dos veces: %1$s</string>
+    <string name="hold_does">Mantén: %1$s</string>
+
+    <string name="cfmoto_pad">Mando CFMoto</string>
+    <string name="cfmoto_pad_detail">Cuatro direcciones y un botón de voz</string>
+    <string name="d_pad">Cruceta</string>
+    <string name="d_pad_detail">Flechas alrededor de un botón central</string>
+    <string name="dial">Rueda</string>
+    <string name="dial_detail">Gira y se pulsa en el centro</string>
+    <string name="switchgear_override">Forzar mandos</string>
+    <string name="switchgear_override_note">Pulsa sus botones desde el módulo Mandos del teléfono</string>
+    <string name="d_pad_with_keys">Cruceta con teclas</string>
+    <string name="d_pad_alone">Solo cruceta</string>
+    <string name="dial_with_keys">Rueda con teclas</string>
+    <string name="dial_alone">Solo rueda</string>
+
+    <string name="switchgear_overridden">Forzados en los ajustes de desarrollador</string>
+    <string name="switchgear_unknown">Aún no se conocen</string>
+    <string name="switchgear_unknown_detail">Se detectan en la próxima conexión</string>
+    <string name="change">Cambiar</string>
+    <string name="which_switchgear">¿Cuál se parece al tuyo?</string>
+    <string name="which_switchgear_note">Pulsa sus botones y verás cómo se iluminan aquí</string>
+    <string name="mappings">Asignaciones</string>
+    <string name="no_dash_button">Ningún botón abre el panel</string>
+    <string name="add_mapping">Añadir asignación</string>
+    <string name="mapping_start_from">Partir de</string>
+    <string name="mapping_blank">Vacía</string>
+    <string name="mapping_delete_detail">Los demás dispositivos con estos mandos también la pierden</string>
+    <string name="mapping_built_in">Integrada</string>
+    <string name="mapping_tap_to_change">Toca para cambiar</string>
+    <string name="mapping_number">Asignación %1$d</string>
+    <string name="mapping_copy">Copia de %1$s</string>
+    <string name="mapping_copy_number">Copia %2$d de %1$s</string>
+
+    <string name="delete_ask">¿Eliminar %1$s?</string>
+
+    <string name="navbar">Barra de navegación</string>
+    <string name="status_bar">Barra de estado</string>
+    <string name="module_buttons">Botones de navegación</string>
+    <string name="module_taskbar">Barra de tareas</string>
+    <string name="module_mode">Modo de los botones</string>
+    <string name="module_signal">Señal móvil</string>
+    <string name="module_battery">Batería del teléfono</string>
+    <string name="module_temperature">Temperatura ambiente</string>
+    <string name="module_clock">Reloj</string>
+    <string name="module_spacer">Separador</string>
+    <string name="module_buttons_short">Navegación</string>
+    <string name="module_signal_short">Señal</string>
+    <string name="module_battery_short">Batería</string>
+    <string name="module_temperature_short">Temperatura</string>
+    <string name="modules">Módulos</string>
+    <string name="modules_note">Arrastra para reordenar, quitar o añadir módulos</string>
+    <string name="drop_here">Suelta aquí</string>
+    <string name="status_bar_preview">Vista previa de la barra de estado</string>
+    <string name="navbar_preview">Vista previa de la barra de navegación: %1$s</string>
+    <string name="navbar_position">Posición de la barra de navegación</string>
+    <string name="auto_position">Automática: %1$s</string>
+    <string name="auto_position_shown">Automática · %1$s</string>
+    <string name="reset_position_size">Restablecer posición y tamaño</string>
+    <string name="bar_show">Mostrar %1$s</string>
+    <string name="bar_resize">Cambiar tamaño: %1$s</string>
+    <string name="bar_edit_size">Editar tamaño: %1$s</string>
+    <string name="bar_move_to">Mover a %1$s</string>
+    <string name="bar_size">%1$s · %2$s–%3$s×</string>
+    <string name="bar_buttons">Botones: %1$s</string>
+
+    <string name="remote">Mando a distancia</string>
+    <string name="remote_media">Botones multimedia</string>
+    <string name="remote_nav">Navegación del sistema</string>
+    <string name="remote_drag_here">Arrastra controles aquí</string>
+    <string name="remote_unused">Sin usar</string>
+    <string name="tile_settings">Ajustes de %1$s</string>
+    <string name="device_settings">Ajustes del dispositivo</string>
+    <string name="edit_profile">Editar perfil</string>
+    <string name="remote_layout">Diseño del mando</string>
+    <string name="remote_layout_note">Arrastra un control a la cuadrícula. Tócalo para configurarlo y mantenlo pulsado para moverlo.</string>
+    <string name="button">Botón</string>
+    <string name="sends">Envía</string>
+    <string name="directions">Direcciones</string>
+    <string name="look">Aspecto</string>
+    <string name="shape">Forma</string>
+    <string name="shape_rounded">Redondeada</string>
+    <string name="shape_circle">Círculo</string>
+    <string name="colour_grey">Gris</string>
+    <string name="colour_accent">Destacado</string>
+    <string name="colour_red">Rojo</string>
+    <string name="colour_orange">Naranja</string>
+    <string name="colour_yellow">Amarillo</string>
+    <string name="colour_green">Verde</string>
+    <string name="colour_blue">Azul</string>
+    <string name="colour_purple">Morado</string>
+    <string name="direction_centre">Centro</string>
+    <string name="controller_button">Botón del mando</string>
+    <string name="label">Etiqueta</string>
+    <string name="label_icon">Icono</string>
+    <string name="label_text">Texto</string>
+
+    <string name="brightness_auto">Brillo automático</string>
+    <string name="brightness_adjustment">Corrección</string>
+    <string name="brightness">Brillo</string>
+    <string name="dim_when_idle">Atenuar en reposo</string>
+    <string name="idle_brightness">Brillo en reposo</string>
+    <string name="dim_after">Atenuar tras</string>
+    <string name="seconds">%1$d segundos</string>
+    <string name="one_minute">1 minuto</string>
+
+    <string name="tab_devices">Dispositivos</string>
+    <string name="tab_profiles">Perfiles</string>
+    <string name="tab_general">General</string>
+    <string name="tab_display">Pantalla</string>
+    <string name="section_remote">Teléfono como mando</string>
+    <string name="section_ui">Interfaz de Slipstream</string>
+    <string name="wallpaper">Fondo</string>
+    <string name="favourites">Favoritos</string>
+    <string name="bars">Barras</string>
+    <string name="controls">Controles</string>
+    <string name="developer">Desarrollador</string>
+    <string name="add_profile">Añadir perfil</string>
+    <string name="devices_note">Dispositivos ya vinculados. Vincula uno nuevo desde la pantalla de inicio.</string>
+    <string name="profiles_note">Los ajustes que usan los dispositivos asignados.</string>
+    <string name="preview">Vista previa</string>
+    <string name="controls_note">Mantén pulsados los controles y arrástralos para ordenarlos</string>
+    <string name="mode">Modo</string>
+    <string name="modes">Modos</string>
+    <string name="about_modes">Acerca de los modos</string>
+    <string name="modes_both">Ambos usan el teléfono como mando.</string>
+    <string name="mode_slipstream">Apps completas, pensado para botones</string>
+    <string name="mode_slipstream_detail">La interfaz de Slipstream en el dispositivo. Ejecuta las apps completas del teléfono, con un panel para cambiar entre ellas.</string>
+    <string name="mode_android_auto">Interfaz simplificada de Google, apps limitadas</string>
+    <string name="mode_android_auto_detail">La interfaz Android Auto de Google. Solo apps creadas para Android Auto.</string>
+    <string name="not_while_connected">No mientras el dispositivo está conectado</string>
+
+    <string name="no_devices">Ningún dispositivo</string>
+    <string name="no_paired_devices">Ningún dispositivo vinculado</string>
+    <string name="pair_from_home">Vincula un dispositivo nuevo desde la pantalla de inicio</string>
+    <string name="bluetooth_name">Nombre de Bluetooth</string>
+    <string name="icon">Icono</string>
+    <string name="no_sound_support">El dispositivo no admite sonido</string>
+    <string name="not_detected">Aún no detectado</string>
+    <string name="supports_android_auto">Compatible con Android Auto</string>
+    <string name="disable_android_auto">Desactivar Android Auto</string>
+    <string name="disable_android_auto_detail">Mientras se espera un dispositivo, también por USB</string>
+    <string name="edit_named">Editar %1$s</string>
+    <string name="new_profile">Perfil nuevo</string>
+    <string name="remove_device">Quitar dispositivo</string>
+    <string name="remove_ask">¿Quitar %1$s?</string>
+    <string name="remove_device_detail">Lo desvincula y olvida sus ajustes</string>
+    <string name="cant_unpair">No se ha podido desvincular %1$s. Desvincúlalo antes en los ajustes de Bluetooth.</string>
+    <string name="delete_profile">Eliminar perfil</string>
+
+    <string name="scale_no_keyboard">Android Auto no mostrará el teclado con esta escala</string>
+    <string name="scale_next_connection">Android Auto la aplica a partir de la próxima conexión</string>
+    <string name="scale_preview_connected">Vista previa disponible cuando %1$s se haya conectado</string>
+    <string name="scale_preview_ended">Vista previa disponible al terminar la sesión</string>
+    <string name="insets">Forzar márgenes de vídeo</string>
+    <string name="insets_detail">Por si falla la negociación automática</string>
+
+    <string name="no_preview">Sin vista previa</string>
+    <string name="phone_size">Tamaño del teléfono</string>
+    <string name="not_connected_yet">Aún no se ha conectado</string>
+
+    <string name="theme_note">Mientras hay conexión, las apps de este teléfono también lo usan</string>
+    <string name="phone_wallpaper">Fondo del teléfono</string>
+    <string name="add_wallpaper">Añadir fondo</string>
+    <string name="remove_wallpaper_ask">¿Quitar fondo?</string>
+    <string name="remove_wallpaper_detail">Los perfiles que lo usan vuelven al fondo del teléfono.</string>
+    <string name="favourites_note">Aparecen en inicio en este orden. Arrastra para reordenar y desliza para quitar.</string>
+    <string name="add_favourite">Añadir favorito</string>
+    <string name="removed">%1$s: quitado</string>
+    <string name="undo">Deshacer</string>
+    <string name="reorder">Reordenar</string>
+    <string name="choose_app">Elige una app</string>
+
+    <string name="updates">Actualizaciones</string>
+    <string name="channel_stable">Estable</string>
+    <string name="channel_stable_detail">Versiones probadas</string>
+    <string name="channel_beta">Beta</string>
+    <string name="channel_beta_detail">Versiones anticipadas, pueden tener asperezas</string>
+    <string name="channel_dev">Dev</string>
+    <string name="channel_dev_detail">Cada cambio en cuanto llega, puede fallar</string>
+    <string name="build">Compilación %1$d</string>
+    <string name="build_inline">compilación %1$d</string>
+    <string name="commit">Commit %1$s</string>
+    <string name="up_to_date">Al día</string>
+    <string name="updates_failed">No se ha podido buscar actualizaciones</string>
+    <string name="check_updates">Buscar actualizaciones</string>
+    <string name="update_available">Actualización disponible</string>
+    <string name="update">Actualizar</string>
+    <string name="details">Detalles</string>
+    <string name="installing">Instalando</string>
+    <string name="downloading">Descargando</string>
+    <string name="version">Versión</string>
+    <string name="version_failed">No se ha podido cargar esta versión</string>
+    <string name="version_gone">Ya no está disponible</string>
+    <string name="version_earlier">Versión anterior</string>
+    <string name="version_keeps_settings">Conserva tus ajustes</string>
+    <string name="version_too_old">Demasiado antigua para volver a ella</string>
+    <string name="version_too_old_detail">Android no la instala sobre una versión más nueva. Desinstala antes Slipstream, lo que borra sus ajustes.</string>
+    <string name="download">Descargar</string>
+    <string name="changes">Cambios</string>
+    <string name="install_failed">No se ha podido instalar esa versión</string>
+    <string name="github_too_many">Demasiadas consultas desde esta red. Inténtalo de nuevo dentro de una hora.</string>
+    <string name="github_error">GitHub ha respondido con el error %1$d</string>
+
+    <string name="report_an_issue">Informar de un problema</string>
+    <string name="report_detail">Envía los detalles y registros de un problema</string>
+    <string name="logging">Registros</string>
+    <string name="logging_on">Activado, hasta %1$d MB</string>
+    <string name="crash_reports">Enviar informes de fallos</string>
+    <string name="crash_reports_detail">Envía los informes de fallos a Sentry</string>
+    <string name="logging_note">Los registros se quedan en este teléfono y acompañan a los informes que envíes.</string>
+    <string name="keep_logs">Guardar registros</string>
+    <string name="max_size">Tamaño máximo</string>
+    <string name="megabytes">%1$d MB</string>
+    <string name="size_unknown">Tamaño desconocido</string>
+    <string name="size_used">%1$s en uso</string>
+    <string name="clear_logs">Borrar registros</string>
+    <string name="clear_logs_ask">¿Borrar registros?</string>
+    <string name="clear_logs_detail">Los informes solo incluirán lo que ocurra a partir de ahora.</string>
+    <string name="clear">Borrar</string>
+    <string name="report_note">Da todos los detalles que puedas; haré lo posible por resolver tu problema.</string>
+    <string name="report_title">Título</string>
+    <string name="report_what">¿Qué ha pasado y cuándo?</string>
+    <string name="include_video">Incluir vídeo</string>
+    <string name="include_video_detail">Los primeros segundos de las últimas sesiones, tal como se enviaron al dispositivo. Muestra lo que había en pantalla.</string>
+    <string name="email">Correo</string>
+    <string name="send">Enviar</string>
+    <string name="send_report">Enviar informe</string>
+    <string name="gathering_logs">Recopilando registros…</string>
+    <string name="report_sent">Informe enviado. ¡Gracias!</string>
+    <string name="gathering_failed">No se han podido recopilar los registros: %1$s</string>
+</resources>

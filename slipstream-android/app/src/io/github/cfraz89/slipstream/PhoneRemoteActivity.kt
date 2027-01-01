@@ -107,6 +107,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -151,11 +152,11 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             private set
 
         /** [address] is the device it's about, whose row shows it. */
-        class Failure(val message: String, val address: String?, private val atUptimeMs: Long) {
+        class Failure(val message: Wording,val address: String?, private val atUptimeMs: Long) {
             val freshFor get() = atUptimeMs + FAILURE_FRESH_MS - SystemClock.uptimeMillis()
         }
 
-        fun failed(message: String, address: String? = null) {
+        fun failed(message: Wording,address: String? = null) {
             failure = Failure(message, address, SystemClock.uptimeMillis())
         }
 
@@ -462,12 +463,12 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 return@LaunchedEffect
             }
             val result = notices.showSnackbar(
-                "Hardware encoding failed, using software encoding. Performance will be impacted.",
-                actionLabel = "Report issue",
+                getString(R.string.software_encoding),
+                actionLabel = getString(R.string.report_issue),
                 withDismissAction = true,
                 duration = SnackbarDuration.Indefinite,
             )
-            if (result == SnackbarResult.ActionPerformed) report("Hardware encoding failed")
+            if (result == SnackbarResult.ActionPerformed) report(getString(R.string.encoding_failed))
         }
         Box(Modifier.fillMaxSize().screenPadding().padding(16.dp), contentAlignment = Alignment.TopCenter) {
             SnackbarHost(notices)
@@ -482,19 +483,19 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private fun AskDialog(question: Ask) {
         AlertDialog(
             onDismissRequest = { ask = null },
-            title = { Text(question.title) },
-            text = { Text(question.text) },
+            title = { Text(stringResource(question.title)) },
+            text = { Text(question.text.text()) },
             confirmButton = {
                 Button(onClick = {
                     ask = null
                     question.onYes()
-                }) { Text(question.yes) }
+                }) { Text(stringResource(question.yes)) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     ask = null
                     question.onNo()
-                }) { Text(question.no) }
+                }) { Text(stringResource(question.no)) }
             },
         )
     }
@@ -517,7 +518,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     @Composable
     private fun Header(shared: Shared, modifier: Modifier) = Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         RemoteHeader(
-            tones, deviceName ?: "Connected", Modifier.fillMaxWidth(),
+            tones, deviceName ?: stringResource(R.string.connected), Modifier.fillMaxWidth(),
             logo = Modifier.shared(shared, LOGO),
             titled = Modifier.shared(shared, STATUS),
             onEditProfile = profile?.id?.takeUnless { preview }?.let { id ->
@@ -530,22 +531,22 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     finish()
                 } else {
                     ask = Ask(
-                        "Disconnect?", "Ends the session with ${deviceName ?: "the device"} until next time.",
-                        "Disconnect", ::disconnect, "Cancel", {},
+                        R.string.disconnect_ask, wording(R.string.disconnect_detail, deviceName ?: wording(R.string.the_device)),
+                        R.string.disconnect, ::disconnect, R.string.cancel, {},
                     )
                 }
             },
         )
         val aaProblem = when {
             preview -> null
-            AndroidAuto.stuck -> "Android Auto was stuck and has been restarted. Start its head unit server."
-            AndroidAuto.missing -> "Android Auto's head unit server isn't running. Start it from its settings."
+            AndroidAuto.stuck -> R.string.aa_was_stuck
+            AndroidAuto.missing -> R.string.aa_server_missing
             else -> null
         }
         if (aaProblem != null) {
             Box(Modifier.padding(horizontal = 16.dp)) {
                 Notice(
-                    aaProblem, "Open",
+                    stringResource(aaProblem), stringResource(R.string.open),
                     icon = UiR.drawable.ic_sl_warning,
                 ) {
                     startActivity(AndroidAuto.settings().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -593,7 +594,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     }
                 },
             ) {
-                HeaderButton(tones, UiR.drawable.ic_sl_settings, "Settings", ::openSettings)
+                HeaderButton(tones, UiR.drawable.ic_sl_settings, stringResource(R.string.settings), ::openSettings)
             }
             BoxWithConstraints(
                 Modifier.weight(1f).fillMaxWidth().padding(start = SCREEN_PADDING, end = SCREEN_PADDING, bottom = SCREEN_PADDING),
@@ -649,7 +650,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                 return@LaunchedEffect
             }
             snackbars.currentSnackbarData?.dismiss()
-            snackbars.showSnackbar(FailureVisuals(shown.message))
+            snackbars.showSnackbar(FailureVisuals(shown.message.text(this@PhoneRemoteActivity)))
         }
         LaunchedEffect(Sightings.all) {
             delay(Sightings.staleIn(Sightings.all, SystemClock.elapsedRealtime()) ?: return@LaunchedEffect)
@@ -695,8 +696,8 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private fun Waiting(home: HomeState, shared: Shared) {
         if (home.mode == HomeMode.FAILED) {
             ErrorCard(
-                home.headline, (home.hint as? Hint.Text)?.text,
-                onReport = { report(home.headline) },
+                home.headline.text(), (home.hint as? Hint.Text)?.text?.text(),
+                onReport = { report(home.headline.text(this)) },
                 onRetry = { SlipstreamMode.retry(this) },
                 Modifier.shared(shared, STATUS),
                 Hud,
@@ -738,7 +739,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     @Composable
     private fun Headline(home: HomeState, shared: Shared, hint: Boolean) {
         AnimatedContent(
-            home.headline,
+            home.headline.text(),
             Modifier.shared(shared, STATUS),
             transitionSpec = { labelFade() },
             label = "headline",
@@ -751,7 +752,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         }
         // Setup issues get their own card below.
         val text = (home.hint as? Hint.Text)?.text?.takeIf { hint && setup.getOrNull().orEmpty().none { it.issue.blocks } }
-        AnimatedContent(text, transitionSpec = { labelFade() }, label = "hint") { shown ->
+        AnimatedContent(text?.text(), transitionSpec = { labelFade() }, label = "hint") { shown ->
             if (shown != null) {
                 Text(
                     shown, Modifier.padding(top = 16.dp),
@@ -766,7 +767,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private fun Actions(home: HomeState) {
         // Retry is on the error card.
         if (home.action == HomeAction.USE_SLIPSTREAM) {
-            Pill(HomeAction.USE_SLIPSTREAM.label, icon = HomeAction.USE_SLIPSTREAM.icon) {
+            Pill(stringResource(HomeAction.USE_SLIPSTREAM.label), icon = HomeAction.USE_SLIPSTREAM.icon) {
                 startService(Intent(this@PhoneRemoteActivity, SlipstreamService::class.java).setAction(SlipstreamService.ACTION_USE_SLIPSTREAM))
             }
         }
@@ -786,11 +787,14 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                             if (warning) {
-                                Icon(painterResource(UiR.drawable.ic_sl_warning), "Warning", Modifier.size(22.dp), tint = tertiary)
+                                Icon(
+                                    painterResource(UiR.drawable.ic_sl_warning), stringResource(R.string.warning),
+                                    Modifier.size(22.dp), tint = tertiary,
+                                )
                                 Spacer(Modifier.width(12.dp))
                             }
                             Text(
-                                step.issue.text,
+                                stringResource(step.issue.text),
                                 style = hudText(15.sp, FontWeight.Normal, onSurface),
                                 modifier = Modifier.weight(1f, fill = false),
                             )
@@ -798,10 +802,13 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                                 Modifier.size(44.dp).tappable(CircleShape) { help = step.help },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(painterResource(R.drawable.ic_sl_info), "How to", tint = tertiary, modifier = Modifier.size(22.dp))
+                                Icon(
+                                    painterResource(R.drawable.ic_sl_info), stringResource(R.string.how_to),
+                                    Modifier.size(22.dp), tint = tertiary,
+                                )
                             }
                         }
-                        Pill(step.action, busy = step.busy) {
+                        Pill(stringResource(step.action), busy = step.busy) {
                             step.ask?.let { ask = it } ?: run {
                                 step.onClick()
                                 checkSetup()
@@ -837,7 +844,10 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         ) {
             Icon(painterResource(R.drawable.ic_sl_update), null, Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Update to build ${release.build}", style = MaterialTheme.typography.labelLarge)
+            Text(
+                release.build?.let { stringResource(R.string.update_to, it) } ?: stringResource(R.string.update),
+                style = MaterialTheme.typography.labelLarge,
+            )
         }
     }
 
@@ -875,10 +885,11 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
 
     @Composable
     private fun EnabledSwitch() {
+        val label = stringResource(R.string.enabled)
         Switch(
             checked = listening,
             onCheckedChange = ::enable,
-            modifier = Modifier.semantics { contentDescription = "Enabled" },
+            modifier = Modifier.semantics { contentDescription = label },
             thumbContent = if (listening) {
                 { Icon(painterResource(UiR.drawable.ic_sl_check), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
             } else {
@@ -906,7 +917,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
         toggles++
         lifecycleScope.launch {
             snackbars.currentSnackbarData?.dismiss()
-            snackbars.showSnackbar(if (on) "Slipstream enabled" else "Slipstream disabled")
+            snackbars.showSnackbar(getString(if (on) R.string.slipstream_enabled else R.string.slipstream_disabled))
         }
     }
 
