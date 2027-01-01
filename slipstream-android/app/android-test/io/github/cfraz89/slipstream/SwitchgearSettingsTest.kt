@@ -55,14 +55,14 @@ class SwitchgearSettingsTest {
     private fun back() = screen.onNodeWithContentDescription("Back").performClick()
 
     private fun does(app: String?, press: ButtonPress) =
-        Mappings.used(context, address, Mappings.controls(context, address), app).action(press)
+        Schemes.used(context, address, Schemes.controls(context, address), app).action(press)
 
     private fun with(identity: DeviceIdentity, declared: IntArray?, test: () -> Unit) {
         // Else settings has the server grant permissions, which later tests go without.
         SetupActions.settingUp = true
         Devices.setEnabled(context, address, "Bench", true)
-        Mappings.identified(context, identity)
-        declared?.let { Mappings.declared(context, address, it) }
+        Schemes.identified(context, identity)
+        declared?.let { Schemes.declared(context, address, it) }
         val activity = instrumentation.startActivitySync(
             Intent(context, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(SettingsActivity.EXTRA_DEVICE, address),
@@ -128,7 +128,7 @@ class SwitchgearSettingsTest {
         sheet("Middle", "Double press")
         screen.onNode(hasText("Double press") and hasText("Open dash")).assertExists()
         screen.onNode(hasText("Hold") and hasText("Back")).assertExists()
-        assertEquals(ButtonPress(Input.VOICE, Gesture.TWICE), Mappings.controls(context, address).dashPress)
+        assertEquals(ButtonPress(Input.VOICE, Gesture.TWICE), Schemes.controls(context, address).dashPress)
     }
 
     @Test

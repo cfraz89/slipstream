@@ -428,7 +428,7 @@ object BarWindow {
 
         val temperature get() = state.status?.temperature
 
-        private val previewPad: DashPad? by lazy { Mappings.active(settings).within(null).let { Dash.pad(settings, it, it.default) } }
+        private val previewPad: DashPad? by lazy { Schemes.active(settings).within(null).let { Dash.pad(settings, it, it.default) } }
 
         /** The device's, with an app in front and a choice of modes for it. */
         val pad: DashPad? get() = (if (preview) previewPad else HomeDash.pad.takeIf { HomeDash.front != null })?.takeIf { it.modes.size > 1 }

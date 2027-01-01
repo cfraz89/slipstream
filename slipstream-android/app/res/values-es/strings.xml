@@ -362,25 +362,25 @@
     <string name="switchgear_pad">Tipo de mando</string>
     <string name="which_switchgear">¿Cuál se parece al tuyo?</string>
     <string name="which_switchgear_note">Pulsa sus botones y verás cómo se iluminan aquí</string>
-    <string name="mapping_default">Predeterminado</string>
-    <string name="mapping_custom">Personalizado</string>
-    <string name="mapping_style">Esquema</string>
-    <string name="mapping_remove">Quitar %1$s</string>
-    <string name="mapping_remove_ask">¿Quitar %1$s y su esquema personalizado?</string>
+    <string name="scheme_default">Predeterminado</string>
+    <string name="scheme_custom">Personalizado</string>
+    <string name="scheme">Esquema</string>
+    <string name="scheme_remove">Quitar %1$s</string>
+    <string name="scheme_remove_ask">¿Quitar %1$s y su esquema personalizado?</string>
     <string name="custom_remove">Quitar esquema personalizado</string>
     <string name="custom_remove_ask">¿Quitar el esquema personalizado?</string>
-    <string name="mapping_replace_ask">¿Sustituir el esquema personalizado?</string>
-    <string name="mapping_replace_detail">Se empieza de nuevo a partir de %1$s</string>
+    <string name="scheme_replace_ask">¿Sustituir el esquema personalizado?</string>
+    <string name="scheme_replace_detail">Se empieza de nuevo a partir de %1$s</string>
     <string name="replace">Sustituir</string>
     <string name="open_dash">Abrir el panel</string>
     <string name="open_dash_note">Abrir el panel es igual en todas las apps</string>
     <string name="open_dash_same">Igual en todas las apps</string>
-    <string name="mapping_delete">Eliminar %1$s</string>
+    <string name="scheme_delete">Eliminar %1$s</string>
     <string name="open_dash_move">Para moverlo, elige Abrir el panel en otra pulsación</string>
-    <string name="mapping_delete_detail">Los demás dispositivos con estos mandos también lo pierden</string>
-    <string name="mapping_tap_to_change">Toca para cambiar</string>
-    <string name="mapping_copy">Copia de %1$s</string>
-    <string name="mapping_copy_number">Copia %2$d de %1$s</string>
+    <string name="scheme_delete_detail">Los demás dispositivos con estos mandos también lo pierden</string>
+    <string name="scheme_tap_to_change">Toca para cambiar</string>
+    <string name="scheme_copy">Copia de %1$s</string>
+    <string name="scheme_copy_number">Copia %2$d de %1$s</string>
 
     <string name="delete_ask">¿Eliminar %1$s?</string>
 
@@ -415,7 +415,7 @@
 
     <string name="remote">Mando a distancia</string>
     <string name="remote_media">Botones multimedia</string>
-    <string name="mapping_labels">Etiquetas del esquema</string>
+    <string name="scheme_labels">Etiquetas del esquema</string>
     <string name="remote_drag_here">Arrastra controles aquí</string>
     <string name="remote_unused">Sin usar</string>
     <string name="tile_settings">Ajustes de %1$s</string>

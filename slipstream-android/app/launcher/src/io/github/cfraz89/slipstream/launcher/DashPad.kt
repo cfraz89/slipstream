@@ -22,7 +22,7 @@ enum class Basic(val title: Int) {
 /** The [places] on the pad that do a [basic]; [how], where it's not just a press of one, e.g. "Hold". */
 data class BasicHint(val basic: Basic, val places: Set<PadPlace>, val how: Wording? = null)
 
-/** The ways a mapping's buttons move the selection. */
+/** The ways a scheme's buttons move the selection. */
 enum class NavigationOrientations {
     NONE, VERTICAL, HORIZONTAL, BOTH;
 

@@ -21,8 +21,8 @@ class DeveloperTest {
 
     /** One that declares a dial, as Benchy does. */
     private fun dial(address: String) = address.also {
-        Mappings.identified(context, DeviceIdentity(null, null, "Linux", null, address = it))
-        Mappings.declared(context, it, intArrayOf(23, 4, 19, 20))
+        Schemes.identified(context, DeviceIdentity(null, null, "Linux", null, address = it))
+        Schemes.declared(context, it, intArrayOf(23, 4, 19, 20))
     }
 
     @Test
@@ -35,28 +35,28 @@ class DeveloperTest {
     fun anOverrideStandsInForTheDevicesSwitchgearUntilItsOff() {
         installed("0.10.0-local")
         val address = dial("00:00:00:00:02:01")
-        val before = Mappings.switchgear(context, address)
-        assertEquals("knob", Mappings.active(context).type.id)
+        val before = Schemes.switchgear(context, address)
+        assertEquals("knob", Schemes.active(context).type.id)
         for (override in SwitchgearOverride.entries) {
-            Mappings.setOverride(context, address, override)
-            assertEquals(override, Mappings.override(context, address))
-            assertEquals(override.switchgear, Mappings.switchgear(context, address))
+            Schemes.setOverride(context, address, override)
+            assertEquals(override, Schemes.override(context, address))
+            assertEquals(override.switchgear, Schemes.switchgear(context, address))
         }
-        Mappings.setOverride(context, address, SwitchgearOverride.CFMOTO)
-        assertEquals(SwitchgearType.CfmotoPad, Mappings.active(context).type)
-        assertEquals(emptyList<SwitchgearType>(), Mappings.types(context, address))
-        Mappings.setOverride(context, address, null)
-        assertNull(Mappings.override(context, address))
-        assertEquals(before, Mappings.switchgear(context, address))
+        Schemes.setOverride(context, address, SwitchgearOverride.CFMOTO)
+        assertEquals(SwitchgearType.CfmotoPad, Schemes.active(context).type)
+        assertEquals(emptyList<SwitchgearType>(), Schemes.types(context, address))
+        Schemes.setOverride(context, address, null)
+        assertNull(Schemes.override(context, address))
+        assertEquals(before, Schemes.switchgear(context, address))
     }
 
     @Test
     fun otherBuildsIgnoreAnOverride() {
         installed("0.10.0-local")
         val address = dial("00:00:00:00:02:02")
-        val before = Mappings.switchgear(context, address)
-        Mappings.setOverride(context, address, SwitchgearOverride.CFMOTO)
+        val before = Schemes.switchgear(context, address)
+        Schemes.setOverride(context, address, SwitchgearOverride.CFMOTO)
         installed("0.10.0-dev")
-        assertEquals(before, Mappings.switchgear(context, address))
+        assertEquals(before, Schemes.switchgear(context, address))
     }
 }

@@ -66,10 +66,10 @@ class PhoneRemoteTest {
     @Test
     fun theSwitchgearIsTheDevicesInItsMode() {
         val address = "AA:BB:CC:00:00:10"
-        Mappings.identified(context, DeviceIdentity(null, null, "FA85", null, address = address))
-        val controls = Mappings.active(context)
+        Schemes.identified(context, DeviceIdentity(null, null, "FA85", null, address = address))
+        val controls = Schemes.active(context)
         assertEquals(SwitchgearType.CfmotoPad, controls.type)
-        assertEquals(RemoteScene.MappedControls(controls, controls.default), RemoteScene.switchgear(context))
+        assertEquals(RemoteScene.SchemeControls(controls, controls.default), RemoteScene.switchgear(context))
         Profiles.prefs(context).edit().putString("mode", "android_auto").commit()
         assertNull(RemoteScene.switchgear(context))
     }
@@ -77,8 +77,8 @@ class PhoneRemoteTest {
     @Test
     fun aTouchscreenAloneHasNoSwitchgear() {
         val address = "AA:BB:CC:00:00:11"
-        Mappings.identified(context, DeviceIdentity(null, null, null, null, address = address))
-        Mappings.declared(context, address, intArrayOf())
+        Schemes.identified(context, DeviceIdentity(null, null, null, null, address = address))
+        Schemes.declared(context, address, intArrayOf())
         assertNull(RemoteScene.switchgear(context))
         val rows = listOf(listOf(SWITCHGEAR), listOf(MEDIA))
         assertEquals(listOf(listOf(MEDIA)), RemoteScene(context, RemoteTones(context), rows, RemoteLayout(emptyList()), emptyList(), null).rows)

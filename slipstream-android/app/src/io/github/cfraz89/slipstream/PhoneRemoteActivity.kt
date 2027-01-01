@@ -234,7 +234,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
     private var rows by mutableStateOf(emptyList<List<RemoteControl>>())
     private var layout by mutableStateOf(RemoteLayout(emptyList()))
     private var navbar by mutableStateOf(emptyList<Navbar.Part>())
-    private var switchgear by mutableStateOf<RemoteScene.MappedControls?>(null)
+    private var switchgear by mutableStateOf<RemoteScene.SchemeControls?>(null)
     private var profile by mutableStateOf<Profile?>(null)
     private var deviceName by mutableStateOf<String?>(null)
     private var device by mutableStateOf<KnownDevice?>(null)
@@ -575,7 +575,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
             }
             Spacer(Modifier.height(12.dp))
         }
-        // The pad changes with the mode and the mappings.
+        // The pad changes with the mode and the schemes.
         LaunchedEffect(connected, HomeDash.pad) { refreshProfile() }
     }
 

@@ -76,7 +76,7 @@ class PhoneDashTest {
     }
 
     @Test
-    fun mappingLabelsStayAsTheyWereLeft() {
+    fun schemeLabelsStayAsTheyWereLeft() {
         val toggle = screen.onNodeWithContentDescription("Scheme labels")
         onRemote {
             toggle.assertIsOn()
@@ -145,13 +145,13 @@ class PhoneDashTest {
         home.waitFor("an app to choose buttons for") { HomeDash.front != null }
         openDash()
         screen.onNode(hasText("Settings") and tab).performClick()
-        val mapping = Place.Within(Section.SETTINGS, QuickSetting.MAPPING.name)
+        val scheme = Place.Within(Section.SETTINGS, QuickSetting.SCHEME.name)
         val title = hasContentDescription("Back") and hasText("Switchgear - ${HomeDash.front!!.label}")
         for (back in listOf({ PhoneDash.back() }, { screen.onNode(title).performClick() })) {
             home.waitFor("settings") { runCatching { screen.onNodeWithText("Scale").assertExists() }.isSuccess }
             screen.onNodeWithText("Switchgear").performClick()
-            assertEquals(mapping, PhoneDash.place)
-            home.waitFor("the mappings") { runCatching { screen.onNodeWithContentDescription("In use").assertExists() }.isSuccess }
+            assertEquals(scheme, PhoneDash.place)
+            home.waitFor("the schemes") { runCatching { screen.onNodeWithContentDescription("In use").assertExists() }.isSuccess }
             back()
             assertTrue(PhoneDash.place is Place.OnItem)
         }

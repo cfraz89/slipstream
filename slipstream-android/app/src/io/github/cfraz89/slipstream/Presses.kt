@@ -18,22 +18,22 @@ class Presses(private val handler: Handler, private val perform: (Action, Boolea
     private var long: Runnable? = null
     /** Already fired as a double or long press, so its release is ignored. */
     private var consumed = false
-    /** By input held, for its release: a press can change the mapping. */
-    private val pressed = HashMap<Input, Mapping>()
+    /** By input held, for its release: a press can change the scheme. */
+    private val pressed = HashMap<Input, Scheme>()
 
-    /** A release takes the mapping its press had over [current]. */
-    fun press(current: Mapping, input: Input, down: Boolean) {
-        val mapping = if (down) current else pressed.remove(input) ?: current
+    /** A release takes the scheme its press had over [current]. */
+    fun press(current: Scheme, input: Input, down: Boolean) {
+        val scheme = if (down) current else pressed.remove(input) ?: current
         if (down) pressed[input] = current
-        val double = mapping.doublePress[input]
-        val held = mapping.longPress[input]
+        val double = scheme.doublePress[input]
+        val held = scheme.longPress[input]
         val again = waiting == input && double != null
         if (down && !again) single?.let {
             handler.removeCallbacks(it)
             it.run()
         }
         if (double == null && held == null) {
-            perform(mapping.action(input), down)
+            perform(scheme.action(input), down)
             return
         }
         long?.let(handler::removeCallbacks)
@@ -58,7 +58,7 @@ class Presses(private val handler: Handler, private val perform: (Action, Boolea
             return
         }
         if (consumed) return
-        val action = mapping.action(input)
+        val action = scheme.action(input)
         if (double == null) {
             tap(action)
             return

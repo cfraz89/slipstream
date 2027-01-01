@@ -22,24 +22,26 @@ data class DeviceIdentity(
         address?.let { Devices.title(context, it, bluetoothName ?: it) } ?: bluetoothName
 }
 
-/** Each device's switchgear, and the mappings for it: its type's, and the user's for that type. */
-object Mappings {
+/** Each device's switchgear, and the schemes for it: its type's, and the user's for that type. */
+object Schemes {
     private const val TAG = "slipstream"
     private const val PREF_CUSTOM = "profiles_custom"
     /** Profile prefs, read only by [carryOver]. */
     private const val PREF_CHOSEN = "mapping"
     private const val PREF_DEVICE = "unit"
-    /** Mapping ids in order, by device. */
+    /** Scheme ids in order, by device. */
     private const val PREF_ORDER = "switchgear_modes"
     private const val PREF_DEVICES = "switchgear_units"
     private const val PREF_LAST = "switchgear_last_unit"
     private const val PREF_CARRIED = "switchgear_modes_carried"
     private const val KEY_INPUTS = "inputs"
-    /** Of a device or a custom mapping: a [SwitchgearType.id]; a device's is the user's choice. */
+    /** Of a device or a custom scheme: a [SwitchgearType.id]; a device's is the user's choice. */
     private const val KEY_TYPE = "layout"
-    /** Of a custom mapping: its [Mapping.Place]. */
+    /** Of a custom scheme: its [Scheme.Place]. */
     private const val KEY_DEVICE = "device"
     private const val KEY_APP = "app"
+    /** Of a custom scheme: its [Scheme.Custom.base]. */
+    private const val KEY_BASE = "base"
     /** Of a device: a [SwitchgearOverride]. */
     private const val KEY_OVERRIDE = "override"
     /** Of a device: the [ButtonPress] the user has opening the dash. */
@@ -78,7 +80,7 @@ object Mappings {
         cached = null
     }
 
-    /** Named mappings stay, as other devices may use them. */
+    /** Named schemes stay, as other devices may use them. */
     @Synchronized
     fun forget(context: Context, address: String) {
         carryOver(context)
@@ -135,7 +137,7 @@ object Mappings {
         return ButtonPress(input, gesture)
     }
 
-    /** [press] opens the dash on [address], from every mapping. */
+    /** [press] opens the dash on [address], from every scheme. */
     fun setDashPress(context: Context, address: String, press: ButtonPress) = updateDevice(context, address.uppercase()) {
         put(KEY_DASH_INPUT, press.input.name)
         put(KEY_DASH_GESTURE, press.gesture.name)
@@ -148,45 +150,45 @@ object Mappings {
     /** Of [activeAddress], on the display that's up. Cheap: read for every key. */
     fun active(context: Context): Controls {
         val sideMenus = HomeDash.landscape
-        val address = activeAddress(context) ?: return SwitchgearType.any.let { Controls(it, it.mappings, sideMenus = sideMenus) }
+        val address = activeAddress(context) ?: return SwitchgearType.any.let { Controls(it, it.schemes, sideMenus = sideMenus) }
         cached?.let { (at, controls) -> if (at == address && controls.sideMenus == sideMenus) return controls }
         return controls(context, address).copy(sideMenus = sideMenus).also { cached = address to it }
     }
 
     fun controls(context: Context, address: String): Controls {
         val type = type(context, address)
-        val all = type.mappings + custom(context).filter {
+        val all = type.schemes + custom(context).filter {
             (it.type == null || it.type == type.id) && (it.place == null || it.place.address == address.uppercase())
         }
         val order = readMap(context, PREF_ORDER).optJSONArray(address.uppercase())
             ?.let { ids -> (0 until ids.length()).map(ids::optString) }.orEmpty()
         // New ones go last.
-        val sorted = all.sortedBy { mapping -> order.indexOf(mapping.id).takeIf { it >= 0 } ?: order.size }
+        val sorted = all.sortedBy { scheme -> order.indexOf(scheme.id).takeIf { it >= 0 } ?: order.size }
         return Controls(type, sorted, dashPress(device(context, address)))
     }
 
     private fun type(context: Context, address: String) = switchgear(context, address).type ?: SwitchgearType.any
 
-    fun setOrder(context: Context, address: String, mappings: List<Mapping>) {
-        val all = readMap(context, PREF_ORDER).put(address.uppercase(), JSONArray(mappings.map { it.id }))
+    fun setOrder(context: Context, address: String, schemes: List<Scheme>) {
+        val all = readMap(context, PREF_ORDER).put(address.uppercase(), JSONArray(schemes.map { it.id }))
         Profiles.global(context).edit().putString(PREF_ORDER, all.toString()).apply()
         cached = null
     }
 
-    /** The apps given a mapping on [address]. */
+    /** The apps given a scheme on [address]. */
     fun apps(context: Context, address: String): Set<String> =
-        AppOverrides.all(context, address).filterValues { it.mapping != null }.keys +
+        AppOverrides.all(context, address).filterValues { it.scheme != null }.keys +
             custom(context).mapNotNull { it.place }.filter { it.address == address.uppercase() }.mapNotNull { it.app }
 
     /** What [app] uses of [address]'s [controls], or the default for null. */
-    fun used(context: Context, address: String, controls: Controls, app: String?): Mapping =
-        controls.within(app).mode(app?.let { AppOverrides.of(context, address, it).mapping })
+    fun used(context: Context, address: String, controls: Controls, app: String?): Scheme =
+        controls.within(app).mode(app?.let { AppOverrides.of(context, address, it).scheme })
 
-    /** [app], or the default for null, uses the mapping with [id]. */
+    /** [app], or the default for null, uses the scheme with [id]. */
     fun use(context: Context, address: String, app: String?, id: String) {
-        if (app != null) return AppOverrides.edit(context, address, app) { it.copy(mapping = id) }
-        val mappings = controls(context, address).mappings
-        setOrder(context, address, mappings.filter { it.id == id } + mappings.filter { it.id != id })
+        if (app != null) return AppOverrides.edit(context, address, app) { it.copy(scheme = id) }
+        val schemes = controls(context, address).schemes
+        setOrder(context, address, schemes.filter { it.id == id } + schemes.filter { it.id != id })
     }
 
     /** [press] does [action] in [app] alone, or by default for null. */
@@ -197,55 +199,56 @@ object Mappings {
         val used = used(context, address, controls, app)
         val changed = if (used.id == own?.id) own else {
             // A user's as saved, with what opening the dash hides.
-            val from = controls.mappings.firstOrNull { it.id == used.id && it is Mapping.Custom } ?: used
-            copy(from, own?.id ?: newId(), "", controls.type).copy(place = Mapping.Place(address.uppercase(), app))
+            val from = controls.schemes.firstOrNull { it.id == used.id && it is Scheme.Custom } ?: used
+            copy(from, own?.id ?: newId(), "", controls.type).copy(place = Scheme.Place(address.uppercase(), app))
         }
         save(context, changed.with(press.input, press.gesture, action))
         use(context, address, app, changed.id)
     }
 
-    /** [app] goes back to the default, and loses the mapping made for it. */
+    /** [app] goes back to the default, and loses the scheme made for it. */
     @Synchronized
     fun remove(context: Context, address: String, app: String) {
-        AppOverrides.edit(context, address, app) { it.copy(mapping = null) }
-        write(context, custom(context).filter { it.place != Mapping.Place(address.uppercase(), app) })
+        AppOverrides.edit(context, address, app) { it.copy(scheme = null) }
+        write(context, custom(context).filter { it.place != Scheme.Place(address.uppercase(), app) })
     }
 
     /** Without what opens the dash, which is the device's. */
-    private fun copy(from: Mapping, id: String, name: String, type: SwitchgearType): Mapping.Custom {
+    private fun copy(from: Scheme, id: String, name: String, type: SwitchgearType): Scheme.Custom {
         fun Map<Input, Action>.saved() = filterValues { it != Action.DASH }
-        return Mapping.Custom(id, name, from.actions.saved(), from.doublePress.saved(), from.longPress.saved(), type.id)
+        val base = if (from is Scheme.Custom) from.base else from.id
+        return Scheme.Custom(id, name, from.actions.saved(), from.doublePress.saved(), from.longPress.saved(), type.id, base = base)
     }
 
     /** A named copy of [from], for any device with [address]'s type. */
-    fun add(context: Context, address: String, from: Mapping): Mapping.Custom {
-        val (type, mappings) = controls(context, address)
-        val names = mappings.map { it.title.text(context) }
+    fun add(context: Context, address: String, from: Scheme): Scheme.Custom {
+        val (type, schemes) = controls(context, address)
+        val names = schemes.map { it.title.text(context) }
         val name = generateSequence(1) { it + 1 }
             .map { n ->
-                if (n == 1) wording(R.string.mapping_copy, from.title) else wording(R.string.mapping_copy_number, from.title, n)
+                if (n == 1) wording(R.string.scheme_copy, from.title) else wording(R.string.scheme_copy_number, from.title, n)
             }
             .map { it.text(context) }.first { it !in names }
         return copy(from, newId(), name, type).also { save(context, it) }
     }
 
     /** Over the one with its id, or as a new one. */
-    fun save(context: Context, mapping: Mapping.Custom) {
+    fun save(context: Context, scheme: Scheme.Custom) {
         val all = custom(context)
-        write(context, if (all.any { it.id == mapping.id }) all.map { if (it.id == mapping.id) mapping else it } else all + mapping)
+        write(context, if (all.any { it.id == scheme.id }) all.map { if (it.id == scheme.id) scheme else it } else all + scheme)
     }
 
-    /** Devices with it as the default go to their type's first, and apps using one place's to the default. */
+    /** What uses it goes back to its [Scheme.Custom.base], or the type's first. */
     @Synchronized
-    fun delete(context: Context, mapping: Mapping.Custom) {
-        write(context, custom(context).filter { it.id != mapping.id })
+    fun delete(context: Context, scheme: Scheme.Custom) {
+        write(context, custom(context).filter { it.id != scheme.id })
         val orders = readMap(context, PREF_ORDER)
-        orders.keys().asSequence().filter { orders.optJSONArray(it)?.optString(0) == mapping.id }.toList().forEach(orders::remove)
-        Profiles.global(context).edit().putString(PREF_ORDER, orders.toString()).apply()
-        cached = null
-        val address = mapping.place?.address ?: return
-        val default = controls(context, address).default.id
-        for ((app, override) in AppOverrides.all(context, address)) if (override.mapping == mapping.id) use(context, address, app, default)
+        for (address in (orders.keys().asSequence() + readMap(context, PREF_DEVICES).keys().asSequence()).toSet()) {
+            val apps = AppOverrides.all(context, address).filterValues { it.scheme == scheme.id }.keys
+            val default = orders.optJSONArray(address)?.optString(0) == scheme.id
+            val base = type(context, address).schemes.run { firstOrNull { it.id == scheme.base } ?: first() }
+            for (place in if (default) apps + null else apps) use(context, address, place, base.id)
+        }
     }
 
     private fun newId() = UUID.randomUUID().toString()
@@ -253,7 +256,7 @@ object Mappings {
     private fun readMap(context: Context, key: String): JSONObject =
         Profiles.global(context).getString(key, null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
 
-    /** Once: gives devices their profile's stored choice as the first mapping. */
+    /** Once: gives devices their profile's stored choice as the first scheme. */
     @Synchronized
     private fun carryOver(context: Context) {
         val global = Profiles.global(context)
@@ -275,41 +278,42 @@ object Mappings {
         }
         global.edit().putString(PREF_DEVICES, devices.toString()).putBoolean(PREF_CARRIED, true).apply()
         for ((address, id) in choices) {
-            val (type, mappings) = controls(context, address)
-            val chosen = mappings.firstOrNull { it.id == id }
+            val (type, schemes) = controls(context, address)
+            val chosen = schemes.firstOrNull { it.id == id }
                 // Released for every device, and a type may not come with it.
-                ?: if (id == Mapping.DPAD.id) add(context, address, Mapping.DPAD) else continue
-            // The user's own way to open the dash was in the mapping.
-            if (chosen is Mapping.Custom) type.dashChoices.firstOrNull { chosen.action(it) == Action.DASH }
+                ?: if (id == Scheme.DPAD.id) add(context, address, Scheme.DPAD) else continue
+            // The user's own way to open the dash was in the scheme.
+            if (chosen is Scheme.Custom) type.dashChoices.firstOrNull { chosen.action(it) == Action.DASH }
                 ?.let { setDashPress(context, address, it) }
-            setOrder(context, address, listOf(chosen) + mappings.filter { it.id != id })
+            setOrder(context, address, listOf(chosen) + schemes.filter { it.id != id })
         }
     }
 
     /** Of every device and app. */
-    fun custom(context: Context): List<Mapping.Custom> {
+    fun custom(context: Context): List<Scheme.Custom> {
         val json = Profiles.global(context).getString(PREF_CUSTOM, null) ?: return emptyList()
         return try {
             val array = JSONArray(json)
             (0 until array.length()).map { i ->
                 val o = array.getJSONObject(i)
-                Mapping.Custom(
+                Scheme.Custom(
                     o.getString("id"), o.getString("name"), readActions(o.getJSONObject("actions")),
                     doublePress = o.optJSONObject("double")?.let(::readActions).orEmpty(),
                     longPress = o.optJSONObject("long")?.let(::readActions).orEmpty(),
                     type = o.optStringOrNull(KEY_TYPE),
-                    place = o.optStringOrNull(KEY_DEVICE)?.let { Mapping.Place(it, o.optStringOrNull(KEY_APP)) },
+                    place = o.optStringOrNull(KEY_DEVICE)?.let { Scheme.Place(it, o.optStringOrNull(KEY_APP)) },
+                    base = o.optStringOrNull(KEY_BASE),
                 )
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Custom mappings unreadable", e)
+            Log.w(TAG, "Custom schemes unreadable", e)
             emptyList()
         }
     }
 
-    private fun write(context: Context, mappings: List<Mapping.Custom>) {
+    private fun write(context: Context, schemes: List<Scheme.Custom>) {
         val array = JSONArray()
-        for (m in mappings) {
+        for (m in schemes) {
             array.put(
                 JSONObject().apply {
                     put("id", m.id)
@@ -320,6 +324,7 @@ object Mappings {
                     put(KEY_TYPE, m.type)
                     put(KEY_DEVICE, m.place?.address)
                     put(KEY_APP, m.place?.app)
+                    put(KEY_BASE, m.base)
                 },
             )
         }

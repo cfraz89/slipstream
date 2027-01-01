@@ -136,7 +136,7 @@ object Devices {
     fun forget(context: Context, address: String) {
         SavedWifi(context).forget(address)
         DevicePrefs.forget(context, address)
-        Mappings.forget(context, address)
+        Schemes.forget(context, address)
         Profiles.unassign(context, address)
         synchronized(this) { write(context, read(context).filterNot { it.address.equals(address, ignoreCase = true) }) }
     }

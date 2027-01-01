@@ -44,10 +44,10 @@ private const val KEY_LABELS = "remote_switchgear_labels"
 
 /** The device's buttons, and what each does in [mode]. Pressed here or there, one lights. */
 @Composable
-fun RemoteSwitchgear(context: Context, controls: Controls, mode: Mapping, tones: RemoteTones, press: RemotePress?) {
+fun RemoteSwitchgear(context: Context, controls: Controls, mode: Scheme, tones: RemoteTones, press: RemotePress?) {
     val view = LocalView.current
     val prefs = Profiles.prefs(context)
-    val showMappings by remember(prefs) { PrefState(prefs) { prefs.getBoolean(KEY_LABELS, true) } }
+    val showScheme by remember(prefs) { PrefState(prefs) { prefs.getBoolean(KEY_LABELS, true) } }
     var held by remember { mutableStateOf(emptySet<Input>()) }
     val lit = held + setOfNotNull(litInput())
     val touch = press?.let {
@@ -62,8 +62,8 @@ fun RemoteSwitchgear(context: Context, controls: Controls, mode: Mapping, tones:
     val pad = @Composable { modifier: Modifier ->
         PadCallouts(
             controls.type.illustration, controls.labels(mode), controls.layout.pad.filterValues { it in lit }.keys, look,
-            modifier.padding(if (showMappings) 0.dp else PAD_PADDING),
-            touch = touch?.named(controls.layout.pad::getValue), showLabels = showMappings,
+            modifier.padding(if (showScheme) 0.dp else PAD_PADDING),
+            touch = touch?.named(controls.layout.pad::getValue), showLabels = showScheme,
         )
     }
     Column(Modifier.fillMaxWidth()) {
@@ -78,7 +78,7 @@ fun RemoteSwitchgear(context: Context, controls: Controls, mode: Mapping, tones:
                 Spacer(Modifier.weight(1f))
             }
             IconToggleButton(
-                checked = showMappings,
+                checked = showScheme,
                 onCheckedChange = { prefs.edit().putBoolean(KEY_LABELS, it).apply() },
                 modifier = Modifier.size(48.dp),
                 colors = IconButtonDefaults.iconToggleButtonColors(
@@ -88,30 +88,30 @@ fun RemoteSwitchgear(context: Context, controls: Controls, mode: Mapping, tones:
                     checkedContainerColor = tones.primary,
                 ),
             ) {
-                Icon(painterResource(R.drawable.ic_sl_mapping_label), stringResource(R.string.mapping_labels))
+                Icon(painterResource(R.drawable.ic_sl_scheme_label), stringResource(R.string.scheme_labels))
             }
         }
         BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val padHeight = if (showMappings) PAD_MAX else PAD_MAX + PAD_PADDING * 2
+            val padHeight = if (showScheme) PAD_MAX else PAD_MAX + PAD_PADDING * 2
             val stackHeight = KEY * keys.size + GAP * (keys.size - 1)
-            val bareBeside = !showMappings && maxHeight >= stackHeight && maxWidth >= padHeight + MODULE_GAP + SIDE_KEY_WIDTH
-            val labelled = showMappings && maxHeight - KEY_ROW * keyRows(keys).size - GAP >= PAD_MIN
+            val bareBeside = !showScheme && maxHeight >= stackHeight && maxWidth >= padHeight + MODULE_GAP + SIDE_KEY_WIDTH
+            val labelled = showScheme && maxHeight - KEY_ROW * keyRows(keys).size - GAP >= PAD_MIN
             when {
-                controls.layout.pad.isEmpty() -> SideButtons(keys, look, showMappings)
+                controls.layout.pad.isEmpty() -> SideButtons(keys, look, showScheme)
                 keys.isEmpty() -> pad(Modifier.heightIn(max = padHeight))
                 bareBeside -> Row(horizontalArrangement = Arrangement.spacedBy(MODULE_GAP), verticalAlignment = Alignment.CenterVertically) {
                     pad(Modifier.width(padHeight).heightIn(max = padHeight))
                     Column(Modifier.width(SIDE_KEY_WIDTH), verticalArrangement = Arrangement.spacedBy(GAP)) {
-                        for (key in keys) BareKey(key, look, showMappings = false, modifier = Modifier.fillMaxWidth())
+                        for (key in keys) BareKey(key, look, showScheme = false, modifier = Modifier.fillMaxWidth())
                     }
                 }
-                showMappings && maxWidth >= SIDE_BY_SIDE -> Row(horizontalArrangement = Arrangement.spacedBy(MODULE_GAP), verticalAlignment = Alignment.CenterVertically) {
+                showScheme && maxWidth >= SIDE_BY_SIDE -> Row(horizontalArrangement = Arrangement.spacedBy(MODULE_GAP), verticalAlignment = Alignment.CenterVertically) {
                     pad(Modifier.weight(1f).heightIn(max = padHeight))
-                    SideButtons(keys, look, showMappings, Modifier.weight(1f))
+                    SideButtons(keys, look, showScheme, Modifier.weight(1f))
                 }
                 else -> Column(verticalArrangement = Arrangement.spacedBy(GAP)) {
                     pad(Modifier.weight(1f, fill = false).heightIn(max = padHeight))
-                    SideButtons(keys, look, labelled, showMappings = showMappings)
+                    SideButtons(keys, look, labelled, showScheme = showScheme)
                 }
             }
         }
@@ -124,25 +124,25 @@ private fun SideButtons(
     look: CalloutLook,
     labelled: Boolean,
     modifier: Modifier = Modifier,
-    showMappings: Boolean = labelled,
+    showScheme: Boolean = labelled,
 ) {
-    if (labelled) KeyCallouts(keys, look, modifier) else BareKeys(keys, look, modifier, showMappings)
+    if (labelled) KeyCallouts(keys, look, modifier) else BareKeys(keys, look, modifier, showScheme)
 }
 
 /** In a row without labels, where there's no height for them. */
 @Composable
-private fun BareKeys(keys: List<SideKey>, look: CalloutLook, modifier: Modifier, showMappings: Boolean) {
+private fun BareKeys(keys: List<SideKey>, look: CalloutLook, modifier: Modifier, showScheme: Boolean) {
     Row(modifier.fillMaxWidth(), Arrangement.spacedBy(GAP)) {
         for (key in keys) {
-            BareKey(key, look, showMappings, Modifier.weight(1f))
+            BareKey(key, look, showScheme, Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun BareKey(key: SideKey, look: CalloutLook, showMappings: Boolean, modifier: Modifier) {
+private fun BareKey(key: SideKey, look: CalloutLook, showScheme: Boolean, modifier: Modifier) {
     val title = stringResource(key.title)
-    val description = if (showMappings) "$title: ${key.label.text.text()}" else title
+    val description = if (showScheme) "$title: ${key.label.text.text()}" else title
     Box(modifier.clip(RoundedCornerShape(16.dp)).touches(key.touch, Unit)) {
         KeyPicture(
             key.mark, key.lit, look.pad,

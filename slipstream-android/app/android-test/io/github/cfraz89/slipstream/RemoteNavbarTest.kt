@@ -71,7 +71,7 @@ class RemoteNavbarTest {
                 home.waitFor("it to go") { !named() }
             }
         } finally {
-            Modes.choose(context, APP, Mapping.DPAD.id)
+            Modes.choose(context, APP, Scheme.DPAD.id)
             PhoneDash.close()
             RemoteControl.setRows(context, rows)
             Navbar.setModules(context, modules)
@@ -108,7 +108,7 @@ class RemoteNavbarTest {
                 }
             }
         } finally {
-            Modes.choose(context, APP, Mapping.DPAD.id)
+            Modes.choose(context, APP, Scheme.DPAD.id)
             RemoteControl.setRows(context, rows)
             Navbar.setModules(context, modules)
             home.reconnect()

@@ -27,7 +27,7 @@ class ModesPageTest {
         home.openOverApp()
         home.openMenu(Section.SETTINGS)
         HomeDash.press(DashKey.IN)
-        assertEquals(Place.Within(Section.SETTINGS, QuickSetting.MAPPING.name), HomeDash.place)
+        assertEquals(Place.Within(Section.SETTINGS, QuickSetting.SCHEME.name), HomeDash.place)
     }
 
     private fun awaitDrawing(up: String) {
@@ -57,7 +57,7 @@ class ModesPageTest {
         val context = home.context
         val prefs = Profiles.global(context)
         val before = prefs.getString(LAST, null)
-        Mappings.identified(context, DeviceIdentity(null, null, model, null, address = "AA:BB:CC:00:00:85"))
+        Schemes.identified(context, DeviceIdentity(null, null, model, null, address = "AA:BB:CC:00:00:85"))
         try {
             home.onDevice(width, height) {
                 openPage()
@@ -70,7 +70,7 @@ class ModesPageTest {
             }
         } finally {
             prefs.edit().putString(LAST, before).commit()
-            Mappings.forget(context, "AA:BB:CC:00:00:85")
+            Schemes.forget(context, "AA:BB:CC:00:00:85")
             Dash.readControls(context)
         }
     }

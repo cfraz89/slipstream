@@ -82,7 +82,7 @@ internal fun SettingRow(look: ItemLook.Setting, on: Boolean, row: Dp, modifier: 
         QuickSetting.SOUND -> settings?.sound?.let { sound ->
             Pictured(sound.title(sound.output).text()) { IconPicture(sound.icon(sound.output), colors.content, row, it) }
         }
-        QuickSetting.MAPPING -> if (pad != null) Pictured(pad.inUse.text()) { IconPicture(pad.current.icon,colors.content, row, it) }
+        QuickSetting.SCHEME -> if (pad != null) Pictured(pad.inUse.text()) { IconPicture(pad.current.icon,colors.content, row, it) }
         QuickSetting.SCALE -> if (scale != null) {
             val value = scale.label().let { if (scale.percent == scale.default) stringResource(R.string.default_value, it) else it }
             Pictured(value) { ScaleLetters(scale, colors.content, row * LETTERS, it) }

@@ -15,7 +15,7 @@ class AppOverridesTest {
     private val context get() = RuntimeEnvironment.getApplication()
 
     private fun cfmoto(address: String): String {
-        Mappings.identified(context, DeviceIdentity(null, null, "FA85", null, address = address))
+        Schemes.identified(context, DeviceIdentity(null, null, "FA85", null, address = address))
         return address
     }
 
@@ -24,7 +24,7 @@ class AppOverridesTest {
         val address = cfmoto("00:00:00:00:02:01")
         AppOverrides.edit(context, address, "maps") { it.copy(scale = 150) }
         AppOverrides.edit(context, address, "music") { it.copy(scale = 75) }
-        Mappings.use(context, address, "radio", Mappings.controls(context, address).modes[1].id)
+        Schemes.use(context, address, "radio", Schemes.controls(context, address).modes[1].id)
         assertEquals(mapOf("maps" to 150, "music" to 75), AppOverrides.scales(context, address))
         assertEquals("another device's", emptyMap<String, Int>(), AppOverrides.scales(context, cfmoto("00:00:00:00:02:02")))
 
@@ -35,13 +35,13 @@ class AppOverridesTest {
     }
 
     @Test
-    fun anAppWhoseMappingIsDeletedUsesTheDefault() {
+    fun anAppWhoseSchemeIsDeletedUsesTheOneItWasMadeFrom() {
         val address = cfmoto("00:00:00:00:02:03")
-        val mine = Mappings.add(context, address, Mappings.controls(context, address).modes[1])
-        Mappings.use(context, address, "maps", mine.id)
-        Mappings.delete(context, mine)
-        val controls = Mappings.controls(context, address)
-        assertEquals(controls.default, Mappings.used(context, address, controls, "maps"))
+        val navigation = Schemes.controls(context, address).modes[1]
+        val mine = Schemes.add(context, address, navigation)
+        Schemes.use(context, address, "maps", mine.id)
+        Schemes.delete(context, mine)
+        assertEquals(navigation, Schemes.used(context, address, Schemes.controls(context, address), "maps"))
     }
 
     @Test
@@ -49,7 +49,7 @@ class AppOverridesTest {
         val address = cfmoto("00:00:00:00:02:04")
         AppOverrides.edit(context, address, "maps") { it.copy(scale = 150) }
         Modes.next(context, "maps")
-        assertEquals(AppOverride(Mappings.controls(context, address).modes[1].id, 150), AppOverrides.of(context, address, "maps"))
+        assertEquals(AppOverride(Schemes.controls(context, address).modes[1].id, 150), AppOverrides.of(context, address, "maps"))
         Modes.next(context, "maps")
         assertEquals(AppOverride(scale = 150), AppOverrides.of(context, address, "maps"))
     }

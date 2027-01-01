@@ -85,7 +85,7 @@ private const val MIDDLE = 0.16f
 /** How long a press on the device lights its button. */
 private const val LIT_MS = 500L
 /** More don't fit side by side. */
-private const val STYLES_BESIDE = 3
+private const val SCHEMES_BESIDE = 3
 
 private val Gesture.title get() = when (this) {
     Gesture.PRESS -> R.string.press
@@ -99,13 +99,13 @@ fun SwitchgearSettings(
     context: Context, address: String, picked: String?, onPick: (String?) -> Unit, onPress: (String?, ButtonPress) -> Unit,
 ) {
     val prefs = Profiles.global(context)
-    val switchgear by remember(address) { PrefState(prefs) { Mappings.switchgear(context, address) } }
-    val types by remember(address) { PrefState(prefs) { Mappings.types(context, address) } }
+    val switchgear by remember(address) { PrefState(prefs) { Schemes.switchgear(context, address) } }
+    val types by remember(address) { PrefState(prefs) { Schemes.types(context, address) } }
     var choosing by remember { mutableStateOf(false) }
     val at = switchgear
     if (choosing || at is DeviceSwitchgear.Unsure) {
         TypeChoice(types, (at as? DeviceSwitchgear.Known)?.type) { chosen ->
-            Mappings.chooseType(context, address, chosen)
+            Schemes.chooseType(context, address, chosen)
             Dash.readControls(context)
             choosing = false
         }
@@ -198,37 +198,37 @@ private fun Places(
     context: Context, address: String, picked: String?, onPick: (String?) -> Unit, onPress: (String?, ButtonPress) -> Unit,
 ) {
     val prefs = Profiles.global(context)
-    val apps by remember(address) { PrefState(prefs) { Mappings.apps(context, address) } }
+    val apps by remember(address) { PrefState(prefs) { Schemes.apps(context, address) } }
     val app = picked?.takeIf { it in apps }
-    val controls by remember(address) { PrefState(prefs) { Mappings.controls(context, address) } }
-    val used by remember(address, app) { PrefState(prefs) { Mappings.used(context, address, Mappings.controls(context, address), app) } }
+    val controls by remember(address) { PrefState(prefs) { Schemes.controls(context, address) } }
+    val used by remember(address, app) { PrefState(prefs) { Schemes.used(context, address, Schemes.controls(context, address), app) } }
     val own = controls.own(app)
     fun edit(change: () -> Unit) {
         change()
         Dash.readControls(context)
     }
     PlacePicker(context, apps, app, onPick) { added ->
-        if (added !in apps) edit { Mappings.use(context, address, added, controls.default.id) }
+        if (added !in apps) edit { Schemes.use(context, address, added, controls.default.id) }
         onPick(added)
     }
     var opened by rememberSaveable { mutableStateOf<Input?>(null) }
     SegmentedList(Modifier.padding(top = 8.dp)) { ButtonsMap(controls, used) { opened = it } }
     opened?.let { input -> ButtonSheet(controls, used, placeName(context, app), input, { opened = null }) { onPress(app, it) } }
-    StyleChoice(controls.within(app), used) { edit { Mappings.use(context, address, app, it.id) } }
-    val named = (used as? Mapping.Custom)?.takeIf { it.place == null }
+    SchemeChoice(controls.within(app), used) { edit { Schemes.use(context, address, app, it.id) } }
+    val named = (used as? Scheme.Custom)?.takeIf { it.place == null }
     if (app != null || named != null || own != null) SegmentedList(Modifier.padding(top = 24.dp)) {
         if (own != null) {
             val ask = Confirm(stringResource(R.string.custom_remove_ask), null, R.string.remove)
-            RemoveRow(stringResource(R.string.custom_remove), ask) { edit { Mappings.delete(context, own) } }
+            RemoveRow(stringResource(R.string.custom_remove), ask) { edit { Schemes.delete(context, own) } }
         }
         if (named != null) {
-            val ask = Confirm(stringResource(R.string.delete_ask, named.name), stringResource(R.string.mapping_delete_detail), R.string.delete)
-            RemoveRow(stringResource(R.string.mapping_delete, named.name), ask) { edit { Mappings.delete(context, named) } }
+            val ask = Confirm(stringResource(R.string.delete_ask, named.name), stringResource(R.string.scheme_delete_detail), R.string.delete)
+            RemoveRow(stringResource(R.string.scheme_delete, named.name), ask) { edit { Schemes.delete(context, named) } }
         }
         if (app != null) {
             val label = Taskbar.label(context, app)
-            val ask = own?.let { Confirm(stringResource(R.string.mapping_remove_ask, label), null, R.string.remove) }
-            RemoveRow(stringResource(R.string.mapping_remove, label), ask) { edit { Mappings.remove(context, address, app) } }
+            val ask = own?.let { Confirm(stringResource(R.string.scheme_remove_ask, label), null, R.string.remove) }
+            RemoveRow(stringResource(R.string.scheme_remove, label), ask) { edit { Schemes.remove(context, address, app) } }
         }
     }
 }
@@ -251,29 +251,29 @@ fun PlacePicker(context: Context, apps: Set<String>, app: String?, onPick: (Stri
 }
 
 @Composable
-private fun placeName(context: Context, app: String?) = app?.let { Taskbar.label(context, it) } ?: stringResource(R.string.mapping_default)
+private fun placeName(context: Context, app: String?) = app?.let { Taskbar.label(context, it) } ?: stringResource(R.string.scheme_default)
 
-/** The mappings [controls] has. */
+/** The schemes [controls] has. */
 @Composable
-private fun StyleChoice(controls: Controls, used: Mapping, onPick: (Mapping) -> Unit) {
-    val styles = controls.listed
-    if (styles.size == 1) return
-    val titles = styles.associate { it.id to controls.title(it).text() }
-    Heading(stringResource(R.string.mapping_style), Modifier.padding(top = 24.dp, bottom = 8.dp))
-    if (styles.size <= STYLES_BESIDE) {
-        ConnectedChoice(styles.map { it.id }, used.id, { id -> onPick(styles.first { it.id == id }) }, Modifier.fillMaxWidth(), fill = true) {
+private fun SchemeChoice(controls: Controls, used: Scheme, onPick: (Scheme) -> Unit) {
+    val schemes = controls.listed
+    if (schemes.size == 1) return
+    val titles = schemes.associate { it.id to controls.title(it).text() }
+    Heading(stringResource(R.string.scheme), Modifier.padding(top = 24.dp, bottom = 8.dp))
+    if (schemes.size <= SCHEMES_BESIDE) {
+        ConnectedChoice(schemes.map { it.id }, used.id, { id -> onPick(schemes.first { it.id == id }) }, Modifier.fillMaxWidth(), fill = true) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                StyleIcon(controls.icon(styles.first { style -> style.id == it }))
+                SchemeIcon(controls.icon(schemes.first { scheme -> scheme.id == it }))
                 Text(titles.getValue(it), maxLines = 1)
             }
         }
     } else SegmentedList {
-        for (style in styles) Choice(titles.getValue(style.id), null, style.id == used.id, controls.icon(style)) { onPick(style) }
+        for (scheme in schemes) Choice(titles.getValue(scheme.id), null, scheme.id == used.id, controls.icon(scheme)) { onPick(scheme) }
     }
 }
 
 @Composable
-private fun StyleIcon(@DrawableRes icon: Int) = Icon(painterResource(icon), null, Modifier.size(24.dp))
+private fun SchemeIcon(@DrawableRes icon: Int) = Icon(painterResource(icon), null, Modifier.size(24.dp))
 
 class Confirm(val title: String, val detail: String?, @param:StringRes val action: Int)
 
@@ -304,9 +304,9 @@ fun RemoveRow(title: String, ask: Confirm?, onRemove: () -> Unit) {
     if (asking && ask != null) ConfirmDialog(ask, { asking = false }, onRemove)
 }
 
-/** The device's buttons drawn on a segment, with what each does in [mapping]. */
+/** The device's buttons drawn on a segment, with what each does in [scheme]. */
 @Composable
-private fun ButtonsMap(controls: Controls, mapping: Mapping, onPick: (Input) -> Unit) {
+private fun ButtonsMap(controls: Controls, scheme: Scheme, onPick: (Input) -> Unit) {
     val layout = controls.layout
     val lit = litInput()
     val touch = ButtonTouch.Pick(onPick)
@@ -317,27 +317,27 @@ private fun ButtonsMap(controls: Controls, mapping: Mapping, onPick: (Input) -> 
         type.labelLarge.copy(color = colors.onSurface), type.labelMedium.copy(color = colors.onSurfaceVariant),
     )
     Column(Modifier.segment().padding(16.dp), Arrangement.spacedBy(8.dp)) {
-        val title = @Composable { Text(stringResource(R.string.mapping_tap_to_change), style = type.labelMedium, color = colors.onSurfaceVariant) }
+        val title = @Composable { Text(stringResource(R.string.scheme_tap_to_change), style = type.labelMedium, color = colors.onSurfaceVariant) }
         if (layout.pad.isEmpty()) {
             title()
         } else {
             PadCallouts(
-                controls.type.illustration, controls.labels(mapping), layout.pad.filterValues { it == lit }.keys, look,
+                controls.type.illustration, controls.labels(scheme), layout.pad.filterValues { it == lit }.keys, look,
                 Modifier.fillMaxWidth().height(PAD_HEIGHT), touch = touch.named(layout.pad::getValue), title = title,
             )
         }
-        KeyCallouts(sideKeys(controls, mapping, setOfNotNull(lit), touch), look)
+        KeyCallouts(sideKeys(controls, scheme, setOfNotNull(lit), touch), look)
     }
 }
 
 /** The buttons off the pad. */
-fun sideKeys(controls: Controls, mapping: Mapping, lit: Set<Input>, touch: ButtonTouch<Input>?) = controls.layout.beside.map { input ->
-    SideKey(input.title, input.mark, controls.label(mapping, input), input in lit, touch?.named { input })
+fun sideKeys(controls: Controls, scheme: Scheme, lit: Set<Input>, touch: ButtonTouch<Input>?) = controls.layout.beside.map { input ->
+    SideKey(input.title, input.mark, controls.label(scheme, input), input in lit, touch?.named { input })
 }
 
-/** Each way to press [input] and what it does in [used], [place]'s mapping. */
+/** Each way to press [input] and what it does in [used], [place]'s scheme. */
 @Composable
-private fun ButtonSheet(controls: Controls, used: Mapping, place: String, input: Input, onDismiss: () -> Unit, onPress: (ButtonPress) -> Unit) {
+private fun ButtonSheet(controls: Controls, used: Scheme, place: String, input: Input, onDismiss: () -> Unit, onPress: (ButtonPress) -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val type = controls.type
@@ -378,13 +378,13 @@ private fun ButtonSheet(controls: Controls, used: Mapping, place: String, input:
 /** What [press] does in [app], or by default for null. Choosing goes back. */
 @Composable
 fun PressScreen(context: Context, address: String, app: String?, press: ButtonPress, onBack: () -> Unit) {
-    val controls = remember { Mappings.controls(context, address) }
-    val used = remember { Mappings.used(context, address, controls, app) }
+    val controls = remember { Schemes.controls(context, address) }
+    val used = remember { Schemes.used(context, address, controls, app) }
     val own = controls.own(app)
     val chosen = used.action(press)
     var replacing by remember { mutableStateOf<Action?>(null) }
     fun change(action: Action) {
-        if (action == Action.DASH) Mappings.setDashPress(context, address, press) else Mappings.change(context, address, app, press, action)
+        if (action == Action.DASH) Schemes.setDashPress(context, address, press) else Schemes.change(context, address, app, press, action)
         Dash.readControls(context)
         onBack()
     }
@@ -407,8 +407,8 @@ fun PressScreen(context: Context, address: String, app: String?, press: ButtonPr
         }
     }
     replacing?.let { action ->
-        val detail = stringResource(R.string.mapping_replace_detail, used.title.text())
-        ConfirmDialog(Confirm(stringResource(R.string.mapping_replace_ask), detail, R.string.replace), { replacing = null }) { change(action) }
+        val detail = stringResource(R.string.scheme_replace_detail, used.title.text())
+        ConfirmDialog(Confirm(stringResource(R.string.scheme_replace_ask), detail, R.string.replace), { replacing = null }) { change(action) }
     }
 }
 
@@ -456,7 +456,7 @@ private fun Choice(
     ListItem(
         selected = chosen,
         onClick = onChoose,
-        leadingContent = icon?.let { { StyleIcon(it) } },
+        leadingContent = icon?.let { { SchemeIcon(it) } },
         supportingContent = detail?.let { { Text(it) } },
         trailingContent = {
             AnimatedVisibility(chosen, enter = fadeIn(motion.fastEffectsSpec()), exit = fadeOut(motion.fastEffectsSpec())) {

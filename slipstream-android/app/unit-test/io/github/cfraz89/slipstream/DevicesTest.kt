@@ -45,10 +45,10 @@ class DevicesTest {
             Devices.setEnabled(context, address, "Dash", true)
             Devices.edit(context, address, "Dash") { it.copy(label = "Named", sound = SoundOutput.PHONE) }
             DevicePrefs.put(context, address, "scale", "150")
-            Mappings.setOrder(context, address, listOf(Mapping.DPAD))
+            Schemes.setOrder(context, address, listOf(Scheme.DPAD))
             Profiles.assign(context, address, "Dash", profile)
         }
-        val order = Mappings.controls(context, car)
+        val order = Schemes.controls(context, car)
 
         Devices.forget(context, dash.lowercase())
 
@@ -58,7 +58,7 @@ class DevicesTest {
         assertEquals("100", DevicePrefs.get(context, dash, "scale", "100"))
         assertEquals("150", DevicePrefs.get(context, car, "scale", "100"))
         assertEquals(profile, Profiles.profileOf(context, car)?.id)
-        assertEquals(order, Mappings.controls(context, car))
+        assertEquals(order, Schemes.controls(context, car))
     }
 
     @Test

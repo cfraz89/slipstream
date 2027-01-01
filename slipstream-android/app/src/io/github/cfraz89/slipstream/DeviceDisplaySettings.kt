@@ -72,7 +72,7 @@ fun DeviceDisplaySettings(context: Context, device: KnownDevice, picked: String?
         key(app) {
             if (app == null) DefaultScale(context, profile, profileId, device, default) else {
                 ScaleSegment(scales.getValue(app)) { rescale(app, it) }
-                RemoveRow(stringResource(R.string.mapping_remove, Taskbar.label(context, app)), null) { rescale(app, null) }
+                RemoveRow(stringResource(R.string.scheme_remove, Taskbar.label(context, app)), null) { rescale(app, null) }
             }
         }
     }

@@ -32,7 +32,7 @@ class DashNavigationTest {
         Section.NOTIFICATIONS to emptyList(),
         Section.MEDIA to listOf(MediaKeys.PREVIOUS, MediaKeys.TOGGLE, MediaKeys.NEXT).map { ItemKey(it, closes = false) },
         Section.SETTINGS to listOf(
-            ItemKey("mapping", inside = Inside.Choices(listOf(ItemKey("standard"), ItemKey("dpad")), "dpad")),
+            ItemKey("scheme", inside = Inside.Choices(listOf(ItemKey("standard"), ItemKey("dpad")), "dpad")),
             ItemKey("theme", inside = Inside.Choices(listOf("light", "dark", "system").map { ItemKey(it, closes = false) }, "system")),
             ItemKey("scale", inside = Inside.Steps(ItemKey("larger", closes = false), ItemKey("smaller", closes = false))),
         ),
@@ -158,8 +158,8 @@ class DashNavigationTest {
 
     @Test
     fun aSettingsLayerStartsOnTheOneInUse() {
-        assertEquals(DashOutcome(Open(Place.Within(Section.SETTINGS, "mapping"))), inSettings(IN))
-        assertEquals("dpad", keys.highlighted(Place.Within(Section.SETTINGS, "mapping")))
+        assertEquals(DashOutcome(Open(Place.Within(Section.SETTINGS, "scheme"))), inSettings(IN))
+        assertEquals("dpad", keys.highlighted(Place.Within(Section.SETTINGS, "scheme")))
         assertEquals(DashOutcome(Closed(NOW), DashChoice(Section.SETTINGS, "dpad")), inSettings(IN, IN))
         assertEquals(DashChoice(Section.SETTINGS, "standard"), inSettings(IN, DOWN, IN).choice)
         assertEquals("it doesn't go round", Place.Within(Section.SETTINGS, "theme", "light"), (inSettings(DOWN, IN, DOWN).state as Open).place)
@@ -184,7 +184,7 @@ class DashNavigationTest {
 
     @Test
     fun aLayerWhoseItemHasGoneIsLeft() {
-        val within = Place.Within(Section.SETTINGS, "mapping", "standard")
+        val within = Place.Within(Section.SETTINGS, "scheme", "standard")
         val touchOnly = DashKeys(items + (Section.SETTINGS to items.getValue(Section.SETTINGS).drop(1)))
         assertEquals("theme", touchOnly.highlighted(within))
         for (key in listOf(UP, IN, OUT)) assertNull(press(key, keys = touchOnly, at = within).choice)

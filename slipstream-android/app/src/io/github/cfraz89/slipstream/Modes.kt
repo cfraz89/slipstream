@@ -13,22 +13,22 @@ object Modes {
     /** The mode the rider last knew of. */
     private var known: String? = null
 
-    private fun device(context: Context) = Mappings.activeAddress(context).orEmpty()
+    private fun device(context: Context) = Schemes.activeAddress(context).orEmpty()
 
     /** With no [app] in front, the default. */
-    fun current(context: Context, controls: Controls, app: String?) = Mappings.used(context, device(context), controls, app)
+    fun current(context: Context, controls: Controls, app: String?) = Schemes.used(context, device(context), controls, app)
 
     fun next(context: Context, app: String) {
-        val controls = Mappings.active(context).within(app)
+        val controls = Schemes.active(context).within(app)
         choose(context, app, controls.after(current(context, controls, app)).id)
     }
 
     /** [app] uses mode [id] from here on. */
     @Synchronized
     fun choose(context: Context, app: String, id: String) {
-        val controls = Mappings.active(context).within(app)
+        val controls = Schemes.active(context).within(app)
         val mode = controls.mode(id)
-        AppOverrides.edit(context, device(context), app) { it.copy(mapping = mode.id.takeIf { id -> id != controls.default.id }) }
+        AppOverrides.edit(context, device(context), app) { it.copy(scheme = mode.id.takeIf { id -> id != controls.default.id }) }
         show(context, controls, app, mode)
         announce(mode)
     }
@@ -36,7 +36,7 @@ object Modes {
     /** The device or settings changed the buttons, with [app] in front. Not named, as it may be the default that changed. */
     @Synchronized
     fun changed(context: Context, app: String?) {
-        val controls = Mappings.active(context).within(app)
+        val controls = Schemes.active(context).within(app)
         val mode = current(context, controls, app)
         show(context, controls, app, mode)
         known = mode.id
@@ -45,7 +45,7 @@ object Modes {
     /** [app] came to the front: names a mode of its own if the buttons are new to the rider, or it isn't the one in use. */
     @Synchronized
     fun entered(context: Context, app: String?) {
-        val controls = Mappings.active(context).within(app)
+        val controls = Schemes.active(context).within(app)
         val mode = current(context, controls, app)
         show(context, controls, app, mode)
         // Home has the dash up, which shows it.
@@ -59,7 +59,7 @@ object Modes {
     fun used(context: Context, app: String?) {
         if (!isNew(context)) return
         Profiles.global(context).edit().putInt(usesKey(context), uses(context) + 1).apply()
-        val controls = Mappings.active(context).within(app)
+        val controls = Schemes.active(context).within(app)
         show(context, controls, app, current(context, controls, app))
     }
 
@@ -69,18 +69,18 @@ object Modes {
 
     private fun isNew(context: Context) = uses(context) < NEW_USES
 
-    private fun show(context: Context, controls: Controls, app: String?, mode: Mapping) {
+    private fun show(context: Context, controls: Controls, app: String?, mode: Scheme) {
         HomeDash.pad = Dash.pad(context, controls, mode)?.copy(isNew = isNew(context), inUse = inUse(context, app, mode))
     }
 
     /** [mode]'s name, e.g. "Default - D-pad" where [app] has none of its own. */
-    private fun inUse(context: Context, app: String?, mode: Mapping) =
+    private fun inUse(context: Context, app: String?, mode: Scheme) =
         if (app == null || hasOwn(context, app)) mode.title else wording(LauncherR.string.default_value, mode.title)
 
     private fun hasOwn(context: Context, app: String?) =
-        app != null && AppOverrides.of(context, device(context), app).mapping != null
+        app != null && AppOverrides.of(context, device(context), app).scheme != null
 
-    private fun announce(mode: Mapping) {
+    private fun announce(mode: Scheme) {
         known = mode.id
         HomeDash.named = HomeDash.pad?.let { NamedMode(it.current, HomeDash.front?.label) }
     }

@@ -13,6 +13,7 @@ import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -205,6 +206,12 @@ private enum class TabLook(val beside: Boolean, val size: Float, val gap: Dp) {
 internal fun flatText(size: TextUnit, weight: FontWeight = FontWeight.Medium, color: Color = Palette.text) =
     hudText(size, weight, color).copy(shadow = null)
 
+/** [LEAVING] is for going all at once, which [FAST] shows in three frames. */
+private enum class Pace(val place: FiniteAnimationSpec<Float>, val fade: FiniteAnimationSpec<Float>) {
+    FAST(dashMotion.fastSpatialSpec(), dashMotion.fastEffectsSpec()),
+    LEAVING(dashMotion.defaultSpatialSpec(), dashMotion.slowEffectsSpec()),
+}
+
 /** Things coming and going one after another. [open]: they start in. */
 private class Turns(open: Boolean = false) {
     private val places = List(TURNS) { Animatable(if (open) 1f else 0f) }
@@ -218,14 +225,14 @@ private class Turns(open: Boolean = false) {
     fun alpha(turn: Int) = fades[turn.coerceIn(fades.indices)].value.coerceIn(0f, 1f)
 
     /** [after]: how many go before each. */
-    suspend fun openTo(open: Boolean, after: (Int) -> Int) = coroutineScope {
+    suspend fun openTo(open: Boolean, pace: Pace = Pace.FAST, after: (Int) -> Int) = coroutineScope {
         val to = if (open) 1f else 0f
-        val pace = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+        val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
         repeat(TURNS) { turn ->
             launch {
-                delay((after(turn) * STAGGER_MS * pace).toLong())
-                launch { places[turn].animateTo(to, dashMotion.fastSpatialSpec()) }
-                fades[turn].animateTo(to, dashMotion.fastEffectsSpec())
+                delay((after(turn) * STAGGER_MS * scale).toLong())
+                launch { places[turn].animateTo(to, pace.place) }
+                fades[turn].animateTo(to, pace.fade)
             }
         }
     }
@@ -247,9 +254,10 @@ internal class Entry(private val navbar: Map<String, Rect> = emptyMap(), open: B
     /** Items take turns coming in, and go together. */
     suspend fun openTo(open: Boolean) = coroutineScope {
         val to = if (open) 1f else 0f
-        launch { place.animateTo(to, dashMotion.fastSpatialSpec()) }
-        launch { fade.animateTo(to, dashMotion.fastEffectsSpec()) }
-        items.openTo(open) { if (open) it else 0 }
+        val pace = if (open) Pace.FAST else Pace.LEAVING
+        launch { place.animateTo(to, pace.place) }
+        launch { fade.animateTo(to, pace.fade) }
+        items.openTo(open, pace) { if (open) it else 0 }
     }
 
     suspend fun reset() {
@@ -339,8 +347,8 @@ private fun DashPanel(
             dash.lastUse = SystemClock.uptimeMillis()
         }
     } else Modifier
-    // The mapping page's drawing needs the room.
-    val idle = idle(dash.lastUse) && (place as? Place.Within)?.item != QuickSetting.MAPPING.name
+    // The scheme page's drawing needs the room.
+    val idle = idle(dash.lastUse) && (place as? Place.Within)?.item != QuickSetting.SCHEME.name
     val opening by remember { derivedStateOf { entry.progress > 0f } }
     val hints = remember { Turns() }
     LaunchedEffect(opening, idle) {
@@ -466,8 +474,8 @@ private fun Modifier.fadesUnder(covered: () -> Float, atTop: Boolean) =
         drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = from, endY = to), blendMode = BlendMode.DstIn)
     }
 
-/** Where the menu bar at [bar] grows from: the navbar, else past its edge. */
-private fun HomeBars.Dock.origin(bar: Rect): Rect = navbar?.let { (if (it.flattened.value) it.flat else null) ?: it.rect }?.toComposeRect()
+/** Where the menu bar at [bar] grows from: the navbar or its grip, else past its edge. */
+private fun HomeBars.Dock.origin(bar: Rect): Rect = navbar?.at?.toComposeRect()
     ?: when (side) {
         Side.LEFT -> bar.translate(-bar.width, 0f)
         Side.TOP -> bar.translate(0f, -bar.bottom)

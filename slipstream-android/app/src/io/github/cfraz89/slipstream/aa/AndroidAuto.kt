@@ -26,11 +26,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.cfraz89.slipstream.Action
 import io.github.cfraz89.slipstream.Input
-import io.github.cfraz89.slipstream.Mapping
-import io.github.cfraz89.slipstream.Mappings
 import io.github.cfraz89.slipstream.Presses
 import io.github.cfraz89.slipstream.Profiles
 import io.github.cfraz89.slipstream.R
+import io.github.cfraz89.slipstream.Scheme
+import io.github.cfraz89.slipstream.Schemes
 import io.github.cfraz89.slipstream.ScreenStream
 import io.github.cfraz89.slipstream.Shell
 import io.github.cfraz89.slipstream.aa.proto.Control.Service.MediaSinkService.VideoConfiguration
@@ -355,15 +355,15 @@ object AndroidAuto {
         keys.post {
             audio = context.getSystemService(AudioManager::class.java)
             val input = Input.of(code)
-            if (input == null) session?.key(code, down) else presses.press(Mappings.active(context).default, input, down)
+            if (input == null) session?.key(code, down) else presses.press(Schemes.active(context).default, input, down)
         }
     }
 
-    /** Always [Mapping.DPAD]. */
+    /** Always [Scheme.DPAD]. */
     fun remote(code: Int, down: Boolean) {
         keys.post {
             val input = Input.of(code)
-            if (input == null) session?.key(code, down) else perform(Mapping.DPAD.action(input), down)
+            if (input == null) session?.key(code, down) else perform(Scheme.DPAD.action(input), down)
         }
     }
 

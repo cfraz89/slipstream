@@ -59,7 +59,7 @@ fun SwitchgearOverrides(context: Context, devices: List<KnownDevice>) {
 
 @Composable
 private fun OverrideRow(context: Context, device: KnownDevice) {
-    var chosen by remember { mutableStateOf(Mappings.override(context, device.address)) }
+    var chosen by remember { mutableStateOf(Schemes.override(context, device.address)) }
     var open by remember { mutableStateOf(false) }
     Box {
         ListItem(
@@ -79,7 +79,7 @@ private fun OverrideRow(context: Context, device: KnownDevice) {
                 onClick = {
                     open = false
                     chosen = choice
-                    Mappings.setOverride(context, device.address, choice)
+                    Schemes.setOverride(context, device.address, choice)
                     Dash.readControls(context)
                 },
             )

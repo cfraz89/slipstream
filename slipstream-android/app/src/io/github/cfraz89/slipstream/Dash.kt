@@ -172,9 +172,9 @@ object Dash {
     fun readControls(context: Context) = Modes.changed(context, front)
 
     /** The device's buttons in [mode], as the dash shows them; null with none. */
-    fun pad(context: Context, controls: Controls, mode: Mapping): DashPad? {
-        val address = Mappings.activeAddress(context)
-        if (address != null && Mappings.switchgear(context, address) is DeviceSwitchgear.None) return null
+    fun pad(context: Context, controls: Controls, mode: Scheme): DashPad? {
+        val address = Schemes.activeAddress(context)
+        if (address != null && Schemes.switchgear(context, address) is DeviceSwitchgear.None) return null
         val modes = controls.listed.map { m ->
             val beside = controls.layout.beside.map { DashButton(it.title, it.mark, controls.label(m, it)) }
             DashMode(m.id, controls.title(m),controls.labels(m), beside, controls.icon(m))

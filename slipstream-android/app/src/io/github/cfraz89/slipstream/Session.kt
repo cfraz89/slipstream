@@ -129,7 +129,7 @@ class Session(
         }
         val device = DeviceIdentity(bluetoothName, name, model, manufacturer, vehicle, socket.remoteDevice.address)
         identity = device
-        Mappings.identified(context, device)
+        Schemes.identified(context, device)
         val address = socket.remoteDevice.address
         Devices.identified(
             context, address, bluetoothName ?: address, listOfNotNull(name, model, manufacturer, vehicle).joinToString(" "),
@@ -145,7 +145,7 @@ class Session(
     }
 
     override fun controls(codes: IntArray) {
-        Mappings.declared(context, socket.remoteDevice.address, codes)
+        Schemes.declared(context, socket.remoteDevice.address, codes)
         Dash.readControls(context)
     }
 
@@ -156,7 +156,7 @@ class Session(
 
     /** After a mid-session profile switch. */
     fun profileChanged() {
-        identity?.let { Mappings.identified(context, it) }
+        identity?.let { Schemes.identified(context, it) }
         layoutChanged()
     }
 

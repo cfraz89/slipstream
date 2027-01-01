@@ -101,12 +101,12 @@ class RemoteScene(
     /** What [RemoteControl.NAVBAR] holds. */
     val navbar: List<Navbar.Part>,
     /** What [RemoteControl.SWITCHGEAR] shows; null with none. */
-    val switchgear: MappedControls?,
+    val switchgear: SchemeControls?,
     val press: RemotePress? = null,
     val pressSwitchgear: RemotePress? = null,
 ) {
     /** The device's buttons, as [mode] has them. */
-    data class MappedControls(val controls: Controls, val mode: Mapping)
+    data class SchemeControls(val controls: Controls, val mode: Scheme)
 
     val rows = rows.map { row -> row.filter(::has) }.filter { it.isNotEmpty() }
 
@@ -123,12 +123,12 @@ class RemoteScene(
         )
 
         /** The device connected, or last connected; null in Android Auto, or with only a touchscreen. */
-        fun switchgear(context: Context): MappedControls? {
+        fun switchgear(context: Context): SchemeControls? {
             if (!SlipstreamMode.isOn(context)) return null
-            val address = Mappings.activeAddress(context)
-            if (address != null && Mappings.switchgear(context, address) is DeviceSwitchgear.None) return null
-            val controls = Mappings.active(context).within(Dash.front)
-            return MappedControls(controls, Modes.current(context, controls, Dash.front))
+            val address = Schemes.activeAddress(context)
+            if (address != null && Schemes.switchgear(context, address) is DeviceSwitchgear.None) return null
+            val controls = Schemes.active(context).within(Dash.front)
+            return SchemeControls(controls, Modes.current(context, controls, Dash.front))
         }
 
         /** The device's, also while it's off there; empty in Android Auto. */

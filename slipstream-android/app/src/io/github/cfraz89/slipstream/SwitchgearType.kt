@@ -20,7 +20,7 @@ sealed interface SwitchgearLayout {
 }
 
 /**
- * A kind of switchgear. [mappings] are its built-in ones, the default first. [instant] are the inputs it
+ * A kind of switchgear. [schemes] are its built-in ones, the default first. [instant] are the inputs it
  * reports as a tap however long they're pressed.
  */
 sealed class SwitchgearType(
@@ -29,7 +29,7 @@ sealed class SwitchgearType(
     @StringRes val name: Int,
     val illustration: Illustration,
     val layout: SwitchgearLayout,
-    val mappings: List<Mapping.BuiltIn>,
+    val schemes: List<Scheme.BuiltIn>,
     private val instant: Set<Input> = emptySet(),
 ) {
     /** What a rider would call [input]. */
@@ -73,7 +73,7 @@ sealed class SwitchgearType(
             emptyList(),
         ),
         listOf(
-            Mapping.BuiltIn(
+            Scheme.BuiltIn(
                 "cfmoto-1000mtx-dpad", R.string.d_pad,
                 mapOf(
                     Input.UP to Action.UP, Input.DOWN to Action.DOWN,
@@ -82,7 +82,7 @@ sealed class SwitchgearType(
                 ),
                 doublePress = mapOf(Input.VOICE to Action.BACK),
             ),
-            Mapping.BuiltIn(
+            Scheme.BuiltIn(
                 "cfmoto-1000mtx-standard", R.string.group_navigation,
                 mapOf(
                     Input.UP to Action.PREVIOUS, Input.DOWN to Action.NEXT,
@@ -101,7 +101,7 @@ sealed class SwitchgearType(
         "ring", R.string.d_pad,
         Illustration.DPad,
         SwitchgearLayout.FourWay(ARROWS.having(heard), heard.beside(ARROWS)),
-        listOf(Mapping.DPAD, Mapping.NAVIGATION),
+        listOf(Scheme.DPAD, Scheme.NAVIGATION),
     )
 
     /** Likewise. */
@@ -109,7 +109,7 @@ sealed class SwitchgearType(
         "knob", R.string.dial,
         Illustration.Dial,
         SwitchgearLayout.Dial(TURNS.having(heard), heard.beside(TURNS)),
-        listOf(Mapping.NAVIGATION),
+        listOf(Scheme.NAVIGATION),
         instant = setOf(Input.UP, Input.DOWN),
     ) {
         /** Some report a hold as a tap, so with no other button for the dash, pressing twice opens it. */

@@ -8,7 +8,7 @@ import io.github.cfraz89.slipstream.launcher.NavigationOrientations
 
 /**
  * Key codes as the core reports them. [mark] is what's printed on its key when it's off the pad, and [unmapped] what it
- * does in a mapping that doesn't say.
+ * does in a scheme that doesn't say.
  */
 enum class Input(val code: Int, @StringRes val title: Int, val mark: Mark, val unmapped: Action = Action.NONE) {
     UP(19, R.string.up, Mark.Arrow(Offset.Zero, 0f, solid = true)),
@@ -56,7 +56,7 @@ enum class Action(val title: Wording, val group: ActionGroup?, val key: Int? = n
     LEFT(R.string.left, ActionGroup.ARROWS, KeyEvent.KEYCODE_DPAD_LEFT),
     RIGHT(R.string.right, ActionGroup.ARROWS, KeyEvent.KEYCODE_DPAD_RIGHT),
 
-    /** The device's, not a mapping's to choose: see [Controls.dashPresses]. */
+    /** The device's, not a scheme's to choose: see [Controls.dashPresses]. */
     DASH(R.string.dash, null),
     VOICE(R.string.action_voice, ActionGroup.SLIPSTREAM, KeyEvent.KEYCODE_VOICE_ASSIST),
 
@@ -136,7 +136,7 @@ enum class Action(val title: Wording, val group: ActionGroup?, val key: Int? = n
 data class ButtonPress(val input: Input, val gesture: Gesture)
 
 /** What each button does. See [Presses]. */
-sealed interface Mapping {
+sealed interface Scheme {
     val id: String
     val title: Wording
     val actions: Map<Input, Action>
@@ -171,13 +171,13 @@ sealed interface Mapping {
     fun opensDash(input: Input) = Gesture.entries.any { action(input, it) == Action.DASH }
 
     /** The same, but for what its buttons do. */
-    fun doing(actions: Map<Input, Action>, doublePress: Map<Input, Action>, longPress: Map<Input, Action>): Mapping
+    fun doing(actions: Map<Input, Action>, doublePress: Map<Input, Action>, longPress: Map<Input, Action>): Scheme
 
     /**
      * As it works on a [type] where the [dash] presses open the dash, and nothing else does. A built-in's
      * action that loses its only press takes another of the same button's.
      */
-    fun around(dash: Set<ButtonPress>, type: SwitchgearType): Mapping {
+    fun around(dash: Set<ButtonPress>, type: SwitchgearType): Scheme {
         fun Map<Input, Action>.of(gesture: Gesture) = entries.associate { (input, action) -> ButtonPress(input, gesture) to action }
         val all = actions.of(Gesture.PRESS) + doublePress.of(Gesture.TWICE) + longPress.of(Gesture.HOLD)
         val kept = all.filter { (press, action) -> action != Action.DASH && press !in dash }
@@ -198,17 +198,17 @@ sealed interface Mapping {
         override val actions: Map<Input, Action>,
         override val doublePress: Map<Input, Action> = emptyMap(),
         override val longPress: Map<Input, Action> = emptyMap(),
-    ) : Mapping {
+    ) : Scheme {
         override val title get() = wording(name)
 
         override fun doing(actions: Map<Input, Action>, doublePress: Map<Input, Action>, longPress: Map<Input, Action>) =
             copy(actions = actions, doublePress = doublePress, longPress = longPress)
     }
 
-    /** Where a mapping is used on the device at [address]: in [app], or by default for null. */
+    /** Where a scheme is used on the device at [address]: in [app], or by default for null. */
     data class Place(val address: String, val app: String?)
 
-    /** The user's, for the [SwitchgearType.id] in [type], and [place]; null suits any. A place has one per type. */
+    /** The user's, for the [SwitchgearType.id] in [type], and [place]; null suits any. A place has one per type. [base]: the built-in it was made from, where known. */
     data class Custom(
         override val id: String,
         val name: String,
@@ -217,8 +217,9 @@ sealed interface Mapping {
         override val longPress: Map<Input, Action> = emptyMap(),
         val type: String? = null,
         val place: Place? = null,
-    ) : Mapping {
-        override val title get() = if (place == null) Wording.Plain(name) else wording(R.string.mapping_custom)
+        val base: String? = null,
+    ) : Scheme {
+        override val title get() = if (place == null) Wording.Plain(name) else wording(R.string.scheme_custom)
 
         override fun doing(actions: Map<Input, Action>, doublePress: Map<Input, Action>, longPress: Map<Input, Action>) =
             copy(actions = actions, doublePress = doublePress, longPress = longPress)

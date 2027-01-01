@@ -20,8 +20,8 @@ class PressesTest {
     private val cfmoto by lazy {
         val context = RuntimeEnvironment.getApplication()
         val address = "00:00:00:00:00:01"
-        Mappings.identified(context, DeviceIdentity(null, null, "FA85", null, address = address))
-        Mappings.controls(context, address)
+        Schemes.identified(context, DeviceIdentity(null, null, "FA85", null, address = address))
+        Schemes.controls(context, address)
     }
     private val dpad get() = cfmoto.modes[0]
     private val navigation get() = cfmoto.modes[1]
@@ -77,7 +77,7 @@ class PressesTest {
     }
 
     @Test
-    fun aReleaseFollowsItsPressIntoAnotherMapping() {
+    fun aReleaseFollowsItsPressIntoAnotherScheme() {
         presses.press(dpad, Input.SELECT, true)
         presses.press(navigation, Input.SELECT, false)
         assertEquals(tap(Action.RIGHT), performed)
@@ -87,29 +87,29 @@ class PressesTest {
     fun directPassesInputsItDoesNotHoldAsHeld() {
         for (input in Input.entries - Input.SELECT) {
             performed.clear()
-            presses.press(Mapping.DPAD, input, true)
-            presses.press(Mapping.DPAD, input, false)
-            assertEquals(input.name, Mapping.DPAD.action(input).let { listOf(it to true, it to false) }, performed)
+            presses.press(Scheme.DPAD, input, true)
+            presses.press(Scheme.DPAD, input, false)
+            assertEquals(input.name, Scheme.DPAD.action(input).let { listOf(it to true, it to false) }, performed)
         }
     }
 
     @Test
     fun aDoublePressFiresItsActionAndNotTheSingle() {
-        val mapping = Mapping.Custom("m", "m", mapOf(Input.SELECT to Action.SELECT),doublePress = mapOf(Input.SELECT to Action.BACK))
-        presses.press(mapping, Input.SELECT, true)
-        presses.press(mapping, Input.SELECT, false)
+        val scheme = Scheme.Custom("m", "m", mapOf(Input.SELECT to Action.SELECT),doublePress = mapOf(Input.SELECT to Action.BACK))
+        presses.press(scheme, Input.SELECT, true)
+        presses.press(scheme, Input.SELECT, false)
         after(100)
-        presses.press(mapping, Input.SELECT, true)
-        presses.press(mapping, Input.SELECT, false)
+        presses.press(scheme, Input.SELECT, true)
+        presses.press(scheme, Input.SELECT, false)
         after(1_000)
         assertEquals(tap(Action.BACK), performed)
     }
 
     @Test
     fun aSinglePressWaitsOutTheDouble() {
-        val mapping = Mapping.Custom("m", "m", mapOf(Input.SELECT to Action.SELECT),doublePress = mapOf(Input.SELECT to Action.BACK))
-        presses.press(mapping, Input.SELECT, true)
-        presses.press(mapping, Input.SELECT, false)
+        val scheme = Scheme.Custom("m", "m", mapOf(Input.SELECT to Action.SELECT),doublePress = mapOf(Input.SELECT to Action.BACK))
+        presses.press(scheme, Input.SELECT, true)
+        presses.press(scheme, Input.SELECT, false)
         after(100)
         assertEquals(emptyList<Pair<Action, Boolean>>(), performed)
         after(DOUBLE_MS)
@@ -118,13 +118,13 @@ class PressesTest {
 
     @Test
     fun anotherInputFlushesAPendingSingle() {
-        val mapping = Mapping.Custom(
+        val scheme = Scheme.Custom(
             "m", "m", mapOf(Input.SELECT to Action.SELECT, Input.UP to Action.UP),
             doublePress = mapOf(Input.SELECT to Action.BACK, Input.UP to Action.DASH),
         )
-        presses.press(mapping, Input.SELECT, true)
-        presses.press(mapping, Input.SELECT, false)
-        presses.press(mapping, Input.UP, true)
+        presses.press(scheme, Input.SELECT, true)
+        presses.press(scheme, Input.SELECT, false)
+        presses.press(scheme, Input.UP, true)
         assertEquals(tap(Action.SELECT), performed)
     }
 

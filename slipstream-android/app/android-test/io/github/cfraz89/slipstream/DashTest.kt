@@ -296,45 +296,45 @@ class DashTest {
 
     @Test
     fun choosingAnAppsModeReturnsToIt() {
-        assertFalse("there's no app to choose for", QuickSetting.MAPPING.name in settings())
+        assertFalse("there's no app to choose for", QuickSetting.SCHEME.name in settings())
         openFirstFavourite()
-        home.waitFor("the app's row") { QuickSetting.MAPPING.name in settings() }
-        assertEquals(Mapping.DPAD.id, HomeDash.pad?.current?.id)
+        home.waitFor("the app's row") { QuickSetting.SCHEME.name in settings() }
+        assertEquals(Scheme.DPAD.id, HomeDash.pad?.current?.id)
         fun choose(vararg keys: Int) {
             press(KEYCODE_HOME)
-            openSetting(QuickSetting.MAPPING)
+            openSetting(QuickSetting.SCHEME)
             keys.forEach(::press)
             press(KEYCODE_DPAD_CENTER)
             awaitApp(APP)
         }
         fun mode() = HomeDash.pad?.current?.id
         choose(KEYCODE_DPAD_DOWN)
-        home.waitFor("Navigation mode") { mode() == Mapping.NAVIGATION.id }
+        home.waitFor("Navigation mode") { mode() == Scheme.NAVIGATION.id }
         assertEquals("not where it was chosen", HomeDash.front?.label, HomeDash.named?.app)
         Modes.next(home.context, APP)
-        assertEquals(Mapping.DPAD.id, mode())
+        assertEquals(Scheme.DPAD.id, mode())
         choose()
         Thread.sleep(SETTLE_MS)
-        assertEquals("it didn't start on the mode in use", Mapping.DPAD.id, mode())
+        assertEquals("it didn't start on the mode in use", Scheme.DPAD.id, mode())
     }
 
     @Test
     fun onALandscapeDeviceLeftGoesToTheMenusAndRightIntoOneWithAnyDefault() {
         val context = home.context
         val address = "AA:BB:CC:00:00:01"
-        Mappings.identified(context, DeviceIdentity("Bike", null, null, null, address = address))
-        fun default(mapping: Mapping) {
-            val modes = Mappings.controls(context, address).modes
-            Mappings.setOrder(context, address, modes.sortedByDescending { it.id == mapping.id })
+        Schemes.identified(context, DeviceIdentity("Bike", null, null, null, address = address))
+        fun default(scheme: Scheme) {
+            val modes = Schemes.controls(context, address).modes
+            Schemes.setOrder(context, address, modes.sortedByDescending { it.id == scheme.id })
             Dash.readControls(context)
         }
         try {
-            for (mapping in listOf(Mapping.NAVIGATION, Mapping.DPAD)) {
-                default(mapping)
+            for (scheme in listOf(Scheme.NAVIGATION, Scheme.DPAD)) {
+                default(scheme)
                 leftGoesToTheMenusAndRightIntoOne()
             }
         } finally {
-            default(Mapping.DPAD)
+            default(Scheme.DPAD)
         }
     }
 
@@ -534,11 +534,11 @@ class DashTest {
         }
         val before = volume()
         val address = "AA:BB:CC:00:00:01"
-        Mappings.identified(context, DeviceIdentity("Bike", null, null, null, address = address))
-        val blank = Mapping.BuiltIn("blank", R.string.action_nothing, Input.entries.associateWith { Action.NONE })
-        val mapping = Mappings.add(context, address, blank).with(button, Gesture.PRESS, Action.VOLUME_UP)
-        Mappings.save(context, mapping)
-        Mappings.setOrder(context, address, listOf(mapping))
+        Schemes.identified(context, DeviceIdentity("Bike", null, null, null, address = address))
+        val blank = Scheme.BuiltIn("blank", R.string.action_nothing, Input.entries.associateWith { Action.NONE })
+        val scheme = Schemes.add(context, address, blank).with(button, Gesture.PRESS, Action.VOLUME_UP)
+        Schemes.save(context, scheme)
+        Schemes.setOrder(context, address, listOf(scheme))
         Dash.readControls(context)
         try {
             quieten()
@@ -552,7 +552,7 @@ class DashTest {
             tapUntilLouder("the dash")
         } finally {
             switchgear(false)
-            Mappings.delete(context, mapping)
+            Schemes.delete(context, scheme)
             Dash.readControls(context)
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0)
         }

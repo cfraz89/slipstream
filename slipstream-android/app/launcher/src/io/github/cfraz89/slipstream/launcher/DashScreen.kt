@@ -135,8 +135,8 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
         fun choices(setting: QuickSetting, starts: String, inside: List<DashItem>) = DashItem(
             ItemKey(setting.name, inside = Inside.Choices(inside.map { it.key }, starts)), ItemLook.Setting(setting), inside,
         )
-        val mapping = HomeDash.pad?.takeIf { HomeDash.front != null }?.let { pad ->
-            choices(QuickSetting.MAPPING, pad.current.id, pad.modes.map { mode ->
+        val scheme = HomeDash.pad?.takeIf { HomeDash.front != null }?.let { pad ->
+            choices(QuickSetting.SCHEME, pad.current.id, pad.modes.map { mode ->
                 DashItem(ItemKey(mode.id, closes = covered), ItemLook.Mode(mode, mode == pad.current)) { HomeDash.changeMode(mode.id) }
             })
         }
@@ -167,7 +167,7 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
         }
         val cancel = DashItem(ItemKey(":cancel", closes = false), ItemLook.Choice(R.string.cancel, UiR.drawable.ic_sl_close, destructive = false))
         fun List<DashItem>.under(heading: Heading?) = mapIndexed { i, item -> if (i == 0) item.copy(heading = heading) else item }
-        return listOfNotNull(mapping, scale).under(HomeDash.front?.let { Heading(Wording.Plain(it.label), it.icon) }) +
+        return listOfNotNull(scheme, scale).under(HomeDash.front?.let { Heading(Wording.Plain(it.label), it.icon) }) +
             listOfNotNull(theme, sound).under(Heading(wording(R.string.system_settings))) +
             choices(QuickSetting.DISCONNECT, confirm.key.name, listOf(confirm, cancel))
     }

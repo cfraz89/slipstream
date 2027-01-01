@@ -17,7 +17,7 @@ enum class RemoteControl(
 
     private val solo get() = this == NAVBAR || this == SWITCHGEAR
 
-    /** Android Auto has neither a navbar nor mappings. */
+    /** Android Auto has neither a navbar nor schemes. */
     val slipstreamOnly get() = this == NAVBAR || this == SWITCHGEAR
 
     fun canJoin(row: List<RemoteControl>) = !solo && row.size == 1 && !row.single().solo && this !in row

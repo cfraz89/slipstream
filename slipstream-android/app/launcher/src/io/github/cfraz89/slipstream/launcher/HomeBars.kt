@@ -40,7 +40,10 @@ object HomeBars {
         val collapsed: State<Boolean> = mutableStateOf(false),
         val hidden: State<Boolean> = mutableStateOf(false),
         val content: @Composable (showGrip: Boolean) -> Unit,
-    )
+    ) {
+        /** Where it is, or is on its way to. */
+        val at: Rect get() = grip?.takeIf { collapsed.value } ?: flat?.takeIf { flattened.value } ?: rect
+    }
 
     /** Where the dash's menus go: along [side], growing out of [navbar] where there is one. */
     class Dock(val side: Side, val tint: Tint, val navbar: Panel? = null)

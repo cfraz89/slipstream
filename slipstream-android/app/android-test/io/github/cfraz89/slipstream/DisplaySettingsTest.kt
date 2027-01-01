@@ -44,7 +44,7 @@ class DisplaySettingsTest {
         // Else settings has the server grant permissions, which later tests go without.
         SetupActions.settingUp = true
         Devices.setEnabled(context, address, "Bench", true)
-        Mappings.identified(context, DeviceIdentity("Bench", null, null, null, address = address))
+        Schemes.identified(context, DeviceIdentity("Bench", null, null, null, address = address))
         val activity = instrumentation.startActivitySync(
             Intent(context, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(SettingsActivity.EXTRA_DEVICE, address),

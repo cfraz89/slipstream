@@ -124,14 +124,14 @@ The process restart check does not exercise a phone reboot.
 - [x] It fills the display but for the status bar. Over an app the navbar fades out under it and is back
   as it closes. There's no navbar on home. [NavbarLookTest], [DashTest]
 - [x] On landscape screens the menu bar runs down the left side, or down the right if the navbar
-  is there. Its background reaches the display's edges. [HomeLayoutTest], [MappingsTest], [DashTabsTest]
+  is there. Its background reaches the display's edges. [HomeLayoutTest], [SchemesTest], [DashTabsTest]
 - [ ] **Device** Check the Zephyr blue dash and bars in both themes, flat with no gradients.
   Button navigation highlights the active menu in silver or slate.
 - [x] On portrait screens, a default scheme that steps through menus, as in Navigation, puts the bar down
   the side. One that changes menus with left and right, as in D-pad, puts it along the
   bottom, or the top with the navbar there. Without a scheme, the bar follows the navbar's
   edge, or the bottom when it is off. The phone's dash uses the left in landscape and the bottom
-  in portrait. [MappingsTest]
+  in portrait. [SchemesTest]
 - [x] Vertical tabs put their labels under the icons when the status bar and Close leave room.
   Shorter rails in landscape label only the menu shown, its icon moving up as the label opens. Horizontal tabs put labels beside the icons on expanded
   widths and underneath otherwise. [DashTabsTest]
@@ -139,28 +139,28 @@ The process restart check does not exercise a phone reboot.
   large list in the middle has the labels.
 - [x] Until its type is chosen, a device with up and down but not left and right is taken for a
   dial, unless its maker's pad fits. [SwitchgearTypeTest]
-- [x] Pressing a dial with no Back or Home button twice opens the dash. A dial comes with only Navigation, as it can't go left or right. [MappingsTest]
+- [x] Pressing a dial with no Back or Home button twice opens the dash. A dial comes with only Navigation, as it can't go left or right. [SchemesTest]
 - [x] Its menus are Shortcuts, Apps, Notifications, Media and Settings. It always opens on Shortcuts. The next menu after the last closes it over an app, else
   they go round. [DashNavigationTest], [DashTest]
 - [x] Over the foot of the dash, or under the menu bar where that's along the top, is how to move, select, go back and change
   menu, a double press as "× 2", without Back where a button has it printed on. Items fade out under it. With the menus in the
   middle of the screen it's a column to their right, or not there where the screen's too narrow. It shows each time the dash opens, goes at a
   press or touch, and is back after 10 s without one. The Switchgear page goes without, as its drawing fills the foot.
-  [MappingsTest], [DashTabsTest], [ModesPageTest]
+  [SchemesTest], [DashTabsTest], [ModesPageTest]
 - [x] Until three things have been chosen by button on a device, each app that comes up with a mode of its own shows how to
-  open the dash, but not once the dash is touched or opened from the navbar, until a button next works it. [MappingsTest], [DashTest]
-- [x] The rest of what each button does in an app is on its Switchgear page. What opens the dash is Open/hide dash, or Open dash/back where it goes back. [MappingsTest]
+  open the dash, but not once the dash is touched or opened from the navbar, until a button next works it. [SchemesTest], [DashTest]
+- [x] The rest of what each button does in an app is on its Switchgear page. What opens the dash is Open/hide dash, or Open dash/back where it goes back. [SchemesTest]
 - [x] Its buttons follow the device's default scheme, whatever app it's over and whatever that app uses. What
   opens it closes it, from anywhere in it, and never changes menu.
   With the menu bar down the side, left goes back to it and right or the middle goes in, whatever the scheme;
   left's tip is Menu where it's Left in apps, else Back. With the bar along the top or bottom, left and right change menu and the middle selects.
-  On a dial with no Back button, what opens it is Back in it. [MappingsTest], [DashTest], [PhoneDashTest]
+  On a dial with no Back button, what opens it is Back in it. [SchemesTest], [DashTest], [PhoneDashTest]
 - [x] It opens in the first menu's items, but on a portrait screen with the bar down the side it opens in the menu bar. [DashTest], [PhoneDashTest]
 - [x] With the bar along the top or bottom Back closes it over an app, from a settings page
   once out of it. The buttons are never in the menu bar. [DashNavigationTest], [DashTest]
 - [x] With the bar down the side, or on a dial, the menu bar is the only place to change menu. There up and down change menu, going round, and select goes into one with
   items. Back goes from the items to the menu bar, and from there closes the dash over an app.
-  [DashNavigationTest], [MappingsTest], [DashTest]
+  [DashNavigationTest], [SchemesTest], [DashTest]
 - [ ] **Device** While the buttons are in the menu bar, it's a large list in the middle of the screen,
   with no items. As select goes into a menu it moves back to its edge and the items come up. Back is
   the reverse. By touch and on the phone it stays at its edge.
@@ -195,7 +195,7 @@ The process restart check does not exercise a phone reboot.
 - [x] Choosing a mode goes back to the app and names both, e.g. "Maps - D-pad". It changes nothing in the dash or
   other apps. [DashNavigationTest], [DashTest]
 - [x] Changing the default scheme on the phone changes it in apps that follow it, without naming one on the device.
-  [MappingsTest]
+  [SchemesTest]
 - [x] Theme is Light, Dark or System, kept per profile, and is also in the profile's Slipstream UI
   settings on the phone, which change it during a session too. Android has no theme per display, so it's the
   phone's too until the session ends, when the phone gets its setting back, schedules included,
@@ -215,7 +215,7 @@ The process restart check does not exercise a phone reboot.
   their rows, the navbar grows into the menu bar, and the app shows through, blurred. Rows, and the menus, grow from
   80%, a little past full size and back, and fade in where they are, each 0.07 s after the one above. The tips
   spring up the same way as it opens, in from the right beside the menus in the middle, and go one by one, the last first, at a press.
-  Closing is the same in reverse, the rows going together, with no icon seen twice or missing. As an app closes, the dash is already under it. The highlight,
+  Closing is the same in reverse, a little slower, the rows going together, with no icon seen twice or missing. As an app closes, the dash is already under it. The highlight,
   menus and rows spring as they move. A menu's items are in the middle, scrolling where they don't
   fit. Touch a menu, an item, outside them and the lit logo,
   which shows only over an app. In the navbar and the menu bar the logo is three silver waves on the
@@ -226,19 +226,19 @@ The process restart check does not exercise a phone reboot.
 - [x] A device's type of switchgear, with the buttons it has and how they're drawn, comes from its
   model, else from the buttons it declares, a stick being four arrows. Where those fit several, the
   likeliest is used, and the settings ask which it is. The user's choice wins while it fits.
-  [SwitchgearTypeTest], [MappingsTest]
+  [SwitchgearTypeTest], [SchemesTest]
 - [x] In the drawing, each label's line starts on its button, and a tap picks the button under it, else
   the nearest. Buttons off the pad are drawn as keys under it, in pairs, with the track keys together.
   An arrow the device can't send is faint, with no label. [IllustrationTest]
 - [x] The CFMoto starts as a D-pad: arrows are arrows, the middle selects, pressed twice goes back,
   and held for 0.6 s opens the dash. In Navigation up and down step, left is
-  Back, right and the middle select, and holding the middle opens the dash too. [MappingsTest], [PressesTest]
+  Back, right and the middle select, and holding the middle opens the dash too. [SchemesTest], [PressesTest]
 - [x] What opens the dash is the device's, the same from every app and scheme: holding the middle, or pressing it
   twice on a dial with no Back or Home button. Choosing Open dash on another press moves it there, in every app. Only
   presses the dash doesn't need to be worked offer it. A Home button always opens it as well.
-  [MappingsTest], [SwitchgearTypeTest], [SwitchgearSettingsTest]
+  [SchemesTest], [SwitchgearTypeTest], [SwitchgearSettingsTest]
 - [x] No scheme can use what opens the dash. In D-pad and Navigation the action there moves to another press of the
-  same button, a hold before a double press. In a custom scheme it's hidden, and comes back if Open dash moves. [MappingsTest]
+  same button, a hold before a double press. In a custom scheme it's hidden, and comes back if Open dash moves. [SchemesTest]
 - [ ] **Phone** In Switchgear settings, move Open dash and check the drawing follows, by default and in an app.
 - [x] A button that also does something pressed twice waits 0.3 s for the second press, or until another
   button is pressed, so they act in the order pressed. [PressesTest]
@@ -246,7 +246,7 @@ The process restart check does not exercise a phone reboot.
   for the app in front, and for any app in the device's Switchgear settings. The default is for the dash and Android Auto,
   and apps until they're given another. They keep the last one used on each device, and coming to one with a mode of its own names it, but not to one on the default.
   A change is named, with its app, on the device and on the phone remote.
-  [MappingsTest], [RemoteNavbarTest]
+  [SchemesTest], [RemoteNavbarTest]
 - [x] Scale in the device's Display settings has Default and each app given a scale, as its Switchgear settings have for buttons.
   Default's is previewed, and is for the dash, the bars and every other app. A change to it shows 1.5 s after the last step.
   Add app gives another app a scale, starting from the default's, and removing one goes back to it. In Android Auto mode
@@ -258,27 +258,28 @@ The process restart check does not exercise a phone reboot.
 - [x] The device's Switchgear settings have its pad, if it could have another, then Default and each app given its own
   scheme. Picking one shows what its buttons do and its scheme: D-pad, Navigation, or Custom once a button is changed.
   Add app gives another app the default's to start with. Removing an app goes back to the default, asking first if it has
-  a custom scheme. [SwitchgearSettingsTest], [MappingsTest]
+  a custom scheme. [SwitchgearSettingsTest], [SchemesTest]
 - [x] Tapping a button opens a sheet with what each way to press it does, and tapping one of those a page of actions,
   in sections that start closed. Pressing one opens or closes it; closed, it names the action in use if that's in it.
   Choosing an action goes back to the drawing. Each scheme has its icon, as on the device. Changing a button makes that app's scheme, or the
   default's, Custom, starting from the one in use. The schemes keep their order, here and on the device, whichever is the default. The others leave Custom as it was, and changing a button in one
-  asks before replacing it. Remove custom scheme asks first, then goes back to the default. For the default's, that's the
-  switchgear's first: D-pad, or Navigation on a dial. [SwitchgearSettingsTest], [MappingsTest]
+  asks before replacing it. Remove custom scheme asks first, then goes back to the built-in one it was made from, for an app
+  too, whatever the default is. Where that isn't known, it's the switchgear's first: D-pad, or Navigation on a dial.
+  [SwitchgearSettingsTest], [SchemesTest]
 - [x] A custom scheme is one app's, or the default's, on one device. An app without its own follows the default's. Both are
-  called Custom in the dash, the default's Default - Custom where the app has its own. [MappingsTest]
-- [x] Mappings named in earlier releases are schemes too, shared by devices with the same type of switchgear, with Delete
+  called Custom in the dash, the default's Default - Custom where the app has its own. [SchemesTest]
+- [x] The schemes named in earlier releases are still there, shared by devices with the same type of switchgear, with Delete
   where one's in use. Changing a button leaves one as it was. The one chosen then is the default, and what opened the
-  dash in it does so everywhere. [MappingsTest]
+  dash in it does so everywhere. [SchemesTest]
 - [x] Buttons can also send media, volume, call, keyboard, function and controller
   keys, and app keys, which Android gives no meaning. In the dash, buttons off the pad keep the default scheme's
   media and volume keys. In Android Auto mode the phone takes the media and volume keys that Android
   Auto doesn't, and other keys it doesn't take do nothing. Volume keeps stepping while its button is
-  held. [MappingsTest], [DashTest]
+  held. [SchemesTest], [DashTest]
 - [ ] **Device** Map the headset button, and answer and end a call. Bind an app key in an app with key
   settings.
 - [x] Buttons for the next and previous track skip tracks, in the dash too, unless a mode maps
-  them to something else. [MappingsTest]
+  them to something else. [SchemesTest]
 - [x] Any button can be held, unless its type of switchgear reports it as a tap however long it's pressed, as
   the CFMoto does all but the middle, and a dial its turns. Those have no Hold when mapped. [SwitchgearTypeTest]
 - [ ] **Device** With such a button on the phone remote's Switchgear module, holding it is one tap too.
@@ -315,7 +316,7 @@ The process restart check does not exercise a phone reboot.
   opens over an app it flies to the menu bar, and back as it closes.
 - [x] The Switchgear scheme module's icon is the one the mode in use has everywhere, the dash's Settings too: left
   and right arrows for one that moves each way, as D-pad, back and enter arrows for one that steps through items, as
-  Navigation, or sliders for a custom scheme. It's also where a change of mode is named. [MappingsTest]
+  Navigation, or sliders for a custom scheme. It's also where a change of mode is named. [SchemesTest]
 - [x] The navbar is 52dp deep at full size. Over an app, touches out to the screen's edge reach it.
   [NavbarTouchTest]
 - [x] From Android 16 apps draw no scrim of their own under the navbar. [DashTest]
@@ -352,6 +353,8 @@ The process restart check does not exercise a phone reboot.
   once as it comes up. Revealed, the bars go over the app. It fills the display again
   when it shows the system bars, and the phone if it moves there. An app behind it stops, and closing it
   goes to home. [NavbarTouchTest], [AppOverridesTest]
+- [ ] **Device** Over an immersive app, check the navbar grows out of its grip and back into it over about 0.3 s, as the status
+  bar slides in from the top and back. With only the grip there, the dash closes into it, and no icons fly.
 - [ ] **Device** Tap the centred grip and swipe from each edge. Check an immersive app's buttons along the
   grip's edge can all be pressed, and nothing of home shows behind the revealed bar or the dash.
 
@@ -583,7 +586,7 @@ The process restart check does not exercise a phone reboot.
 [SwitchgearTypeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SwitchgearTypeTest.kt
 [IllustrationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/IllustrationTest.kt
 [NotificationGroupTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NotificationGroupTest.kt
-[MappingsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/MappingsTest.kt
+[SchemesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SchemesTest.kt
 [ModesPageTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ModesPageTest.kt
 [DashNavigationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DashNavigationTest.kt
 [DashTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DashTest.kt

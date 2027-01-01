@@ -37,18 +37,18 @@ object Switchgear {
 
     /** The phone remote's copy of the device's, a tap where that's all the device sends. */
     fun copied(context: Context, code: Int, down: Boolean) = onInput(context, code, down) { input ->
-        if (Mappings.active(context).type.canHold(input)) press(context, input, down)
+        if (Schemes.active(context).type.canHold(input)) press(context, input, down)
         else if (down) for (tap in listOf(true, false)) press(context, input, tap)
     }
 
     private fun press(context: Context, input: Input, down: Boolean) {
-        val controls = Mappings.active(context)
+        val controls = Schemes.active(context)
         presses.press(if (Dash.isOpen) controls.dash else Modes.current(context, controls, Dash.front), input, down)
     }
 
-    private val remoteControls get() = Controls(SwitchgearType.any, listOf(Mapping.DPAD), sideMenus = HomeDash.landscape)
+    private val remoteControls get() = Controls(SwitchgearType.any, listOf(Scheme.DPAD), sideMenus = HomeDash.landscape)
 
-    /** The phone remote's, always [Mapping.DPAD]. */
+    /** The phone remote's, always [Scheme.DPAD]. */
     fun remote(context: Context, code: Int, down: Boolean) = onInput(context, code, down) { input ->
         val controls = remoteControls
         val mode = controls.default

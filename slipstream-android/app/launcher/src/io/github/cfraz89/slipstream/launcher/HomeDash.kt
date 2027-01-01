@@ -59,7 +59,7 @@ data class DashItem(
 /** Settings' rows, each with a page. [ofApp]: [HomeDash.front]'s, there only with one. */
 enum class QuickSetting(val title: Int, val icon: Int, val ofApp: Boolean = false) {
     /** For a device with buttons. */
-    MAPPING(R.string.switchgear, UiR.drawable.ic_sl_remote, ofApp = true),
+    SCHEME(R.string.switchgear, UiR.drawable.ic_sl_remote, ofApp = true),
     SCALE(R.string.scale, UiR.drawable.ic_sl_text_size, ofApp = true),
     THEME(R.string.theme, UiR.drawable.ic_sl_brightness),
     SOUND(R.string.sound, UiR.drawable.ic_sl_music),

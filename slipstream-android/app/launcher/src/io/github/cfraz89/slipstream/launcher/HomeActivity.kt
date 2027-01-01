@@ -28,7 +28,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -311,7 +310,8 @@ class HomeActivity : ComponentActivity() {
                                 val rising = open && entry.progress == 0f
                                 if (open) dialog.showIfDisplayed()
                                 if (rising) awaitDrawn()
-                                entry.flying = entry.shared
+                                // The grip has no icons.
+                                entry.flying = if (bars.dock.navbar?.collapsed?.value == true) emptySet() else entry.shared
                                 // Over the navbar's before those go.
                                 if (rising) dialog.awaitShown()
                                 HomeBars.away = entry.flying
@@ -439,9 +439,9 @@ class HomeActivity : ComponentActivity() {
             if (panel.grip == null) {
                 panel.content(false)
             } else {
-                val motion = remember { MotionScheme.expressive() }
+                // About as long as Android's bars take.
                 val progress by animateFloatAsState(
-                    if (panel.collapsed.value) 1f else 0f, motion.fastSpatialSpec(), label = "navbar collapse",
+                    if (panel.collapsed.value) 1f else 0f, dashMotion.slowSpatialSpec(), label = "navbar collapse",
                 )
                 val fraction = progress.coerceIn(0f, 1f)
                 SideEffect {

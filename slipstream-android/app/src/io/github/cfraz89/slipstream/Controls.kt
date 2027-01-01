@@ -8,54 +8,54 @@ import io.github.cfraz89.slipstream.launcher.R as LauncherR
 import io.github.cfraz89.slipstream.ui.R as UiR
 
 /**
- * A device's switchgear and its [mappings] as saved, never empty. [chosen] is what the user has opening the
+ * A device's switchgear and its [schemes] as saved, never empty. [chosen] is what the user has opening the
  * dash, if its type still allows it. [sideMenus]: the dash's menu bar is at the side; left is back to it, right in.
  */
 data class Controls(
-    val type: SwitchgearType, val mappings: List<Mapping>, private val chosen: ButtonPress? = null, val sideMenus: Boolean = false,
+    val type: SwitchgearType, val schemes: List<Scheme>, private val chosen: ButtonPress? = null, val sideMenus: Boolean = false,
 ) {
     val layout get() = type.layout
 
     /** What opens the dash from everywhere, besides a Home button; null where nothing could. */
     val dashPress = chosen?.takeIf { it in type.dashChoices } ?: type.dashDefault
 
-    /** All that opens the dash, which no mapping can use. */
+    /** All that opens the dash, which no scheme can use. */
     val dashPresses = setOfNotNull(dashPress, ButtonPress(Input.HOME, Gesture.PRESS).takeIf { Input.HOME in layout.inputs })
 
-    /** The [mappings] as they work, around [dashPresses]. Only one is in use at a time. */
-    val modes = mappings.map { it.around(dashPresses, type) }
+    /** The [schemes] as they work, around [dashPresses]. Only one is in use at a time. */
+    val modes = schemes.map { it.around(dashPresses, type) }
 
     /** For the dash, and apps not given another. */
     val default get() = modes.first()
 
-    /** With only the mappings [app] can use, or the default can for null. */
+    /** With only the schemes [app] can use, or the default can for null. */
     fun within(app: String?): Controls {
-        val first = mappings.first()
-        val usable = mappings.filter { it == first || it !is Mapping.Custom || it.place == null || it.place.app == app }
-        return if (usable.size == mappings.size) this else copy(mappings = usable)
+        val first = schemes.first()
+        val usable = schemes.filter { it == first || it !is Scheme.Custom || it.place == null || it.place.app == app }
+        return if (usable.size == schemes.size) this else copy(schemes = usable)
     }
 
     /** The one made for [app] alone, or for the default for null. */
-    fun own(app: String?) = mappings.filterIsInstance<Mapping.Custom>().firstOrNull { it.place != null && it.place.app == app }
+    fun own(app: String?) = schemes.filterIsInstance<Scheme.Custom>().firstOrNull { it.place != null && it.place.app == app }
 
     fun mode(id: String?) = modes.firstOrNull { it.id == id } ?: default
 
     /** The [modes] to choose from, in the same order whatever the default: the type's, then the user's, an app's last. */
     val listed get() = modes.sortedWith(
-        compareBy({ it is Mapping.Custom }, { mode -> type.mappings.indexOfFirst { it.id == mode.id } }, { (it as? Mapping.Custom)?.place?.app != null }),
+        compareBy({ it is Scheme.Custom }, { mode -> type.schemes.indexOfFirst { it.id == mode.id } }, { (it as? Scheme.Custom)?.place?.app != null }),
     )
 
-    /** [mode]'s among the [listed], where an app's custom buttons may be beside the default's. */
-    fun title(mode: Mapping): Wording {
-        val defaults = (mode as? Mapping.Custom)?.place?.let { it.app == null } == true
-        return if (defaults && mappings.any { (it as? Mapping.Custom)?.place?.app != null }) wording(LauncherR.string.default_value, mode.title)
+    /** [mode]'s among the [listed], where an app's custom scheme may be beside the default's. */
+    fun title(mode: Scheme): Wording {
+        val defaults = (mode as? Scheme.Custom)?.place?.let { it.app == null } == true
+        return if (defaults && schemes.any { (it as? Scheme.Custom)?.place?.app != null }) wording(LauncherR.string.default_value, mode.title)
         else mode.title
     }
 
-    fun after(mode: Mapping) = listed.run { get((indexOfFirst { it.id == mode.id } + 1) % size) }
+    fun after(mode: Scheme) = listed.run { get((indexOfFirst { it.id == mode.id } + 1) % size) }
 
     /** The dash's, by place on the pad: the [default]'s way, whatever app it's over. */
-    val dash: Mapping by lazy {
+    val dash: Scheme by lazy {
         val mode = default
         val opensFromMiddle = layout.pad[PadPlace.MIDDLE]?.let(mode::action) == Action.DASH
         val layered = sideMenus || opensFromMiddle || steps(mode) || when (layout) {
@@ -79,7 +79,7 @@ data class Controls(
             val action = mode.action(it)
             when {
                 action == Action.DASH || action.group == ActionGroup.MEDIA || action.group == ActionGroup.SOUND -> action
-                else -> Mapping.DPAD.action(it)
+                else -> Scheme.DPAD.action(it)
             }
         }
         val presses = pad + beside
@@ -87,16 +87,16 @@ data class Controls(
         val opener = if (layered && Action.BACK !in presses.values) Action.BACK else Action.CLOSE_DASH
         fun Map<Input, Action>.dash() = filterValues { it == Action.DASH }.mapValues { opener }
         fun Map<Input, Action>.dashOrBack() = filterValues { it == Action.BACK } + dash()
-        Mapping.BuiltIn("dash", R.string.dash, presses + presses.dash(), mode.doublePress.dashOrBack(), mode.longPress.dashOrBack())
+        Scheme.BuiltIn("dash", R.string.dash, presses + presses.dash(), mode.doublePress.dashOrBack(), mode.longPress.dashOrBack())
     }
 
     /**
-     * What does [action] in [mapping], by a press, else a double press, else a hold; null if nothing does.
+     * What does [action] in [scheme], by a press, else a double press, else a hold; null if nothing does.
      * The pad's come first: devices declare buttons they don't have, but not a pad.
      */
-    fun press(mapping: Mapping, action: Action): PadPress? {
+    fun press(scheme: Scheme, action: Action): PadPress? {
         val ways = Gesture.entries.flatMap { gesture ->
-            layout.inputs.filter { gesture in type.gestures(it) && mapping.action(it, gesture) == action }.map { pad(ButtonPress(it, gesture)) }
+            layout.inputs.filter { gesture in type.gestures(it) && scheme.action(it, gesture) == action }.map { pad(ButtonPress(it, gesture)) }
         }
         return ways.firstOrNull { it.place != null } ?: ways.firstOrNull()
     }
@@ -121,15 +121,15 @@ data class Controls(
     }
 
     /** Whether [mode] steps through what's on screen. */
-    private fun steps(mode: Mapping) = doing(mode, STEPS).isNotEmpty()
+    private fun steps(mode: Scheme) = doing(mode, STEPS).isNotEmpty()
 
-    fun icon(mode: Mapping) = when {
-        mode is Mapping.Custom -> UiR.drawable.ic_sl_mode_custom
+    fun icon(mode: Scheme) = when {
+        mode is Scheme.Custom -> UiR.drawable.ic_sl_mode_custom
         steps(mode) -> UiR.drawable.ic_sl_mode_navigation
         else -> UiR.drawable.ic_sl_mode_dpad
     }
 
-    private fun doing(mode: Mapping, actions: Set<Action>) = layout.pad.filterValues { mode.action(it) in actions }.keys
+    private fun doing(mode: Scheme, actions: Set<Action>) = layout.pad.filterValues { mode.action(it) in actions }.keys
 
     /** What to tell the user opens the dash. */
     val opener get() = (dashPress ?: dashPresses.firstOrNull())?.let(::pad)
@@ -166,9 +166,9 @@ data class Controls(
     val layered get() = doing(dash, setOf(Action.LEFT, Action.RIGHT)).isEmpty()
 
     /** What [mode] does by place, as the drawing has it. */
-    fun labels(mode: Mapping): Map<PadPlace, PadLabel> = layout.pad.mapValues { (_, input) -> label(mode, input) }
+    fun labels(mode: Scheme): Map<PadPlace, PadLabel> = layout.pad.mapValues { (_, input) -> label(mode, input) }
 
-    fun label(mode: Mapping, input: Input): PadLabel {
+    fun label(mode: Scheme, input: Input): PadLabel {
         fun title(gesture: Gesture): Wording {
             val action = mode.action(input, gesture)
             return if (action != Action.DASH) action.title else when (dash.action(input, gesture)) {
