@@ -1,6 +1,8 @@
 package io.github.cfraz89.slipstream
 
+import android.app.ActivityOptions
 import android.content.Intent
+import android.view.Display
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -64,6 +66,8 @@ class SwitchgearSettingsTest {
         val activity = instrumentation.startActivitySync(
             Intent(context, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(SettingsActivity.EXTRA_DEVICE, address),
+            // Else it can open on a display left from another test.
+            ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY).toBundle(),
         )
         try {
             screen.onNodeWithText("Switchgear").performClick()

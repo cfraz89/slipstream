@@ -273,6 +273,7 @@ private fun DashPanel(
     // The mapping page's drawing needs the room.
     val idle = idle(dash.lastUse) && (place as? Place.Within)?.item != QuickSetting.MAPPING.name
     val hints by animateFloatAsState(if (idle) 1f else 0f, dashMotion.defaultEffectsSpec(), label = "hints")
+    val hinted by remember { derivedStateOf { dash.keyed && hints > 0f } }
     BoxWithConstraints(Modifier.fillMaxSize().then(touches).clickable(remember { MutableInteractionSource() }, null, onClick = onOutside)) {
         val landscape = maxWidth > maxHeight
         val side = orientations.side(navbarDock.side, landscape)
@@ -318,13 +319,13 @@ private fun DashPanel(
                 val row = (maxHeight / ROWS / PITCH).coerceIn(ROW_MIN, ROW_MAX)
                 Sections(place, side, row, ratio, entry)
             }
-            if (dash.keyed) FlowRow(
+            if (hinted) FlowRow(
                 Modifier.onSizeChanged { covered = it.height }.hinting(!onMenu) { presence.value }.padding(vertical = 12.dp),
                 Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
             ) { Basics() }
         }
         val beside = (maxWidth - MENU_WIDTH) / 2 - MARGIN * 2
-        if (dash.keyed && beside >= BASICS_WIDTH) Box(
+        if (hinted && beside >= BASICS_WIDTH) Box(
             Modifier.align(AbsoluteAlignment.CenterRight).padding(top = top).padding(horizontal = MARGIN).width(beside), Alignment.Center,
         ) {
             Column(Modifier.hinting(onMenu) { 1 - presence.value }, Arrangement.spacedBy(16.dp)) { Basics() }

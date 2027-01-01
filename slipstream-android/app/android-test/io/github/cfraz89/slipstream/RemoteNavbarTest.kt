@@ -13,6 +13,8 @@ import io.github.cfraz89.slipstream.HomeDisplay.Companion.APP
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.HomeDash
 import io.github.cfraz89.slipstream.launcher.PhoneDash
+import io.github.cfraz89.slipstream.launcher.Place
+import io.github.cfraz89.slipstream.launcher.Section
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -49,6 +51,8 @@ class RemoteNavbarTest {
                 PhoneDash.close()
                 Dash.open(context)
                 screen.waitForIdle()
+                tap("Back")
+                home.waitFor("the menus") { HomeDash.place == Place.OnMenu(Section.SHORTCUTS) }
                 tap("Back")
                 home.waitFor("the app again") { !HomeDash.isOpen }
                 assertEquals(APP, Dash.front)
