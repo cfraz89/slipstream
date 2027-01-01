@@ -86,7 +86,6 @@ import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.HomeDash
 import io.github.cfraz89.slipstream.launcher.DashIcon
 import io.github.cfraz89.slipstream.launcher.DashPad
-import io.github.cfraz89.slipstream.launcher.LocalDark
 import io.github.cfraz89.slipstream.launcher.PhoneDash
 import io.github.cfraz89.slipstream.launcher.R as LauncherR
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
@@ -450,12 +449,10 @@ object BarWindow {
                         Button(bar, h, { Dash.back(settings) }) { Glyph(h, R.drawable.ic_sl_nav_back, stringResource(R.string.back)) }
                         Button(bar, h, { if (place is Place.Phone) PhoneDash.open() else Dash.toggle(settings) }) {
                             val dash = stringResource(R.string.dash)
-                            CompositionLocalProvider(LocalDark provides (colors == BarColors.DARK)) {
-                                DashIcon(
-                                    Modifier.size((h * MARK).dp()).placed(bar, HomeBars.DASH)
-                                        .semantics { contentDescription = dash },
-                                )
-                            }
+                            DashIcon(
+                                Modifier.size((h * MARK).dp()).placed(bar, HomeBars.DASH)
+                                    .semantics { contentDescription = dash },
+                            )
                         }
                     }
                     if (stacked) Column(modifier) { buttons() } else Row(modifier.fillMaxHeight()) { buttons() }

@@ -154,7 +154,6 @@ private val BAR_WIDTH = 112.dp
 private val BAR_HEIGHT_WIDE = 64.dp
 private val CLOSE = 48.dp
 private val CLOSE_INSET = 4.dp
-private val CLOSE_LOGO = 38.dp
 private val TAB_ICON = 26.dp
 private val TAB_FRAME = 52.dp
 private val LABELLED_HEIGHT = 72.dp
@@ -347,7 +346,7 @@ private fun DashPanel(
             }
         }
         for (app in HomeDash.apps) DrawableImage(app.icon, Modifier.size(ROW_MAX * ROW_ICON).flying(entry, app.entry) { presence.value })
-        DashIcon(Modifier.size(CLOSE_LOGO).flying(entry, HomeBars.DASH) { 1f })
+        DashIcon(Modifier.size(CLOSE).flying(entry, HomeBars.DASH) { 1f })
     }
 }
 
@@ -425,17 +424,16 @@ private fun MenuBar(dock: HomeBars.Dock, look: TabLook, section: Section, start:
     }
 }
 
-/** The navbar's dash button, held in. For touch; the device's buttons close it by going out. */
+/** The navbar's dash button. For touch; the device's buttons close it by going out. */
 @Composable
 private fun Close(entry: Entry) {
     val dash = LocalDash.current
     val title = stringResource(R.string.close)
     Box(
-        Modifier.padding(CLOSE_INSET).size(CLOSE).graphicsLayer { alpha = entry.alpha }.tappable(CircleShape) { dash.close() }.background(Palette.tonal),
-        contentAlignment = Alignment.Center,
+        Modifier.padding(CLOSE_INSET).size(CLOSE).graphicsLayer { alpha = entry.alpha }.tappable(CircleShape) { dash.close() },
     ) {
         DashIcon(
-            Modifier.size(CLOSE_LOGO)
+            Modifier.fillMaxSize()
                 .onGloballyPositioned { at -> entry.dash[HomeBars.DASH] = { if (at.isAttached) Rect(at.positionInRoot(), at.size.toSize()) else null } }
                 .graphicsLayer { alpha = if (entry.flies(HomeBars.DASH)) 0f else 1f }.semantics { contentDescription = title },
         )

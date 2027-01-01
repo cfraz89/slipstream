@@ -61,7 +61,6 @@ object Palette {
     val textSecondary @Composable get() = pick(R.color.text_secondary, R.color.text_secondary_light)
     val accent @Composable get() = pick(R.color.accent, R.color.accent_light)
     val tab @Composable get() = pick(UiR.color.sl_icon_wave, UiR.color.sl_icon_background)
-    val logo @Composable get() = pick(UiR.color.sl_icon_middle_wave, UiR.color.sl_icon_background)
     val onAccent @Composable get() = pick(R.color.on_accent, R.color.on_accent_light)
     val tonal @Composable get() = pick(R.color.tonal, R.color.tonal_light)
     val onTonal @Composable get() = pick(R.color.on_tonal, R.color.on_tonal_light)
@@ -127,20 +126,23 @@ fun hudCaption(scale: Float = 1f): TextStyle =
 @Composable
 fun sp(id: Int): TextUnit = with(LocalDensity.current) { dimensionResource(id).toSp() }
 
-/** The dash's button: the logo's waves, glowing. */
+/** The dash's button: the logo in silver, with a glow round its rim. */
 @Composable
 fun DashIcon(modifier: Modifier = Modifier) {
+    val disc = colorResource(UiR.color.sl_icon_background)
     val glow = colorResource(UiR.color.sl_icon_wave)
     Icon(
         painterResource(UiR.drawable.ic_sl_dash), null,
         modifier.drawBehind {
-            drawCircle(Brush.radialGradient(0f to glow.copy(alpha = GLOW), 0.5f to glow.copy(alpha = GLOW / 2), 1f to glow.copy(alpha = 0f)))
+            drawCircle(Brush.radialGradient(RIM to glow, (1 + RIM) / 2 to glow.copy(alpha = 0.3f), 1f to glow.copy(alpha = 0f)))
+            drawCircle(disc, size.minDimension / 2 * RIM)
         },
-        tint = Palette.logo,
+        tint = colorResource(UiR.color.sl_icon_middle_wave),
     )
 }
 
-private const val GLOW = 0.7f
+/** The disc's share of the icon; the glow has the rest. */
+private const val RIM = 0.8f
 
 /**
  * Shrinks on press, so feedback shows despite stream lag, and draws an accent ring when focused;
