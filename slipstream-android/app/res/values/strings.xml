@@ -1,0 +1,634 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="slipstream" translatable="false">Slipstream</string>
+    <string name="android_auto" translatable="false">Android Auto</string>
+    <string name="tailscale" translatable="false">Tailscale</string>
+    <string name="vpn" translatable="false">VPN</string>
+    <!-- An error's title and reason. -->
+    <string name="title_reason" translatable="false">%1$s: %2$s</string>
+
+    <string name="slipstream_mode">Slipstream mode</string>
+    <string name="off">Off</string>
+    <string name="auto">Auto</string>
+    <string name="custom">Custom</string>
+    <string name="add">Add</string>
+    <string name="edit">Edit</string>
+    <string name="remove">Remove</string>
+    <string name="delete">Delete</string>
+    <string name="chosen">Chosen</string>
+    <string name="warning">Warning</string>
+    <string name="name">Name</string>
+    <string name="enable">Enable</string>
+    <string name="disable">Disable</string>
+    <string name="install">Install</string>
+    <string name="installed">Installed</string>
+    <string name="home">Home</string>
+    <string name="top">Top</string>
+    <string name="bottom">Bottom</string>
+    <string name="buttons">Buttons</string>
+    <!-- The menu over the apps on the device. -->
+    <string name="dash">Dash</string>
+    <string name="touchscreen_only">Touchscreen only</string>
+    <!-- E.g. devices left over in a list. -->
+    <string name="count_more">%1$d more</string>
+    <string name="move_earlier">Move earlier</string>
+    <string name="move_later">Move later</string>
+
+    <!-- Status. %1$s is the device, unless said otherwise. -->
+    <string name="status_waiting">Ready to connect</string>
+    <string name="status_starting">Starting</string>
+    <string name="status_connected">%1$s connected</string>
+    <string name="status_connecting">Connecting to %1$s</string>
+    <string name="status_resetting">Resetting connection to %1$s</string>
+    <string name="status_trying">Trying %1$s again</string>
+    <string name="status_trying_in">Trying %1$s again in %2$d s</string>
+    <string name="status_holding">Couldn\'t connect to %1$s; trying again in %2$d min</string>
+    <string name="status_in_session">Already in a session</string>
+    <string name="status_blocked">%2$s; can\'t connect to %1$s</string>
+    <!-- %1$s is a Wi-Fi network. -->
+    <string name="status_joining">Joining %1$s</string>
+    <string name="status_starting_stream">Starting the stream</string>
+    <!-- %1$s is a Wi-Fi network. -->
+    <string name="status_not_joined">Couldn\'t join %1$s</string>
+    <string name="status_in_use">Connected to %1$s</string>
+    <string name="status_ended">Session ended</string>
+
+    <!-- What the device is showing, in the notification. -->
+    <string name="ride_starting">Starting display</string>
+    <string name="ride_dashboard">Dashboard</string>
+
+    <string name="no_answer">No answer</string>
+    <string name="couldnt_connect">Couldn\'t connect to %1$s</string>
+    <string name="no_wifi_address">Couldn\'t read this phone\'s Wi-Fi address</string>
+    <string name="refused_carplay">%1$s refused CarPlay: couldn\'t read this phone\'s Bluetooth address</string>
+    <string name="failed_authentication">%1$s failed CarPlay authentication</string>
+    <string name="service_not_running">Slipstream\'s service isn\'t running</string>
+    <!-- %1$s is service_not_running. -->
+    <string name="bluetooth_address_unread">%1$s, and Slipstream hasn\'t read the phone\'s Bluetooth address yet</string>
+    <string name="cant_connect_to">Can\'t connect to %1$s</string>
+    <!-- %1$s is service_not_running or bluetooth_address_unread. -->
+    <string name="start_then_retry">%1$s. Start it, then retry.</string>
+    <string name="slipstream_stopped">Slipstream stopped</string>
+    <string name="android_stopped_it">Android stopped it</string>
+    <string name="slipstream_not_started">Slipstream couldn\'t start</string>
+    <!-- %1$s is Android's own error. -->
+    <string name="android_refused">Android refused: %1$s</string>
+    <string name="android_too_slow">Android didn\'t start it in time</string>
+    <string name="cant_accept">Can\'t accept connections</string>
+    <!-- %1$s is Android's own error. -->
+    <string name="bluetooth_refused">Bluetooth refused: %1$s</string>
+    <string name="slipstream_failed">Slipstream failed</string>
+    <string name="open_to_resume">Open Slipstream to resume listening</string>
+
+    <!-- Notification channels, in Android's settings. -->
+    <string name="channel_connection">Connection</string>
+    <string name="channel_ride">Active ride</string>
+    <string name="channel_new_devices">New devices</string>
+    <string name="channel_blocked">Can\'t connect</string>
+    <string name="channel_errors">Errors</string>
+    <string name="channel_pairing">Pairing</string>
+
+    <!-- Home. -->
+    <string name="slipstream_enabled">Slipstream enabled</string>
+    <string name="slipstream_disabled">Slipstream disabled</string>
+    <string name="enabled">Enabled</string>
+    <string name="use_slipstream">Use Slipstream</string>
+    <string name="setup_needed">Setup needed</string>
+    <string name="pairing_with">Pairing with %1$s</string>
+    <string name="disconnected_from">Disconnected from %1$s</string>
+    <string name="no_known_devices">No known devices</string>
+    <string name="using_android_auto">%1$s using Android Auto</string>
+    <string name="leaving_to_android_auto">Leaving %1$s to Android Auto</string>
+    <string name="device_nearby">%1$s nearby</string>
+    <string name="tap_to_connect">Tap to connect</string>
+    <string name="not_ready">Not ready</string>
+    <string name="how_to">How to</string>
+    <string name="connected">Connected</string>
+    <string name="disconnect_ask">Disconnect?</string>
+    <string name="disconnect_detail">Ends the session with %1$s until next time.</string>
+    <!-- In place of its name. -->
+    <string name="the_device">the device</string>
+    <!-- A report's title. -->
+    <string name="encoding_failed">Hardware encoding failed</string>
+    <string name="software_encoding">Hardware encoding failed, using software encoding. Performance will be impacted.</string>
+    <string name="aa_was_stuck">Android Auto was stuck and has been restarted. Start its head unit server.</string>
+    <string name="aa_server_missing">Android Auto\'s head unit server isn\'t running. Start it from its settings.</string>
+    <string name="update_to">Update to build %1$d</string>
+
+    <!-- Devices on home. -->
+    <string name="connect">Connect</string>
+    <string name="reconnect">Reconnect</string>
+    <string name="pair">Pair</string>
+    <string name="tap_to_pair">Tap to pair</string>
+    <string name="disconnected">Disconnected</string>
+    <string name="removing">Removing</string>
+    <string name="nearby">Nearby</string>
+    <string name="autoconnect">Autoconnect</string>
+    <string name="device_options">%1$s options</string>
+
+    <!-- What needs setting up. -->
+    <string name="issue_developer_options">Developer options off</string>
+    <string name="issue_wireless_debugging">Wireless debugging off</string>
+    <string name="issue_not_paired">Not paired with wireless debugging</string>
+    <string name="issue_server_stopped">Slipstream\'s service not running</string>
+    <string name="issue_usb_debugging">USB debugging off</string>
+    <string name="issue_settings_refused">Can\'t keep Slipstream\'s service running</string>
+    <string name="issue_input_blocked">Touch and buttons blocked</string>
+    <string name="issue_block_refused">Can\'t block wireless Android Auto</string>
+    <string name="issue_block_disables">Android Auto can take the device</string>
+    <string name="issue_android_auto_missing">Android Auto not installed</string>
+    <string name="issue_android_auto_server">Android Auto server not running</string>
+    <string name="issue_permissions">Slipstream needs permissions</string>
+    <string name="issue_bluetooth_off">Bluetooth is off</string>
+    <string name="issue_tailscale">Tailscale blocks the device: exclude Slipstream in split tunneling</string>
+    <string name="issue_vpn">A VPN blocks the device: exclude Slipstream, or turn it off</string>
+
+    <!-- The buttons for them, which the help below names. -->
+    <string name="step_pair">Pair</string>
+    <string name="step_start">Start</string>
+    <string name="step_allow">Allow</string>
+    <string name="step_turn_on">Turn on</string>
+    <string name="step_choose">Choose</string>
+
+    <string name="disable_aa_ask">Disable Android Auto?</string>
+    <string name="disable_aa_detail">It\'s disabled while Slipstream waits for a device, over USB too. Slipstream enables it again for a device that uses it, or when Slipstream is off.</string>
+    <string name="leave_on">Leave on</string>
+    <string name="pair_automatically">Pair automatically</string>
+    <string name="pair_automatically_detail">Automatic pairing opens the pairing dialog and reads the code, so Slipstream\'s accessibility service has to be on. Enable it on the next screen. It turns itself off once paired.\n\nIf the switch is greyed out, open Slipstream\'s App info, tap ⋮, and allow restricted settings.</string>
+    <string name="pair_manually">Pair Manually</string>
+
+    <!-- Starts several of the notes below. -->
+    <string name="help_why">Slipstream uses wireless debugging to elevate its own privileges, allowing it to perform actions that would normally be restricted by Android. This is necessary for CarPlay support as well as for the Slipstream projection mode, extending the phone to the device, being able to run external apps, and work with the screen off, without Android Auto.</string>
+
+    <string name="help_developer_options">Turn on Developer options</string>
+    <string name="help_developer_options_why">%1$s Wireless debugging lives in Developer options.</string>
+    <string-array name="help_developer_options_steps">
+        <item>Tap Open to open About phone.</item>
+        <item>Tap Build number seven times, and enter your PIN if asked.</item>
+    </string-array>
+
+    <string name="help_wireless_debugging">Turn on wireless debugging</string>
+    <string name="help_wireless_debugging_why">%1$s It needs Wi-Fi, just to start; after the first time, Slipstream turns it on itself.</string>
+    <string-array name="help_wireless_debugging_steps">
+        <item>Connect the phone to Wi-Fi.</item>
+        <item>Tap Open to open Developer options. If there\'s no Developer options, open About phone and tap Build number seven times first.</item>
+        <item>Turn on Wireless debugging, and allow it on this network.</item>
+    </string-array>
+
+    <string name="help_pair">Pair with wireless debugging</string>
+    <string name="help_pair_why">%1$s Pairing lets it in, once.</string>
+    <string-array name="help_pair_steps">
+        <item>Tap Pair. With Slipstream\'s accessibility service on, it opens the pairing dialog and reads the code itself.</item>
+        <item>Otherwise tap Pair Manually. In wireless debugging, tap \"Pair device with pairing code\", then pull down Slipstream\'s notification, tap Enter code, and type the code.</item>
+    </string-array>
+
+    <string name="help_server_stopped">Start Slipstream\'s service</string>
+    <string name="help_server_stopped_why">Slipstream starts it through wireless debugging after each restart, which needs Wi-Fi.</string>
+    <!-- %1$s is help_server_stopped_why, and %2$s an error. -->
+    <string name="help_server_stopped_last">%1$s Last try: %2$s.</string>
+    <string-array name="help_server_stopped_steps">
+        <item>Connect the phone to Wi-Fi.</item>
+        <item>Tap Start.</item>
+    </string-array>
+
+    <string name="help_install_aa">Install Android Auto</string>
+    <string name="help_install_aa_why">Outside Slipstream mode, the device gets Android Auto, which comes from Google\'s Android Auto app.</string>
+    <string-array name="help_install_aa_steps">
+        <item>Tap Install to open Android Auto in the Play Store, and install it.</item>
+        <item>Open it once and accept what it asks.</item>
+    </string-array>
+
+    <string name="help_aa_server">Start Android Auto\'s head unit server</string>
+    <string name="help_aa_server_why">Outside Slipstream mode, Slipstream gets Android Auto through the head unit server it runs on the phone, and found it wasn\'t running when the device last connected. Android Auto only runs it when asked, and stops it when the phone restarts or Android Auto updates.</string>
+    <string-array name="help_aa_server_steps">
+        <item>Tap Open to open Android Auto\'s settings.</item>
+        <item>The first time only: scroll to the bottom, tap Version ten times, and confirm, to turn on developer settings.</item>
+        <item>Tap ⋮ at the top right, then Start head unit server. If it\'s running already, stop it and start it again.</item>
+        <item>Leave its notification be. The warning goes once the device next connects.</item>
+    </string-array>
+
+    <string name="help_permissions">Permissions</string>
+    <string name="help_permissions_why">Bluetooth and nearby devices to find and talk to the device, and to join its Wi-Fi; notifications for Slipstream\'s status; photos for the launcher\'s wallpaper.</string>
+    <string-array name="help_permissions_steps">
+        <item>Tap Allow, and allow each one Android asks about.</item>
+        <item>If one was refused before, allow it in Settings → Apps → Slipstream → Permissions.</item>
+    </string-array>
+
+    <string name="help_usb_debugging">Turn on USB debugging</string>
+    <string name="help_usb_debugging_why">Slipstream\'s service runs through adb, which stops along with it when wireless debugging goes off with Wi-Fi, unless USB debugging is on. With it, the service stays up on the road and restarts without Wi-Fi.</string>
+    <string-array name="help_usb_debugging_steps">
+        <item>Tap Turn on.</item>
+        <item>Or in Developer options, turn on USB debugging.</item>
+    </string-array>
+
+    <string name="help_settings_refused">Let Slipstream keep its service running</string>
+    <string name="help_settings_refused_why">This phone stops Slipstream from keeping USB debugging and wireless debugging on. Its service can stop when Wi-Fi changes, even mid-ride, and won\'t start by itself after a restart.</string>
+    <string-array name="help_settings_refused_steps">
+        <item>Tap Open to open Developer options.</item>
+        <item>Turn on USB debugging.</item>
+        <item>On realme, OPPO and OnePlus, turn on Disable permission monitoring.</item>
+        <item>On Xiaomi, turn on USB debugging (Security settings).</item>
+        <item>If this warning stays, restart the phone.</item>
+    </string-array>
+
+    <string name="help_input_blocked">Turn on USB debugging (Security settings)</string>
+    <string name="help_input_blocked_why">Xiaomi\'s HyperOS and MIUI block Slipstream from passing touches and switchgear presses to the device until this is on. Slipstream still connects without it, and Android Auto mode doesn\'t need it.</string>
+    <string-array name="help_input_blocked_steps">
+        <item>Tap Open to open Developer options.</item>
+        <item>Turn on USB debugging (Security settings). It may ask you to sign in to a Mi account.</item>
+        <item>If this warning stays, restart the phone.</item>
+    </string-array>
+
+    <string name="help_block_refused">Let Slipstream block Android Auto</string>
+    <string name="help_block_refused_why">This phone stops Slipstream from blocking wireless Android Auto, which can take the device before CarPlay connects. Slipstream still connects where it doesn\'t.</string>
+    <string-array name="help_block_refused_steps">
+        <item>Tap Open to open Developer options.</item>
+        <item>On realme, OPPO and OnePlus, turn on Disable permission monitoring.</item>
+        <item>On Xiaomi, turn on USB debugging (Security settings).</item>
+        <item>If this warning stays, restart the phone.</item>
+    </string-array>
+
+    <string name="help_block_disables">Keep Android Auto off the device</string>
+    <string name="help_block_disables_why">Android Auto can take the device before CarPlay connects. This phone won\'t let Slipstream block only wireless Android Auto, but it can disable Android Auto until another device needs it.</string>
+    <string-array name="help_block_disables_steps">
+        <item>Tap Choose to disable Android Auto, or leave it on.</item>
+        <item>Settings has the same choice, under General.</item>
+        <item>To block only wireless Android Auto on realme, OPPO and OnePlus, turn on Disable permission monitoring in Developer options.</item>
+    </string-array>
+
+    <string name="help_bluetooth">Bluetooth</string>
+    <string name="help_bluetooth_why">The device finds the phone, and starts each session, over Bluetooth.</string>
+    <string-array name="help_bluetooth_steps">
+        <item>Tap Turn on, or turn Bluetooth on from Quick Settings.</item>
+    </string-array>
+
+    <string name="help_tailscale_why">With Tailscale on, Slipstream\'s traffic goes through it and can\'t reach the device\'s Wi-Fi, so the picture never starts. Excluding Slipstream keeps Tailscale for everything else.</string>
+    <string-array name="help_tailscale_steps">
+        <item>Tap Tailscale, then open its settings.</item>
+        <item>Open \"App-based split tunneling\".</item>
+        <item>Exclude Slipstream.</item>
+        <item>Turn Tailscale off and on again if this step stays.</item>
+    </string-array>
+
+    <string name="help_vpn_why">With a VPN on, Slipstream\'s traffic goes through it and can\'t reach the device\'s Wi-Fi, so the picture never starts.</string>
+    <string-array name="help_vpn_steps">
+        <item>Open your VPN app\'s settings.</item>
+        <item>Look for split tunneling, or excluded apps, and exclude Slipstream.</item>
+        <item>If it has no such setting, turn the VPN off while riding.</item>
+    </string-array>
+
+    <!-- Why the service didn't start, and pairing with wireless debugging. -->
+    <string name="server_no_response">The server didn\'t respond</string>
+    <string name="wireless_debugging_off">Wireless debugging is off</string>
+    <string name="wireless_debugging_unreachable">Wireless debugging isn\'t reachable. Is the phone on Wi-Fi?</string>
+    <string name="pairing_reads_code">Slipstream opens the pairing dialog and reads the code. If it doesn\'t, enter the code here</string>
+    <string name="pairing_asks_code">Tap \"Pair device with pairing code\", then enter the code here</string>
+    <string name="pairing_code">Pairing code</string>
+    <string name="enter_code">Enter code</string>
+    <string name="pairing">Pairing…</string>
+    <string name="pairing_looking">Looking for wireless debugging</string>
+    <string name="pairing_not_found">Couldn\'t find wireless debugging\'s pairing service. Keep the pairing dialog open while entering the code, stay on Wi-Fi, and turn off any VPN.</string>
+    <string name="pairing_failed">Pairing failed</string>
+    <string name="paired">Paired</string>
+    <string name="service_starting">Starting Slipstream\'s service</string>
+    <string name="slipstream_ready">Slipstream is ready</string>
+    <string name="wireless_debugging_ready">Wireless debugging is set up</string>
+    <string name="service_not_started">Couldn\'t start Slipstream\'s service</string>
+
+    <!-- Shown on the device when Android Auto can't be. -->
+    <string name="aa_stuck_restarted">Android Auto was stuck</string>
+    <string name="aa_stuck_restarted_steps">It\'s been restarted. In Android Auto\'s settings on the phone: ⋮ → Start head unit server.</string>
+    <string name="aa_stuck">Android Auto is stuck</string>
+    <string name="aa_stuck_steps">In Android Auto\'s settings on the phone: ⋮ → Stop head unit server, then ⋮ → Start head unit server.</string>
+    <string name="aa_not_ready">Android Auto isn\'t ready</string>
+    <string name="aa_not_ready_steps">Start Android Auto\'s head unit server on the phone: in Android Auto\'s settings, tap Version 10 times, then ⋮ → Start head unit server.\n\nOr switch Slipstream to Slipstream mode.</string>
+    <string name="aa_start_server">Start its head unit server</string>
+    <string name="aa_restart_server">Stop and start its head unit server</string>
+
+    <!-- Kinds of device. -->
+    <string name="icon_screen">Screen</string>
+    <string name="icon_car">Car</string>
+    <string name="icon_bike">Bike</string>
+
+    <string name="profile_default">Default</string>
+    <string name="profile_number">Profile %1$d</string>
+
+    <!-- The device's buttons, and what they can do. -->
+    <string name="voice">Voice</string>
+    <string name="group_navigation">Navigation</string>
+    <string name="group_arrows">Arrows</string>
+    <string name="group_volume">Volume and calls</string>
+    <string name="group_app_keys">App keys</string>
+    <string name="group_app_keys_note">For apps that let you choose what their buttons do</string>
+    <string name="group_keyboard">Keyboard</string>
+    <string name="group_function_keys">Function keys</string>
+    <string name="group_gamepad">Game controller</string>
+    <string name="action_previous">Previous item</string>
+    <string name="action_previous_detail">Steps back through everything on screen</string>
+    <string name="action_next">Next item</string>
+    <string name="action_next_detail">Steps through everything on screen</string>
+    <string name="action_voice">Voice assistant</string>
+    <string name="action_play_pause">Play or pause</string>
+    <string name="action_rewind">Rewind</string>
+    <string name="action_fast_forward">Fast forward</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_volume_up">Volume up</string>
+    <string name="action_volume_down">Volume down</string>
+    <string name="action_mute">Mute</string>
+    <string name="action_headset">Headset button</string>
+    <string name="action_headset_detail">Answers or ends a call, else plays or pauses</string>
+    <string name="action_app_key">App key %1$d</string>
+    <string name="action_enter">Enter</string>
+    <string name="action_space">Space</string>
+    <string name="action_escape">Escape</string>
+    <string name="action_page_up">Page up</string>
+    <string name="action_page_down">Page down</string>
+    <string name="action_home_key">Home key</string>
+    <string name="action_home_key_detail">Goes to the start</string>
+    <string name="action_end_key">End key</string>
+    <string name="action_end_key_detail">Goes to the end</string>
+    <string name="action_plus">Plus</string>
+    <string name="action_minus">Minus</string>
+    <string name="action_zoom_in">Zoom in</string>
+    <string name="action_zoom_out">Zoom out</string>
+    <string name="action_menu">Menu</string>
+    <string name="action_search">Search</string>
+    <string name="action_camera">Camera</string>
+    <string name="action_l1">Left shoulder</string>
+    <string name="action_r1">Right shoulder</string>
+    <string name="action_start">Start</string>
+    <string name="action_select_button">Select button</string>
+    <string name="action_hide_dash">Hide dash</string>
+    <string name="action_nothing">Nothing</string>
+
+    <!-- What a button does over the dash and elsewhere. -->
+    <string name="open_dash_or_back">Open dash/back</string>
+    <string name="open_or_hide_dash">Open/hide dash</string>
+    <!-- How a button is pressed. %1$s is the button, or turning a dial. -->
+    <string name="gesture_twice">%1$s twice</string>
+    <string name="gesture_hold">Hold %1$s</string>
+    <string name="gesture_and_hold">%1$s and hold</string>
+    <string name="gesture_double">Double press %1$s</string>
+    <string name="hold">Hold</string>
+    <string name="double_press">Double press</string>
+    <!-- After a picture of the button, for a double press. -->
+    <string name="times_two">× 2</string>
+    <!-- What it does when pressed that way. -->
+    <string name="twice_does">Double: %1$s</string>
+    <string name="hold_does">Hold: %1$s</string>
+
+    <!-- Kinds of switchgear. -->
+    <string name="cfmoto_pad">CFMoto pad</string>
+    <string name="d_pad">D-pad</string>
+    <string name="dial">Dial</string>
+    <string name="switchgear_override">Switchgear override</string>
+    <string name="switchgear_override_note">Press its buttons with the phone remote\'s Switchgear module</string>
+    <string name="d_pad_with_keys">D-pad with keys</string>
+    <string name="d_pad_alone">D-pad alone</string>
+    <string name="dial_with_keys">Dial with keys</string>
+    <string name="dial_alone">Dial alone</string>
+
+    <!-- A device's switchgear and its schemes. -->
+    <string name="switchgear_pad">Pad</string>
+    <string name="switchgear_unknown">Not known yet</string>
+    <string name="switchgear_unknown_detail">Found when it next connects</string>
+    <string name="which_switchgear">Which looks like yours?</string>
+    <string name="which_switchgear_note">Press its buttons to see them light up here</string>
+    <!-- Where buttons do what's shown: the dash, and apps without their own. Also what it does, seen from an app. -->
+    <string name="scheme_default">Default</string>
+    <!-- A scheme changed for one app. -->
+    <string name="scheme_custom">Custom</string>
+    <!-- What the buttons do: D-pad, Navigation or Custom. -->
+    <string name="scheme">Scheme</string>
+    <!-- Takes an app out of those with their own scheme. -->
+    <string name="scheme_remove">Remove %1$s</string>
+    <string name="scheme_remove_ask">Remove %1$s and its custom scheme?</string>
+    <string name="custom_remove">Remove custom scheme</string>
+    <string name="custom_remove_ask">Remove custom scheme?</string>
+    <string name="scheme_replace_ask">Replace custom scheme?</string>
+    <string name="scheme_replace_detail">This starts again from %1$s</string>
+    <string name="replace">Replace</string>
+    <string name="open_dash">Open dash</string>
+    <string name="open_dash_note">Open dash is the same in every app</string>
+    <string name="open_dash_same">Same in every app</string>
+    <string name="scheme_delete">Delete %1$s</string>
+    <string name="open_dash_move">To move it, choose Open dash on another press</string>
+    <string name="scheme_delete_detail">Other devices with this switchgear lose it too</string>
+    <string name="scheme_tap_to_change">Tap to change</string>
+    <string name="scheme_copy">%1$s copy</string>
+    <string name="scheme_copy_number">%1$s copy %2$d</string>
+
+    <!-- %1$s is a scheme or profile. -->
+    <string name="delete_ask">Delete %1$s?</string>
+
+    <!-- The bars on the device's screen. -->
+    <string name="navbar">Navbar</string>
+    <string name="status_bar">Status bar</string>
+    <string name="module_buttons">Navigation buttons</string>
+    <string name="module_taskbar">Taskbar</string>
+    <string name="module_mode">Switchgear scheme</string>
+    <string name="module_signal">Mobile signal</string>
+    <string name="module_battery">Phone battery</string>
+    <string name="module_temperature">Ambient temperature</string>
+    <string name="module_clock">Clock</string>
+    <string name="module_spacer">Spacer</string>
+    <!-- Shorter, for the tiles to drag. -->
+    <string name="module_buttons_short">Navigation</string>
+    <string name="module_signal_short">Signal</string>
+    <string name="module_battery_short">Battery</string>
+    <string name="module_temperature_short">Temperature</string>
+    <string name="modules">Modules</string>
+    <string name="modules_note">Drag to rearrange, remove, or add modules</string>
+    <string name="drop_here">Drop here</string>
+    <string name="status_bar_preview">Status bar preview</string>
+    <!-- %1$s is a side of the screen. -->
+    <string name="navbar_preview">Navbar preview, %1$s</string>
+    <string name="navbar_position">Navbar position</string>
+    <!-- %1$s is the side it chose. -->
+    <string name="auto_position">Auto, %1$s</string>
+    <string name="auto_position_shown">Auto · %1$s</string>
+    <string name="reset_position_size">Reset position and size</string>
+    <!-- %1$s is a bar. -->
+    <string name="bar_show">Show %1$s</string>
+    <string name="bar_resize">Resize %1$s</string>
+    <string name="bar_edit_size">Edit %1$s size</string>
+    <string name="bar_move_to">Move to %1$s</string>
+    <!-- E.g. "Navbar size · 0.5–2×". -->
+    <string name="bar_size">%1$s size · %2$s–%3$s×</string>
+
+    <!-- The phone remote. -->
+    <string name="remote">Remote</string>
+    <string name="remote_media">Media buttons</string>
+    <!-- Shows or hides what each button does. -->
+    <string name="scheme_labels">Scheme labels</string>
+    <string name="remote_drag_here">Drag tiles here</string>
+    <string name="remote_unused">Unused</string>
+    <!-- %1$s is a tile. -->
+    <string name="tile_settings">%1$s settings</string>
+    <string name="device_settings">Device settings</string>
+    <string name="edit_profile">Edit profile</string>
+    <string name="remote_layout">Remote layout</string>
+    <string name="remote_layout_note">Drag a control onto the grid. Tap one to set it up, long-press to move it.</string>
+    <string name="button">Button</string>
+    <string name="sends">Sends</string>
+    <string name="directions">Directions</string>
+    <string name="look">Look</string>
+    <string name="shape">Shape</string>
+    <string name="shape_rounded">Rounded</string>
+    <string name="shape_circle">Circle</string>
+    <string name="colour_grey">Grey</string>
+    <string name="colour_accent">Accent</string>
+    <string name="colour_red">Red</string>
+    <string name="colour_orange">Orange</string>
+    <string name="colour_yellow">Yellow</string>
+    <string name="colour_green">Green</string>
+    <string name="colour_blue">Blue</string>
+    <string name="colour_purple">Purple</string>
+    <string name="direction_centre">Centre</string>
+    <string name="controller_button">Controller button</string>
+    <string name="label">Label</string>
+    <string name="label_icon">Icon</string>
+    <string name="label_text">Text</string>
+
+    <!-- The phone's brightness while it's a remote. -->
+    <string name="brightness_auto">Auto brightness</string>
+    <string name="brightness_adjustment">Adjustment</string>
+    <string name="brightness">Brightness</string>
+    <string name="dim_when_idle">Dim when idle</string>
+    <string name="idle_brightness">Idle brightness</string>
+    <string name="dim_after">Dim after</string>
+    <string name="seconds">%1$d seconds</string>
+    <string name="one_minute">1 minute</string>
+
+    <!-- Settings. -->
+    <string name="tab_devices">Devices</string>
+    <string name="tab_profiles">Profiles</string>
+    <string name="tab_general">General</string>
+    <string name="tab_display">Display</string>
+    <string name="add_app">Add app</string>
+    <string name="section_remote">Phone Remote</string>
+    <string name="section_ui">Slipstream UI</string>
+    <string name="wallpaper">Wallpaper</string>
+    <string name="favourites">Favourites</string>
+    <string name="bars">Bars</string>
+    <string name="controls">Controls</string>
+    <string name="developer">Developer</string>
+    <string name="add_profile">Add profile</string>
+    <string name="devices_note">Devices that we have paired with. Pair a new device from the home screen.</string>
+    <string name="profiles_note">The settings used for assigned devices.</string>
+    <string name="preview">Preview</string>
+    <string name="controls_note">Hold and drag controls to arrange them</string>
+    <string name="mode">Mode</string>
+    <string name="modes">Modes</string>
+    <string name="about_modes">About modes</string>
+    <string name="modes_both">Both use the phone as a remote.</string>
+    <string name="mode_slipstream">Run full apps, made for buttons</string>
+    <string name="mode_slipstream_detail">Slipstream\'s UI on the device. Runs your full phone apps, with a dash to switch between them.</string>
+    <string name="mode_android_auto">Google\'s simplified UI, limited apps</string>
+    <string name="mode_android_auto_detail">Google\'s Android Auto UI. Only apps built for Android Auto.</string>
+    <string name="not_while_connected">Not while the device\'s connected</string>
+
+    <string name="no_devices">No devices</string>
+    <string name="no_paired_devices">No paired devices</string>
+    <string name="pair_from_home">Pair a new device from the home screen</string>
+    <string name="bluetooth_name">Bluetooth name</string>
+    <string name="icon">Icon</string>
+    <string name="no_sound_support">Device doesn\'t support sound</string>
+    <string name="not_detected">Not detected yet</string>
+    <string name="supports_android_auto">Supports Android Auto</string>
+    <string name="disable_android_auto">Disable Android Auto</string>
+    <string name="disable_android_auto_detail">While waiting for a device, USB too</string>
+    <string name="edit_named">Edit %1$s</string>
+    <string name="new_profile">New profile</string>
+    <string name="remove_device">Remove device</string>
+    <string name="remove_ask">Remove %1$s?</string>
+    <string name="remove_device_detail">Unpairs it and forgets its settings</string>
+    <string name="cant_unpair">Couldn\'t unpair %1$s. Unpair it in Bluetooth settings first.</string>
+    <string name="delete_profile">Delete profile</string>
+
+    <string name="scale_no_keyboard">Android Auto will not display keyboard at this scale</string>
+    <string name="scale_next_connection">Android Auto applies it from the next connection</string>
+    <string name="scale_preview_connected">Previews once %1$s has connected</string>
+    <string name="scale_preview_ended">Previews once the session ends</string>
+    <string name="insets">Override video insets</string>
+    <string name="insets_detail">In case automatic negotiation fails</string>
+
+    <string name="no_preview">No preview</string>
+    <string name="phone_size">Phone size</string>
+    <string name="not_connected_yet">Not connected yet</string>
+
+    <string name="theme_note">While connected, this phone\'s apps use it too</string>
+    <string name="phone_wallpaper">Phone wallpaper</string>
+    <string name="add_wallpaper">Add wallpaper</string>
+    <string name="remove_wallpaper_ask">Remove wallpaper?</string>
+    <string name="remove_wallpaper_detail">Profiles using it go back to the phone\'s wallpaper.</string>
+    <string name="favourites_note">Shown on home in this order. Drag to reorder, swipe away to remove.</string>
+    <string name="add_favourite">Add favourite</string>
+    <string name="removed">Removed %1$s</string>
+    <string name="undo">Undo</string>
+    <string name="reorder">Reorder</string>
+    <string name="choose_app">Choose an app</string>
+
+    <!-- Updates. -->
+    <string name="updates">Updates</string>
+    <string name="channel_stable">Stable</string>
+    <string name="channel_stable_detail">Tested releases</string>
+    <string name="channel_beta">Beta</string>
+    <string name="channel_beta_detail">Early releases, may have rough edges</string>
+    <string name="channel_dev">Dev</string>
+    <string name="channel_dev_detail">Every change as it lands, may be broken</string>
+    <string name="build">Build %1$d</string>
+    <string name="build_inline">build %1$d</string>
+    <string name="commit">Commit %1$s</string>
+    <string name="up_to_date">Up to date</string>
+    <string name="updates_failed">Couldn\'t check for updates</string>
+    <string name="check_updates">Check for updates</string>
+    <string name="update_available">Update available</string>
+    <string name="update">Update</string>
+    <string name="details">Details</string>
+    <string name="installing">Installing</string>
+    <string name="downloading">Downloading</string>
+    <string name="version">Version</string>
+    <string name="version_failed">Couldn\'t load this version</string>
+    <string name="version_gone">No longer available</string>
+    <string name="version_earlier">Earlier version</string>
+    <string name="version_keeps_settings">Keeps your settings</string>
+    <string name="version_too_old">Too old to go back to</string>
+    <string name="version_too_old_detail">Android won\'t install this over a newer version. Uninstall Slipstream first, which clears its settings.</string>
+    <string name="download">Download</string>
+    <string name="changes">Changes</string>
+    <string name="install_failed">Couldn\'t install that version</string>
+    <string name="github_too_many">Too many checks from this network. Try again within the hour.</string>
+    <string name="github_error">GitHub answered with error %1$d</string>
+
+    <!-- Logs and reports. -->
+    <string name="report_an_issue">Report an issue</string>
+    <string name="report_detail">Send details and logs of an issue</string>
+    <string name="logging">Logging</string>
+    <string name="logging_on">On, up to %1$d MB</string>
+    <string name="crash_reports">Send crash reports</string>
+    <string name="crash_reports_detail">Forward crash reports to Sentry</string>
+    <string name="logging_note">Logs stay on this phone, and go with issue reports you send.</string>
+    <string name="keep_logs">Keep logs</string>
+    <string name="max_size">Max size</string>
+    <string name="megabytes">%1$d MB</string>
+    <string name="size_unknown">Size unknown</string>
+    <!-- %1$s is a size, e.g. "12 MB". -->
+    <string name="size_used">%1$s used</string>
+    <string name="clear_logs">Clear logs</string>
+    <string name="clear_logs_ask">Clear logs?</string>
+    <string name="clear_logs_detail">Issue reports will only cover what happens from now on.</string>
+    <string name="clear">Clear</string>
+    <string name="report_note">Provide as much detail as possible, I\'ll do my best to address your issue.</string>
+    <string name="report_title">Title</string>
+    <string name="report_what">What happened, and when?</string>
+    <string name="include_video">Include video</string>
+    <string name="include_video_detail">The first seconds of the last few sessions, as sent to the device. Shows what was on screen.</string>
+    <string name="email">Email</string>
+    <string name="send">Send</string>
+    <string name="send_report">Send report</string>
+    <string name="gathering_logs">Gathering logs…</string>
+    <string name="report_sent">Report sent. Thanks!</string>
+    <!-- %1$s is Android's own error. -->
+    <string name="gathering_failed">Couldn\'t gather the logs: %1$s</string>
+</resources>

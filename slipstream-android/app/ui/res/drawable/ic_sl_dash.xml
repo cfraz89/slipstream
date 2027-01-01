@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ic_sl_app in silver, with an outline. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="@color/sl_icon_background"
+        android:strokeColor="@color/sl_icon_middle_wave" android:strokeWidth="2.8"
+        android:pathData="M54,2.4a51.6,51.6 0,1 1,0 103.2a51.6,51.6 0,1 1,0 -103.2z" />
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="1.6" android:scaleY="1.6">
+        <path android:fillColor="@color/sl_icon_middle_wave"
+            android:pathData="M29.607,59.922 C32.97,55.78 36.3,52.06 40.98,50.62 C45.44,49.25 50.41,50.03 54.76,51.22 C59.12,52.42 62.77,53.66 66.13,53.32 C69.66,52.97 73.55,50.41 78.392,48.078 C75.03,52.22 71.7,55.94 67.02,57.38 C62.56,58.75 57.59,57.97 53.24,56.78 C48.88,55.58 45.23,54.34 41.87,54.68 C38.34,55.03 34.45,57.59 29.607,59.922 Z" />
+        <path android:fillColor="@color/sl_icon_middle_wave"
+            android:pathData="M36.561,44.012 C38.81,41.167 41.05,38.573 44.6,37.601 C47.91,36.683 51.64,37.417 54.8,38.37 C57.96,39.313 60.48,40.227 62.7,40.169 C65.08,40.117 67.9,38.503 71.439,36.988 C69.19,39.833 66.95,42.427 63.4,43.399 C60.09,44.317 56.36,43.583 53.2,42.63 C50.04,41.687 47.52,40.773 45.3,40.831 C42.92,40.883 40.1,42.497 36.561,44.012 Z" />
+        <path android:fillColor="@color/sl_icon_middle_wave"
+            android:pathData="M36.561,71.012 C38.81,68.167 41.05,65.573 44.6,64.601 C47.91,63.683 51.64,64.417 54.8,65.37 C57.96,66.313 60.48,67.227 62.7,67.169 C65.08,67.117 67.9,65.503 71.439,63.988 C69.19,66.833 66.95,69.427 63.4,70.399 C60.09,71.317 56.36,70.583 53.2,69.63 C50.04,68.687 47.52,67.773 45.3,67.831 C42.92,67.883 40.1,69.497 36.561,71.012 Z" />
+    </group>
+</vector>

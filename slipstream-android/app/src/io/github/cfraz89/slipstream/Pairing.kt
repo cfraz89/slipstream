@@ -12,6 +12,7 @@ import android.content.Intent
 import android.graphics.drawable.Icon
 import android.provider.Settings
 import android.util.Log
+import androidx.annotation.StringRes
 
 /**
  * Pairs with the phone's own wireless debugging. The code from Android's "Pair device with pairing
@@ -83,11 +84,11 @@ object Pairing {
         attempt++
         if (ServerStarter.canWriteSettings(context)) ServerStarter.enableDebugging(context)
         val text = if (PairingReader.on(context)) {
-            "Slipstream opens the pairing dialog and reads the code. If it doesn't, enter the code here"
+            R.string.pairing_reads_code
         } else {
-            "Tap \"Pair device with pairing code\", then enter the code here"
+            R.string.pairing_asks_code
         }
-        show(context, "Pair with wireless debugging", text, true)
+        show(context, R.string.help_pair, wording(text), true)
         openWirelessDebugging(context)
     }
 
@@ -105,22 +106,25 @@ object Pairing {
         Thread({ pair(context, code) }, "slipstream-pair").start()
     }
 
-    private fun show(context: Context, title: String, text: String, askCode: Boolean) {
+    private fun show(context: Context, @StringRes title: Int, text: Wording, askCode: Boolean) {
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Pairing", NotificationManager.IMPORTANCE_HIGH))
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL, context.getString(R.string.channel_pairing), NotificationManager.IMPORTANCE_HIGH),
+        )
         val builder = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_sl_notify)
-            .setContentTitle(title)
-            .setContentText(text)
+            .setContentTitle(context.getString(title))
+            .setContentText(text.text(context))
             .setOnlyAlertOnce(true)
         if (askCode) {
             val reply = PendingIntent.getBroadcast(
                 context, 0, Intent(context, CodeReceiver::class.java),
                 PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            val input = RemoteInput.Builder(KEY_CODE).setLabel("Pairing code").build()
+            val input = RemoteInput.Builder(KEY_CODE).setLabel(context.getString(R.string.pairing_code)).build()
+            val icon = Icon.createWithResource(context, R.drawable.ic_sl_notify)
             builder.addAction(
-                Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_sl_notify), "Enter code", reply)
+                Notification.Action.Builder(icon, context.getString(R.string.enter_code), reply)
                     .addRemoteInput(input)
                     .build(),
             ).setOngoing(true)
@@ -131,34 +135,32 @@ object Pairing {
     }
 
     private fun pair(context: Context, code: String) {
-        show(context, "Pairing…", "Looking for wireless debugging", false)
+        show(context, R.string.pairing, wording(R.string.pairing_looking), false)
         val port = Adb.discover(context, Adb.PAIRING, FIND_MS)
         val error = when {
-            port != null -> Adb.pair(Adb.key(context), port, code, "Slipstream")
-            !ServerStarter.wirelessDebugging(context) -> "Wireless debugging is off"
-            else -> "Couldn't find wireless debugging's pairing service. Keep the pairing dialog open " +
-                "while entering the code, stay on Wi-Fi, and turn off any VPN."
+            port != null -> Adb.pair(Adb.key(context), port, code, "Slipstream")?.let(Wording::Plain)
+            !ServerStarter.wirelessDebugging(context) -> wording(R.string.wireless_debugging_off)
+            else -> wording(R.string.pairing_not_found)
         }
         if (error != null) {
-            Log.w("slipstream", "Pairing failed on port $port: $error")
+            Log.w("slipstream", "Pairing failed on port $port: ${error.text(context.inEnglish())}")
             on(Event.FAILED)
-            show(context, "Pairing failed", error, true)
+            show(context, R.string.pairing_failed, error, true)
             return
         }
         on(Event.PAIRED)
         ServerStarter.setPaired(context, true)
-        show(context, "Paired", "Starting Slipstream's service", false)
+        show(context, R.string.paired, wording(R.string.service_starting), false)
         // While the reader is bound, which lets the app start activities from the background.
-        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-            context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
+        // Android's settings are above the app in its task.
+        context.startActivity(PhoneRemoteActivity.openIntent(context).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
         PairingReader.disable()
         val started = ServerStarter.start(context)
         on(Event.STARTED)
         show(
             context,
-            if (started) "Slipstream is ready" else "Paired",
-            if (started) "Wireless debugging is set up" else (ServerStarter.lastError ?: "Couldn't start the service"),
+            if (started) R.string.slipstream_ready else R.string.paired,
+            if (started) wording(R.string.wireless_debugging_ready) else (ServerStarter.lastError ?: wording(R.string.service_not_started)),
             false,
         )
     }

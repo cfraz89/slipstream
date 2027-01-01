@@ -33,6 +33,12 @@ object DevicePrefs {
     }
 
     @Synchronized
+    fun forget(context: Context, address: String) {
+        val all = read(context).apply { remove(address.uppercase()) }
+        Profiles.global(context).edit().putString(KEY, all.toString()).apply()
+    }
+
+    @Synchronized
     private fun read(context: Context): JSONObject {
         val global = Profiles.global(context)
         val all = global.getString(KEY, null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()

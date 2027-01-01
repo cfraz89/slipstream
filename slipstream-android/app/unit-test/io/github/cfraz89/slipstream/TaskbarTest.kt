@@ -58,6 +58,12 @@ class TaskbarTest {
     }
 
     @Test
+    fun favouritesLeaveASlotForTheLatestOpenApp() {
+        assertEquals(listOf(maps.flattenToString(), "b"), arrange(listOf("b", "a"), listOf("a"), capacity = 2))
+        assertEquals(listOf(maps.flattenToString()), arrange(emptyList(), capacity = 2))
+    }
+
+    @Test
     fun favouritesBeyondCapacityAreCutOff() {
         assertEquals(listOf(maps.flattenToString()), arrange(listOf("a"), capacity = 1))
     }

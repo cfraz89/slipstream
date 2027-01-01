@@ -125,6 +125,18 @@ fn media_audio_config(formats: &[AudioFormatStruct]) -> Option<MediaAudioConfig>
     })
 }
 
+impl AirPlayConnection {
+    /// The key codes the accessory's controls can send; empty for a touchscreen alone.
+    pub fn key_codes(&self) -> Vec<u32> {
+        let info = self.tx.info_cached();
+        info.hid_devices
+            .iter()
+            .filter_map(|d| crate::hid::Device::new(&d.name, d.hid_descriptor.as_ref()))
+            .flat_map(|d| d.codes().collect::<Vec<_>>())
+            .collect()
+    }
+}
+
 /// Unset, each connection gets a throwaway identity.
 static HOMEKIT: OnceLock<HomekitStorageRef> = OnceLock::new();
 

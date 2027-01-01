@@ -1,10 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application>
+        <receiver
+            android:name="io.github.cfraz89.slipstream.NotesReceiver"
+            android:exported="true" />
+        <activity
+            android:name="io.github.cfraz89.slipstream.PlayerActivity"
+            android:exported="true"
+            android:noHistory="true" />
         <activity
             android:name="io.github.cfraz89.slipstream.ImmersiveActivity"
             android:exported="true"
             android:noHistory="true" />
+        <activity
+            android:name="io.github.cfraz89.slipstream.StayingActivity"
+            android:exported="true"
+            android:taskAffinity="" />
         <activity
             android:name="io.github.cfraz89.slipstream.AnimatedActivity"
             android:exported="true"

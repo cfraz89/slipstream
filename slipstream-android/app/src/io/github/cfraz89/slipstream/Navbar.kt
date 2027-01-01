@@ -1,42 +1,55 @@
 package io.github.cfraz89.slipstream
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.os.BatteryManager
+import android.telephony.ServiceState
 import android.telephony.SignalStrength
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyDisplayInfo
 import android.telephony.TelephonyManager
 import android.util.Log
+import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.toArgb
+import io.github.cfraz89.slipstream.launcher.Side
 import io.github.cfraz89.slipstream.launcher.Weather
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.roundToInt
 
 /** Back and home, the taskbar, signal, battery and temperature, on the navbar and status bar: their layout, settings and status. */
 object Navbar {
     private const val TAG = "SlipstreamBar"
     const val KEYCODE_BACK = 4
-    /** In the display's dp, so it scales with what it sits under; with [PADDING_DP], a 3-button nav bar's 48dp. */
-    private const val HEIGHT_DP = 44
+    /** In the display's dp, so it scales with what it sits under; with [PADDING_DP], 52dp for gloves. */
+    private const val HEIGHT_DP = 48
     private const val PADDING_DP = 2
     /** Percent. */
     const val KEY_SIZE = "system_bar_size"
     private const val KEY_EDGE = "navbar_edge"
-    val BACKGROUND = Color.rgb(0x12, 0x14, 0x18)
 
-    enum class Edge(val title: String) {
+    enum class Edge(@StringRes val title: Int) {
         /** [BOTTOM] of a portrait display, [LEFT] of a landscape one. */
-        AUTO("Auto"),
-        BOTTOM("Bottom"),
-        LEFT("Left"),
-        RIGHT("Right"),
-        TOP("Top"),
+        AUTO(R.string.auto),
+        BOTTOM(R.string.bottom),
+        LEFT(R.string.left),
+        RIGHT(R.string.right),
+        TOP(R.string.top),
         ;
 
         val pref get() = name.lowercase()
@@ -55,9 +68,9 @@ object Navbar {
      * [NAVBAR] docks along an [Edge]; [STATUS], the slim one, spans the top. [height] in the display's
      * dp, at least [least] px.
      */
-    enum class Kind(val title: String, val height: Int, val least: Int, val keyOn: String, val keySize: String) {
-        NAVBAR("Navbar", HEIGHT_DP + 2 * PADDING_DP, 32, "system_bar", KEY_SIZE),
-        STATUS("Status bar", 22, 12, "status_bar", "status_bar_size"),
+    enum class Kind(@StringRes val title: Int, val height: Int, val least: Int, val keyOn: String, val keySize: String) {
+        NAVBAR(R.string.navbar, HEIGHT_DP + 2 * PADDING_DP, 32, "system_bar", KEY_SIZE),
+        STATUS(R.string.status_bar,28, 12, "status_bar", "status_bar_size"),
     }
 
     /**
@@ -98,30 +111,29 @@ object Navbar {
             dock.inset(margin, margin)
             Bar(dock, edge == Edge.LEFT || edge == Edge.RIGHT, padding)
         }
-        return Layout(if (DeviceDisplay.barsInDisplay(context)) Rect(view) else Rect(apps), bar, status, apps)
+        return Layout(if (DeviceDisplay.barsInDisplay) Rect(view) else Rect(apps), bar, status, apps)
     }
 
     /** A module on a bar; [TASKBAR] and [SPACER] take the room the others leave. */
-    enum class Part(val pref: String, val title: String) {
-        BUTTONS("system_bar_buttons", "Navigation buttons"),
-        TASKBAR("taskbar", "Taskbar"),
-        SIGNAL("system_bar_signal", "Mobile signal"),
-        BATTERY("system_bar_battery", "Phone battery"),
-        TEMPERATURE("system_bar_temperature", "Ambient temperature"),
-        CLOCK("navbar_clock", "Clock"),
-        SPACER("navbar_spacer", "Spacer"),
+    enum class Part(val pref: String, @StringRes val title: Int) {
+        BUTTONS("system_bar_buttons", R.string.module_buttons),
+        TASKBAR("taskbar", R.string.module_taskbar),
+        /** The switchgear's mode, for a device with a choice of them. */
+        MODE("navbar_mode", R.string.module_mode),
+        SIGNAL("system_bar_signal", R.string.module_signal),
+        BATTERY("system_bar_battery", R.string.module_battery),
+        TEMPERATURE("system_bar_temperature", R.string.module_temperature),
+        CLOCK("navbar_clock", R.string.module_clock),
+        SPACER("navbar_spacer", R.string.module_spacer),
         ;
 
         val flexible get() = this == TASKBAR || this == SPACER
 
         /** Spaced from its status neighbours and the bar's ends. */
-        val status get() = !flexible && this != BUTTONS
+        val status get() = !flexible && this != BUTTONS && this != MODE
 
         /** Seeds the default order while none is saved. */
         fun shown(context: Context) = Profiles.setting(context, pref, "true").toBoolean()
-
-        /** The taskbar is drawn by the launcher, so only with the bars in the display. */
-        fun offered(context: Context) = this != TASKBAR || DeviceDisplay.barsInDisplay(context)
     }
 
     private const val KEY_MODULES = "bar_modules"
@@ -134,8 +146,7 @@ object Navbar {
             BarModules.parse(saved)
         }
         return BarModules(
-            // Without a taskbar, its room stays.
-            held.mapValues { (_, modules) -> modules.map { if (it.offered(context)) it else Part.SPACER } },
+            held,
             Kind.entries.filter { Profiles.setting(context, it.keyOn, "true").toBoolean() }.toSet(),
         )
     }
@@ -161,6 +172,17 @@ object Navbar {
                 r.centerY() < view.centerY() -> bottom = top + depth
                 else -> top = bottom - depth
             }
+        }
+    }
+
+    /** What [grip] leaves of [view]. */
+    fun beside(view: Rect, grip: Rect?) = Rect(view).apply {
+        when {
+            grip == null -> {}
+            grip.height() == view.height() && grip.left == view.left -> left = grip.right
+            grip.height() == view.height() -> right = grip.left
+            grip.top == view.top -> top = grip.bottom
+            else -> bottom = grip.top
         }
     }
 
@@ -193,6 +215,15 @@ object Navbar {
     /** [edge] on a [width] by [height] screen, [Edge.AUTO] resolved. */
     fun placed(edge: Edge, width: Int, height: Int): Edge =
         edge.takeUnless { it == Edge.AUTO } ?: if (height > width) Edge.BOTTOM else Edge.LEFT
+
+    /** The dash's menus go along the navbar's edge, or where [Edge.AUTO] would put it if it's off. */
+    fun side(context: Context, layout: Layout): Side =
+        when (placed(if (layout.bar == null) Edge.AUTO else edge(context), layout.display.width(), layout.display.height())) {
+            Edge.LEFT -> Side.LEFT
+            Edge.TOP -> Side.TOP
+            Edge.RIGHT -> Side.RIGHT
+            Edge.BOTTOM, Edge.AUTO -> Side.BOTTOM
+        }
 
     /** Above and below the contents, in panel pixels. */
     fun padding(context: Context, address: String? = DevicePrefs.current(context), scale: Int? = null): Int =
@@ -229,59 +260,74 @@ object Navbar {
     )
 
     /** Cached so drawing doesn't wait on the network. */
-    @Volatile private var temperature: Loadable<String> = Loadable.Loading
+    private var temperature by shared { mutableStateOf<Loadable<String>>(Loadable.Loading) }
 
-    @Volatile private var signal: Int? = null
-    /** NSA 5G, which reports as LTE. */
-    @Volatile private var nrOverride = false
-    private var listening = false
+    /** At first and at each change. */
+    fun statuses(context: Context): Flow<Status> =
+        combine(battery(context.applicationContext), cell(context), snapshotFlow { temperature }) { battery, cell, temperature ->
+            Status(battery.level, battery.charging, temperature.getOrNull(), cell.signal, cell.network)
+        }.distinctUntilChanged()
 
-    /** Cheap. */
-    fun status(context: Context): Status {
-        val intent: Intent? = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-        val charging = (intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
-        listen(context)
-        return Status(
-            if (level < 0) null else level * 100 / scale, charging, temperature.getOrNull(),
-            signal, network(context),
-        )
-    }
+    private data class Battery(val level: Int?, val charging: Boolean)
 
-    /** Registers once, for the process's life. */
-    @Synchronized
-    private fun listen(context: Context) {
-        if (listening) return
-        listening = true
-        val phone = context.getSystemService(TelephonyManager::class.java) ?: return
-        signal = phone.signalStrength?.level
-        val executor = context.mainExecutor
-        try {
-            phone.registerTelephonyCallback(executor, object : TelephonyCallback(), TelephonyCallback.SignalStrengthsListener {
+    private fun battery(context: Context) = callbackFlow {
+        fun send(intent: Intent?) {
+            val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+            val charging = (intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+            trySend(Battery(if (level < 0) null else level * 100 / scale, charging))
+        }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = send(intent)
+        }
+        send(context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED)))
+        awaitClose { context.unregisterReceiver(receiver) }
+    }.conflate()
+
+    private data class Cell(val signal: Int?, val network: String?)
+
+    private fun cell(context: Context) = callbackFlow {
+        val phone = context.getSystemService(TelephonyManager::class.java)
+        var signal = phone?.signalStrength?.level
+        // NSA 5G, which reports as LTE.
+        var nrOverride = false
+        fun send() {
+            trySend(Cell(signal, network(phone, nrOverride)))
+        }
+        // One each, as each needs its permission.
+        val callbacks = listOf(
+            object : TelephonyCallback(), TelephonyCallback.SignalStrengthsListener {
                 override fun onSignalStrengthsChanged(strength: SignalStrength) {
                     signal = strength.level
+                    send()
                 }
-            })
-        } catch (e: SecurityException) {
-            Log.w(TAG, "No signal strength: ${e.message}")
-        }
-        try {
-            phone.registerTelephonyCallback(executor, object : TelephonyCallback(), TelephonyCallback.DisplayInfoListener {
+            },
+            object : TelephonyCallback(), TelephonyCallback.DisplayInfoListener {
                 override fun onDisplayInfoChanged(info: TelephonyDisplayInfo) {
                     nrOverride = info.overrideNetworkType == TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA ||
                         info.overrideNetworkType == TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_ADVANCED
+                    send()
                 }
-            })
-        } catch (e: SecurityException) {
-            Log.w(TAG, "No 5G indication: ${e.message}")
+            },
+            object : TelephonyCallback(), TelephonyCallback.ServiceStateListener {
+                override fun onServiceStateChanged(state: ServiceState) = send()
+            },
+        )
+        send()
+        for (callback in callbacks) {
+            try {
+                phone?.registerTelephonyCallback(context.mainExecutor, callback)
+            } catch (e: SecurityException) {
+                Log.w(TAG, "Not told of the phone's network: ${e.message}")
+            }
         }
-    }
+        awaitClose { callbacks.forEach { phone?.unregisterTelephonyCallback(it) } }
+    }.conflate()
 
     /** Data network type, else voice. */
-    private fun network(context: Context): String? {
+    private fun network(phone: TelephonyManager?, nrOverride: Boolean): String? {
         val type = try {
-            val phone = context.getSystemService(TelephonyManager::class.java) ?: return null
+            if (phone == null) return null
             phone.dataNetworkType.takeIf { it != TelephonyManager.NETWORK_TYPE_UNKNOWN } ?: phone.voiceNetworkType
         } catch (_: SecurityException) {
             null
@@ -306,8 +352,6 @@ object Navbar {
     fun refreshTemperature(context: Context) {
         temperature = temperature.updatedBy(Weather.now(context).map { "${it.temperature}${it.unit}" })
     }
-
-    val FOREGROUND = Color.rgb(0xe2, 0xe2, 0xe9)
 
     fun signalWidth(height: Int) = 4 * height * 0.075f + 3 * height * 0.045f
 
@@ -336,7 +380,8 @@ object Navbar {
     }
 
     /** Returns its width. */
-    fun drawBattery(canvas: Canvas, right: Float, y: Float, height: Int, status: Status, color: Int): Float {
+    fun drawBattery(canvas: Canvas, right: Float, y: Float, height: Int, status: Status, colors: BarColors): Float {
+        val color = colors.foreground.toArgb()
         val bodyHeight = height * 0.32f
         val bodyWidth = bodyHeight * 1.9f
         val nub = bodyHeight * 0.14f
@@ -368,7 +413,7 @@ object Navbar {
                 lineTo(cx + h * 0.02f, y - h * 0.06f)
                 close()
             }
-            canvas.drawPath(bolt, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = BACKGROUND })
+            canvas.drawPath(bolt, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = colors.background.toArgb() })
             canvas.drawPath(bolt, Paint(outline).apply { strokeWidth = stroke * 0.8f })
         }
         return right - body.left + stroke / 2

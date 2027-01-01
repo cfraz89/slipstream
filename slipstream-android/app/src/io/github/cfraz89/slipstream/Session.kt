@@ -12,6 +12,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
 /** One CarPlay session: implements the core's callbacks. */
@@ -20,8 +21,7 @@ class Session(
     private val handler: Handler,
     private val channel: IapChannel,
     private val wifi: AccessoryWifi,
-    private val status: (String) -> Unit,
-    private val streaming: (Boolean) -> Unit,
+    private val status: (Wording) -> Unit,
     private val listener: (Session) -> Unit,
 ) : Native.Callbacks {
     companion object {
@@ -40,6 +40,8 @@ class Session(
         @Volatile var current: Session? = null
             private set
     }
+
+    enum class VideoState { NOT_STARTED, STREAMING, ENDED }
 
     /** [startVideo]'s arguments, for rebuilding the stream. */
     private data class Video(
@@ -61,9 +63,9 @@ class Session(
     private val settingsChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> sendSoundOutput() }
     @Volatile private var touch: Touch? = null
     @Volatile private var identity: DeviceIdentity? = null
-    /** Video started at some point. */
-    @Volatile var streamed = false
+    @Volatile var videoState = VideoState.NOT_STARTED
         private set
+    val streamed get() = videoState != VideoState.NOT_STARTED
     /** The core's reason it ended; null if it finished cleanly. */
     @Volatile var error: String? = null
         private set
@@ -74,7 +76,7 @@ class Session(
     @Volatile var unauthenticated = false
         private set
     /** What went wrong, in the user's terms, where known. */
-    @Volatile var failure: String? = null
+    @Volatile var failure: Wording? = null
         private set
 
     /** RFCOMM is relayed through a socket pair: the core needs a plain fd. */
@@ -127,7 +129,7 @@ class Session(
         }
         val device = DeviceIdentity(bluetoothName, name, model, manufacturer, vehicle, socket.remoteDevice.address)
         identity = device
-        Mappings.identified(context, device)
+        Schemes.identified(context, device)
         val address = socket.remoteDevice.address
         Devices.identified(
             context, address, bluetoothName ?: address, listOfNotNull(name, model, manufacturer, vehicle).joinToString(" "),
@@ -142,6 +144,11 @@ class Session(
         )
     }
 
+    override fun controls(codes: IntArray) {
+        Schemes.declared(context, socket.remoteDevice.address, codes)
+        Dash.readControls(context)
+    }
+
     override fun takesSound(takes: Boolean) {
         val address = socket.remoteDevice.address
         Devices.edit(context, address, address) { it.copy(takesSound = takes) }
@@ -149,29 +156,30 @@ class Session(
 
     /** After a mid-session profile switch. */
     fun profileChanged() {
-        identity?.let { Mappings.identified(context, it) }
+        identity?.let { Schemes.identified(context, it) }
         layoutChanged()
     }
 
     override fun joinWifi(ssid: String, passphrase: String?, bssid: String?) {
-        status("Joining $ssid")
+        status(wording(R.string.status_joining, ssid))
         val details = WifiDetails(ssid, passphrase)
         val saved = SavedWifi(context)
         val address = socket.remoteDevice.address
         val result = object : AccessoryWifi.Result {
             override fun joined(iface: String, mac: String?) {
-                status("Starting the stream")
+                status(wording(R.string.status_starting_stream))
                 // Some devices stream to the placeholder; others hang up, the CFMOTO doing either.
-                if (mac == null) failure = "Couldn't read this phone's Wi-Fi address"
+                if (mac == null) failure = wording(R.string.no_wifi_address)
                 Native.wifiJoined(handle, iface, mac ?: HIDDEN_MAC)
-                ServerStarter.startOverAccessoryWifi(context)
+                ServerStarter.wifiAvailable(context)
                 // An early join is only ever the phone's main network.
                 if (wifi.primary) saved.save(address, details)
             }
 
             override fun failed(reason: String) {
-                status("Couldn't join $ssid")
-                failure = "Couldn't join $ssid"
+                val text = wording(R.string.status_not_joined, ssid)
+                status(text)
+                failure = text
                 Native.wifiJoined(handle, null, reason)
                 saved.forget(address)
             }
@@ -208,7 +216,7 @@ class Session(
         width: Int, height: Int, fps: Int, viewX: Int, viewY: Int, viewWidth: Int,
         viewHeight: Int, hevc: Boolean, dpi: Float,
     ) {
-        streamed = true
+        videoState = VideoState.STREAMING
         Log.i(TAG, "Streaming at ${width}x$height, ${dpi.roundToInt()} dpi")
         Reports.context(
             "display",
@@ -222,8 +230,7 @@ class Session(
         } catch (e: SecurityException) {
             null
         } ?: socket.remoteDevice.address
-        status("Connected to $device")
-        streaming(true)
+        status(wording(R.string.status_in_use, device))
         val v = Video(width, height, fps, viewX, viewY, viewWidth, viewHeight, hevc, dpi)
         handler.post {
             video = v
@@ -278,7 +285,7 @@ class Session(
     private fun touchFor(layout: Navbar.Layout): Touch {
         val d = layout.display
         val display = DeviceDisplay.touch(d.left, d.top, d.width(), d.height())
-        if (DeviceDisplay.barsInDisplay(context) || layout.bars.isEmpty()) return display
+        if (DeviceDisplay.barsInDisplay || layout.bars.isEmpty()) return display
         val strips = layout.bars.associate { it.kind to Navbar.strip(context, it) }
         // A pointer stays with whichever it went down on, null for the display.
         val on = arrayOfNulls<Navbar.Kind>(16)
@@ -306,11 +313,6 @@ class Session(
             stream = null
             open(raw)
         }
-    }
-
-    /** The dashboard's sides changed, which leaves the display as it is. */
-    fun splitChanged() {
-        handler.post { stream?.reshowBars() }
     }
 
     fun barsChanged() {
@@ -360,8 +362,8 @@ class Session(
     override fun ended(error: String?) {
         Log.i(TAG, "Session ended" + if (error == null) "" else ": $error")
         this.error = error
-        streaming(false)
-        status("Session ended")
+        if (streamed) videoState = VideoState.ENDED
+        status(wording(R.string.status_ended))
         val cleanup = Runnable {
             settings.unregisterOnSharedPreferenceChangeListener(settingsChanged)
             playback.stop()
@@ -377,6 +379,7 @@ class Session(
             closedByDevice = error == SOCKET_CLOSED && wifi.connected
             joining?.let(wifi::leave)
             Bluetooth.closeQuietly(socket)
+            thread(name = "slipstream-theme") { PhoneTheme.giveBack(context) }
             listener(this)
         }
         // The service's thread may already have quit.

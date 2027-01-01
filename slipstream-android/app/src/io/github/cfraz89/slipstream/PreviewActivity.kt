@@ -45,6 +45,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.cfraz89.slipstream.launcher.LauncherPreview
 import io.github.cfraz89.slipstream.aa.AndroidAuto
@@ -113,7 +114,7 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
                     color = Color.Transparent, contentColor = colors.onSurface,
                 ) {
                     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                        Box(Modifier.graphicsLayer { alpha = zoom.fraction }) { TopBar("Preview", ::finish) }
+                        Box(Modifier.graphicsLayer { alpha = zoom.fraction }) { TopBar(stringResource(R.string.preview), ::finish) }
                         Box(
                             zoom.element.then(
                                 panel?.let { (w, h) -> Modifier.fillMaxWidth().aspectRatio(w / h.toFloat()) }
@@ -155,7 +156,9 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
                 if (open == null) {
                     lifecycleScope.launch {
                         settled = true
-                        snackbars.showSnackbar("Slipstream's service isn't running", duration = SnackbarDuration.Indefinite, withDismissAction = true)
+                        snackbars.showSnackbar(
+                            getString(R.string.service_not_running), duration = SnackbarDuration.Indefinite, withDismissAction = true,
+                        )
                     }
                     return@execute
                 }
@@ -180,7 +183,7 @@ class PreviewActivity : ComponentActivity(), ProfileEditor {
     private fun watchApp() {
         appWatch?.cancel()
         appWatch = lifecycleScope.launch {
-            snapshotFlow { Shell.topApp }.dropWhile { it == null }.collectLatest { top ->
+            snapshotFlow { Shell.seen?.top }.dropWhile { it == null }.collectLatest { top ->
                 if (top != null) return@collectLatest
                 delay(GONE_MS)
                 finish()

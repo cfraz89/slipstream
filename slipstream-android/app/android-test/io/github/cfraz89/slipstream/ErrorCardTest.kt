@@ -2,6 +2,7 @@ package io.github.cfraz89.slipstream
 
 import android.content.Intent
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -22,14 +23,17 @@ class ErrorCardTest {
 
     /** So the real service doesn't start and clear the failure. */
     @Before
-    fun withoutPermissions() = check(!SlipstreamMode.ready(context)) { "permissions granted: the service would start" }
+    fun withoutPermissions() {
+        check(!SlipstreamMode.ready(context)) { "permissions granted: the service would start" }
+        SetupActions.settingUp = true
+    }
 
     @After
     fun reset() = Listening.set(context, Loadable.Loading)
 
     @Test
     fun aFailureShowsWhyUntilRetried() {
-        Listening.failed(context, "Slipstream couldn't start", "Android refused: test")
+        Listening.failed(context, wording(R.string.slipstream_not_started), wording(R.string.android_refused, "test"))
         val home = instrumentation.startActivitySync(
             Intent(context, PhoneRemoteActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
@@ -40,6 +44,7 @@ class ErrorCardTest {
             screen.onNodeWithText("Android refused: test").assertExists()
             screen.onNodeWithText("Report issue").assertExists()
             screen.onNodeWithText("Ready to connect").assertDoesNotExist()
+            screen.onNodeWithContentDescription("Dismiss").assertDoesNotExist()
             screen.onNodeWithText("Retry").performClick()
             screen.waitUntil(5_000) { Listening.current !is Loadable.Failed }
         } finally {

@@ -2,168 +2,47 @@ package io.github.cfraz89.slipstream
 
 /** Manual instructions for each setup issue. */
 object SetupHelp {
-    private const val WHY = "Slipstream uses wireless debugging to elevate its own privileges, allowing it to " +
-        "perform actions that would normally be restricted by Android. This is necessary for CarPlay support " +
-        "as well as for the Slipstream projection mode, extending the phone to the device, being able to" +
-        "run external apps, and work with the screen off, without Android Auto."
+    private val WHY = wording(R.string.help_why)
 
     val developerOptions = Help(
-        "Turn on Developer options",
-        "$WHY Wireless debugging lives in Developer options.",
-        listOf(
-            "Tap Open to open About phone.",
-            "Tap Build number seven times, and enter your PIN if asked.",
-        ),
+        R.string.help_developer_options, wording(R.string.help_developer_options_why, WHY), R.array.help_developer_options_steps,
     )
 
     val wirelessDebugging = Help(
-        "Turn on wireless debugging",
-        "$WHY It needs Wi-Fi, just to start; after the first time, Slipstream turns it on itself.",
-        listOf(
-            "Connect the phone to Wi-Fi.",
-            "Tap Open to open Developer options. If there's no Developer options, open About phone " +
-                "and tap Build number seven times first.",
-            "Turn on Wireless debugging, and allow it on this network.",
-        ),
+        R.string.help_wireless_debugging, wording(R.string.help_wireless_debugging_why, WHY), R.array.help_wireless_debugging_steps,
     )
 
-    val pair = Help(
-        "Pair with wireless debugging",
-        "$WHY Pairing lets it in, once.",
-        listOf(
-            "Tap Pair. With Slipstream's accessibility service on, it opens the pairing dialog and " +
-                "reads the code itself.",
-            "Otherwise tap Pair Manually. In wireless debugging, tap \"Pair device with pairing code\", then " +
-                "pull down Slipstream's notification, tap Enter code, and type the code.",
-        ),
-    )
+    val pair = Help(R.string.help_pair, wording(R.string.help_pair_why, WHY), R.array.help_pair_steps)
 
-    fun serverStopped(error: String?) = Help(
-        "Start Slipstream's service",
-        "Slipstream starts it through wireless debugging after each restart, which needs Wi-Fi." +
-            (error?.let { " Last try: $it." } ?: ""),
-        listOf(
-            "Connect the phone to Wi-Fi.",
-            "Tap Start.",
-        ),
-    )
+    fun serverStopped(error: Wording?): Help {
+        val why = wording(R.string.help_server_stopped_why)
+        return Help(
+            R.string.help_server_stopped, error?.let { wording(R.string.help_server_stopped_last, why, it) } ?: why,
+            R.array.help_server_stopped_steps,
+        )
+    }
 
-    val installAndroidAuto = Help(
-        "Install Android Auto",
-        "Outside Slipstream mode, the device gets Android Auto, which comes from Google's Android Auto app.",
-        listOf(
-            "Tap Install to open Android Auto in the Play Store, and install it.",
-            "Open it once and accept what it asks.",
-        ),
-    )
+    val installAndroidAuto = Help(R.string.help_install_aa, wording(R.string.help_install_aa_why), R.array.help_install_aa_steps)
 
-    val headUnitServer = Help(
-        "Start Android Auto's head unit server",
-        "Outside Slipstream mode, Slipstream gets Android Auto through the head unit server it runs on the " +
-            "phone, and found it wasn't running when the device last connected. Android Auto only " +
-            "runs it when asked, and stops it when the phone restarts or Android Auto updates.",
-        listOf(
-            "Tap Open to open Android Auto's settings.",
-            "The first time only: scroll to the bottom, tap Version ten times, and confirm, to turn " +
-                "on developer settings.",
-            "Tap ⋮ at the top right, then Start head unit server. If it's running already, stop it " +
-                "and start it again.",
-            "Leave its notification be. The warning goes once the device next connects.",
-        ),
-    )
+    val headUnitServer = Help(R.string.help_aa_server, wording(R.string.help_aa_server_why), R.array.help_aa_server_steps)
 
-    val permissions = Help(
-        "Permissions",
-        "Bluetooth and nearby devices to find and talk to the device, and to join its Wi-Fi; " +
-            "notifications for Slipstream's status; photos for the launcher's wallpaper.",
-        listOf(
-            "Tap Allow, and allow each one Android asks about.",
-            "If one was refused before, allow it in Settings → Apps → Slipstream → Permissions.",
-        ),
-    )
+    val permissions = Help(R.string.help_permissions, wording(R.string.help_permissions_why), R.array.help_permissions_steps)
 
-    val usbDebugging = Help(
-        "Turn on USB debugging",
-        "Slipstream's service runs through adb, which stops along with it when wireless debugging " +
-            "goes off with Wi-Fi, unless USB debugging is on. With it, the service stays up on the road " +
-            "and restarts without Wi-Fi.",
-        listOf("Tap Turn on.", "Or in Developer options, turn on USB debugging."),
-    )
+    val usbDebugging = Help(R.string.help_usb_debugging, wording(R.string.help_usb_debugging_why), R.array.help_usb_debugging_steps)
 
     val settingsRefused = Help(
-        "Let Slipstream keep its service running",
-        "This phone stops Slipstream from keeping USB debugging and wireless debugging on. Its service can " +
-            "stop when Wi-Fi changes, even mid-ride, and won't start by itself after a restart.",
-        listOf(
-            "Tap Open to open Developer options.",
-            "Turn on USB debugging.",
-            "On realme, OPPO and OnePlus, turn on Disable permission monitoring.",
-            "On Xiaomi, turn on USB debugging (Security settings).",
-            "If this warning stays, restart the phone.",
-        ),
+        R.string.help_settings_refused, wording(R.string.help_settings_refused_why), R.array.help_settings_refused_steps,
     )
 
-    val inputBlocked = Help(
-        "Turn on USB debugging (Security settings)",
-        "Xiaomi's HyperOS and MIUI block Slipstream from passing touches and switchgear presses to the " +
-            "device until this is on. Slipstream still connects without it, and Android Auto mode doesn't need it.",
-        listOf(
-            "Tap Open to open Developer options.",
-            "Turn on USB debugging (Security settings). It may ask you to sign in to a Mi account.",
-            "If this warning stays, restart the phone.",
-        ),
-    )
+    val inputBlocked = Help(R.string.help_input_blocked, wording(R.string.help_input_blocked_why), R.array.help_input_blocked_steps)
 
-    val blockRefused = Help(
-        "Let Slipstream block Android Auto",
-        "This phone stops Slipstream from blocking wireless Android Auto, which can take the device before " +
-            "CarPlay connects. Slipstream still connects where it doesn't.",
-        listOf(
-            "Tap Open to open Developer options.",
-            "On realme, OPPO and OnePlus, turn on Disable permission monitoring.",
-            "On Xiaomi, turn on USB debugging (Security settings).",
-            "If this warning stays, restart the phone.",
-        ),
-    )
+    val blockRefused = Help(R.string.help_block_refused, wording(R.string.help_block_refused_why), R.array.help_block_refused_steps)
 
-    val blockDisables = Help(
-        "Keep Android Auto off the device",
-        "Android Auto can take the device before CarPlay connects. This phone won't let Slipstream block " +
-            "only wireless Android Auto, but it can disable Android Auto until another device needs it.",
-        listOf(
-            "Tap Choose to disable Android Auto, or leave it on.",
-            "Settings has the same choice, under General.",
-            "To block only wireless Android Auto on realme, OPPO and OnePlus, turn on Disable permission " +
-                "monitoring in Developer options.",
-        ),
-    )
+    val blockDisables = Help(R.string.help_block_disables, wording(R.string.help_block_disables_why), R.array.help_block_disables_steps)
 
-    val bluetooth = Help(
-        "Bluetooth",
-        "The device finds the phone, and starts each session, over Bluetooth.",
-        listOf("Tap Turn on, or turn Bluetooth on from Quick Settings."),
-    )
+    val bluetooth = Help(R.string.help_bluetooth, wording(R.string.help_bluetooth_why), R.array.help_bluetooth_steps)
 
-    val tailscale = Help(
-        "Tailscale",
-        "With Tailscale on, Slipstream's traffic goes through it and can't reach the device's Wi-Fi, " +
-            "so the picture never starts. Excluding Slipstream keeps Tailscale for everything else.",
-        listOf(
-            "Tap Tailscale, then open its settings.",
-            "Open \"App-based split tunneling\".",
-            "Exclude Slipstream.",
-            "Turn Tailscale off and on again if this step stays.",
-        ),
-    )
+    val tailscale = Help(R.string.tailscale, wording(R.string.help_tailscale_why), R.array.help_tailscale_steps)
 
-    val vpn = Help(
-        "VPN",
-        "With a VPN on, Slipstream's traffic goes through it and can't reach the device's Wi-Fi, " +
-            "so the picture never starts.",
-        listOf(
-            "Open your VPN app's settings.",
-            "Look for split tunneling, or excluded apps, and exclude Slipstream.",
-            "If it has no such setting, turn the VPN off while riding.",
-        ),
-    )
+    val vpn = Help(R.string.vpn, wording(R.string.help_vpn_why), R.array.help_vpn_steps)
 }

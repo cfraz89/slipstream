@@ -7,10 +7,10 @@ import androidx.compose.runtime.setValue
 /** A device the connection screen can act on. */
 data class NearbyDevice(val address: String, val name: String, val state: State) {
     enum class State {
-        /** Known but not allowed; it asked to connect. */
+        /** Known, without Autoconnect; it asked to connect. */
         DISABLED,
 
-        /** By hand; see [Disconnected]. */
+        /** By hand, and held off [UntilGone]. */
         DISCONNECTED,
 
         /** Found nearby, not paired. */
@@ -64,10 +64,6 @@ object NearbyDevices {
             NearbyDevice.State.PAIRING -> bonding(it.address)
         }
     }
-
-    /** The card's, only while waiting for a connection; pairing shows in the headline instead. */
-    fun offered(devices: List<NearbyDevice>, waiting: Boolean) =
-        if (waiting) devices.filter { it.state != NearbyDevice.State.PAIRING } else emptyList()
 
     /** For the headline. */
     fun pairing(devices: List<NearbyDevice>) = devices.firstOrNull { it.state == NearbyDevice.State.PAIRING }

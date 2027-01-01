@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="retry">Retry</string>
+    <string name="error">Error</string>
+    <string name="dismiss">Dismiss</string>
+    <string name="report_issue">Report issue</string>
+    <string name="reset_to_default">Reset to default</string>
+
+    <!-- Directions, and the buttons for them. -->
+    <string name="up">Up</string>
+    <string name="down">Down</string>
+    <string name="left">Left</string>
+    <string name="right">Right</string>
+    <string name="middle">Middle</string>
+    <!-- What's done to a dial. -->
+    <string name="turn_left">Turn left</string>
+    <string name="turn_right">Turn right</string>
+    <string name="press">Press</string>
+
+    <!-- The car's or bike's screen Slipstream connects to. -->
+    <string name="device">Device</string>
+    <string name="phone">Phone</string>
+</resources>

@@ -79,6 +79,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.annotation.StringRes
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -112,7 +114,7 @@ object PreviewDisplay {
             return null
         }
         // Some apps restart themselves when a display's density differs from their last.
-        val bars = if (SlipstreamMode.isOn(context)) DeviceDisplay.showBars(context, layout, openApps = false) else null
+        val bars = if (SlipstreamMode.isOn(context)) DeviceDisplay.showHome(context, layout) else null
         val touch = DeviceDisplay.touch(d.left, d.top, d.width(), d.height())
         val token = Any()
         latest = token
@@ -211,7 +213,7 @@ fun ProfilePreviews(
         val phoneFull = maxWidth * PHONE_SHARE / phone
         fun fit(full: Dp) = minOf(full, maxHeight)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (showDisplay) PreviewCard(if (labels) "Device" else null, onDisplay) {
+            if (showDisplay) PreviewCard(if (labels) R.string.device else null, onDisplay) {
                 // Connected, the session keeps it current.
                 val capture = if (slipstream && !editingBars &&!PhoneRemoteActivity.connected) RetakeOnChange(context, id, panel) else null
                 Box(displayModifier.height(fit(displayFull)).aspectRatio(panelAspect).clip(SHAPE)) {
@@ -227,7 +229,7 @@ fun ProfilePreviews(
                             Loader(Modifier.align(Alignment.Center), size = 32.dp)
                         } else {
                             Text(
-                                "No preview", Modifier.align(Alignment.Center),
+                                stringResource(R.string.no_preview), Modifier.align(Alignment.Center),
                                 style = MaterialTheme.typography.labelMedium, color = Color.White,
                             )
                         }
@@ -237,7 +239,7 @@ fun ProfilePreviews(
                     }
                 }
             }
-            if (showPhone) PreviewCard(if (labels) "Phone" else null, onPhone) {
+            if (showPhone) PreviewCard(if (labels) R.string.phone else null, onPhone) {
                 PhoneThumbnail(context, phoneModifier.height(fit(phoneFull)).aspectRatio(phone).clip(SHAPE), null, phoneRevision, draft)
             }
         }
@@ -246,7 +248,7 @@ fun ProfilePreviews(
 
 /** [preview] centred under [label], in a card tapped for [onClick]; bare without a label. */
 @Composable
-private fun PreviewCard(label: String?, onClick: (() -> Unit)?, preview: @Composable () -> Unit) {
+private fun PreviewCard(@StringRes label: Int?, onClick: (() -> Unit)?, preview: @Composable () -> Unit) {
     if (label == null) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { preview() }
         return
@@ -257,7 +259,7 @@ private fun PreviewCard(label: String?, onClick: (() -> Unit)?, preview: @Compos
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(CARD_PADDING),
         ) {
-            Text(label, Modifier.padding(start = 4.dp, bottom = 12.dp), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(label), Modifier.padding(start = 4.dp, bottom = 12.dp), style = MaterialTheme.typography.titleMedium)
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { preview() }
         }
     }
@@ -278,7 +280,10 @@ private fun AndroidAutoTile(context: Context, modifier: Modifier) {
     }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         icon?.let { Image(it, null, Modifier.size(40.dp)) }
-        Text("Android Auto", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium, color = Color.White)
+        Text(
+            stringResource(R.string.android_auto), Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.labelMedium, color = Color.White,
+        )
     }
 }
 
@@ -301,7 +306,7 @@ private fun ScreenPicker(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                shown?.title ?: "Phone size",
+                shown?.title ?: stringResource(R.string.phone_size),
                 style = MaterialTheme.typography.labelMedium,
                 color = Color.White,
                 maxLines = 1,
@@ -324,7 +329,7 @@ private fun ScreenPicker(
                     },
                     trailingIcon = {
                         Text(
-                            size?.let { (w, h) -> "$w×$h" } ?: "Not connected yet",
+                            size?.let { (w, h) -> "$w×$h" } ?: stringResource(R.string.not_connected_yet),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -379,12 +384,10 @@ private fun PhoneThumbnail(
     val tones = remember { RemoteTones(context) }
     val scene by produceState<RemoteScene?>(null, revision) { value = withContext(Dispatchers.IO) { RemoteScene.load(context, tones) } }
     val config = LocalConfiguration.current
-    val title = remember { Profiles.activeDeviceName(context) ?: "Connected" }
+    val title = remember { Profiles.activeDeviceName(context) } ?: stringResource(R.string.connected)
     Box(modifier.background(tones.surface)) {
         scene?.let { saved ->
-            val shown = if (draft == null) saved else RemoteScene(
-                tones, draft, saved.layout, saved.shortcuts, draft.any { RemoteControl.APPS in it },
-            )
+            val shown = if (draft == null) saved else RemoteScene(context, tones, draft, saved.layout, saved.navbar, saved.switchgear)
             Box(Modifier.scaledFrom(config.screenWidthDp.dp, config.screenHeightDp.dp)) {
                 RemoteControls(shown, Modifier.fillMaxSize()) { RemoteHeader(tones, title, it) }
             }
@@ -451,13 +454,15 @@ object DisplayStills {
     /** Bumped per still, so readers recompose. */
     private val versions = shared { mutableStateMapOf<String, Int>() }
 
-    /** Per mode, which draw different screens. Taken ahead of a capture, as the mode may change during one. */
+    /** Per mode and theme, which draw different screens. Taken ahead of a capture, as they may change during one. */
     fun key(context: Context, id: String, panel: Pair<Int, Int>): String {
         val mode = if (SlipstreamMode.isOn(ProfileContext(context, id))) "" else AA_SUFFIX
-        return "$id$mode@${panel.first}x${panel.second}"
+        val theme = if (context.resources.configuration.isNightModeActive) "" else LIGHT_SUFFIX
+        return "$id$mode@${panel.first}x${panel.second}$theme"
     }
 
     private const val AA_SUFFIX = "-aa"
+    private const val LIGHT_SUFFIX = "-light"
 
     /** External, so adb can read them. */
     private fun dir(context: Context) = File(context.externalCacheDir ?: context.cacheDir, "stills")

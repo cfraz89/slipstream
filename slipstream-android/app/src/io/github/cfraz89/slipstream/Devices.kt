@@ -4,9 +4,9 @@ import android.content.Context
 import android.util.Log
 import org.json.JSONObject
 
-/** What the user has chosen for a device. */
+/** The user's choice of Autoconnect for a device. */
 enum class DeviceUse {
-    /** Listed for being seen; can't connect until enabled. */
+    /** Listed for being seen; connects only by hand. */
     UNSET,
     ENABLED,
     DISABLED,
@@ -16,7 +16,8 @@ enum class DeviceUse {
  * A device Slipstream has seen, with [name] as last seen and [label] as the user named it. [icon]
  * is the user's pick; [identity] is how it identified itself over iAP2. [screen] is its view's size as
  * last streamed to. [androidAuto]: takes it, as set or seen; null until either. [sound]: where the
- * user wants the phone's. [takesSound]: can play it; null until connected.
+ * user wants the phone's. [takesSound]: can play it; null until connected. [alias]: the [label]
+ * Android's been given for it.
  */
 data class KnownDevice(
     val address: String,
@@ -29,6 +30,7 @@ data class KnownDevice(
     val androidAuto: Boolean? = null,
     val sound: SoundOutput = SoundOutput.DEVICE,
     val takesSound: Boolean? = null,
+    val alias: String? = null,
 ) {
     /** Where the phone's sound plays, whatever the user wants. */
     val soundOutput: SoundOutput get() = if (takesSound == false) SoundOutput.PHONE else sound
@@ -40,14 +42,17 @@ data class KnownDevice(
     val shownIcon: DeviceIcon get() = icon ?: DeviceIcon.guess(listOfNotNull(name, identity).joinToString(" "))
 }
 
-enum class SoundOutput(val title: String) { DEVICE("Device"), PHONE("Phone") }
-
-/** Which devices may connect: only those the user has enabled. */
+/** Which devices may connect: those with Autoconnect on, and the one connected by hand. */
 object Devices {
     private const val TAG = "slipstream"
     private const val KEY = "devices"
     private const val ANDROID_AUTO = "takes_android_auto"
     private const val TAKES_SOUND = "takes_sound"
+
+    /** Without Autoconnect and connected by hand, so allowed to for now. */
+    @Volatile var once: UntilGone? = null
+
+    fun isOnce(address: String) = once?.isFor(address) == true
 
     @Synchronized
     fun all(context: Context): List<KnownDevice> {
@@ -77,7 +82,7 @@ object Devices {
         read(context).any { it.address.equals(address, ignoreCase = true) && it.enabled }
 
     fun setEnabled(context: Context, address: String, name: String, enabled: Boolean) {
-        Log.i(TAG, "$name ${if (enabled) "enabled" else "disabled"}")
+        Log.i(TAG, "$name: Autoconnect ${if (enabled) "on" else "off"}")
         edit(context, address, name) { it.copy(use = if (enabled) DeviceUse.ENABLED else DeviceUse.DISABLED) }
         if (!enabled) SavedWifi(context).forget(address)
     }
@@ -99,6 +104,7 @@ object Devices {
         read(context).firstOrNull { it.address.equals(address, ignoreCase = true) }?.androidAuto
 
     /** Marks a listed device as taking Android Auto, unless the user has said. */
+    @Synchronized
     fun sawAndroidAuto(context: Context, address: String, how: String) {
         val device = read(context).firstOrNull { it.address.equals(address, ignoreCase = true) } ?: return
         if (device.androidAuto != null) return
@@ -118,6 +124,21 @@ object Devices {
     /** [name] lists it if it isn't yet. */
     fun edit(context: Context, address: String, name: String, change: (KnownDevice) -> KnownDevice) {
         update(context, address) { change(it ?: KnownDevice(address.uppercase(), name)) }
+    }
+
+    /** [alias] is as [KnownDevice.alias]; doesn't list it. */
+    @Synchronized
+    fun named(context: Context, address: String, alias: String?) {
+        if (known(context, address)) update(context, address) { it!!.copy(alias = alias) }
+    }
+
+    /** Its settings elsewhere go too. */
+    fun forget(context: Context, address: String) {
+        SavedWifi(context).forget(address)
+        DevicePrefs.forget(context, address)
+        Schemes.forget(context, address)
+        Profiles.unassign(context, address)
+        synchronized(this) { write(context, read(context).filterNot { it.address.equals(address, ignoreCase = true) }) }
     }
 
     @Synchronized
@@ -151,6 +172,7 @@ object Devices {
                     if (d.has(ANDROID_AUTO)) d.getBoolean(ANDROID_AUTO) else null,
                     SoundOutput.entries.firstOrNull { it.name == d.optString("sound") } ?: SoundOutput.DEVICE,
                     if (d.has(TAKES_SOUND)) d.getBoolean(TAKES_SOUND) else null,
+                    d.optString("alias").ifEmpty { null },
                 )
             }.toList()
         } catch (e: Exception) {
@@ -181,7 +203,7 @@ object Devices {
             val json = JSONObject().put("name", d.name).put("label", d.label)
                 .put("icon", d.icon?.name).put("identity", d.identity)
                 .put(ANDROID_AUTO, d.androidAuto).put("sound", d.sound.name)
-                .put(TAKES_SOUND, d.takesSound)
+                .put(TAKES_SOUND, d.takesSound).put("alias", d.alias)
             if (d.use != DeviceUse.UNSET) json.put("enabled", d.enabled)
             d.screen?.let { (w, h) -> json.put("width", w).put("height", h) }
             o.put(d.address, json)

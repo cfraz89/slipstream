@@ -36,15 +36,16 @@ class SlipstreamTile : TileService() {
     private fun show() {
         val tile = qsTile ?: return
         tile.state = if (SlipstreamMode.isOn(this)) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.label = if (SlipstreamMode.isOn(this)) "Slipstream mode" else "Android Auto"
-        tile.subtitle = when {
-            !SlipstreamMode.isListening(this) -> "Off"
+        tile.label = getString(SlipstreamMode.name(this))
+        val subtitle = when {
+            !SlipstreamMode.isListening(this) -> wording(R.string.off)
             else -> when (Listening.current) {
-                is Loadable.Failed -> "Error"
-                Loadable.Loading -> "Not ready"
-                is Loadable.Loaded -> Profiles.global(this).getString("status", null) ?: SlipstreamService.WAITING
+                is Loadable.Failed -> wording(R.string.error)
+                Loadable.Loading -> wording(R.string.not_ready)
+                is Loadable.Loaded -> SessionStatus.current.text
             }
         }
+        tile.subtitle = subtitle.text(this)
         tile.updateTile()
     }
 }

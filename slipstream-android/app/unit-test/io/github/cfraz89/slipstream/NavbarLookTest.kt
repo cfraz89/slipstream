@@ -7,55 +7,55 @@ import org.junit.Test
 
 class NavbarLookTest {
     private data class Facts(
-        val covered: Boolean = false, val full: Boolean = false, val immersive: Boolean = false,
-        val grips: Boolean = false, val revealed: Boolean = false, val focused: Boolean = false,
-        val entered: Boolean = false,
+        val covered: Boolean = false, val immersive: Boolean = false, val grips: Boolean = false,
+        val revealed: Boolean = false, val dash: Boolean = false,
     ) {
-        fun look() = NavbarLook.of(covered, full, immersive, grips, revealed, focused, entered)
+        fun look(kind: Navbar.Kind) = NavbarLook.of(kind, covered, immersive, grips, revealed, dash)
+        val navbar get() = look(Navbar.Kind.NAVBAR)
+        val status get() = look(Navbar.Kind.STATUS)
     }
 
-    private val every = (0 until 128).map { bits ->
+    private val every = (0 until 32).map { bits ->
         fun bit(i: Int) = bits shr i and 1 == 1
-        Facts(bit(0), bit(1), bit(2), bit(3), bit(4), bit(5), bit(6))
+        Facts(bit(0), bit(1), bit(2), bit(3), bit(4))
     }
 
     @Test
-    fun flatOverAnAppOrALoneFullApp() = every.forEach {
-        assertEquals("$it", it.covered || it.full, it.look().flat)
+    fun flatOnlyAgainstAnApp() = every.forEach {
+        assertEquals("$it", it.covered, it.navbar.flat)
+        assertEquals("$it", it.covered && !it.dash, it.status.flat)
     }
 
     @Test
-    fun collapsedOnlyWhenGripsFlatImmersiveUnrevealedUnfocused() = every.forEach {
-        val expected = it.grips && (it.covered || it.full) && it.immersive && !it.revealed && !it.focused
-        assertEquals("$it", expected, it.look().collapsed)
+    fun collapsedOnlyWhenGripsFlatImmersiveUnrevealed() = every.forEach {
+        for (look in listOf(it.navbar, it.status)) {
+            assertEquals("$it", it.grips && look.flat && it.immersive && !it.revealed, look.collapsed)
+        }
     }
 
     @Test
-    fun overHome() {
-        val look = Facts(immersive = true, grips = true).look()
-        assertEquals(NavbarLook(flat = false, collapsed = false, dimmed = false), look)
+    fun theDashHidesOnlyTheNavbarAndHomeAlwaysHasIt() = every.forEach {
+        assertEquals("$it", it.dash || !it.covered, it.navbar.hidden)
+        assertFalse("$it", it.status.hidden)
     }
 
     @Test
-    fun immersiveAppCollapsesIt() {
-        assertTrue(Facts(covered = true, immersive = true, grips = true).look().collapsed)
+    fun theNavbarFadesAsItWas() = every.forEach {
+        assertEquals("$it", it.copy(dash = false).navbar.copy(hidden = false), it.navbar.copy(hidden = false))
     }
 
     @Test
-    fun revealOrFocusHoldsItOpen() {
-        assertFalse(Facts(covered = true, immersive = true, grips = true, revealed = true).look().collapsed)
-        assertFalse(Facts(covered = true, immersive = true, grips = true, focused = true).look().collapsed)
+    fun immersiveAppCollapsesThem() {
+        val facts = Facts(covered = true, immersive = true, grips = true)
+        assertTrue(facts.navbar.collapsed)
+        assertTrue(facts.status.collapsed)
     }
 
     @Test
-    fun noGripsNoCollapse() {
-        assertFalse(Facts(covered = true, full = true, immersive = true).look().collapsed)
-    }
-
-    @Test
-    fun anEnteredPaneDimsItOnlyOnHome() {
-        assertTrue(Facts(entered = true).look().dimmed)
-        assertFalse(Facts(covered = true, entered = true).look().dimmed)
-        assertFalse(Facts().look().dimmed)
+    fun aRevealHoldsThemOpenAndTheDashTheStatusBar() {
+        val facts = Facts(covered = true, immersive = true, grips = true)
+        assertFalse(facts.copy(revealed = true).navbar.collapsed)
+        assertFalse(facts.copy(revealed = true).status.collapsed)
+        assertFalse(facts.copy(dash = true).status.collapsed)
     }
 }

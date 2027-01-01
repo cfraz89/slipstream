@@ -7,6 +7,8 @@ import android.graphics.Insets
 import android.view.Display
 import android.view.WindowInsets
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -25,15 +27,11 @@ class RemoteScreenTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
     @Test
-    fun appsOpensOnThePhoneAndDisconnectAsksFirst() = withRemote { remote ->
+    fun disconnectAsksFirst() = onRemote { remote ->
         assertEquals(Display.DEFAULT_DISPLAY, remote.display?.displayId)
         val disconnect = screen.onNodeWithContentDescription("Disconnect")
-        val apps = screen.onNodeWithText("Apps")
-        assertTrue(disconnect.fetchSemanticsNode().boundsInRoot.bottom < apps.fetchSemanticsNode().boundsInRoot.top)
-        apps.performClick()
-        screen.onNodeWithText("All apps").assertExists()
-        screen.onNodeWithContentDescription("Close").performClick()
-        screen.onNodeWithText("All apps").assertDoesNotExist()
+        val back = screen.onAllNodesWithContentDescription("Back").onFirst()
+        assertTrue(disconnect.fetchSemanticsNode().boundsInRoot.bottom < back.fetchSemanticsNode().boundsInRoot.top)
         disconnect.performClick()
         screen.onNodeWithText("Disconnect?").assertExists()
         screen.onNodeWithText("Cancel").performClick()
@@ -43,9 +41,9 @@ class RemoteScreenTest {
 
     /** Opened from an app being typed in. */
     @Test
-    fun keyboardLeavesItAsItIs() = withRemote { remote ->
-        val apps = screen.onNodeWithText("Apps")
-        val before = apps.fetchSemanticsNode().boundsInRoot
+    fun keyboardLeavesItAsItIs() = onRemote { remote ->
+        val back = screen.onAllNodesWithContentDescription("Back").onFirst()
+        val before = back.fetchSemanticsNode().boundsInRoot
         instrumentation.runOnMainSync {
             val root = remote.window.decorView
             val keyboard = Insets.of(0, 0, 0, root.height * 2 / 5)
@@ -54,23 +52,25 @@ class RemoteScreenTest {
                     .setInsets(WindowInsets.Type.ime(), keyboard).setVisible(WindowInsets.Type.ime(), true).build(),
             )
         }
-        assertEquals(before, apps.fetchSemanticsNode().boundsInRoot)
+        assertEquals(before, back.fetchSemanticsNode().boundsInRoot)
     }
+}
 
-    private fun withRemote(test: (Activity) -> Unit) {
-        val intent = Intent(instrumentation.targetContext, PhoneRemoteActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val options = ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY)
-        instrumentation.runOnMainSync { PhoneRemoteActivity.connected = true }
+/** [block] with the phone remote up, as in a session. */
+fun onRemote(block: (Activity) -> Unit) {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val intent = Intent(instrumentation.targetContext, PhoneRemoteActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val options = ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY)
+    instrumentation.runOnMainSync { PhoneRemoteActivity.connected = true }
+    try {
+        val remote = instrumentation.startActivitySync(intent, options.toBundle())
         try {
-            val remote = instrumentation.startActivitySync(intent, options.toBundle())
-            try {
-                test(remote)
-            } finally {
-                instrumentation.runOnMainSync { remote.finish() }
-            }
+            block(remote)
         } finally {
-            instrumentation.runOnMainSync { PhoneRemoteActivity.connected = false }
+            instrumentation.runOnMainSync { remote.finish() }
         }
+    } finally {
+        instrumentation.runOnMainSync { PhoneRemoteActivity.connected = false }
     }
 }

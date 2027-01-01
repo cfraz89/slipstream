@@ -7,6 +7,7 @@ import io.github.cfraz89.slipstream.Navbar.Part.BATTERY
 import io.github.cfraz89.slipstream.Navbar.Part.BUTTONS
 import io.github.cfraz89.slipstream.Navbar.Part.CLOCK
 import io.github.cfraz89.slipstream.Navbar.Part.SIGNAL
+import io.github.cfraz89.slipstream.Navbar.Part.MODE
 import io.github.cfraz89.slipstream.Navbar.Part.SPACER
 import io.github.cfraz89.slipstream.Navbar.Part.TASKBAR
 import io.github.cfraz89.slipstream.Navbar.Part.TEMPERATURE
@@ -18,7 +19,7 @@ class BarModulesTest {
 
     @Test
     fun byDefaultTheStatusBarHasWhatFollowedTheTaskbar() {
-        assertEquals(listOf(BUTTONS, TASKBAR), both.shown(NAVBAR))
+        assertEquals(listOf(BUTTONS, TASKBAR, MODE), both.shown(NAVBAR))
         assertEquals(listOf(SPACER, SIGNAL, BATTERY, TEMPERATURE, CLOCK), both.shown(STATUS))
         assertEquals(listOf(SPACER), both.available())
     }
@@ -36,7 +37,7 @@ class BarModulesTest {
         assertEquals(listOf(BUTTONS, TASKBAR, CLOCK), back.shown(NAVBAR))
         assertEquals(listOf(SPACER, SIGNAL, BATTERY, TEMPERATURE), back.shown(STATUS))
         // Gone for good, not hidden until the navbar lets go.
-        assertEquals(listOf(CLOCK, SPACER), back.with(NAVBAR, listOf(BUTTONS, TASKBAR)).available())
+        assertEquals(listOf(MODE, CLOCK, SPACER), back.with(NAVBAR, listOf(BUTTONS, TASKBAR)).available())
     }
 
     @Test
@@ -48,7 +49,7 @@ class BarModulesTest {
     @Test
     fun aModuleMovesBetweenBars() {
         val up = both.with(STATUS, listOf(BUTTONS, SPACER, CLOCK))
-        assertEquals(listOf(TASKBAR), up.shown(NAVBAR))
+        assertEquals(listOf(TASKBAR, MODE), up.shown(NAVBAR))
         assertEquals(listOf(SIGNAL, BATTERY, TEMPERATURE, SPACER), up.available())
         val down = up.with(NAVBAR, listOf(BUTTONS, SPACER, TASKBAR))
         assertEquals(listOf(SPACER, CLOCK), down.shown(STATUS))
@@ -59,7 +60,7 @@ class BarModulesTest {
         val alone = both.turned(NAVBAR, false).with(STATUS, listOf(BUTTONS, CLOCK))
         assertEquals(listOf(BUTTONS, CLOCK), alone.shown(STATUS))
         val back = alone.turned(NAVBAR, true)
-        assertEquals(listOf(BUTTONS, TASKBAR), back.shown(NAVBAR))
+        assertEquals(listOf(BUTTONS, TASKBAR, MODE), back.shown(NAVBAR))
         assertEquals(listOf(CLOCK), back.shown(STATUS))
     }
 

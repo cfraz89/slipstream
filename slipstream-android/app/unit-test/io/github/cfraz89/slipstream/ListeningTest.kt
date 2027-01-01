@@ -2,7 +2,10 @@ package io.github.cfraz89.slipstream
 
 import android.Manifest
 import android.app.Application
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationManager
+import android.content.ContextWrapper
+import android.content.Intent
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,7 +26,7 @@ import java.util.concurrent.TimeUnit
 class ListeningTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val up = Loadable.Loaded(Unit)
-    private val broken = Loadable.Failed(UserError("Can't", "because"))
+    private val broken = Loadable.Failed(UserError(Wording.Plain("Can't"), Wording.Plain("because")))
     private val alerts get() = shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications
 
     private fun grant(photos: String?) = shadowOf(context).run {
@@ -54,19 +57,35 @@ class ListeningTest {
         assertEquals(Loadable.Loading, Listening.down(null, error))
         assertEquals(Loadable.Loading, Listening.down(Listening.PATIENCE_MS - 1, error))
         val failed = Listening.down(Listening.PATIENCE_MS, error) as Loadable.Failed
-        assertTrue("no channel" in (failed.error as UserError).reason)
+        assertTrue("no channel" in (failed.error as UserError).reason.text(context))
     }
 
     @Test
     fun aFailureAlertsUntilItListens() {
-        Listening.failed(context, "Slipstream couldn't start", "Android refused")
+        val title = wording(R.string.slipstream_not_started)
+        Listening.failed(context, title, Wording.Plain("Android refused"))
         assertEquals(1, alerts.size)
         assertEquals("Slipstream couldn't start", shadowOf(alerts[0]).contentTitle)
         val first = Listening.current
-        Listening.failed(context, "Slipstream couldn't start", "again")
+        Listening.failed(context, title, Wording.Plain("again"))
         assertEquals(first, Listening.current)
         Listening.set(context, up)
         assertTrue(alerts.isEmpty())
+    }
+
+    @Test
+    fun refusedBackgroundStartOpensHomeToResumeListening() {
+        grant(Manifest.permission.READ_MEDIA_IMAGES)
+        val blocked = object : ContextWrapper(context) {
+            override fun startForegroundService(service: Intent): Nothing = throw ForegroundServiceStartNotAllowedException("Blocked")
+        }
+        BootReceiver().onReceive(blocked, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+        val alert = alerts.single()
+        assertEquals("Open Slipstream to resume listening", shadowOf(alert).contentText)
+        assertEquals("Open", alert.actions.single().title)
+        assertEquals(alert.contentIntent, alert.actions.single().actionIntent)
+        alert.contentIntent.send()
+        assertEquals(PhoneRemoteActivity::class.java.name, shadowOf(context).nextStartedActivity.component?.className)
     }
 
     @Test

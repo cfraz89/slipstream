@@ -1,31 +1,19 @@
 package io.github.cfraz89.slipstream
 
 /**
- * How the navbar sits against what's beside it. [flat]: square and opaque against an app.
- * [collapsed]: down to its grip. [dimmed]: a pane on home has the keys.
+ * How a bar sits over what's under it. [flat]: square, along the whole edge, over an app. [collapsed]:
+ * down to its grip. [hidden]: for the dash, which home always has.
  */
-data class NavbarLook(val flat: Boolean, val collapsed: Boolean, val dimmed: Boolean) {
+data class NavbarLook(val flat: Boolean, val collapsed: Boolean, val hidden: Boolean) {
     companion object {
         /**
-         * An app [covered] home, or a lone one fills it ([full]); it's [immersive]; immersive apps
-         * collapse the bar ([grips]) unless [revealed] or the d-pad is on it ([focused]). Home's
-         * pane stays [entered] under an app.
+         * [covered]: an app is over home. [grips]: the bar may collapse. [dash]: it's open, over
+         * the navbar and under the status bar. A hidden bar keeps its look, to fade as it was.
          */
-        fun of(
-            covered: Boolean,
-            full: Boolean,
-            immersive: Boolean,
-            grips: Boolean,
-            revealed: Boolean,
-            focused: Boolean,
-            entered: Boolean,
-        ): NavbarLook {
-            val flat = covered || full
-            return NavbarLook(
-                flat,
-                collapsed = grips && flat && immersive && !revealed && !focused,
-                dimmed = entered && !flat,
-            )
+        fun of(kind: Navbar.Kind, covered: Boolean, immersive: Boolean, grips: Boolean, revealed: Boolean, dash: Boolean): NavbarLook {
+            val hidden = (dash || !covered) && kind == Navbar.Kind.NAVBAR
+            val flat = covered && (hidden || !dash)
+            return NavbarLook(flat, collapsed = grips && flat && immersive && !revealed, hidden)
         }
     }
 }

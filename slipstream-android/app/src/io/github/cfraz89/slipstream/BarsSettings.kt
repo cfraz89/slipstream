@@ -3,13 +3,13 @@ package io.github.cfraz89.slipstream
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Rect
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.core.snap
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,24 +47,32 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect as Bounds
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -78,13 +85,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
-import androidx.core.graphics.drawable.toBitmap
 import io.github.cfraz89.slipstream.Navbar.Kind
-import io.github.cfraz89.slipstream.launcher.HomeBars
-import io.github.cfraz89.slipstream.launcher.Prefs
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import io.github.cfraz89.slipstream.launcher.Wallpapers
-import io.github.cfraz89.slipstream.ui.R
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -106,10 +109,24 @@ private val Navbar.Edge.normal: Offset
         else -> Offset(0f, 1f)
     }
 
-/** Between the centres of a bar's pills. */
-private val PILL_PITCH = 72.dp
+/** A pill's touch target, along a horizontal bar. */
+private val PILL = DpSize(64.dp, 48.dp)
+private val PILL_GAP = 8.dp
 
-private val MODULE_FRAME = Color.White.copy(alpha = 0.16f)
+private val moduleFrame @Composable get() = BarColors.themed.foreground.copy(alpha = 0.16f)
+
+/** A dashed border inside the bounds, rounded to [corner]. */
+private fun Modifier.dashedOutline(color: Color, corner: Dp) = drawBehind {
+    val stroke = 1.5.dp.toPx()
+    val dash = 6.dp.toPx()
+    drawRoundRect(
+        color,
+        topLeft = Offset(stroke / 2, stroke / 2),
+        size = Size(size.width - stroke, size.height - stroke),
+        cornerRadius = CornerRadius(corner.toPx() - stroke / 2),
+        style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash / 1.5f))),
+    )
+}
 
 /** The navbar's and status bar's modules, sizes and visibility, and the navbar's position. */
 class BarsSettings(private val context: Context) {
@@ -183,7 +200,7 @@ class BarsSettings(private val context: Context) {
 
     @Composable
     private fun renderer(): BarWindow.Shown {
-        val shown = remember { BarWindow.Shown(context, Rect(), preview = true) }
+        val shown = remember { BarWindow.Shown(context, BarWindow.Place.Settings) }
         DisposableEffect(shown) { onDispose { shown.close() } }
         return shown
     }
@@ -216,35 +233,27 @@ class BarsSettings(private val context: Context) {
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         ) {
             val scale = constraints.maxWidth / w.toFloat()
-            val inset = if (navbarModules.isEmpty()) 0 else thickness + 2 * margin
-            val area = Rect(0, statusHeight, w, h).apply {
-                when (placed) {
-                    Navbar.Edge.LEFT -> left += inset
-                    Navbar.Edge.RIGHT -> right -= inset
-                    Navbar.Edge.TOP -> top += inset
-                    else -> bottom -= inset
-                }
-            }
-            HomeSketch(area, scale)
+            HomeSketch()
             CompositionLocalProvider(LocalBarScale provides scale) {
                 with(LocalDensity.current) {
                     if (statusModules.isNotEmpty()) {
                         Box(
-                            Modifier.fillMaxWidth().height((statusHeight * scale).toDp()).background(Color(Navbar.BACKGROUND))
-                                .clearAndSetSemantics { contentDescription = "Status bar preview" },
+                            Modifier.fillMaxWidth().height((statusHeight * scale).toDp()).background(BarColors.themed.background)
+                                .clearAndSetSemantics { contentDescription = context.getString(R.string.status_bar_preview) },
                         ) {
                             shown.Modules(status, statusModules)
                             shown.ScreenCorners(Modifier.fillMaxSize())
                         }
                     }
                     if (navbarModules.isNotEmpty()) {
+                        val preview = stringResource(R.string.navbar_preview, stringResource(placed.title))
                         Box(Modifier.fillMaxSize().padding(top = (statusHeight * scale).toDp())) {
                             Box(
                                 Modifier.align(alignment).padding((margin * scale).toDp())
                                     .size((rect.width() * scale).toDp(), (rect.height() * scale).toDp())
                                     .clip(RoundedCornerShape((Navbar.corner(thickness) * scale).toDp()))
-                                    .background(Color(Navbar.BACKGROUND))
-                                    .clearAndSetSemantics { contentDescription = "Navbar preview, ${placed.title}" },
+                                    .background(BarColors.themed.background)
+                                    .clearAndSetSemantics { contentDescription = preview },
                             ) { shown.Modules(bar, navbarModules) }
                         }
                     }
@@ -255,50 +264,17 @@ class BarsSettings(private val context: Context) {
 
     /** Stand-in while the display server renders a still or the bar is being dragged. */
     @Composable
-    private fun HomeSketch(area: Rect, scale: Float) {
+    private fun HomeSketch() {
         var revision by remember { mutableIntStateOf(0) }
         DisposableEffect(context) {
             val prefs = Profiles.prefs(context)
             val changed: () -> Unit = { revision++ }
             val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> changed() }
             prefs.registerOnSharedPreferenceChangeListener(listener)
-            ShortcutStore.listeners += changed
-            onDispose {
-                prefs.unregisterOnSharedPreferenceChangeListener(listener)
-                ShortcutStore.listeners -= changed
-            }
+            onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
         }
         val wallpaper = remember(revision) { Wallpapers.choice(context) }
         WallpaperThumb(context, wallpaper, Modifier.fillMaxSize())
-        val sides = remember(revision) { List(Prefs.SIDES) { Prefs.side(context, it) } }
-        val layout = remember(revision) { Prefs.splitLayout(context) }
-        val favourites = remember(revision) { ShortcutStore.all(context).take(4) }
-        val pm = context.packageManager
-        with(LocalDensity.current) {
-            for (side in HomeBars.split(area, sides, 0, layout)) {
-                val r = side.rect
-                if (r.isEmpty) continue
-                val icon = Prefs.panel(side.value)?.icon ?: R.drawable.ic_sl_apps
-                val apps = if (side.value == Prefs.SHORTCUTS) favourites.map { it.packageName } else listOfNotNull(side.app)
-                val icons = remember(apps) {
-                    apps.mapNotNull { runCatching { pm.getApplicationIcon(it).toBitmap(48, 48).asImageBitmap() }.getOrNull() }
-                }
-                Box(
-                    Modifier.offset((r.left * scale).toDp(), (r.top * scale).toDp())
-                        .size((r.width() * scale).toDp(), (r.height() * scale).toDp())
-                        .padding(2.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.44f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (icons.isEmpty()) {
-                        Icon(painterResource(icon), null, Modifier.size(18.dp), tint = Color.White)
-                    } else {
-                        FlowRow(horizontalArrangement = Arrangement.Center) {
-                            icons.forEach { Image(it, null, Modifier.padding(2.dp).size(16.dp)) }
-                        }
-                    }
-                }
-            }
-        }
     }
 
     @Composable
@@ -333,12 +309,9 @@ class BarsSettings(private val context: Context) {
                     Box(Modifier.fillMaxSize().padding(top = top)) { MovableBar(shown, dock, placed) }
                     Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp)) {
                         BarOrOutline(shown, vertical = false, Kind.STATUS, Modifier.fillMaxWidth().height(depth(Kind.STATUS)))
-                        Box(Modifier.fillMaxWidth()) {
-                            if (Kind.STATUS in modules.on) {
-                                SizeHandle(Kind.STATUS, Modifier.align(Alignment.Center).size(64.dp, 48.dp), Navbar.Edge.TOP, Navbar.Edge.TOP)
-                            }
-                            // In line with a horizontal navbar's.
-                            ShowSwitch(Kind.STATUS, vertical = false, Modifier.align(Alignment.Center).offset(x = PILL_PITCH))
+                        Pills(vertical = false, Modifier.align(Alignment.CenterHorizontally)) { _, middle, last ->
+                            if (Kind.STATUS in modules.on) SizeHandle(Kind.STATUS, middle, Navbar.Edge.TOP, Navbar.Edge.TOP)
+                            ShowSwitch(Kind.STATUS, vertical = false, last)
                         }
                     }
                 }
@@ -350,12 +323,16 @@ class BarsSettings(private val context: Context) {
                 Column(
                     Modifier.offset { IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) }
                         .offset((-52).dp, (-72).dp).width(104.dp)
-                        .background(if (remove) MaterialTheme.colorScheme.error else Color(Navbar.BACKGROUND), RoundedCornerShape(16.dp))
+                        .background(if (remove) MaterialTheme.colorScheme.error else BarColors.themed.background, RoundedCornerShape(16.dp))
                         .padding(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Sample(shown, bar, held.slot.part, Modifier.fillMaxWidth().height(32.dp))
-                    Text(if (remove) "Remove" else held.slot.part.title, color = Color.White, style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        stringResource(if (remove) R.string.remove else held.slot.part.title),
+                        color = if (remove) MaterialTheme.colorScheme.onError else BarColors.themed.foreground,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
                 }
             }
         }
@@ -368,10 +345,30 @@ class BarsSettings(private val context: Context) {
         } else {
             val color = MaterialTheme.colorScheme.outline
             Box(modifier.dashedOutline(color, 20.dp), contentAlignment = Alignment.Center) {
-                Text(kind.title, Modifier.rotate(if (vertical) 90f else 0f), color = color, softWrap = false, overflow = TextOverflow.Visible)
+                Text(
+                    stringResource(kind.title), Modifier.rotate(if (vertical) 90f else 0f), color = color,
+                    softWrap = false, overflow = TextOverflow.Visible,
+                )
             }
         }
     }
+
+    /** Room for three along a bar, each keeping its gestures as the bar turns. */
+    @Composable
+    private fun Pills(vertical: Boolean, modifier: Modifier, content: @Composable (first: Modifier, middle: Modifier, last: Modifier) -> Unit) {
+        val length = PILL.width * 3 + PILL_GAP * 2
+        Box(if (vertical) modifier.size(PILL.height, length) else modifier.size(length, PILL.height)) {
+            val pill = if (vertical) Modifier.size(PILL.height, PILL.width) else Modifier.size(PILL)
+            content(
+                pill.align(if (vertical) Alignment.TopCenter else Alignment.CenterStart),
+                pill.align(Alignment.Center),
+                pill.align(if (vertical) Alignment.BottomCenter else Alignment.CenterEnd),
+            )
+        }
+    }
+
+    private fun naming(@StringRes sentence: Int, @StringRes title: Int) =
+        wording(sentence, Wording.Lowercase(wording(title))).text(context)
 
     @Composable
     private fun ShowSwitch(kind: Kind, vertical: Boolean, modifier: Modifier) {
@@ -383,23 +380,16 @@ class BarsSettings(private val context: Context) {
         val edge by animateColorAsState(if (on) colors.tertiary else colors.outline, label = "edge")
         val thumb by animateColorAsState(if (on) colors.onTertiary else colors.outline, label = "thumb")
         Box(
-            modifier.then(if (vertical) Modifier.size(48.dp, 64.dp) else Modifier.size(64.dp, 48.dp))
-                .toggleable(on, role = Role.Switch) { save(modules.turned(kind, it)) }
-                .semantics { contentDescription = "Show ${kind.title.lowercase()}" },
+            modifier.toggleable(on, role = Role.Switch) { save(modules.turned(kind, it)) }
+                .semantics { contentDescription = naming(R.string.bar_show, kind.title) },
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 (if (vertical) Modifier.size(36.dp, 64.dp) else Modifier.size(64.dp, 36.dp))
-                    .background(track, shape).border(2.dp, edge, shape),
-                contentAlignment = Alignment.Center,
+                    .background(track, shape).border(2.dp, edge, shape).padding(4.dp),
+                contentAlignment = if (vertical) BiasAlignment(0f, -slide) else BiasAlignment(slide, 0f),
             ) {
-                Box(
-                    Modifier.offset {
-                        val by = (14.dp.toPx() * slide).roundToInt()
-                        if (vertical) IntOffset(0, -by) else IntOffset(by, 0)
-                    }.size(28.dp).background(thumb, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
+                Box(Modifier.size(28.dp).background(thumb, CircleShape), contentAlignment = Alignment.Center) {
                     Icon(
                         painterResource(if (on) R.drawable.ic_sl_tick else R.drawable.ic_sl_close), null, Modifier.size(20.dp),
                         tint = if (on) colors.tertiary else colors.surfaceContainerHighest,
@@ -413,10 +403,11 @@ class BarsSettings(private val context: Context) {
     private fun MovableBar(shown: BarWindow.Shown, dock: Navbar.Edge, placed: Navbar.Edge) {
         val haptic = LocalHapticFeedback.current
         val depth = depth(Kind.NAVBAR)
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        var area by remember { mutableStateOf<LayoutCoordinates?>(null) }
+        BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { area = it }) {
             val centre = Offset(constraints.maxWidth / 2f, constraints.maxHeight / 2f)
-            val grip = with(LocalDensity.current) { (depth + 32.dp).toPx() }
-            val reach = Offset((centre.x - grip).coerceAtLeast(1f), (centre.y - grip).coerceAtLeast(1f))
+            val inset = with(LocalDensity.current) { (8.dp + depth + PILL.height / 2).toPx() }
+            val reach = Offset((centre.x - inset).coerceAtLeast(1f), (centre.y - inset).coerceAtLeast(1f))
             var selection by remember { mutableIntStateOf(0) }
             fun select(side: Navbar.Edge) {
                 choose(side)
@@ -451,19 +442,18 @@ class BarsSettings(private val context: Context) {
                 if (moving == null) motion.defaultSpatialSpec() else snap(),
                 label = "navbar position",
             )
-            val handle = centre + Offset(point.x * reach.x, point.y * reach.y)
-            val half = with(LocalDensity.current) { depth.toPx() / 2 }
-            val mid = handle + placed.normal * (grip - half - with(LocalDensity.current) { 8.dp.toPx() })
+            val shift = Offset(point.x * reach.x, point.y * reach.y)
             val vertical = placed.vertical
             val width = if (vertical) depth else maxWidth - 16.dp
             val height = if (vertical) maxHeight - 16.dp else depth
-            val corner = with(LocalDensity.current) {
-                Offset(
-                    if (vertical) mid.x - half else 8.dp.toPx(),
-                    if (vertical) 8.dp.toPx() else mid.y - half,
-                ).round()
-            }
-            BarOrOutline(shown, vertical, Kind.NAVBAR, Modifier.offset { corner }.size(width, height))
+            // Against the pills, on the edge's side.
+            val barShift = shift + placed.normal * with(LocalDensity.current) { ((depth + PILL.height) / 2).toPx() }
+            BarOrOutline(
+                shown, vertical, Kind.NAVBAR,
+                Modifier.align(Alignment.Center)
+                    .offset { (if (vertical) barShift.copy(y = 0f) else barShift.copy(x = 0f)).round() }
+                    .size(width, height),
+            )
             val confirming = moving == null && pulse.value > 0f
             for (side in Navbar.Edge.entries) {
                 if (side == Navbar.Edge.AUTO) continue
@@ -489,71 +479,71 @@ class BarsSettings(private val context: Context) {
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = edgeAlpha * 0.2f), RoundedCornerShape(20.dp)),
                 )
             }
-            val handleHalf = with(LocalDensity.current) {
-                if (vertical) Offset(24.dp.toPx(), 32.dp.toPx()) else Offset(32.dp.toPx(), 24.dp.toPx())
-            }
-            val pitch = with(LocalDensity.current) { PILL_PITCH.toPx() }
-            val along = if (vertical) Offset(0f, pitch) else Offset(pitch, 0f)
-            ShowSwitch(Kind.NAVBAR, vertical, Modifier.offset { (handle + along - handleHalf).round() })
-            if (Kind.NAVBAR !in modules.on) return@BoxWithConstraints
-            val target = if (vertical) Modifier.size(48.dp, 64.dp) else Modifier.size(64.dp, 48.dp)
-            val gripOrigin by rememberUpdatedState(handle - along - handleHalf)
-            var picking by remember { mutableStateOf(false) }
-            Box(
-                Modifier.offset { (handle - along - handleHalf).round() }.then(target)
-                    .semantics {
-                        contentDescription = "Navbar position"
-                        stateDescription = if (position == Navbar.Edge.AUTO) "Auto, ${placed.title}" else position.title
-                    }
-                    .clickable { picking = true }
-                    .pointerInput(centre, auto, dock, reach) {
-                        val dockOffset = Offset(dock.normal.x * reach.x, dock.normal.y * reach.y)
-                        detectDragGestures(
-                            onDragStart = {
-                                selection = 0
-                                val pointer = gripOrigin + it
-                                moving = Move(pointer, centre + dockOffset - pointer, centre, auto)
-                            },
-                            onDragEnd = {
-                                moving?.let { select(it.edge) }
-                                moving = null
-                            },
-                            onDragCancel = { moving = null },
-                        ) { change, delta ->
-                            change.consume()
-                            val from = moving ?: return@detectDragGestures
-                            val next = from.copy(pointer = from.pointer + delta)
-                            if (next.edge != from.edge) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            moving = next
+            Pills(vertical, Modifier.align(Alignment.Center).offset { shift.round() }) { first, middle, last ->
+                ShowSwitch(Kind.NAVBAR, vertical, last)
+                if (Kind.NAVBAR !in modules.on) return@Pills
+                var grip by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                var picking by remember { mutableStateOf(false) }
+                Box(
+                    first.onGloballyPositioned { grip = it }
+                        .semantics {
+                            contentDescription = context.getString(R.string.navbar_position)
+                            stateDescription = context.getString(placed.title).let {
+                                if (position == Navbar.Edge.AUTO) context.getString(R.string.auto_position, it) else it
+                            }
                         }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                MoveGrip(placed)
-                DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
-                    Navbar.Edge.entries.forEach { side ->
+                        .clickable { picking = true }
+                        .pointerInput(centre, auto, dock, reach) {
+                            val dockOffset = Offset(dock.normal.x * reach.x, dock.normal.y * reach.y)
+                            detectDragGestures(
+                                onDragStart = {
+                                    val from = grip ?: return@detectDragGestures
+                                    val pointer = area?.localPositionOf(from, it) ?: return@detectDragGestures
+                                    selection = 0
+                                    moving = Move(pointer, centre + dockOffset - pointer, centre, auto)
+                                },
+                                onDragEnd = {
+                                    moving?.let { select(it.edge) }
+                                    moving = null
+                                },
+                                onDragCancel = { moving = null },
+                            ) { change, delta ->
+                                change.consume()
+                                val from = moving ?: return@detectDragGestures
+                                val next = from.copy(pointer = from.pointer + delta)
+                                if (next.edge != from.edge) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                moving = next
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MoveGrip(placed)
+                    DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                        Navbar.Edge.entries.forEach { side ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(side.title)) },
+                                trailingIcon = {
+                                    if (edge == side) Icon(painterResource(R.drawable.ic_sl_check), stringResource(R.string.chosen))
+                                },
+                                onClick = {
+                                    picking = false
+                                    select(side)
+                                },
+                            )
+                        }
                         DropdownMenuItem(
-                            text = { Text(side.title) },
-                            trailingIcon = {
-                                if (edge == side) Icon(painterResource(R.drawable.ic_sl_check), "Selected")
-                            },
+                            text = { Text(stringResource(R.string.reset_position_size)) },
                             onClick = {
                                 picking = false
-                                select(side)
+                                applySize(Kind.NAVBAR, 100)
+                                select(Navbar.Edge.BOTTOM)
                             },
                         )
                     }
-                    DropdownMenuItem(
-                        text = { Text("Reset position and size") },
-                        onClick = {
-                            picking = false
-                            applySize(Kind.NAVBAR, 100)
-                            select(Navbar.Edge.BOTTOM)
-                        },
-                    )
                 }
+                SizeHandle(Kind.NAVBAR, middle, dock, placed)
             }
-            SizeHandle(Kind.NAVBAR, Modifier.offset { (handle - handleHalf).round() }.then(target), dock, placed)
+            if (Kind.NAVBAR !in modules.on) return@BoxWithConstraints
             if (moving != null || (confirming && edge == Navbar.Edge.AUTO)) {
                 val selected = position == Navbar.Edge.AUTO
                 val colors = MaterialTheme.colorScheme
@@ -575,7 +565,8 @@ class BarsSettings(private val context: Context) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(R.drawable.ic_sl_bar_auto), null, Modifier.size(20.dp), tint = tint)
                         Text(
-                            if (selected) "Auto · ${placed.title}" else Navbar.Edge.AUTO.title,
+                            if (selected) stringResource(R.string.auto_position_shown, stringResource(placed.title))
+                            else stringResource(Navbar.Edge.AUTO.title),
                             color = tint,
                             style = MaterialTheme.typography.titleMedium,
                         )
@@ -654,10 +645,10 @@ class BarsSettings(private val context: Context) {
         Box(
             modifier
                 .semantics {
-                    contentDescription = "Resize ${kind.title.lowercase()}"
+                    contentDescription = naming(R.string.bar_resize, kind.title)
                     stateDescription = ratio
                 }
-                .clickable(onClickLabel = "Edit ${kind.title.lowercase()} size") { open = true }
+                .clickable(onClickLabel = naming(R.string.bar_edit_size, kind.title)) { open = true }
                 .pointerInput(dock) {
                     val step = Navbar.SIZE_STEP
                     val pitch = 12.dp.toPx()
@@ -687,7 +678,10 @@ class BarsSettings(private val context: Context) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
                     val min = scaleMultiplier(Navbar.SIZES.first)
                     val max = scaleMultiplier(Navbar.SIZES.last)
-                    Text("${kind.title} size · $min–${max}×", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(bottom = 8.dp))
+                    Text(
+                        stringResource(R.string.bar_size, stringResource(kind.title), min, max),
+                        style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(bottom = 8.dp),
+                    )
                     ScaleField(percent, Navbar.SIZES, Navbar.SIZE_STEP, { applySize(kind, it) })
                 }
             }
@@ -724,11 +718,13 @@ class BarsSettings(private val context: Context) {
         val slots = slots(kind)
         val preview = proposed(kind)
         Box(
-            modifier.clip(RoundedCornerShape(20.dp)).background(Color(Navbar.BACKGROUND))
+            modifier.clip(RoundedCornerShape(20.dp)).background(BarColors.themed.background)
                 .onGloballyPositioned { strips[kind] = Bounds(it.positionInRoot(), it.size.toSize()) },
             contentAlignment = Alignment.Center,
         ) {
-            if (preview.isEmpty()) Text("Drop here", Modifier.rotate(if (vertical) 90f else 0f), color = Color.White)
+            if (preview.isEmpty()) Text(
+                stringResource(R.string.drop_here), Modifier.rotate(if (vertical) 90f else 0f), color = BarColors.themed.foreground,
+            )
             Cells(vertical, preview.size) { i, tile ->
                 val slot = preview[i]
                 // Concentric with the strip's corners.
@@ -736,8 +732,8 @@ class BarsSettings(private val context: Context) {
                 val framed = tile.padding(4.dp)
                 when {
                     slot == active -> Box(framed.border(2.dp, MaterialTheme.colorScheme.inversePrimary, frame))
-                    slot.part == Navbar.Part.SPACER -> Box(framed.border(1.dp, MODULE_FRAME, frame))
-                    else -> Sample(shown, bar, slot.part, framed.border(1.dp, MODULE_FRAME, frame).padding(2.dp))
+                    slot.part == Navbar.Part.SPACER -> Box(framed.border(1.dp, moduleFrame, frame))
+                    else -> Sample(shown, bar, slot.part, framed.border(1.dp, moduleFrame, frame).padding(2.dp))
                 }
             }
             // Keep the touch targets still as the preview makes room.
@@ -746,18 +742,16 @@ class BarsSettings(private val context: Context) {
                 key(slot) {
                     Box(
                         tile.lift(slot).semantics {
-                            contentDescription = slot.part.title
+                            contentDescription = context.getString(slot.part.title)
                             customActions = buildList {
                                 fun keep(on: BarModules, next: List<Slot>) = on.with(kind, next.map { it.part })
                                 fun move(to: Int) = save(keep(modules, slots.toMutableList().apply { add(to, removeAt(i)) }))
-                                add(CustomAccessibilityAction("Remove") { save(keep(modules, slots - slot)); true })
-                                if (i > 0) add(CustomAccessibilityAction("Move earlier") { move(i - 1); true })
-                                if (i < slots.lastIndex) add(CustomAccessibilityAction("Move later") { move(i + 1); true })
-                                for (other in modules.on - kind) {
-                                    add(CustomAccessibilityAction("Move to ${other.title.lowercase()}") {
-                                        save(keep(modules, slots - slot).let { it.with(other, it.shown(other) + slot.part) })
-                                        true
-                                    })
+                                fun offer(title: String, action: () -> Unit) = add(CustomAccessibilityAction(title) { action(); true })
+                                offer(context.getString(R.string.remove)) { save(keep(modules, slots - slot)) }
+                                if (i > 0) offer(context.getString(R.string.move_earlier)) { move(i - 1) }
+                                if (i < slots.lastIndex) offer(context.getString(R.string.move_later)) { move(i + 1) }
+                                for (other in modules.on - kind) offer(naming(R.string.bar_move_to, other.title)) {
+                                    save(keep(modules, slots - slot).let { it.with(other, it.shown(other) + slot.part) })
                                 }
                             }
                         },
@@ -783,12 +777,12 @@ class BarsSettings(private val context: Context) {
     @Composable
     private fun Tray(shown: BarWindow.Shown, bar: Navbar.Bar) {
         val columns = 3
-        Heading("Modules", "Drag to rearrange, remove, or add modules", Modifier.padding(top = 24.dp)) {
+        Heading(stringResource(R.string.modules), stringResource(R.string.modules_note), Modifier.padding(top = 24.dp)) {
             ResetButton {
-                save(modules.copy(held = BarModules.DEFAULT.mapValues { (_, parts) -> parts.filter { it.offered(context) } }))
+                save(modules.copy(held = BarModules.DEFAULT))
             }
         }
-        val parts = modules.available().filter { it.offered(context) }
+        val parts = modules.available()
         val into = if (Kind.NAVBAR in modules.on) Kind.NAVBAR else Kind.STATUS
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (row in parts.chunked(columns)) {
@@ -800,21 +794,21 @@ class BarsSettings(private val context: Context) {
                                 .lift(Slot(part)).clickable { save(modules.with(into, modules.shown(into) + part)) }.padding(8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Box(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(8.dp)).background(Color(Navbar.BACKGROUND))) {
+                            Box(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(8.dp)).background(BarColors.themed.background)) {
                                 Sample(shown, bar, part, Modifier.fillMaxSize().padding(end = 16.dp))
                                 Icon(
-                                    painterResource(R.drawable.ic_sl_add), "Add",
-                                    Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).size(14.dp), tint = Color.White,
+                                    painterResource(R.drawable.ic_sl_add), stringResource(R.string.add),
+                                    Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).size(14.dp), tint = BarColors.themed.foreground,
                                 )
                             }
                             val title = when (part) {
-                                Navbar.Part.BUTTONS -> "Navigation"
-                                Navbar.Part.TEMPERATURE -> "Temperature"
-                                Navbar.Part.SIGNAL -> "Signal"
-                                Navbar.Part.BATTERY -> "Battery"
+                                Navbar.Part.BUTTONS -> R.string.module_buttons_short
+                                Navbar.Part.TEMPERATURE -> R.string.module_temperature_short
+                                Navbar.Part.SIGNAL -> R.string.module_signal_short
+                                Navbar.Part.BATTERY -> R.string.module_battery_short
                                 else -> part.title
                             }
-                            Text(title, style = MaterialTheme.typography.labelMedium)
+                            Text(stringResource(title),style = MaterialTheme.typography.labelMedium)
                         }
                     }
                     repeat(columns - row.size) { Box(Modifier.weight(1f)) }
@@ -835,9 +829,11 @@ class BarsSettings(private val context: Context) {
             if (part == Navbar.Part.SPACER) {
                 Box(Modifier.fillMaxSize().padding(8.dp).border(1.dp, Color.Gray, RoundedCornerShape(8.dp)))
             } else if (part == Navbar.Part.TASKBAR && remember { ShortcutStore.all(context).isEmpty() }) {
-                Icon(painterResource(R.drawable.ic_sl_shortcuts), null, tint = Color.White)
+                Icon(painterResource(R.drawable.ic_sl_shortcuts), null, tint = BarColors.themed.foreground)
             } else if (part == Navbar.Part.TEMPERATURE && shown.temperature == null) {
-                Icon(painterResource(R.drawable.ic_sl_thermometer), null, tint = Color.White)
+                Icon(painterResource(R.drawable.ic_sl_thermometer), null, tint = BarColors.themed.foreground)
+            } else if (part == Navbar.Part.MODE && shown.pad == null) {
+                Icon(painterResource(io.github.cfraz89.slipstream.R.drawable.ic_sl_dpad), null, tint = BarColors.themed.foreground)
             } else {
                 CompositionLocalProvider(LocalBarScale provides scale) { shown.Module(bar, part) }
             }

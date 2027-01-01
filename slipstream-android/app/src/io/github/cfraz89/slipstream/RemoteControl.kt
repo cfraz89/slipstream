@@ -1,17 +1,24 @@
 package io.github.cfraz89.slipstream
 
 import android.content.Context
+import androidx.annotation.StringRes
 
 /** Tiles the phone remote can show. */
-enum class RemoteControl(private val legacyPrefs: List<String>, val title: String, val icon: Int, private val byDefault: Boolean) {
-    /** Slipstream mode only; always a row of its own. */
-    APPS(listOf("remote_apps"), "Shortcuts", R.drawable.ic_sl_shortcuts, true),
+enum class RemoteControl(
+    private val legacyPrefs: List<String>, @StringRes val title: Int, val icon: Int, private val byDefault: Boolean,
+) {
+    /** The device's, whether or not it's on there. Slipstream mode only; always a row of its own. */
+    NAVBAR(listOf("remote_apps"), R.string.navbar, R.drawable.ic_sl_bar_edge, true),
     /** D-pads and buttons; see [RemoteLayout]. */
-    REMOTE(listOf("remote_dpad", "remote_buttons_shown"), "Remote", R.drawable.ic_sl_remote, false),
-    MEDIA(listOf("remote_media"), "Media buttons", R.drawable.ic_sl_music, false),
-    NAV(listOf("remote_nav"), "System navigation", R.drawable.ic_sl_home, true);
+    REMOTE(listOf("remote_dpad", "remote_buttons_shown"), R.string.remote, R.drawable.ic_sl_remote, false),
+    MEDIA(listOf("remote_media"), R.string.remote_media, R.drawable.ic_sl_music, false),
+    /** The device's, as they're mapped. Slipstream mode only. */
+    SWITCHGEAR(emptyList(), R.string.switchgear, R.drawable.ic_sl_dpad, false);
 
-    private val solo get() = this == APPS || this == NAV
+    private val solo get() = this == NAVBAR || this == SWITCHGEAR
+
+    /** Android Auto has neither a navbar nor schemes. */
+    val slipstreamOnly get() = this == NAVBAR || this == SWITCHGEAR
 
     fun canJoin(row: List<RemoteControl>) = !solo && row.size == 1 && !row.single().solo && this !in row
 
@@ -19,8 +26,8 @@ enum class RemoteControl(private val legacyPrefs: List<String>, val title: Strin
 
     companion object {
         private const val ROWS = "remote_rows"
-        /** Tiles merged into [REMOTE]. */
-        private val MERGED = setOf("DPAD", "BUTTONS")
+        /** Names 0.9 saved. */
+        private val SAVED = mapOf("DPAD" to REMOTE, "BUTTONS" to REMOTE, "APPS" to NAVBAR)
 
         /** Top to bottom, each row's tiles sharing its width left to right; tiles in none are hidden. */
         fun rows(context: Context): List<List<RemoteControl>> {
@@ -30,7 +37,7 @@ enum class RemoteControl(private val legacyPrefs: List<String>, val title: Strin
             val seen = mutableSetOf<RemoteControl>()
             return saved.split(';').flatMap { row ->
                 val tiles = row.split(',').mapNotNull { name ->
-                    (if (name in MERGED) REMOTE else entries.firstOrNull { it.name == name })?.takeIf(seen::add)
+                    (SAVED[name] ?: entries.firstOrNull { it.name == name })?.takeIf(seen::add)
                 }
                 if (tiles.size == 2 && tiles.last().canJoin(tiles.take(1))) listOf(tiles) else tiles.map { listOf(it) }
             }

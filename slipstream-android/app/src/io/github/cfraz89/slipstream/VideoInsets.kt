@@ -24,7 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import io.github.cfraz89.slipstream.ui.R
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.delay
 
 /** Pixels hidden on each side of the screen, in place of what the device reports. */
@@ -59,8 +60,8 @@ object VideoInsets {
     }
 
     fun summary(context: Context, address: String?): String = when (val id = selected(context, address)) {
-        CUSTOM -> "Custom"
-        else -> PRESETS[id]?.first ?: "Off"
+        CUSTOM -> context.getString(R.string.custom)
+        else -> PRESETS[id]?.first ?: context.getString(R.string.off)
     }
 
     fun select(context: Context, address: String, id: String?, custom: Insets? = null) {
@@ -75,18 +76,19 @@ fun VideoInsetsRow(address: String, onChange: () -> Unit) {
     val context = LocalContext.current
     var choosing by remember { mutableStateOf(false) }
     val ids = listOf<String?>(null) + VideoInsets.PRESETS.keys + VideoInsets.CUSTOM
-    val names = listOf("Off") + VideoInsets.PRESETS.values.map { it.first } + "Custom"
+    val names = listOf(stringResource(R.string.off)) + VideoInsets.PRESETS.values.map { it.first } + stringResource(R.string.custom)
+    val title = stringResource(R.string.insets)
     val selected = VideoInsets.selected(context, address)
     ListItem(
         onClick = { choosing = true },
         leadingContent = { GlyphBadge(R.drawable.ic_sl_screen) },
-        supportingContent = { Text("In case automatic negotiation fails") },
+        supportingContent = { Text(stringResource(R.string.insets_detail)) },
         trailingContent = { Text(VideoInsets.summary(context, address), style = MaterialTheme.typography.bodyMedium) },
         shapes = ListItemDefaults.segmentShapes(),
         colors = ListItemDefaults.segmentColors(),
-    ) { Text("Override video insets") }
+    ) { Text(title) }
     if (choosing) {
-        ChoiceDialog("Override video insets", names, ids.indexOf(selected), { choosing = false }) {
+        ChoiceDialog(title, names, ids.indexOf(selected), { choosing = false }) {
             choosing = false
             VideoInsets.select(context, address, ids[it])
             onChange()
@@ -125,29 +127,29 @@ private fun CustomInsets(context: Context, address: String) {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Spacer(Modifier.weight(1f))
-            InsetField("Top", top, Modifier.weight(1f)) { top = it }
+            InsetField(R.string.top,top, Modifier.weight(1f)) { top = it }
             Spacer(Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            InsetField("Left", left, Modifier.weight(1f)) { left = it }
+            InsetField(R.string.left,left, Modifier.weight(1f)) { left = it }
             Spacer(Modifier.weight(1f))
-            InsetField("Right", right, Modifier.weight(1f)) { right = it }
+            InsetField(R.string.right,right, Modifier.weight(1f)) { right = it }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Spacer(Modifier.weight(1f))
-            InsetField("Bottom", bottom, Modifier.weight(1f)) { bottom = it }
+            InsetField(R.string.bottom,bottom, Modifier.weight(1f)) { bottom = it }
             Spacer(Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun InsetField(label: String, value: String, modifier: Modifier, onValue: (String) -> Unit) {
+private fun InsetField(@StringRes label: Int,value: String, modifier: Modifier, onValue: (String) -> Unit) {
     OutlinedTextField(
         value,
         { onValue(it.filter(Char::isDigit).take(4)) },
         modifier.fillMaxWidth(),
-        label = { Text(label) },
+        label = { Text(stringResource(label)) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
     )

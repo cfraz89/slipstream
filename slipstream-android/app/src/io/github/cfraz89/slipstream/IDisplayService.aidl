@@ -1,8 +1,9 @@
 package io.github.cfraz89.slipstream;
 
+import android.hardware.HardwareBuffer;
 import android.os.ParcelFileDescriptor;
 import android.view.Surface;
-import io.github.cfraz89.slipstream.ITopListener;
+import io.github.cfraz89.slipstream.ISeenListener;
 
 /** {@link DisplayService}, run by Shizuku with the shell user's privileges. */
 interface IDisplayService {
@@ -71,9 +72,6 @@ interface IDisplayService {
     /** The phone's voice assistant, opened on the display rather than over the phone's screen. */
     void voice() = 21;
 
-    /** The package of the app showing on the display, or null. */
-    String topPackage() = 22;
-
     /** Starts an activity ("pkg/class") on the phone's own screen. */
     void launchOnPhone(String component) = 24;
 
@@ -140,27 +138,30 @@ interface IDisplayService {
     /** The system log's bytes. */
     long systemLogSize() = 50;
 
-    /** Packages of the display's app tasks, top first; Slipstream's own are left out. */
-    String[] recentApps() = 41;
+    /**
+     * Apps fill the display, with system bar insets outside {@code apps} (left, top, right, bottom);
+     * empty for none. {@code home} ("pkg/class") gets none. Apps hiding the system bars
+     * fill {@code immersive}, without insets; empty for none apart.
+     */
+    void setApps(in int[] apps, String home, in int[] immersive) = 60;
 
     /**
-     * Keeps tasks on the display within {@code apps} (left, top, right, bottom), except
-     * {@code home} ("pkg/class"), which fills the display and takes focus only on top. Empty
-     * {@code apps} gives apps the whole display. Going home opens each of {@code docked}
-     * (packages) over it in its rect, four ints each in {@code docks}, until it is switched to.
-     * A dock filling {@code apps} is placed as if fullscreen. Apps hiding the system bars fill
-     * {@code immersive}, when given, else {@code apps}.
+     * Whether the app in front at {@link #detach} has ended since, so that {@link #resume} starts
+     * it again; false once asked.
      */
-    void setBounds(in int[] apps, String home, in int[] docks, in String[] docked, in int[] immersive) = 42;
+    boolean appEnded() = 66;
 
-    /** Packages hiding the system bars, kept clear of home's. */
-    String[] immersiveApps() = 44;
+    /** Whether the display has a task started as {@code component} ("pkg/class"). */
+    boolean hasTask(String component) = 61;
 
-    /** Whether the top app fills the apps' bounds over home, rather than sitting docked beside it. */
-    boolean coversHome() = 43;
+    /** How {@code pkg} last looked on the display; null where it isn't there or forbids it. */
+    HardwareBuffer snapshot(String pkg) = 62;
 
-    /** Keys go to docked {@code app}, or home if it's Slipstream; null for the top app. */
-    void keysTo(String app) = 51;
+    /** As {@link #snapshot}, from the phone's recents. */
+    HardwareBuffer phoneSnapshot(String pkg) = 73;
+
+    /** The packages used on the phone over the last weeks, by time in front, longest first. */
+    String[] mostUsed() = 74;
 
     /** What keeping the display took since the last call, for the log. */
     String workload() = 52;
@@ -174,8 +175,23 @@ interface IDisplayService {
     /** The phone plays its sound itself again. */
     void releaseAudio() = 59;
 
-    /** Tells {@code listener} the display's top app, at first and as it changes; null stops. */
-    void watchTop(ITopListener listener) = 67;
+    /** Tells {@code listener} what's on the display, at first and as it changes; null stops. */
+    void watchSeen(ISeenListener listener) = 67;
+
+    /** The phone's dark theme setting, as {@code cmd uimode night} names it; null where it doesn't say. */
+    String nightMode() = 68;
+
+    /** Sets {@link #nightMode}. False on failure. */
+    boolean setNightMode(String mode) = 69;
+
+    /** Sets the phone's name for a paired device, null for the device's own; false where it can't. */
+    boolean nameDevice(String address, String name) = 70;
+
+    /** Starts unpairing a device; false where it can't. */
+    boolean unpairDevice(String address) = 71;
+
+    /** The packages with densities besides the display's, kept between sessions. */
+    void setAppDensities(in String[] apps, in int[] densities) = 72;
 
     /** Shizuku's teardown call. */
     void destroy() = 16777114;

@@ -1,5 +1,9 @@
 package io.github.cfraz89.slipstream
 
+import android.app.Activity
+import android.bluetooth.BluetoothManager
+import android.content.ComponentName
+import android.graphics.Bitmap
 import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.media.ImageReader
@@ -7,23 +11,43 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
+import android.view.KeyEvent.KEYCODE_HOME
+import android.view.PixelCopy
+import android.view.WindowManager
+import android.view.inspector.WindowInspector
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import io.github.cfraz89.slipstream.launcher.AppRepository
+import io.github.cfraz89.slipstream.launcher.DashKey
+import io.github.cfraz89.slipstream.launcher.HomeActivity
 import io.github.cfraz89.slipstream.launcher.HomeBars
-import io.github.cfraz89.slipstream.launcher.Prefs
-import io.github.cfraz89.slipstream.launcher.SplitLayout
+import io.github.cfraz89.slipstream.launcher.HomeDash
+import io.github.cfraz89.slipstream.launcher.Place
+import io.github.cfraz89.slipstream.launcher.Section
+import io.github.cfraz89.slipstream.launcher.ShortcutStore
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.rules.ExternalResource
+import java.io.ByteArrayInputStream
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Home on a display opened as a session opens it, from the shell server's display service in this
- * process: [DOCKED] beside notifications. Each test starts on home with nothing focused. Needs
- * freeform support.
+ * process, [APP] the first favourite. Each test starts on the dash with no app under it.
  */
-class HomeDisplay : ExternalResource() {
+class HomeDisplay(private val withBars: Boolean = true) : ExternalResource() {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     val context get() = instrumentation.targetContext
 
@@ -36,14 +60,26 @@ class HomeDisplay : ExternalResource() {
     fun waitFor(what: String, timeoutMs: Long = 20_000, check: () -> Boolean) {
         val end = SystemClock.uptimeMillis() + timeoutMs
         while (!check()) {
-            if (SystemClock.uptimeMillis() > end) throw AssertionError("Timed out waiting for $what\n${sh("am stack list")}")
+            if (SystemClock.uptimeMillis() > end) {
+                throw AssertionError("Timed out waiting for $what\n${HomeDash.state} ${Dash.seen}\n${windows()}\n${sh("am stack list")}")
+            }
             Thread.sleep(100)
         }
     }
 
-    /** [pkg]'s visible task on the display, by its bounds. */
-    fun bounds(pkg: String): Rect? {
-        val display = Shell.displayId ?: return null
+    private fun windows(): String {
+        val bars = HomeBars.current
+        val panels = bars?.panels.orEmpty().map { "${it.rect} hidden=${it.hidden.value} collapsed=${it.collapsed.value}" }
+        val shown = WindowInspector.getGlobalWindowViews().map {
+            val at = it.layoutParams as? WindowManager.LayoutParams
+            "type=${at?.type} at=${at?.x},${at?.y} ${it.width}x${it.height} laid out for ${at?.width}x${at?.height} " +
+                "shown=${it.isShown} display=${it.display?.displayId}"
+        }
+        return "Bars on ${bars?.displayId}: $panels\nWindows:\n${shown.joinToString("\n")}"
+    }
+
+    /** [pkg]'s visible task on [display], by its bounds. */
+    fun bounds(pkg: String, display: Int? = Shell.displayId): Rect? {
         var onDisplay = false
         for (line in sh("am stack list").lines()) {
             if (line.startsWith("RootTask")) onDisplay = "displayId=$display " in line
@@ -54,63 +90,98 @@ class HomeDisplay : ExternalResource() {
         return null
     }
 
+    /** [app]'s task's, on whichever display; null without one. */
+    fun density(app: String): Int? = sh("am stack list").split("RootTask id=").drop(1)
+        .firstOrNull { " $app/" in it }?.let { DPI.find(it)?.groupValues?.get(1)?.toInt() }
+
     fun taskVisible(component: String) = sh("am stack list").lineSequence().any {
         it.contains("$component ") && "visible=true" in it
     }
 
-    fun closeTasks(component: String) = waitFor("$component to close") {
-        val tasks = sh("am stack list").lineSequence().filter { "$component " in it }
-            .mapNotNull { TASK_ID.find(it)?.groupValues?.get(1) }.toList()
-        tasks.forEach { sh("am stack remove $it") }
-        tasks.isEmpty()
-    }
-
     /** Android kills an app that's sent keys while it has no focused window. */
-    fun awaitKeys(pkg: String) = waitFor("$pkg to take keys") { hasKeys(pkg) }
-
-    fun hasKeys(pkg: String): Boolean {
-        val focus = sh("dumpsys window displays").substringAfter("mDisplayId=${Shell.displayId} ", "")
-            .lineSequence().firstOrNull { "mCurrentFocus=" in it }
-        return focus != null && " $pkg/" in focus
+    fun awaitKeys(pkg: String) = waitFor("$pkg to take keys") {
+        sh("dumpsys window displays").substringAfter("mDisplayId=${Shell.displayId} ", "")
+            .lineSequence().firstOrNull { "mCurrentFocus=" in it }.orEmpty().contains(" $pkg/")
     }
 
-    fun awaitDocked(timeoutMs: Long = 20_000): Rect {
-        var bounds: Rect? = null
-        waitFor("$DOCKED in its dock", timeoutMs) { bounds(DOCKED)?.also { bounds = it }?.let(::inLeftPane) == true }
-        return bounds!!
+    /** Whether one of home's windows over apps fills exactly [rect] of the display. */
+    fun showsAt(rect: Rect) = windowAt(rect, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) != null
+
+    /** Whether home, in front with the dash open on it, fills exactly [rect] of the display. */
+    fun dashOnHomeAt(rect: Rect) =
+        !HomeDash.covered && HomeDash.isOpen && windowAt(rect, WindowManager.LayoutParams.TYPE_BASE_APPLICATION) != null
+
+    /** By layout params, as getLocationOnScreen lags on Android 14. */
+    private fun windowAt(rect: Rect, type: Int) = WindowInspector.getGlobalWindowViews().firstOrNull {
+        val at = it.layoutParams as? WindowManager.LayoutParams
+        it.display?.displayId == HomeBars.current?.displayId && it.isShown &&
+            at?.type == type && Rect(at.x, at.y, at.x + it.width, at.y + it.height) == rect
     }
 
-    private fun inLeftPane(bounds: Rect) = !bounds.isEmpty && bounds.right <= WIDTH / 2 && bounds.width() < WIDTH / 2
+    /** The colour drawn halfway down the left edge of home's window over apps at [rect], or of home itself; null without one. */
+    fun drawnAt(rect: Rect): Int? {
+        val window = windowAt(rect, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+            ?: windowAt(rect, WindowManager.LayoutParams.TYPE_BASE_APPLICATION) ?: return null
+        val copied = LinkedBlockingQueue<PixelCopy.Result>()
+        PixelCopy.request(PixelCopy.Request.Builder.ofWindow(window).build(), { it.run() }, copied::add)
+        val copy = copied.poll(5, TimeUnit.SECONDS)?.takeIf { it.status == PixelCopy.SUCCESS } ?: return null
+        return copy.bitmap.copy(Bitmap.Config.ARGB_8888, false).getPixel(2, rect.height() / 2)
+    }
 
     override fun before() {
-        assumeTrue("no freeform support", DeviceDisplay.barsInDisplay(context))
+        if (withBars) assumeTrue("The bars are beside the display", DeviceDisplay.barsInDisplay)
         if (display == null) open()
         // The runner finishes each test's activities.
         waitFor("the last test's home to close") { !closing() }
-        DeviceDisplay.goHome(context)
-        HomeFocus.reset()
-        waitFor("home") { !Shell.coversHome() && !HomeBars.drawerOpen && HomeBars.toggleDrawer != null }
+        clear()
+    }
+
+    /** Home to the front, over any app. */
+    fun clear() {
+        DeviceDisplay.launchHome()
+        waitFor("home") { !Dash.seen.covered && HomeDash.hosted && HomeBars.current != null }
+        HomeDash.close()
+        HomeDash.open()
     }
 
     private fun closing(): Boolean {
         var closing = false
-        instrumentation.runOnMainSync {
-            val monitor = ActivityLifecycleMonitorRegistry.getInstance()
-            closing = (Stage.entries - Stage.DESTROYED).flatMap(monitor::getActivitiesInStage).any { it.isFinishing }
-        }
+        instrumentation.runOnMainSync { closing = activities().any { it.isFinishing } }
         return closing
+    }
+
+    /** On the main thread. */
+    private fun activities(): List<Activity> {
+        val monitor = ActivityLifecycleMonitorRegistry.getInstance()
+        return (Stage.entries - Stage.DESTROYED).flatMap(monitor::getActivitiesInStage)
+    }
+
+    /** Home closes between the sessions. [opening]: once it's up again, before the dash is told of the display. */
+    fun reconnectWithoutHome(opening: () -> Unit = {}) {
+        endSession()
+        instrumentation.runOnMainSync { activities().filterIsInstance<HomeActivity>().forEach { it.finishAndRemoveTask() } }
+        waitFor("home to be gone") { "$LAUNCHER " !in sh("am stack list") }
+        show {
+            waitFor("home") { HomeDash.hosted && HomeDash.isOpen }
+            opening()
+        }
     }
 
     /** Once per run, as a session does. */
     private fun open() {
-        sh("am force-stop $DOCKED")
+        sh("am force-stop $APP")
         startServer()
-
-        Prefs.setSide(context, 0, DOCKED)
-        Prefs.setSide(context, 1, Prefs.NOTIFICATIONS)
-        Prefs.setSplitLayout(context, SplitLayout(stacked = false, share = 0.5f))
+        ShortcutStore.setAll(context, listOf(launcher(APP)))
         show()
     }
+
+    /** An app besides [APP]. */
+    fun otherApp(): String {
+        val installed = AppRepository.launchableApps(context).map { it.component.packageName }
+        return OTHERS.first { it in installed }
+    }
+
+    fun launcher(app: String): ComponentName = context.packageManager.getLaunchIntentForPackage(app)!!.component!!
 
     /** Unless this install's is running; an earlier install's is replaced. */
     fun startServer() {
@@ -120,42 +191,10 @@ class HomeDisplay : ExternalResource() {
         waitFor("the server") { Server.get() != null }
     }
 
-    /** Home on a new display, the last one closed. */
-    fun replace() {
-        val old = surface
-        Shell.active!!.release()
+    /** The session ends and another starts on the same device. */
+    fun reconnect() {
+        endSession()
         show()
-        old?.close()
-    }
-
-    /** [block] with widgets on both sides, as a docked app reopening takes home's keys on Android 13 and 14. */
-    fun undocked(block: () -> Unit) {
-        Prefs.setSide(context, 0, Prefs.OVERVIEW)
-        try {
-            replace()
-            block()
-        } finally {
-            Prefs.setSide(context, 0, DOCKED)
-            replace()
-        }
-    }
-
-    /** [block] while settings' preview has the display, then home again. */
-    fun preview(block: () -> Unit) {
-        val old = surface
-        val reader = reader()
-        val open = PreviewDisplay.worker.submit<PreviewDisplay.Open?> {
-            PreviewDisplay.open(context, reader.surface, WIDTH, HEIGHT)
-        }.get()
-        assertNotNull("no preview", open)
-        try {
-            block()
-        } finally {
-            PreviewDisplay.worker.submit(open!!.close).get()
-            show()
-            reader.close()
-            old?.close()
-        }
     }
 
     /** PRIVATE takes whatever format the producer draws in. */
@@ -166,10 +205,14 @@ class HomeDisplay : ExternalResource() {
         }, Handler(Looper.getMainLooper()))
     }
 
-    /** [block] in a session on a [width] by [height] device, which resizes the kept display, then in the usual one. */
-    fun onDevice(width: Int, height: Int, block: () -> Unit) {
+    /**
+     * [block] in a session on a [width] by [height] device, which resizes the kept display, then in the usual one.
+     * [between]: before that session.
+     */
+    fun onDevice(width: Int, height: Int, between: () -> Unit = {}, block: () -> Unit) {
         endSession()
         try {
+            between()
             show(width, height)
             block()
         } finally {
@@ -178,32 +221,125 @@ class HomeDisplay : ExternalResource() {
         }
     }
 
+    /** The device the dash's settings are for. */
+    fun knownDevice(): String {
+        if (DevicePrefs.current(context) == null) Profiles.global(context).edit().putString("last_unit", "AA:BB:CC:00:00:02").commit()
+        return DevicePrefs.current(context)!!
+    }
+
+    /** [block] in a whole [Session] as [address], streaming to no device; [after] once it has ended. */
+    fun inSession(address: String, after: () -> Unit = {}, block: () -> Unit) {
+        endSession()
+        // Else the phone remote it opens gets the permissions the real service starts with.
+        SetupActions.settingUp = true
+        // Open again once the session has the display.
+        HomeDash.close()
+        val ended = CountDownLatch(1)
+        val bluetooth = context.getSystemService(BluetoothManager::class.java).adapter
+        val socket = bluetooth.getRemoteDevice(address).createInsecureRfcommSocketToServiceRecord(UUID.randomUUID())
+        val main = Handler(Looper.getMainLooper())
+        val session = Session(
+            context, main, IapChannel(socket, ByteArrayInputStream(ByteArray(0))), AccessoryWifi(context, main), {}, { ended.countDown() },
+        )
+        try {
+            session.identified("Bike", null, null, null, null, null)
+            session.controls(DPAD)
+            session.startVideo(WIDTH, HEIGHT, 30, 0, 0, WIDTH, HEIGHT, false, DENSITY.toFloat())
+            waitFor("the session") { Session.current === session && HomeDash.hosted && HomeDash.isOpen }
+            block()
+            session.ended(null)
+            assertTrue("it didn't end", ended.await(10, TimeUnit.SECONDS))
+            after()
+        } finally {
+            if (ended.count > 0) session.ended(null)
+            ended.await(10, TimeUnit.SECONDS)
+            show()
+        }
+    }
+
+    /** What the switchgear sends, by [Input]'s codes. */
+    fun key(code: Int, down: Boolean) = Switchgear.key(context, code, down)
+
+    fun press(code: Int) {
+        key(code, true)
+        key(code, false)
+    }
+
+    /** Opens the dash over [APP], in the window a compose rule sees. */
+    fun openOverApp() {
+        DeviceDisplay.switchTo(context, APP)
+        waitFor("$APP in front") { Dash.front == APP && !HomeDash.isOpen && HomeDash.covered }
+        HomeDash.open()
+    }
+
+    /** By the menu bar at the side, into [section] once it has items. */
+    fun openMenu(section: Section) {
+        if (HomeDash.place == Place.Start(section)) return
+        waitFor("$section in the menu bar", 10_000) {
+            val from = HomeDash.place
+            if (from == Place.OnMenu(section)) return@waitFor true
+            // Not every device has a left button.
+            if (from is Place.OnMenu) press(KEYCODE_DPAD_DOWN) else HomeDash.press(DashKey.OUT)
+            waitFor("the next menu", 5_000) { HomeDash.place != from }
+            false
+        }
+        waitFor("$section") {
+            if (HomeDash.keys().of(section).isEmpty()) return@waitFor false
+            if (HomeDash.place == Place.OnMenu(section)) press(KEYCODE_DPAD_CENTER)
+            Thread.sleep(200)
+            HomeDash.place == Place.Start(section)
+        }
+    }
+
+    /** Down to the item named [name], and into it. */
+    fun select(name: String) {
+        waitFor("$name highlighted", 10_000) {
+            val from = HomeDash.place
+            if ((from as? Place.OnItem)?.key == name) return@waitFor true
+            press(KEYCODE_DPAD_DOWN)
+            waitFor("the next item", 5_000) { HomeDash.place != from }
+            false
+        }
+        press(KEYCODE_DPAD_CENTER)
+    }
+
     private fun endSession() {
-        bars?.run()
+        home?.run()
         display?.run()
         surface?.close()
     }
 
-    private fun show(width: Int = WIDTH, height: Int = HEIGHT) {
+    private fun show(width: Int = WIDTH, height: Int = HEIGHT, opening: () -> Unit = {}) {
         val reader = reader(width, height)
         display = Shell.open(reader.surface, width, height, DENSITY, LAUNCHER)
         assertNotNull("no display", display)
         surface = reader
-        bars = BarWindow.show(context, Navbar.layout(context, Rect(0, 0, width, height)))
+        opening()
+        home = DeviceDisplay.showHome(context, Navbar.layout(context, Rect(0, 0, width, height)))
     }
 
     companion object {
         const val WIDTH = 1280
         const val HEIGHT = 720
         const val DENSITY = 240
+        /** In `am stack list`. */
+        val DPI = Regex(" ([0-9]+)dpi ")
         /** The display has drawn. */
         val frames = AtomicInteger()
-        const val DOCKED = "com.android.settings"
+        const val APP = "com.android.settings"
+        /** On every emulator image, one or another. */
+        private val OTHERS = listOf(
+            "com.google.android.deskclock", "com.google.android.contacts", "com.android.contacts", "com.android.camera2",
+            "com.google.android.calendar",
+        )
         const val LAUNCHER = "io.github.cfraz89.slipstream/io.github.cfraz89.slipstream.launcher.HomeActivity"
-        val TASK_ID = Regex("""taskId=(\d+)""")
+        /** All that tests press, as it outlives its session. */
+        private val DPAD = intArrayOf(
+            KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER, KEYCODE_HOME, KEYCODE_BACK,
+        )
         val BOUNDS = Regex("""bounds=\[(-?\d+),(-?\d+)]\[(-?\d+),(-?\d+)]""")
         private var display: Runnable? = null
-        private var bars: Runnable? = null
+        private var home: Runnable? = null
         private var surface: ImageReader? = null
     }
 }

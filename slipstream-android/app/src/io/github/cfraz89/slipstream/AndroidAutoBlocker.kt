@@ -39,7 +39,7 @@ object AndroidAutoBlocker {
     }
 
     private fun enabledDevices(context: Context) =
-        Devices.all(context).filter { it.enabled }.map { Bluetooth.takesAndroidAuto(context, it.address) }
+        Devices.all(context).filter { it.enabled || Devices.isOnce(it.address) }.map { Bluetooth.takesAndroidAuto(context, it.address) }
 
     /** Android Auto mode needs it working. */
     private fun wanted(context: Context) = SlipstreamService.running && SlipstreamMode.isOn(context) &&

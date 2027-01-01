@@ -13,6 +13,9 @@ side effects, in any language:
   syncing copies.
 - Model a thing that is one of several cases as one union type, not several flags or nullable
   fields that can contradict each other.
+- Where a union's cases differ only in values, declare those as constructor parameters of the sealed
+  class and have each case pass its own, `data object Dial : Illustration(parts = …)`, rather than
+  abstract members each one overrides.
 - Put decisions in pure functions over plain data; keep I/O, platform calls and mutation in a thin
   shell around them. This also makes the logic testable without the platform.
 - Don't merge facts that are genuinely independent just to have fewer variables.
@@ -53,6 +56,10 @@ before inventing anything:
 - Motion is springs from `MaterialTheme.motionScheme`: spatial specs for position, size and shape,
   effects specs for alpha and colour, which mustn't overshoot. Tweens are only for motion that's
   seeked by a gesture, sequenced, or ambient.
+- Compose places and moves things: weights, alignment and arrangement for where they go,
+  `SharedTransitionLayout`, `AnimatedContent` or `animateBounds` for going between places, and a
+  highlight that's part of what it highlights. Measured positions and hand-worked offsets are only
+  for what crosses windows.
 - Emphasis comes from shape, size and colour, kept for what matters most on the screen.
 - `pageMargin` (16dp, 24dp from 600dp wide) around every page's and tab's content. `HEADING_GAP`
   between a heading or note and what it's for. 24dp between sections. Other gaps are multiples of
@@ -72,7 +79,8 @@ before inventing anything:
 
 ## Errors
 A failure is shown as an error: `UserError` for what failed and why, `ErrorCard` on screen, an alerting
-notification where the app may not be open. Something the user has yet to set up is a `SetupIssue`.
+notification where the app may not be open. A one-off failure's card can be dismissed; one that lasts until
+it's fixed can't, and is red (`Fault`). Something the user has yet to set up is a `SetupIssue`.
 Never show a default status in place of a state that hasn't been checked.
 
 ## Commits

@@ -1,0 +1,328 @@
+package io.github.cfraz89.slipstream.launcher
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.cfraz89.slipstream.CalloutLook
+import io.github.cfraz89.slipstream.DrawableImage
+import io.github.cfraz89.slipstream.Illustration
+import io.github.cfraz89.slipstream.KeyPicture
+import io.github.cfraz89.slipstream.PadCallouts
+import io.github.cfraz89.slipstream.PadColors
+import io.github.cfraz89.slipstream.text
+import io.github.cfraz89.slipstream.ui.R as UiR
+import kotlinx.coroutines.delay
+
+/** Of a row's height. */
+internal const val ROW_PADDING = 0.2f
+internal const val ROW_ICON = 0.6f
+/** A notification's picture. */
+private const val PICTURE = 0.75f
+
+internal val ITEM_CORNER = 20.dp
+/** Between segments, as Material's lists have. */
+private val SEGMENT_GAP = 2.dp
+private val SEGMENT_CORNER = 6.dp
+private val BUBBLE = 16.dp
+private val DRAWING_MAX = 360.dp
+/** With room for the keys off the pad too. */
+private val KEYS_MIN = 240.dp
+private const val LABEL_LINES = 14
+private const val LABEL_LETTERS = 22
+private const val LABEL_MIN = 10f
+private const val LABEL_MAX = 21f
+private const val MESSAGES = 6
+private const val AGE_REFRESH_MS = 30_000L
+
+private const val MINUTE_MS = 60_000L
+private const val HOUR_MS = 60 * MINUTE_MS
+private const val DAY_MS = 24 * HOUR_MS
+
+/** Above an item, for one that isn't first. */
+internal fun ItemLook.gap(row: Dp) = when (this) {
+    is ItemLook.GroupAction -> SEGMENT_GAP
+    ItemLook.ClearAll -> 16.dp
+    is ItemLook.Setting -> if (setting == QuickSetting.DISCONNECT) 24.dp else row / 10
+    is ItemLook.App, is ItemLook.Group, is ItemLook.Media, is ItemLook.Mode, is ItemLook.ThemeChoice, is ItemLook.SoundChoice,
+    is ItemLook.Choice, ItemLook.Scale, is ItemLook.Step -> row / 10
+}
+
+/** The highlight, for whatever it's on. */
+internal class Highlight(val fill: Color, val content: Color)
+
+@Composable
+internal fun highlight(
+    on: Boolean, plain: Color = Palette.card, plainContent: Color = Palette.text,
+    lit: Color = Palette.accent, litContent: Color = Palette.onAccent,
+): Highlight {
+    val fill by animateColorAsState(if (on) lit else plain, dashMotion.fastEffectsSpec(), label = "fill")
+    val content by animateColorAsState(if (on) litContent else plainContent, dashMotion.fastEffectsSpec(), label = "content")
+    return Highlight(fill, content)
+}
+
+@Composable
+internal fun destructive(on: Boolean) = MaterialTheme.colorScheme.run { highlight(on, errorContainer, onErrorContainer, error, onError) }
+
+/** [item], highlighted while [on]; an app's icon is left out while it [flies]. */
+@Composable
+internal fun ItemView(item: DashItem, on: Boolean, row: Dp, flies: () -> Boolean, onTouch: (DashItem) -> Unit) {
+    val modifier = Modifier.semantics { selected = on }
+    val onClick = { onTouch(item) }
+    when (val look = item.look) {
+        is ItemLook.App -> AppRow(look, on, row, modifier, flies, onClick)
+        is ItemLook.Group -> GroupCard(look, on, row, modifier, onClick)
+        is ItemLook.GroupAction -> GroupAction(look, on, row, modifier, onClick)
+        ItemLook.ClearAll -> ClearAll(on, modifier, onClick)
+        is ItemLook.Mode -> IconCard(look.mode.name.text(), look.mode.icon, look.current, on, row, modifier, onClick)
+        is ItemLook.Setting -> SettingRow(look, on, row, modifier, onClick)
+        ItemLook.Scale -> ScaleCard(item.inside, row, modifier, onTouch)
+        is ItemLook.ThemeChoice -> ThemeCard(look, on, row, modifier, onClick)
+        is ItemLook.SoundChoice -> IconCard(look.title.text(), look.icon, look.current, on, row, modifier, onClick)
+        is ItemLook.Choice -> ChoiceRow(look, on, row, modifier, onClick)
+        is ItemLook.Media, is ItemLook.Step -> {}
+    }
+}
+
+@Composable
+private fun AppRow(app: ItemLook.App, on: Boolean, row: Dp, modifier: Modifier, flies: () -> Boolean, onClick: () -> Unit) {
+    val look = highlight(on)
+    Row(
+        modifier.fillMaxWidth().height(row).tappable(RoundedCornerShape(ITEM_CORNER), onClick = onClick).background(look.fill)
+            .padding(horizontal = row * ROW_PADDING),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        DrawableImage(app.icon, Modifier.size(row * ROW_ICON).graphicsLayer { alpha = if (flies()) 0f else 1f })
+        Spacer(Modifier.width(row * ROW_PADDING))
+        Text(
+            app.title, Modifier.weight(1f), style = flatText((row.value * 0.33f).sp, FontWeight.SemiBold, look.content),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        if (app.current) {
+            val open = stringResource(R.string.open)
+            Box(Modifier.size(10.dp).background(look.content, CircleShape).semantics { contentDescription = open })
+        }
+    }
+}
+
+/** A notification group; expanded, its messages follow the header the highlight is on. */
+@Composable
+private fun GroupCard(look: ItemLook.Group, on: Boolean, row: Dp, modifier: Modifier, onClick: () -> Unit) {
+    val group = look.group
+    val expanded = look.expanded
+    val end by animateDpAsState(if (expanded) SEGMENT_CORNER else ITEM_CORNER, dashMotion.fastSpatialSpec(), label = "corner")
+    val bottom = end.coerceAtLeast(0.dp)
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(ITEM_CORNER, ITEM_CORNER, bottom, bottom)).background(Palette.card)) {
+        val header = highlight(on, Color.Transparent)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = row * 1.2f)
+                .tappable(RoundedCornerShape(ITEM_CORNER), onClick = onClick).background(header.fill)
+                .padding(horizontal = row * ROW_PADDING, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Picture(group.latest, row * PICTURE)
+            Spacer(Modifier.width(row * ROW_PADDING))
+            GroupWords(look, row, header.content)
+            Column(Modifier.padding(start = 12.dp), Arrangement.spacedBy(4.dp), Alignment.End) {
+                Text(age(group.latest.time), style = flatText((row.value * 0.22f).sp, color = header.content.copy(alpha = 0.8f)), maxLines = 1)
+                if (group.lines.size > 1) {
+                    Text(
+                        "${group.lines.size}",
+                        Modifier.widthIn(min = 28.dp).background(header.content.copy(alpha = 0.16f), CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
+                        style = flatText((row.value * 0.22f).sp, FontWeight.Bold, header.content), textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+        if (expanded) Messages(group.lines.takeLast(MESSAGES), row, Modifier.padding(start = row * (ROW_PADDING * 2 + PICTURE), end = 14.dp, bottom = 14.dp, top = 4.dp))
+    }
+}
+
+@Composable
+private fun RowScope.GroupWords(look: ItemLook.Group, row: Dp, color: Color) {
+    val latest = look.group.lines.last()
+    Column(Modifier.weight(1f)) {
+        Text(
+            look.group.title, style = flatText((row.value * 0.31f).sp, FontWeight.SemiBold, color),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        val text = if (look.expanded) look.group.latest.app else latest.said()
+        if (text.isNotEmpty()) Text(
+            text, style = flatText((row.value * 0.26f).sp, color = color.copy(alpha = 0.85f)),
+            maxLines = if (look.expanded) 1 else 2, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private fun NoteLine.said() = if (from == null) text else "$from: $text"
+
+/** Bubbles that read as one. */
+@Composable
+private fun Messages(lines: List<NoteLine>, row: Dp, modifier: Modifier) {
+    Column(modifier, Arrangement.spacedBy(SEGMENT_GAP)) {
+        lines.forEachIndexed { i, line ->
+            val top = if (i == 0) BUBBLE else SEGMENT_CORNER
+            val bottom = if (i == lines.lastIndex) BUBBLE else SEGMENT_CORNER
+            Text(
+                line.said(),
+                Modifier.fillMaxWidth().background(Palette.tonal, RoundedCornerShape(top, top, bottom, bottom)).padding(horizontal = 14.dp, vertical = 8.dp),
+                style = flatText((row.value * 0.26f).sp, color = Palette.onTonal), maxLines = 4, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Who it's from with its app at the corner, else the app. */
+@Composable
+private fun Picture(note: Note, size: Dp) {
+    Box(Modifier.size(size)) {
+        if (note.picture == null) {
+            DrawableImage(note.icon, Modifier.fillMaxSize())
+        } else {
+            DrawableImage(note.picture, Modifier.fillMaxSize().clip(CircleShape), crop = true)
+            DrawableImage(note.icon, Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).size(size * 0.45f))
+        }
+    }
+}
+
+@Composable
+private fun age(time: Long): String {
+    val age by produceState(System.currentTimeMillis() - time, time) {
+        while (true) {
+            value = System.currentTimeMillis() - time
+            delay(AGE_REFRESH_MS)
+        }
+    }
+    return when {
+        age < MINUTE_MS -> stringResource(R.string.age_now)
+        age < HOUR_MS -> stringResource(R.string.age_minutes, age / MINUTE_MS)
+        age < DAY_MS -> stringResource(R.string.age_hours, age / HOUR_MS)
+        else -> stringResource(R.string.age_days, age / DAY_MS)
+    }
+}
+
+/** Under its group, its title in line with the group's. */
+@Composable
+private fun GroupAction(action: ItemLook.GroupAction, on: Boolean, row: Dp, modifier: Modifier, onClick: () -> Unit) {
+    val look = highlight(on)
+    val bottom = if (action.last) ITEM_CORNER else SEGMENT_CORNER
+    val shape = RoundedCornerShape(SEGMENT_CORNER, SEGMENT_CORNER, bottom, bottom)
+    Box(
+        modifier.fillMaxWidth().height(row * 0.85f).tappable(shape, onClick = onClick).background(look.fill)
+            .padding(start = row * (ROW_PADDING * 2 + PICTURE), end = row * ROW_PADDING),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            stringResource(action.title, action.app), style = flatText((row.value * 0.29f).sp, FontWeight.SemiBold, look.content),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun ClearAll(on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val look = highlight(on, Color.Transparent)
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.height(48.dp).tappable(CircleShape, onClick = onClick).background(look.fill).padding(start = 16.dp, end = 20.dp),
+            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(UiR.drawable.ic_sl_close), null, Modifier.size(22.dp), tint = look.content)
+            Text(stringResource(R.string.clear_all), style = flatText(18.sp, FontWeight.SemiBold, look.content))
+        }
+    }
+}
+
+@Composable
+internal fun padColors() = PadColors(Palette.pad, Palette.padMiddle,Palette.text, Palette.accent, Palette.onAccent)
+
+/** What the buttons do in [mode]. */
+@Composable
+internal fun ModeDrawing(mode: DashMode, modifier: Modifier) {
+    val illustration = HomeDash.pad?.illustration ?: return
+    Box(modifier, Alignment.TopCenter) {
+        AnimatedContent(
+            mode, Modifier.heightIn(max = DRAWING_MAX),
+            transitionSpec = { fadeIn(dashMotion.fastEffectsSpec()) togetherWith fadeOut(dashMotion.fastEffectsSpec()) },
+            contentKey = { it.id }, label = "mode",
+        ) { shown ->
+            BoxWithConstraints {
+                val keys = shown.beside.takeIf { maxHeight >= KEYS_MIN }.orEmpty()
+                Column(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp)) {
+                    ModePad(illustration, shown, Modifier.weight(1f).fillMaxWidth())
+                    if (keys.isNotEmpty()) FlowRow(Modifier, Arrangement.spacedBy(16.dp), Arrangement.spacedBy(4.dp)) {
+                        for (button in keys) Beside(button, padColors(), flatText(16.sp, color = Palette.textSecondary))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModePad(illustration: Illustration, mode: DashMode, modifier: Modifier) = BoxWithConstraints(modifier) {
+    // So that no label reaches another.
+    val size = minOf(maxHeight / LABEL_LINES, maxWidth / LABEL_LETTERS).value.coerceIn(LABEL_MIN, LABEL_MAX)
+    PadCallouts(
+        illustration, mode.labels, emptySet(),
+        CalloutLook(
+            padColors(), Palette.accent.copy(alpha = 0.75f), Palette.accent, Palette.accent,
+            flatText(size.sp, FontWeight.SemiBold), flatText((size * 0.85f).sp, color = Palette.textSecondary),
+        ),
+        Modifier.fillMaxSize(), scale = 0.8f,
+    )
+}
+
+@Composable
+private fun Beside(button: DashButton, key: PadColors, style: TextStyle) {
+    val title = stringResource(button.title)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        KeyPicture(button.mark, false, key, Modifier.size(36.dp, 26.dp).semantics { contentDescription = title })
+        Text(button.label.line.text(), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}

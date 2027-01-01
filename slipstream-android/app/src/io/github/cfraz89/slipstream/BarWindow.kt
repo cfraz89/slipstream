@@ -5,10 +5,15 @@ import android.content.Context
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
+import android.view.HapticFeedbackConstants
+import android.view.View
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.indication
 import androidx.compose.material3.ripple
@@ -17,13 +22,13 @@ import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.Icon
-import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
-import io.github.cfraz89.slipstream.ui.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,12 +46,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +59,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect as Bounds
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
@@ -67,133 +77,97 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import io.github.cfraz89.slipstream.launcher.HomeActivity
 import io.github.cfraz89.slipstream.launcher.HomeBars
-import io.github.cfraz89.slipstream.launcher.Prefs
+import io.github.cfraz89.slipstream.launcher.HomeDash
+import io.github.cfraz89.slipstream.launcher.DashIcon
+import io.github.cfraz89.slipstream.launcher.DashPad
+import io.github.cfraz89.slipstream.launcher.PhoneDash
+import io.github.cfraz89.slipstream.launcher.R as LauncherR
 import io.github.cfraz89.slipstream.launcher.ShortcutStore
+import io.github.cfraz89.slipstream.launcher.Weather
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.thread
 
-/** The navbar and status bar, drawn by the launcher in the strips freeform keeps apps out of. */
+/** The navbar and status bar, drawn by the launcher over the apps, which take insets for them. */
 object BarWindow {
-    /** So a quick tap shows. */
     // Of the navbar's content height.
     /** Along the bar, per button. */
     private const val BUTTON = 1.3f
     private const val GLYPH = 0.65f
-    /** Behind a button whose panel is open. */
-    private const val ON = 0xff3a3f4a
+    /** The dash's button, as large as the taskbar's icons. */
+    private const val MARK = 0.76f
     /** A held app icon's size. */
     private const val PRESSED_SCALE = 0.85f
     /** Before the taskbar's pill, of the navbar's thickness. */
-    private const val TASKBAR_GAP = 0.1f
+    private const val TASKBAR_GAP = 0.3f
     private const val STACKED_GAP = 0.25f
     /** After the status: less on a vertical bar, where it ends in a short line. */
     private const val STATUS_END = 0.5f
     private const val STACKED_STATUS_END = 0.2f
     /** Of the status bar's content height. */
     private const val SLIM_STATUS = 1.8f
-    /** Outlines the app on top: the app icon's blue. */
-    private const val ACTIVE = 0xff005faf
-    private const val DIMMED = 0.4f
-    private const val STATUS_REFRESH_MS = 10_000L
-    /** Apps open and close without telling us. */
-    private const val TASKBAR_REFRESH_MS = 1_000L
-    private const val TAPPED_MS = 300L
+    private const val MODE_SIZE = 0.72f
     /** The bar shows this long from a touch on its grip. */
     private const val REVEAL_MS = 5_000L
     /** The grip's pill, of the bar's thickness. */
     private const val GRIP_LENGTH = 1.5f
     private const val GRIP_THICKNESS = 0.12f
-    private const val GRIP_ALPHA = 0.6f
+    private const val GRIP_ALPHA = 0.7f
     /** How far inward of the grip a swipe may start, and how far it must travel. */
     private const val SWIPE_START_DP = 32
     private const val SWIPE_DP = 40
     /** Over home, blurred behind. */
-    const val TINT = 0.6f
+    private const val TINT = 0.6f
+    val tint = HomeBars.Tint(dark = tint(BarColors.DARK), light = tint(BarColors.LIGHT))
+    private fun tint(colors: BarColors) = colors.background.copy(alpha = TINT).toArgb()
     private val main = Handler(Looper.getMainLooper())
-    @Volatile private var overlaysAllowed = false
 
-    /** Blocks. [openApps] into home's panes, else their tiles show. */
-    fun show(context: Context, layout: Navbar.Layout, openApps: Boolean = true): Runnable? {
+    /** Blocks. */
+    fun show(context: Context, layout: Navbar.Layout): Runnable? {
         val view = layout.display
-        val id = Shell.displayId
-        if (id == null) {
-            Shell.setBounds(null)
-            return null
-        }
-        // Home's bars and headers sit over apps, and as system overlays, over them with the phone locked.
-        if (!overlaysAllowed) {
-            overlaysAllowed = Shell.setAppOp(APP_ID, "SYSTEM_ALERT_WINDOW", true) &&
-                Shell.setAppOp(APP_ID, "SYSTEM_APPLICATION_OVERLAY", true)
-        }
+        val id = Shell.displayId ?: return null
         val apps = Rect(layout.apps).apply { offset(-view.left, -view.top) }
-        // Up to the navbar itself: the split's margin is the gap to it.
-        val area = Rect(apps).apply {
-            layout.bar?.rect?.let { Rect(it).apply { offset(-view.left, -view.top) } }?.let { b ->
-                when {
-                    b.right <= left -> left = b.right
-                    b.left >= right -> right = b.left
-                    b.bottom <= top -> top = b.bottom
-                    else -> bottom = b.top
-                }
-            }
-        }
-        val split = HomeBars.split(area, (0 until Prefs.SIDES).map { Prefs.side(context, it) }, 0, Prefs.splitLayout(context))
-            // Where a fullscreen app goes.
-            .map { if (it.full) HomeBars.Side(it.index, Rect(apps), 0, it.value, full = true) else it }
-        val full = split.any { it.full }
         val whole = Rect(0, 0, view.width(), view.height())
         val collapses = layout.bars.isNotEmpty()
         val grip = layout.bar?.takeIf { collapses }
             ?.let { Navbar.grip(context, it, view).apply { offset(-view.left, -view.top) } }
-        val immersive = if (!collapses) null else Rect(whole).apply {
-            grip?.let { g ->
-                when {
-                    g.height() == whole.height() && g.left == 0 -> left = g.right
-                    g.height() == whole.height() -> right = g.left
-                    g.top == 0 -> top = g.bottom
-                    else -> bottom = g.top
-                }
-            }
-        }
-        val shown = Shown(context, view, full = full, grips = collapses)
+        val shown = Shown(context, Place.Device(view, grips = collapses))
         val insets = Rect(apps.left, apps.top, view.width() - apps.right, view.height() - apps.bottom)
-        val panels = layout.bars.map {
+        val panels = layout.bars.associate {
             val rect = Rect(it.rect).apply { offset(-view.left, -view.top) }
             val status = it.kind == Navbar.Kind.STATUS
-            HomeBars.Panel(
-                rect, if (status) 0f else Navbar.corner(it.thickness),
-                Color(Navbar.BACKGROUND).copy(alpha = TINT).toArgb(),
-                Navbar.strip(context, it).apply { offset(-view.left, -view.top) }, shown.flat,
+            val look = shown.look(it.kind)
+            val flat = Navbar.strip(context, it).apply {
+                offset(-view.left, -view.top)
+                // Behind the status bar's corner, which apps leave blank too.
+                if (it.vertical) top = 0
+            }
+            it.kind to HomeBars.Panel(
+                rect, if (status) 0f else Navbar.corner(it.thickness), tint, flat, solid = it.vertical, Derived { look.value.flat },
                 // The status bar leaves no grip: it slides off the screen, and back with the navbar.
                 grip = if (status && collapses) Rect(rect).apply { offset(0, -rect.height()) } else grip,
-                collapsed = shown.collapsed,
+                collapsed = Derived { look.value.collapsed },
+                hidden = Derived { look.value.hidden },
             ) { collapsed -> shown.Panel(it, collapsed) }
         }
-        val bars = HomeBars.Bars(
-            id, insets, panels, split, shown.covered, { DeviceDisplay.goHome(context) },
-            { Session.current?.splitChanged() }, view,
-        )
+        val dock = HomeBars.Dock(Navbar.side(context, layout), tint, panels[Navbar.Kind.NAVBAR])
+        val bars = HomeBars.Bars(id, insets, panels.values.toList(), dock, view, dashTop = layout.status?.thickness ?: 0)
         main.post { HomeBars.current = bars }
-        HomeFocus.reset()
-        val docked = split.filter { openApps && it.app != null }
-        Shell.setBounds(
-            apps, ComponentName(context, HomeActivity::class.java).flattenToString(),
-            docked.map { it.rect }, docked.map { it.app!! }, immersive,
-        )
+        val immersive = if (collapses) Navbar.beside(whole, grip) else null
+        Shell.setApps(apps, ComponentName(context, HomeActivity::class.java), immersive)
         val swipe = if (!collapses) null else {
             val px = ScreenStream.density(context, DevicePrefs.current(context), null) / 160f
             val top = layout.status?.let { Rect(0, 0, whole.right, it.thickness) }
@@ -245,7 +219,7 @@ object BarWindow {
         val edge = edge ?: return
         if (pointer != 0) return
         when (action) {
-            Touch.DOWN -> swiping = Swipe(x, y, edge.gestures.filter { it.starts(x, y) }).takeIf { edge.shown.collapsed.value }
+            Touch.DOWN -> swiping = Swipe(x, y, edge.gestures.filter { it.starts(x, y) }).takeIf { edge.shown.swipeable }
             Touch.MOVE -> swiping?.let { from ->
                 if (from.gestures.any { it.reveals(x - from.x, y - from.y) }) {
                     swiping = null
@@ -256,18 +230,14 @@ object BarWindow {
         }
     }
 
-    private class State(modules: BarModules) {
-        var modules by mutableStateOf(modules)
+    private class State(read: () -> BarModules, settings: Context) {
+        val modules by PrefState(Profiles.prefs(settings), read)
         val parts get() = modules.shown()
         var status by mutableStateOf<Navbar.Status?>(null)
         /** As [Taskbar.arrange] gives them. */
         var apps by mutableStateOf(emptyList<String>())
-        var active by mutableStateOf<String?>(null)
         /** Apps the taskbar has room for, as laid out. */
-        var capacity = 0
-        val covered = mutableStateOf(false)
-        /** The top app hides the system bars. */
-        var immersive by mutableStateOf(false)
+        var capacity by mutableIntStateOf(0)
     }
 
     internal class GripReveal(private val scope: CoroutineScope) {
@@ -285,58 +255,71 @@ object BarWindow {
         }
     }
 
-    /**
-     * The bars' contents. [settings] is read for the profile's choices; bars are placed relative to
-     * [view]. [full] shows them as if under a fullscreen app. With [grips], they collapse under an
-     * immersive app. A [preview] is inert, its taskbar showing the favourites.
-     */
-    class Shown(
-        private val settings: Context,
-        private val view: Rect,
-        private val full: Boolean = false,
-        private val grips: Boolean = false,
-        private val preview: Boolean = false,
-    ) {
+    /** Where bars are drawn. Those not [live] are inert, the taskbar showing the favourites. */
+    sealed class Place(val live: Boolean) {
+        /** Placed relative to [view]. With [grips], they collapse under an immersive app. */
+        data class Device(val view: Rect, val grips: Boolean = false) : Place(live = true)
+        /** The navbar alone, on the phone remote. */
+        data class Phone(val connected: Boolean) : Place(connected)
+        data object Settings : Place(live = false)
+    }
+
+    /** Worked out on each read, so it's right on any thread. */
+    private class Derived<T>(private val of: () -> T) : androidx.compose.runtime.State<T> {
+        override val value get() = of()
+    }
+
+    /** The bars' contents. [settings] is read for the profile's choices. */
+    class Shown(private val settings: Context, private val place: Place) {
+        private val device = place as? Place.Device
+        private val preview = !place.live
+        /** The phone remote is dark in any theme. */
+        private val colors @Composable get() = if (place is Place.Phone) BarColors.DARK else BarColors.themed
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-        private val state = State(Navbar.modules(settings))
+        private val state = State(::modules, settings)
         private val grip = GripReveal(scope)
-        private val tapped = Channel<Unit>(Channel.CONFLATED)
-        /** An app fills the apps' bounds over home. */
-        val covered: androidx.compose.runtime.State<Boolean> get() = state.covered
-        private val look = derivedStateOf {
-            NavbarLook.of(
-                state.covered.value, full, state.immersive, grips, grip.visible,
-                !preview && HomeFocus.onNavbar(HomeBars.focus),
-                !preview && (HomeBars.focus as? HomeBars.Focus.Pane)?.entered == true,
-            )
+        private val looks = Navbar.Kind.entries.associateWith { kind ->
+            Derived {
+                val seen = Dash.seen
+                NavbarLook.of(kind, !preview && HomeDash.covered, seen.immersive, device?.grips == true, grip.visible, Dash.isOpen)
+            }
         }
-        val flat: androidx.compose.runtime.State<Boolean> = derivedStateOf { look.value.flat }
-        val collapsed: androidx.compose.runtime.State<Boolean> = derivedStateOf { look.value.collapsed }
+
+        private fun modules() = Navbar.modules(settings).let { if (place is Place.Phone) it.navbarAlone() else it }
+
+        fun look(kind: Navbar.Kind): androidx.compose.runtime.State<NavbarLook> = looks.getValue(kind)
+
+        /** Whether a swipe has collapsed bars to reveal. */
+        val swipeable get() = looks.values.all { it.value.collapsed }
 
         init {
-            scope.launch { refreshStatus() }
-            if (!preview) scope.launch { refreshApps() }
+            scope.launch { Navbar.statuses(settings).collect { state.status = it } }
+            scope.launch { refreshTemperature() }
+            if (!preview) scope.launch {
+                snapshotFlow { Triple(Dash.favourites, Dash.recents, state.capacity) }.collect { (favourites, recent, capacity) ->
+                    state.apps = Taskbar.arrange(state.apps, favourites, recent, capacity)
+                }
+            }
         }
 
-        /** [bar], placed on black. */
+        /** [bar], placed on black in [view]. */
         @Composable
-        fun Content(bar: Navbar.Bar) {
+        fun Content(bar: Navbar.Bar, view: Rect) {
             Box(Modifier.fillMaxSize()) {
-                Box(Modifier.at(bar).background(Color(Navbar.BACKGROUND))) { Panel(bar, collapsed = false) }
+                Box(Modifier.at(bar, view).background(colors.background)) { Panel(bar, collapsed = false) }
             }
         }
 
         /** [bar] alone, filling its window, or its grip. */
         @Composable
         fun Panel(bar: Navbar.Bar, collapsed: Boolean) {
-            val ripple = RippleConfiguration(Color(Navbar.FOREGROUND), RippleAlpha(0.3f, 0.2f, 0.15f, 0.3f))
+            val ripple = RippleConfiguration(colors.foreground,RippleAlpha(0.3f, 0.2f, 0.15f, 0.3f))
             CompositionLocalProvider(LocalRippleConfiguration provides ripple) {
                 if (collapsed && bar.kind == Navbar.Kind.NAVBAR) {
                     Grip(bar)
                 } else {
-                    val alpha by animateFloatAsState(if (look.value.dimmed) DIMMED else 1f, label = "dimmed")
                     val size = Modifier.requiredSize(bar.rect.width().toFloat().dp(), bar.rect.height().toFloat().dp())
-                    Box(size.graphicsLayer { this.alpha = alpha }) { Modules(bar) }
+                    Box(size) { Modules(bar) }
                     if (bar.kind == Navbar.Kind.STATUS) ScreenCorners(size)
                 }
             }
@@ -361,19 +344,12 @@ object BarWindow {
         /** A pill across the strip, which shows the bars for [REVEAL_MS] when touched anywhere. */
         @Composable
         private fun Grip(bar: Navbar.Bar) {
-            val modules = state.modules.shown(bar.kind)
-            // Give the d-pad a target while the expanded buttons are out of composition.
-            val focus = when {
-                Navbar.Part.BUTTONS in modules -> homeButton()
-                Navbar.Part.TASKBAR in modules -> state.apps.firstOrNull()?.let { HomeBars.Focus.Entry(it) }
-                else -> null
-            }
-            Box(Modifier.fillMaxSize().target(bar, focus).clickable { reveal() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().clickable { reveal() }, contentAlignment = Alignment.Center) {
                 val long = (bar.thickness * GRIP_LENGTH).dp()
                 val thin = (bar.thickness * GRIP_THICKNESS).dp()
                 Box(
                     (if (bar.vertical) Modifier.size(thin, long) else Modifier.size(long, thin))
-                        .background(Color(Navbar.FOREGROUND).copy(alpha = GRIP_ALPHA), CircleShape),
+                        .background(colors.foreground.copy(alpha = GRIP_ALPHA), CircleShape),
                 )
             }
         }
@@ -381,7 +357,7 @@ object BarWindow {
         fun reveal() = grip.reveal()
 
         @Composable
-        private fun Modifier.at(bar: Navbar.Bar): Modifier {
+        private fun Modifier.at(bar: Navbar.Bar, view: Rect): Modifier {
             val r = bar.rect
             return offset((r.left - view.left).toFloat().dp(), (r.top - view.top).toFloat().dp())
                 .size(r.width().toFloat().dp(), r.height().toFloat().dp())
@@ -390,45 +366,22 @@ object BarWindow {
 
         fun close() = scope.cancel()
 
-        private suspend fun refreshStatus() {
-            while (true) {
-                if (!preview) state.modules = Navbar.modules(settings)
-                state.status = Navbar.status(settings)
-                if (Navbar.Part.TEMPERATURE in state.parts) {
+        private suspend fun refreshTemperature() =
+            snapshotFlow { Navbar.Part.TEMPERATURE in state.parts }.collectLatest { shown ->
+                while (shown) {
                     // May wait on the network.
                     withContext(Dispatchers.IO) { Navbar.refreshTemperature(settings) }
-                    state.status = Navbar.status(settings)
+                    delay(Weather.refreshIn())
                 }
-                delay(STATUS_REFRESH_MS)
             }
-        }
 
-        private suspend fun refreshApps() {
-            while (true) {
-                val (active, covered, immersive) = withContext(Dispatchers.IO) {
-                    Triple(Shell.topPackage(), Shell.coversHome(), Shell.immersiveApps())
-                }
-                state.active = active
-                state.covered.value = covered
-                state.immersive = active in immersive
-                if (Navbar.Part.TASKBAR in state.parts) {
-                    val (recent, pinned) = withContext(Dispatchers.IO) { Shell.recentApps() to ShortcutStore.all(settings) }
-                    state.apps = Taskbar.arrange(state.apps, pinned, recent, state.capacity)
-                }
-                withTimeoutOrNull(TASKBAR_REFRESH_MS) { tapped.receive() }
-            }
-        }
-
-        private fun tap(action: () -> Unit) {
+        private fun tap(on: View, action: () -> Unit) {
             if (preview) return
+            // The remote's other buttons do.
+            if (place is Place.Phone) on.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             thread(name = "slipstream-bar") { action() }
             // Use of a revealed bar keeps it up.
             if (grip.visible) reveal()
-            // Shows the switch without waiting for the next poll.
-            scope.launch {
-                delay(TAPPED_MS)
-                tapped.trySend(Unit)
-            }
         }
 
         /** [bar]'s in order, the flexible ones sharing the room the rest leave. */
@@ -473,9 +426,12 @@ object BarWindow {
         private fun statusHeight(bar: Navbar.Bar) =
             Navbar.contentHeight(bar.thickness, bar.padding) * if (bar.kind == Navbar.Kind.STATUS) SLIM_STATUS else 1f
 
-        private fun homeButton() = if (state.covered.value) HomeBars.Focus.Home else HomeBars.Focus.Apps
-
         val temperature get() = state.status?.temperature
+
+        private val previewPad: DashPad? by lazy { Schemes.active(settings).within(null).let { Dash.pad(settings, it, it.default) } }
+
+        /** The device's, with an app in front and a choice of modes for it. */
+        val pad: DashPad? get() = (if (preview) previewPad else HomeDash.pad.takeIf { HomeDash.front != null })?.takeIf { it.modes.size > 1 }
 
         /** One module as the bar draws it; a flexible one fills [modifier]. */
         @Composable
@@ -484,23 +440,30 @@ object BarWindow {
             val stacked = bar.vertical
             val iconHeight = (h * LocalBarScale.current).roundToInt()
             val status = state.status
-            val text = TextStyle(color = Color(Navbar.FOREGROUND), fontSize = (h * if (stacked) 0.3f else 0.36f).sp())
+            val colors = colors
+            val ink = colors.foreground
+            val text = TextStyle(color = ink,fontSize = (h * if (stacked) 0.3f else 0.36f).sp())
             when (part) {
                 Navbar.Part.BUTTONS -> {
                     val buttons: @Composable () -> Unit = {
-                        Button(bar, h, R.drawable.ic_sl_nav_back, "Back", focus = HomeBars.Focus.Back) { DeviceDisplay.key(settings, Navbar.KEYCODE_BACK) }
-                        // On home, its docked apps included, it opens the app drawer.
-                        val focus = homeButton()
-                        val home = focus == HomeBars.Focus.Apps
-                        val drawer = home && HomeBars.drawerOpen
-                        Button(
-                            bar, h, if (home) R.drawable.ic_sl_apps else R.drawable.ic_sl_nav_home, if (home) "Apps" else "Home", drawer,
-                            focus,
-                        ) {
-                            if (home) DeviceDisplay.allApps() else DeviceDisplay.goHome(settings)
+                        Button(bar, h, { Dash.back(settings) }) { Glyph(h, R.drawable.ic_sl_nav_back, stringResource(R.string.back)) }
+                        Button(bar, h, { if (place is Place.Phone) PhoneDash.open() else Dash.toggle(settings) }) {
+                            val dash = stringResource(R.string.dash)
+                            DashIcon(
+                                Modifier.size((h * MARK).dp()).placed(bar, HomeBars.DASH)
+                                    .semantics { contentDescription = dash },
+                            )
                         }
                     }
                     if (stacked) Column(modifier) { buttons() } else Row(modifier.fillMaxHeight()) { buttons() }
+                }
+                Navbar.Part.MODE -> pad?.let { pad ->
+                    val name = stringResource(R.string.switchgear)
+                    val title = HomeDash.front?.let { stringResource(LauncherR.string.setting_app, name, it.label) } ?: stringResource(part.title)
+                    val description = "$title: ${pad.current.name.text()}"
+                    Button(bar, h, { Dash.front?.let { Modes.next(settings, it) } }, modifier) {
+                        Icon(painterResource(pad.current.icon), description, Modifier.size((h * MODE_SIZE).dp()), tint = ink)
+                    }
                 }
                 Navbar.Part.TASKBAR -> TaskbarContent(bar, modifier)
                 Navbar.Part.SPACER -> Spacer(modifier)
@@ -511,7 +474,7 @@ object BarWindow {
                     }
                     Canvas(Modifier.width(Navbar.signalWidth(h.toInt()).dp()).height((h * 0.4f).dp())) {
                         drawIntoCanvas {
-                            Navbar.drawSignal(it.nativeCanvas, size.width, size.height / 2, iconHeight, status?.signal, Navbar.FOREGROUND)
+                            Navbar.drawSignal(it.nativeCanvas, size.width, size.height / 2, iconHeight, status?.signal, ink.toArgb())
                         }
                     }
                 }
@@ -519,7 +482,7 @@ object BarWindow {
                     val icon: @Composable () -> Unit = {
                         Canvas(Modifier.width(Navbar.batteryWidth(h.toInt()).dp()).height((h * 0.36f).dp())) {
                             if (status != null) drawIntoCanvas {
-                                Navbar.drawBattery(it.nativeCanvas, size.width, size.height / 2, iconHeight, status, Navbar.FOREGROUND)
+                                Navbar.drawBattery(it.nativeCanvas, size.width, size.height / 2, iconHeight, status, colors)
                             }
                         }
                     }
@@ -543,30 +506,30 @@ object BarWindow {
             }
         }
 
-        /** Touched across the whole bar; ripples on a circle round its icon, which is filled while [on]. */
+        @Composable
+        private fun Glyph(h: Float, icon: Int, label: String) =
+            Icon(painterResource(icon), label, Modifier.size((h * GLYPH).dp()), tint = colors.foreground)
+
+        /** Touched across the whole bar; ripples on a circle round its [icon]. */
         @Composable
         private fun Button(
             bar: Navbar.Bar,
             h: Float,
-            icon: Int,
-            label: String,
-            on: Boolean = false,
-            focus: HomeBars.Focus? = null,
             action: () -> Unit,
+            modifier: Modifier = Modifier,
+            icon: @Composable () -> Unit,
         ) {
             val source = remember { MutableInteractionSource() }
+            val view = LocalView.current
             val length = (h * BUTTON).dp()
             Box(
-                (if (bar.vertical) Modifier.fillMaxWidth().height(length) else Modifier.fillMaxHeight().width(length))
-                    .target(bar, focus)
-                    .clickable(source, null) { tap(action) },
+                (if (bar.vertical) modifier.fillMaxWidth().height(length) else modifier.fillMaxHeight().width(length))
+                    // Compose focuses the first one when an app is sent keys.
+                    .focusProperties { canFocus = place !is Place.Device }
+                    .clickable(source, null) { tap(view, action) },
                 contentAlignment = Alignment.Center,
             ) {
-                val fill by animateColorAsState(if (on) Color(ON) else Color.Transparent, label = "on")
-                val ring = Modifier.focusIndicator(focus != null && focused(focus), focusColour(), CircleShape)
-                Box(Modifier.size(h.dp()).then(ring).clip(CircleShape).background(fill).indication(source, ripple()), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(icon), label, Modifier.size((h * GLYPH).dp()), tint = Color(Navbar.FOREGROUND))
-                }
+                Box(Modifier.size(h.dp()).clip(CircleShape).indication(source, ripple()), contentAlignment = Alignment.Center) { icon() }
             }
         }
 
@@ -584,7 +547,7 @@ object BarWindow {
             return time
         }
 
-        /** As many apps as fit in [modifier]'s space, on a pill that sets them apart. */
+        /** As many apps as fit in [modifier]'s space, or all of them, scrolling, on the phone; on a pill that sets them apart. */
         @Composable
         private fun TaskbarContent(bar: Navbar.Bar, modifier: Modifier) {
             val t = bar.thickness.toFloat()
@@ -594,11 +557,9 @@ object BarWindow {
                 val gap = t * TASKBAR_GAP
                 val scale = LocalBarScale.current
                 val room = with(LocalDensity.current) { (if (bar.vertical) maxHeight else maxWidth).toPx() } / scale - gap
-                val capacity = maxOf(0, (room / pitch).toInt())
-                LaunchedEffect(capacity) {
-                    state.capacity = capacity
-                    tapped.trySend(Unit)
-                }
+                val scrolls = place is Place.Phone
+                val capacity = if (scrolls) Int.MAX_VALUE else maxOf(0, (room / pitch).toInt())
+                LaunchedEffect(state, capacity) { state.capacity = capacity }
                 val apps = if (preview) {
                     remember(capacity) { Taskbar.arrange(emptyList(), ShortcutStore.all(settings), emptyList(), capacity) }
                 } else {
@@ -606,12 +567,21 @@ object BarWindow {
                 }
                 if (apps.isEmpty()) return@BoxWithConstraints
                 val pill = (if (bar.vertical) Modifier.padding(top = gap.dp()) else Modifier.padding(start = gap.dp()))
-                    .background(Color(Taskbar.PILL), RoundedCornerShape(50))
+                    .clip(RoundedCornerShape(50)).background(colors.pill)
+                    .then(
+                        when {
+                            !scrolls -> Modifier
+                            bar.vertical -> Modifier.verticalScroll(rememberScrollState())
+                            else -> Modifier.horizontalScroll(rememberScrollState())
+                        },
+                    )
                 val cells: @Composable () -> Unit = {
                     for (entry in apps) {
-                        val focus = HomeBars.Focus.Entry(entry)
-                        Cell(bar, pitch, across, Taskbar.appOf(entry) == state.active, focus, { DeviceDisplay.switchTo(settings, entry) }) { size ->
-                            DrawableImage(Taskbar.icon(settings, entry), Modifier.size(size))
+                        Cell(bar, pitch, across, !preview && Taskbar.appOf(entry) == Dash.front, { DeviceDisplay.switchTo(settings, entry) }) { size ->
+                            DrawableImage(
+                                Taskbar.icon(settings, entry),
+                                Modifier.size(size).placed(bar, entry).semantics { contentDescription = Taskbar.label(settings, entry) },
+                            )
                         }
                     }
                 }
@@ -619,21 +589,15 @@ object BarWindow {
             }
         }
 
-        private fun focused(focus: HomeBars.Focus) = !preview && HomeBars.focus == focus
-
+        /** One of [HomeBars.icons] on the device, left out while it flies. */
         @Composable
-        private fun focusColour() = colorResource(android.R.color.system_accent1_200)
-
-        /** Tells [HomeFocus] where home's [focus] is drawn, relative to home. */
-        @Composable
-        private fun Modifier.target(bar: Navbar.Bar, focus: HomeBars.Focus?): Modifier {
-            if (focus == null || preview) return this
-            DisposableEffect(focus) { onDispose { HomeFocus.navbar.remove(focus) } }
+        private fun Modifier.placed(bar: Navbar.Bar, key: String): Modifier {
+            val view = device?.view ?: return this
+            DisposableEffect(key) { onDispose { HomeBars.icons -= key } }
             return onGloballyPositioned {
-                val b = it.boundsInRoot()
-                HomeFocus.navbar[focus] = Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
-                    .apply { offset(bar.rect.left - view.left, bar.rect.top - view.top) }
-            }
+                val at = it.positionInRoot() + Offset((bar.rect.left - view.left).toFloat(), (bar.rect.top - view.top).toFloat())
+                HomeBars.icons[key] = Bounds(at, it.size.toSize())
+            }.graphicsLayer { alpha = if (key in HomeBars.away) 0f else 1f }
         }
 
         /** [pitch] along the bar, [across] it; [content] is given its icon size. */
@@ -643,22 +607,20 @@ object BarWindow {
             pitch: Float,
             across: Float,
             active: Boolean,
-            focus: HomeBars.Focus,
             action: () -> Unit,
             content: @Composable (Dp) -> Unit,
         ) {
             val t = bar.thickness.toFloat()
             val icon = across * Taskbar.ICON
             val source = remember { MutableInteractionSource() }
+            val view = LocalView.current
             val ring = Modifier.size((minOf(across, icon + t * 0.16f)).dp())
             Box(
                 (if (bar.vertical) Modifier.size(across.dp(), pitch.dp()) else Modifier.size(pitch.dp(), across.dp()))
-                    .target(bar, focus)
-                    .clickable(source, null) { tap(action) },
+                    .clickable(source, null) { tap(view, action) },
                 contentAlignment = Alignment.Center,
             ) {
-                if (active) Box(ring.border((t * 0.04f).dp(), Color(ACTIVE), CircleShape))
-                Box(ring.focusIndicator(focused(focus), focusColour(), CircleShape))
+                if (active) Box(ring.border((t * 0.04f).dp(), colors.accent, CircleShape))
                 val pressed by source.collectIsPressedAsState()
                 val scale by animateFloatAsState(if (pressed) PRESSED_SCALE else 1f, label = "press")
                 Box(Modifier.graphicsLayer { scaleX = scale; scaleY = scale }) { content(icon.dp()) }

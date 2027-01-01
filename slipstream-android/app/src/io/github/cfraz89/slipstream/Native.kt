@@ -18,6 +18,9 @@ object Native {
 
         fun joinWifi(ssid: String, passphrase: String?, bssid: String?)
 
+        /** The Android key [codes] its controls can send; none for a touchscreen alone. */
+        fun controls(codes: IntArray)
+
         /** Whether the device can play the phone's sound. */
         fun takesSound(takes: Boolean)
 

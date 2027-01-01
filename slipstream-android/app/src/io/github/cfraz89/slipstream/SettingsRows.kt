@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import kotlin.math.roundToInt
 import androidx.compose.runtime.mutableStateOf
@@ -24,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import io.github.cfraz89.slipstream.ui.R
 
 /** CarPlay hosts, as name and address. */
 fun pairedDevices(context: Context): List<Pair<String, String>> {
@@ -45,13 +45,11 @@ fun devicesSummary(context: Context, id: String): String {
     val known = Devices.all(context)
     return Profiles.devicesOf(context, id)
         .joinToString("\n") { d -> known.firstOrNull { it.address.equals(d.address, ignoreCase = true) }?.title ?: d.name }
-        .ifEmpty { "No devices" }
+        .ifEmpty { context.getString(R.string.no_devices) }
 }
 
 /** Lets stepping or typing settle before it applies. */
 const val SCALE_SETTLE_MS = 400L
-
-fun scaleMultiplier(percent: Int) = (percent / 100f).toString().removeSuffix(".0")
 
 /** A percent [value] shown as a multiplier, stepped by [step] or typed. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -59,15 +57,13 @@ fun scaleMultiplier(percent: Int) = (percent / 100f).toString().removeSuffix(".0
 fun ScaleField(value: Int, range: IntRange, step: Int, onChange: (Int) -> Unit) {
     var typed by remember { mutableStateOf(scaleMultiplier(value)) }
     fun step(by: Int) {
-        // Onto the grid first, so a typed 1.3 steps to 1.25 or 1.5.
-        val snapped = if (by > 0) (value / step + 1) * step else (value + step - 1) / step * step - step
-        val next = snapped.coerceIn(range.first, range.last)
+        val next = steppedScale(value, by, range, step)
         typed = scaleMultiplier(next)
         onChange(next)
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         FilledTonalIconButton({ step(-1) }, enabled = value > range.first) {
-            Icon(painterResource(R.drawable.ic_sl_remove), "Smaller")
+            Icon(painterResource(R.drawable.ic_sl_remove), stringResource(R.string.scale_smaller))
         }
         OutlinedTextField(
             typed,
@@ -81,7 +77,7 @@ fun ScaleField(value: Int, range: IntRange, step: Int, onChange: (Int) -> Unit) 
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         )
         FilledTonalIconButton({ step(1) }, enabled = value < range.last) {
-            Icon(painterResource(R.drawable.ic_sl_add), "Larger")
+            Icon(painterResource(R.drawable.ic_sl_add), stringResource(R.string.scale_larger))
         }
     }
 }

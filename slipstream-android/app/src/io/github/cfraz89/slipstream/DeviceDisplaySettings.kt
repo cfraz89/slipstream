@@ -23,7 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.cfraz89.slipstream.aa.AaPicture
 import io.github.cfraz89.slipstream.ui.R as UiR
@@ -44,47 +45,52 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 
-/** Percent. */
-private const val MIN = 25
-private const val MAX = 300
-private const val STEP = 25
 private const val SETTLE_MS = SCALE_SETTLE_MS
-private const val LIVE_SETTLE_MS = 1_500L
 private const val LIVE_INTERVAL_MS = 1_500L
 private const val LIVE_TIMEOUT_MS = 2_000L
 private const val LIVE_STILL_SCALE = 0.5f
 private val PREVIEW_MAX_HEIGHT = 360.dp
 
-/** In a [SegmentedList]: [device]'s scale, previewed at its screen size, and its video insets. */
+/** [device]'s scale in the app [picked], or by default for null, and its video insets. */
 @Composable
-fun DeviceDisplaySettings(context: Context, device: KnownDevice) {
+fun DeviceDisplaySettings(context: Context, device: KnownDevice, picked: String?, onPick: (String?) -> Unit) {
     val address = device.address
     val profileId = (Profiles.profileOf(context, address) ?: Profiles.default(context)).id
     val profile = remember(profileId) { ProfileContext(context, profileId) }
-    val live = PhoneRemoteActivity.connected && address.equals(Profiles.activeDeviceAddress(), ignoreCase = true)
-    var scale by remember(address) { mutableIntStateOf(ScreenStream.scale(context, address)) }
-    var saved by remember(address) { mutableIntStateOf(scale) }
+    val prefs = Profiles.global(context)
+    val default by remember(address) { PrefState(prefs) { ScreenStream.scale(context, address) } }
+    val scales by remember(address) { PrefState(prefs) { AppOverrides.scales(context, address) } }
+    val app = picked?.takeIf { it in scales && SlipstreamMode.isOn(profile) }
+    fun rescale(app: String, to: Int?) = AppOverrides.edit(context, address, app) { it.copy(scale = to) }
 
-    LaunchedEffect(scale) {
-        if (scale == saved) return@LaunchedEffect
-        // Applied live, each step reconnects Android Auto or reflows every app on the display.
-        val active = address.equals(Profiles.activeDeviceAddress(), ignoreCase = true)
-        delay(if (active) LIVE_SETTLE_MS else SETTLE_MS)
-        DevicePrefs.put(context, address, ScreenStream.KEY_SCALE, scale.toString())
-        DevicePrefs.put(context, address, ScreenStream.KEY_DENSITY, null)
-        DisplayStills.forget(context, profileId)
-        saved = scale
-        // Not [live]: applying a step restarts the stream, which drops it a moment.
-        if (active) Session.current?.layoutChanged()
+    Heading(stringResource(R.string.scale), Modifier.padding(bottom = 8.dp))
+    if (SlipstreamMode.isOn(profile)) PlacePicker(context, scales.keys, app, onPick) { added ->
+        if (added !in scales) rescale(added, default)
+        onPick(added)
     }
+    SegmentedList(Modifier.padding(top = 8.dp)) {
+        key(app) {
+            if (app == null) DefaultScale(context, profile, profileId, device, default) else {
+                ScaleSegment(scales.getValue(app)) { rescale(app, it) }
+                RemoveRow(stringResource(R.string.scheme_remove, Taskbar.label(context, app)), null) { rescale(app, null) }
+            }
+        }
+    }
+    SegmentedList(Modifier.padding(top = 24.dp)) { VideoInsetsRow(address) {} }
+}
 
+@Composable
+private fun ScaleSegment(scale: Int, onChange: (Int) -> Unit) = Box(Modifier.segment().padding(16.dp), Alignment.Center) {
+    ScaleField(scale, DeviceScale.RANGE, DeviceScale.STEP, onChange)
+}
+
+/** Previewed at [device]'s screen size. */
+@Composable
+private fun DefaultScale(context: Context, profile: Context, profileId: String, device: KnownDevice, scale: Int) {
+    val address = device.address
+    val live = PhoneRemoteActivity.connected && address.equals(Profiles.activeDeviceAddress(), ignoreCase = true)
     ScalePreview(context, profile, profileId, device, scale, live)
-    ListItem(
-        leadingContent = { GlyphBadge(UiR.drawable.ic_sl_text_size) },
-        supportingContent = { ScaleField(scale, MIN..MAX, STEP) { scale = it } },
-        shapes = ListItemDefaults.segmentShapes(),
-        colors = ListItemDefaults.segmentColors(),
-    ) { Text("Scale") }
+    ScaleSegment(scale) { DeviceScale.change(context, address, it) }
 
     val density = ScreenStream.density(context, address, scale)
     val noKeyboard = !SlipstreamMode.isOn(profile) &&
@@ -92,14 +98,15 @@ fun DeviceDisplaySettings(context: Context, device: KnownDevice) {
     if (noKeyboard) {
         ListItem(
             leadingContent = {
-                Icon(painterResource(UiR.drawable.ic_sl_warning), "Warning", tint = MaterialTheme.colorScheme.tertiary)
+                Icon(
+                    painterResource(UiR.drawable.ic_sl_warning), stringResource(R.string.warning),
+                    tint = MaterialTheme.colorScheme.tertiary,
+                )
             },
             shapes = ListItemDefaults.segmentShapes(),
             colors = ListItemDefaults.segmentColors(),
-        ) { Text("Android Auto will not display keyboard at this scale") }
+        ) { Text(stringResource(R.string.scale_no_keyboard)) }
     }
-
-    VideoInsetsRow(address) {}
 }
 
 /** Taken at [scale] off the device; from its stream while it's [live]. */
@@ -109,9 +116,9 @@ private fun ScalePreview(context: Context, profile: Context, profileId: String, 
     val panel = device.screen
     val note = when {
         live -> null
-        !slipstream -> "Android Auto applies it from the next connection"
-        panel == null -> "Previews once ${device.title} has connected"
-        PhoneRemoteActivity.connected -> "Previews once the session ends"
+        !slipstream -> stringResource(R.string.scale_next_connection)
+        panel == null -> stringResource(R.string.scale_preview_connected, device.title)
+        PhoneRemoteActivity.connected -> stringResource(R.string.scale_preview_ended)
         else -> null
     }
     var still by remember { mutableStateOf<Bitmap?>(null) }

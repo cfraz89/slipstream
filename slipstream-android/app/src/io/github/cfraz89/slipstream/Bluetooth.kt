@@ -85,6 +85,20 @@ class Bluetooth(
         var turn by shared { mutableStateOf<Turn>(Turn.Slipstream) }
             private set
 
+        /** Devices with a link up, paired or not. */
+        var links by shared { mutableStateOf(emptySet<String>()) }
+            private set
+
+        @Synchronized
+        private fun link(address: String, up: Boolean) {
+            links = if (up) links + address else links - address
+        }
+
+        @Synchronized
+        private fun unlinkAll() {
+            links = emptySet()
+        }
+
         val ANDROID_AUTO: UUID = UUID.fromString("4de17a00-52cb-11e6-bdf4-0800200c9a66")
         /** How long a device found by a scan keeps the records up. */
         private const val SIGHTING_MS = 120_000L
@@ -175,8 +189,6 @@ class Bluetooth(
     private val channels = ConcurrentHashMap<BluetoothSocket, Opener>()
     /** Closed to stop their threads. */
     private val servers = ConcurrentHashMap.newKeySet<BluetoothServerSocket>()
-    /** Devices with a link up, paired or not. */
-    private val links = ConcurrentHashMap.newKeySet<String>()
     /** When a scan last found a CarPlay device that isn't disabled. */
     @Volatile private var sightedAt = 0L
     private val listenLock = ReentrantLock()
@@ -212,7 +224,7 @@ class Bluetooth(
         val services = services(adapter, address)
         return InRange(
             address,
-            Standing.of(Devices.use(context, address), services),
+            Standing.of(Devices.use(context, address), services, once = Devices.isOnce(address)),
             TakesAndroidAuto.of(Devices.androidAuto(context, address), services),
         )
     }
@@ -269,6 +281,7 @@ class Bluetooth(
 
     fun start() {
         running = true
+        unlinkAll()
         setLinked(null)
         val filter = IntentFilter().apply {
             addAction(CAR_CONNECTION_UPDATED)
@@ -301,7 +314,7 @@ class Bluetooth(
                 try {
                     for (device in proxy.connectedDevices) {
                         val target = isTarget(device)
-                        if (target || advertisesAndroidAuto(device.uuids)) links.add(device.address)
+                        if (target || advertisesAndroidAuto(device.uuids)) link(device.address, up = true)
                         if (!target) continue
                         noteAndroidAuto(device)
                         if (Devices.disabled(context, device.address)) {
@@ -721,11 +734,13 @@ class Bluetooth(
             when (intent.action) {
                 BluetoothDevice.ACTION_ACL_CONNECTED, BluetoothDevice.ACTION_ACL_DISCONNECTED -> device?.let {
                     if (intent.action == BluetoothDevice.ACTION_ACL_DISCONNECTED) {
-                        links.remove(it.address)
+                        link(it.address, up = false)
+                        // Gone, unless a scan finds it again.
+                        Sightings.forget(it.address)
                         renewals.filter { renewal -> renewal.device == it }.forEach(Renewal::dropped)
                         if (it.address == (turn as? Turn.AndroidAuto)?.address) hold(Hold(it.address, System.currentTimeMillis() + HOLD_MS))
                     } else if (isTarget(it) || ServiceProbe.isCar(it.bluetoothClass?.deviceClass) || advertisesAndroidAuto(it.uuids)) {
-                        links.add(it.address)
+                        link(it.address, up = true)
                         noteAndroidAuto(it)
                     }
                     refreshRecord()
@@ -760,7 +775,10 @@ class Bluetooth(
                 BluetoothDevice.ACTION_FOUND -> {
                     if (device == null) return
                     if (device.bondState == BluetoothDevice.BOND_BONDED) {
-                        if (isTarget(device) && Devices.disabled(context, device.address)) onDisabledFound(device)
+                        if (!isTarget(device)) return
+                        Log.i(TAG, "Found ${device.address} (${device.name}), paired")
+                        Sightings.saw(device.address, SystemClock.elapsedRealtime())
+                        if (Devices.disabled(context, device.address)) onDisabledFound(device)
                         return
                     }
                     if (device.bondState != BluetoothDevice.BOND_NONE ||

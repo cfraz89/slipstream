@@ -4,7 +4,7 @@ import android.os.Handler
 
 /**
  * Distinguishes single, double and long presses for inputs that map them; a single press then waits
- * [DOUBLE_MS] and fires as a tap. Other inputs pass through as held. Runs on [handler]'s thread.
+ * [DOUBLE_MS], or for another input, and fires as a tap. Other inputs pass through as held. Runs on [handler]'s thread.
  */
 class Presses(private val handler: Handler, private val perform: (Action, Boolean) -> Unit) {
     private companion object {
@@ -18,29 +18,34 @@ class Presses(private val handler: Handler, private val perform: (Action, Boolea
     private var long: Runnable? = null
     /** Already fired as a double or long press, so its release is ignored. */
     private var consumed = false
+    /** By input held, for its release: a press can change the scheme. */
+    private val pressed = HashMap<Input, Scheme>()
 
-    fun press(mapping: Mapping, input: Input, down: Boolean) {
-        val double = mapping.doublePress[input]
-        val held = mapping.longPress[input]
+    /** A release takes the scheme its press had over [current]. */
+    fun press(current: Scheme, input: Input, down: Boolean) {
+        val scheme = if (down) current else pressed.remove(input) ?: current
+        if (down) pressed[input] = current
+        val double = scheme.doublePress[input]
+        val held = scheme.longPress[input]
+        val again = waiting == input && double != null
+        if (down && !again) single?.let {
+            handler.removeCallbacks(it)
+            it.run()
+        }
         if (double == null && held == null) {
-            perform(mapping.action(input), down)
+            perform(scheme.action(input), down)
             return
         }
         long?.let(handler::removeCallbacks)
         long = null
         if (down) {
-            if (waiting == input && double != null) {
+            if (again) {
                 single?.let(handler::removeCallbacks)
                 single = null
                 waiting = null
                 consumed = true
                 tap(double)
                 return
-            }
-            // A different input flushes the pending single press.
-            single?.let {
-                handler.removeCallbacks(it)
-                it.run()
             }
             consumed = false
             if (held != null) {
@@ -53,7 +58,7 @@ class Presses(private val handler: Handler, private val perform: (Action, Boolea
             return
         }
         if (consumed) return
-        val action = mapping.action(input)
+        val action = scheme.action(input)
         if (double == null) {
             tap(action)
             return

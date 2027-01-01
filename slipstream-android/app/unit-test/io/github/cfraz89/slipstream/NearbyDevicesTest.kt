@@ -14,29 +14,17 @@ class NearbyDevicesTest {
     private val van = NearbyDevice("12:34:56:78:9A:BC", "Van", UNPAIRED)
 
     @Test
-    fun everyDisabledAndUnpairedDeviceIsOffered() {
-        assertEquals(listOf(car, bike, van), NearbyDevices.offered(listOf(car, bike, van), waiting = true))
-    }
-
-    @Test
-    fun nothingIsOfferedUnlessWaiting() {
-        assertEquals(emptyList<NearbyDevice>(), NearbyDevices.offered(listOf(car, bike), waiting = false))
-    }
-
-    @Test
-    fun aPairingDeviceShowsInTheHeadlineNotTheCard() {
+    fun aPairingDeviceShowsInTheHeadline() {
         val pairing = bike.copy(state = PAIRING)
-        val devices = listOf(car, pairing, van)
-        assertEquals(listOf(car, van), NearbyDevices.offered(devices, waiting = true))
-        assertEquals(pairing, NearbyDevices.pairing(devices))
+        assertEquals(pairing, NearbyDevices.pairing(listOf(car, pairing, van)))
         assertNull(NearbyDevices.pairing(listOf(car, van)))
     }
 
     @Test
-    fun aDisconnectedDeviceIsOfferedUntilRemoved() {
+    fun aDisconnectedDeviceStaysUntilRemoved() {
         val disconnected = bike.copy(state = DISCONNECTED)
         val devices = NearbyDevices.settle(listOf(car, disconnected), { true }, { false })
-        assertEquals(listOf(car, disconnected), NearbyDevices.offered(devices, waiting = true))
+        assertEquals(listOf(car, disconnected), devices)
         assertEquals(disconnected, NearbyDevices.disconnected(devices))
         assertNull(NearbyDevices.disconnected(listOf(car, van)))
     }

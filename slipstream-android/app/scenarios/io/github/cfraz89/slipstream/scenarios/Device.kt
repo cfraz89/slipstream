@@ -202,8 +202,10 @@ object Device {
         awaitLog("Server connected")
     }
 
+    /** Twice at most: `-W` never returns if Android kills the app as it starts. */
     fun openApp() {
-        sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; am start -W -n $PKG/.PhoneRemoteActivity")
+        val open = "timeout 20 am start -W -n $PKG/.PhoneRemoteActivity"
+        sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; $open || $open")
     }
 
     /** Every text showing, for failure messages. */

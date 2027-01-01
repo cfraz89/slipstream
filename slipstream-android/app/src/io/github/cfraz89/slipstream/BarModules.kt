@@ -20,6 +20,9 @@ data class BarModules(val held: Map<Kind, List<Part>>, val on: Set<Kind>) {
 
     fun shown(): Set<Part> = Kind.entries.flatMap(::shown).toSet()
 
+    /** The navbar with what it holds, on, and no status bar. */
+    fun navbarAlone() = BarModules(mapOf(Kind.NAVBAR to held[Kind.NAVBAR].orEmpty()), setOf(Kind.NAVBAR))
+
     /** On no bar, and spacers. */
     fun available(): List<Part> = Part.entries.filter { it == Part.SPACER || it !in shown() }
 
@@ -52,7 +55,7 @@ data class BarModules(val held: Map<Kind, List<Part>>, val on: Set<Kind>) {
         private const val PARTS = ","
 
         val DEFAULT = mapOf(
-            Kind.NAVBAR to listOf(Part.BUTTONS, Part.TASKBAR),
+            Kind.NAVBAR to listOf(Part.BUTTONS, Part.TASKBAR, Part.MODE),
             // The spacer puts the rest at its end.
             Kind.STATUS to listOf(Part.SPACER, Part.SIGNAL, Part.BATTERY, Part.TEMPERATURE, Part.CLOCK),
         )

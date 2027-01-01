@@ -5,48 +5,65 @@ import org.junit.Test
 
 /** The service notification, from the status and, outside a session, home's state. */
 class NoticeTest {
-    private val app = "Slipstream"
+    private val app = Wording.Plain("Slipstream")
+    private val connecting = wording(R.string.status_connecting, "Dash")
+    private val failed = wording(R.string.couldnt_connect, "Dash")
 
-    private fun notice(home: HomeState, status: Status = Status("Connecting to Dash")) =
-        Notice.of(session = false, app = app, status = status) { home }
+    private val inUse = Status(wording(R.string.status_in_use, "Dash"))
+    private val bike = HomeDevice("A", "Dash", DeviceIcon.BIKE, enabled = true)
+
+    private fun notice(home: HomeState, status: Status = Status(connecting)) =
+        Notice.of(video = null, app = app, status = status) { home }
 
     @Test
-    fun inASessionTheAppOverItsStatusWithDisconnect() {
-        val notice = Notice.of(session = true, app = app, status = Status("Streaming to Dash")) {
-            throw AssertionError("home read in a session")
-        }
-        assertEquals(Notice(app, "Streaming to Dash", listOf(NoticeAction.DISCONNECT)), notice)
+    fun startingDisplayUntilTheFirstReport() {
+        val notice = Notice.of(Session.VideoState.STREAMING, app, inUse, bike) { throw AssertionError("home read in a session") }
+        val starting = Hint.Text(wording(R.string.ride_starting))
+        assertEquals(Notice(Wording.Plain("Dash"), starting, listOf(NoticeAction.Disconnect), DeviceIcon.BIKE), notice)
+    }
+
+    @Test
+    fun dashboardCoversTheActiveApp() {
+        val seen = Seen(covered = true, recent = listOf("maps"))
+        fun live(open: Boolean) = Notice.of(
+            Session.VideoState.STREAMING, app, inUse, bike, RideScreen.of(seen, open, false), { "Maps" },
+        ) { error("No home") }
+        assertEquals(Hint.Text(Wording.Plain("Maps")), live(false).hint)
+        assertEquals(Hint.Text(wording(R.string.ride_dashboard)), live(true).hint)
+        assertEquals(RideScreen.Dashboard, RideScreen.of(Seen(), false, false))
     }
 
     @Test
     fun outsideASessionItMirrorsHome() {
-        val home = HomeState(HomeMode.WAITING, "Setup needed", "A\nB")
-        assertEquals(Notice("Setup needed", "A\nB", listOf(NoticeAction.STOP)), notice(home))
+        val issues = Wording.Plain("A\nB")
+        val home = HomeState(HomeMode.WAITING, wording(R.string.setup_needed), issues)
+        assertEquals(Notice(wording(R.string.setup_needed), issues, listOf(NoticeAction.Stop)), notice(home))
     }
 
     @Test
     fun aFailureOffersRetryAndStop() {
-        val home = HomeState(HomeMode.FAILED, "Couldn't connect", null, HomeAction.RETRY)
-        assertEquals(listOf(NoticeAction.RETRY, NoticeAction.STOP), notice(home, Status("Couldn't connect", true)).actions)
+        val home = HomeState(HomeMode.FAILED, failed, null, HomeAction.RETRY)
+        assertEquals(listOf(NoticeAction.Retry, NoticeAction.Stop), notice(home, Status(failed, Fault.ONE_OFF)).actions)
     }
 
     @Test
     fun itIsntReadyWhileLoading() {
-        val loading = HomeState(HomeMode.LOADING, "", null)
-        assertEquals("Starting", notice(loading, Status(SlipstreamService.WAITING)).text)
-        assertEquals("Connecting to Dash", notice(loading).text)
+        val loading = HomeState(HomeMode.LOADING, Wording.Plain(""), null)
+        assertEquals(Hint.Text(SlipstreamService.STARTING), notice(loading, Status(SlipstreamService.WAITING)).hint)
+        assertEquals(Hint.Text(connecting), notice(loading).hint)
     }
 
     @Test
     fun aDeviceLeftToAndroidAutoOffersSlipstreamAndStop() {
-        val home = HomeState(HomeMode.PAUSED, "Leaving Dash to Android Auto", null, HomeAction.USE_SLIPSTREAM)
-        assertEquals(listOf(NoticeAction.USE_SLIPSTREAM, NoticeAction.STOP), notice(home).actions)
+        val home = HomeState(HomeMode.PAUSED, wording(R.string.leaving_to_android_auto, "Dash"), null, HomeAction.USE_SLIPSTREAM)
+        assertEquals(listOf(NoticeAction.UseSlipstream, NoticeAction.Stop), notice(home).actions)
     }
 
     @Test
     fun otherwiseOnlyStop() {
         for (mode in listOf(HomeMode.OFF, HomeMode.LOADING, HomeMode.WAITING, HomeMode.CONNECTING)) {
-            assertEquals("$mode", listOf(NoticeAction.STOP), notice(HomeState(mode, "h", null)).actions)
+            assertEquals("$mode", listOf(NoticeAction.Stop), notice(HomeState(mode, Wording.Plain("h"), null)).actions)
         }
+        assertEquals(listOf(NoticeAction.Stop), notice(HomeState(HomeMode.WAITING, Wording.Plain("h"), Hint.Known(listOf(bike)))).actions)
     }
 }

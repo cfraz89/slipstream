@@ -1,6 +1,7 @@
 package io.github.cfraz89.slipstream
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -39,6 +40,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
@@ -105,8 +107,8 @@ fun RemoteLayoutScreen(context: Context, onClose: () -> Unit) {
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize()) {
-            Page({ TopBar("Remote layout", onClose) }) {
-                HeadingNote("Drag a control onto the grid. Tap one to set it up, long-press to move it.")
+            Page({ TopBar(stringResource(R.string.remote_layout), onClose) }) {
+                HeadingNote(stringResource(R.string.remote_layout_note))
                 LayoutCanvas(
                     layout, ::write, { editing = it }, adding?.let(::dropped),
                     Modifier.onGloballyPositioned { gridAt = it.positionInRoot() },
@@ -155,7 +157,7 @@ fun RemoteLayoutScreen(context: Context, onClose: () -> Unit) {
                                 RemotePiece(piece, PALETTE / maxOf(piece.width, piece.height), colours, null, Modifier.size(PALETTE))
                             }
                             Text(
-                                if (piece is RemoteLayout.Pad) "D-pad" else "Button",
+                                stringResource(piece.title),
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         }
@@ -253,65 +255,66 @@ private fun LayoutCanvas(
                 )
             }
             for (piece in layout.pieces) {
-                if (piece.id == dragging) continue
-                Box(
-                    Modifier
-                        .zIndex(2f)
-                        .offset(cell * (piece.column + piece.width) - HANDLE, cell * (piece.row + piece.height) - HANDLE)
-                        .size(HANDLE)
-                        .pointerInput(piece.id, layout) {
-                            detectDragGestures(
-                                onDragStart = {
-                                    resizing = piece.id
-                                    stretched = Offset.Zero
-                                },
-                                onDragEnd = {
-                                    stretch(piece, stretched, cellPx)?.takeIf(::fits)?.let { write(layout.with(it)) }
-                                    resizing = null
-                                },
-                                onDragCancel = { resizing = null },
-                            ) { change, amount ->
-                                change.consume()
-                                stretched += amount
-                            }
-                        },
-                    contentAlignment = Alignment.BottomEnd,
-                ) {
-                    Box(Modifier.padding(FRAME_INSET).size(HANDLE_GRIP).clip(GRIP).background(colors.primary))
-                }
-            }
-            for (piece in layout.pieces) {
                 val drag = piece.id == dragging
-                RemotePiece(
-                    piece, cell, colours, null,
+                Box(
                     Modifier
                         .zIndex(if (drag) 1f else 0f)
                         .offset(cell * piece.column, cell * piece.row)
                         .then(if (drag) Modifier.offset { IntOffset(moved.x.roundToInt(), moved.y.roundToInt()) } else Modifier)
-                        .size(cell * piece.width, cell * piece.height)
-                        .pointerInput(piece.id) { detectTapGestures { edit(piece.id) } }
-                        .pointerInput(piece.id, layout) {
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = {
-                                    dragging = piece.id
-                                    moved = Offset.Zero
-                                },
-                                onDragEnd = {
-                                    val to = target(piece)
-                                    if (fits(to)) write(layout.with(to))
-                                    dragging = null
-                                    moved = Offset.Zero
-                                },
-                                onDragCancel = {
-                                    dragging = null
-                                    moved = Offset.Zero
-                                },
-                            ) { change, amount ->
-                                change.consume()
-                                moved += amount
-                            }
-                        },
-                )
+                        .size(cell * piece.width, cell * piece.height),
+                ) {
+                    RemotePiece(
+                        piece, cell, colours, null,
+                        Modifier
+                            .fillMaxSize()
+                            .pointerInput(piece.id) { detectTapGestures { edit(piece.id) } }
+                            .pointerInput(piece.id, layout) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        dragging = piece.id
+                                        moved = Offset.Zero
+                                    },
+                                    onDragEnd = {
+                                        val to = target(piece)
+                                        if (fits(to)) write(layout.with(to))
+                                        dragging = null
+                                        moved = Offset.Zero
+                                    },
+                                    onDragCancel = {
+                                        dragging = null
+                                        moved = Offset.Zero
+                                    },
+                                ) { change, amount ->
+                                    change.consume()
+                                    moved += amount
+                                }
+                            },
+                    )
+                    if (!drag) Box(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(HANDLE)
+                            .pointerInput(piece.id, layout) {
+                                detectDragGestures(
+                                    onDragStart = {
+                                        resizing = piece.id
+                                        stretched = Offset.Zero
+                                    },
+                                    onDragEnd = {
+                                        stretch(piece, stretched, cellPx)?.takeIf(::fits)?.let { write(layout.with(it)) }
+                                        resizing = null
+                                    },
+                                    onDragCancel = { resizing = null },
+                                ) { change, amount ->
+                                    change.consume()
+                                    stretched += amount
+                                }
+                            },
+                        contentAlignment = Alignment.BottomEnd,
+                    ) {
+                        Box(Modifier.padding(FRAME_INSET).size(HANDLE_GRIP).clip(GRIP).background(colors.primary))
+                    }
+                }
             }
         }
     }
@@ -345,10 +348,11 @@ private fun PieceDialog(
     var direction by remember { mutableStateOf(Direction.UP) }
     Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Page({
-            TopBar(if (piece is RemoteLayout.Pad) "D-pad" else "Button", onDone) {
-                Tooltipped("Delete") {
+            TopBar(stringResource(piece.title), onDone) {
+                val delete = stringResource(R.string.delete)
+                Tooltipped(delete) {
                     IconButton(onClick = onDelete) {
-                        Icon(painterResource(R.drawable.ic_sl_delete), "Delete", tint = colors.error)
+                        Icon(painterResource(R.drawable.ic_sl_delete), delete, tint = colors.error)
                     }
                 }
             }
@@ -363,10 +367,10 @@ private fun PieceDialog(
             }
             when (piece) {
                 is RemoteLayout.Pad -> {
-                    Section("Sends") {
+                    Section(R.string.sends) {
                         val buttons = layout.buttonMode(piece)
                         Segmented(
-                            "Mode", RemoteLayout.Mode.entries, piece.mode, { it.title },
+                            R.string.mode, RemoteLayout.Mode.entries, piece.mode, { it.title },
                             enabled = { it == RemoteLayout.Mode.DPAD || buttons != null },
                         ) {
                             when (it) {
@@ -376,7 +380,7 @@ private fun PieceDialog(
                         }
                     }
                     if (piece.mode == RemoteLayout.Mode.BUTTONS) {
-                        Section("Directions") {
+                        Section(R.string.directions) {
                             ConnectedChoice(CLOCKWISE, direction, { direction = it }, Modifier.fillMaxWidth(), fill = true) {
                                 DirectionGlyph(it)
                             }
@@ -389,11 +393,11 @@ private fun PieceDialog(
                     }
                 }
                 is RemoteLayout.Button -> {
-                    Section("Sends") {
+                    Section(R.string.sends) {
                         BindingOptions(piece.binding, layout.used(piece.id)) { onChange(piece.copy(binding = it)) }
                     }
-                    Section("Look") {
-                        Segmented("Shape", RemoteLayout.Shape.entries, piece.shape, { it.title }) { onChange(piece.copy(shape = it)) }
+                    Section(R.string.look) {
+                        Segmented(R.string.shape, RemoteLayout.Shape.entries, piece.shape, { it.title }) { onChange(piece.copy(shape = it)) }
                         Swatches(piece.colour, colours) { onChange(piece.copy(colour = it)) }
                     }
                 }
@@ -402,9 +406,12 @@ private fun PieceDialog(
     }
 }
 
+@get:StringRes
+private val RemoteLayout.Piece.title get() = if (this is RemoteLayout.Pad) R.string.d_pad else R.string.button
+
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Heading(title)
+private fun Section(@StringRes title: Int, content: @Composable ColumnScope.() -> Unit) {
+    Heading(stringResource(title))
     SectionCard(
         MaterialTheme.colorScheme.surfaceContainer,
         padding = PaddingValues(16.dp),
@@ -424,7 +431,7 @@ private fun DirectionGlyph(d: Direction) {
             Direction.LEFT -> 180f
             else -> 0f
         }
-        Icon(painterResource(R.drawable.ic_sl_chevron), d.title, Modifier.size(18.dp).rotate(rotation))
+        Icon(painterResource(R.drawable.ic_sl_chevron), stringResource(d.title), Modifier.size(18.dp).rotate(rotation))
     }
 }
 
@@ -435,10 +442,11 @@ private fun Swatches(selected: RemoteLayout.Colour, colours: RemoteColours, pick
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (colour in RemoteLayout.Colour.entries) {
             val chosen = colour == selected
+            val title = stringResource(colour.title)
             Box(
                 Modifier.size(SWATCH).clip(CircleShape).background(colours.fill(colour))
                     .border(if (chosen) 3.dp else 1.dp, if (chosen) colors.primary else colors.outlineVariant, CircleShape)
-                    .semantics { contentDescription = colour.title }
+                    .semantics { contentDescription = title }
                     .pointerInput(colour) { detectTapGestures { pick(colour) } },
                 contentAlignment = Alignment.Center,
             ) {
@@ -458,13 +466,13 @@ private fun BindingOptions(binding: RemoteLayout.Binding, taken: Set<Int>, onCha
     val iconed = binding.icon.isNotEmpty()
     var choosing by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Controller button", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.controller_button), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         FilledTonalButton(onClick = { choosing = true }) { Text("${binding.button + 1}") }
     }
     if (choosing) {
         AlertDialog(
             onDismissRequest = { choosing = false },
-            title = { Text("Controller button") },
+            title = { Text(stringResource(R.string.controller_button)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (row in (0 until RemoteLayout.BUTTONS).chunked(4)) {
@@ -509,10 +517,10 @@ private fun BindingOptions(binding: RemoteLayout.Binding, taken: Set<Int>, onCha
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { choosing = false }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
-    Segmented("Label", listOf(false, true), iconed, { if (it) "Icon" else "Text" }) { icon ->
+    Segmented(R.string.label, listOf(false, true), iconed, { if (it) R.string.label_icon else R.string.label_text }) { icon ->
         if (icon != iconed) {
             onChange(if (icon) binding.copy(icon = RemoteIcons.names.first()) else binding.copy(icon = "", label = binding.shown()))
         }
@@ -552,16 +560,16 @@ private fun BindingOptions(binding: RemoteLayout.Binding, taken: Set<Int>, onCha
 /** [title] beside a segmented choice of [options]. */
 @Composable
 private fun <T> Segmented(
-    title: String,
+    @StringRes title: Int,
     options: List<T>,
     selected: T,
-    name: (T) -> String,
+    name: (T) -> Int,
     enabled: (T) -> Boolean = { true },
     pick: (T) -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        ConnectedChoice(options, selected, pick, enabled = enabled) { Text(name(it)) }
+        Text(stringResource(title), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        ConnectedChoice(options, selected, pick, enabled = enabled) { Text(stringResource(name(it))) }
     }
 }
 

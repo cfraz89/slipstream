@@ -1,50 +1,79 @@
 package io.github.cfraz89.slipstream
 
 import android.graphics.Rect
-import android.view.inspector.WindowInspector
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.cfraz89.slipstream.launcher.HomeBars
-import io.github.cfraz89.slipstream.launcher.HomeBars.Focus
-import org.junit.After
-import org.junit.Assert.assertEquals
+import io.github.cfraz89.slipstream.launcher.HomeDash
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** A session on a portrait device after a landscape one's, on the same display. */
+/** A session on a portrait device after a landscape one's, on the same display. Needs the real clock, so no Compose rule. */
 @RunWith(AndroidJUnit4::class)
 class DeviceChangeTest {
     @get:Rule val home = HomeDisplay()
 
-    @After
-    fun unfocus() {
-        HomeBars.focusState = HomeBars.FocusState()
+    @Test
+    fun onlyTheNewLayoutsWindowsShow() = home.onDevice(WIDTH, HEIGHT) {
+        home.waitFor("home laid out") { HomeBars.current?.view == Rect(0, 0, WIDTH, HEIGHT) && home.bounds(APP_ID)?.width() == WIDTH }
+        home.waitFor("the dash on all of it") { home.dashOnHomeAt(Rect(0, 0, WIDTH, HEIGHT)) }
+        // Together: before home opens their windows, the hidden ones look right.
+        home.waitFor("every bar but the hidden ones") {
+            HomeBars.current!!.panels.all { home.showsAt(it.rect) != it.hidden.value }
+        }
+        assertFalse("the last dash stayed", home.showsAt(Rect(0, 0, HomeDisplay.WIDTH, HomeDisplay.HEIGHT)))
     }
 
     @Test
-    fun onlyTheNewLayoutsPaneIsHighlighted() = home.onDevice(WIDTH, HEIGHT) {
-        home.waitFor("home laid out") { HomeBars.current?.view == Rect(0, 0, WIDTH, HEIGHT) && home.bounds(APP_ID)?.width() == WIDTH }
-        Thread.sleep(SETTLE_MS)
-        HomeBars.focusState = HomeBars.FocusState(Focus.Pane(0))
-        home.waitFor("a ring") { rings().isNotEmpty() }
-        Thread.sleep(SETTLE_MS)
-        val pane = HomeBars.current!!.split[0].rect
-        assertEquals("rings ${rings()} for $pane", listOf(true), rings().map { it.contains(pane) })
+    fun theDashFitsTheNewDeviceOverAnAppLeftOpen() {
+        DeviceDisplay.switchTo(home.context, HomeDisplay.APP)
+        home.waitFor("${HomeDisplay.APP} in front") { Dash.front == HomeDisplay.APP && !HomeDash.isOpen }
+        home.onDevice(WIDTH, HEIGHT) {
+            home.waitFor("the new layout") { HomeBars.current?.view == Rect(0, 0, WIDTH, HEIGHT) }
+            assertFalse("the app didn't carry on", HomeDash.isOpen)
+            Dash.open(home.context)
+            home.waitFor("the dash over all of it") { home.showsAt(Rect(0, 0, WIDTH, HEIGHT)) }
+        }
     }
 
-    /** Windows over home that are neither all of it, its bars nor a pane's corner. */
-    private fun rings(): List<Rect> {
-        val bars = HomeBars.current ?: return emptyList()
-        return WindowInspector.getGlobalWindowViews().filter { it.display?.displayId == bars.displayId && it.isShown }.map {
-            val at = IntArray(2).also(it::getLocationOnScreen)
-            Rect(at[0], at[1], at[0] + it.width, at[1] + it.height)
-        }.filter { it != bars.view && bars.panels.none { panel -> panel.rect == it } &&minOf(it.width(), it.height()) > CORNER }
+    /** Its activities', as Android names them. */
+    private fun states(app: String) = home.sh("dumpsys activity activities").split("* Hist ").drop(1)
+        .filter { " $app/" in it.lineSequence().first() }
+        .map { it.substringAfter(" state=").substringBefore(' ') }.toSet()
+
+    @Test
+    fun theDashIsOpenOverAnAppThatEndedBetweenSessions() {
+        val app = home.otherApp()
+        DeviceDisplay.switchTo(home.context, app)
+        home.waitFor("$app in front") { Dash.front == app && !HomeDash.isOpen }
+        // It may have been stopped on the phone.
+        home.waitFor("$app to resume") { states(app) == setOf("RESUMED") }
+        val pid = home.sh("pidof $app").trim()
+        home.onDevice(WIDTH, HEIGHT, between = {
+            // Android drops an app that ends before it has saved its state.
+            home.waitFor("$app to stop") { states(app) == setOf("STOPPED") }
+            home.sh("su 0 kill -9 $pid")
+            // Android notices a moment after the process has gone.
+            home.waitFor("Android to see $app end") { "$pid:$app/" !in home.sh("dumpsys activity processes") }
+        }) {
+            home.waitFor("the dash over all of it") { home.showsAt(Rect(0, 0, WIDTH, HEIGHT)) }
+            home.waitFor("$app under it") { Dash.front == app }
+            Thread.sleep(SETTLE_MS)
+            assertTrue("it closed by itself", HomeDash.isOpen)
+        }
+    }
+
+    @Test
+    fun homeComesBackWhereItsGone() {
+        home.reconnectWithoutHome()
+        home.waitFor("home") { home.taskVisible(HomeDisplay.LAUNCHER) && HomeDash.hosted && HomeDash.isOpen }
     }
 
     private companion object {
+        const val SETTLE_MS = 1_500L
         const val WIDTH = 800
         const val HEIGHT = 1056
-        const val CORNER = 100
-        const val SETTLE_MS = 1_500L
     }
 }

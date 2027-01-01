@@ -1,7 +1,6 @@
 package io.github.cfraz89.slipstream
 
 import android.app.Application
-import io.github.cfraz89.slipstream.launcher.AppRepository
 import io.github.cfraz89.slipstream.launcher.LauncherPreview
 import io.github.cfraz89.slipstream.launcher.Prefs
 import io.github.cfraz89.slipstream.launcher.Wallpapers
@@ -14,15 +13,9 @@ class SlipstreamApplication : Application() {
         Server.onConnected = {
             LogFiles.applySystem(this)
             AndroidAutoBlocker.serverConnected(this)
+            FirstFavourites.suggest(this)
         }
         Wallpapers.phoneFramed = Shell::framedWallpaper
-        AppRepository.bringOver = Shell::bringOver
         // The launcher isn't a ProfileEditor, so a preview passes its profile explicitly.
-        Prefs.profile = { context -> LauncherPreview.profile?.let { Profiles.prefsOf(context, it) } ?: Profiles.prefs(context) }
-        // Else home's home button opens the drawer.
-        Prefs.appsButton = { context ->
-            val c = LauncherPreview.profile?.let { ProfileContext(context, it) } ?: context
-            !(DeviceDisplay.barsInDisplay(c) && Navbar.Part.BUTTONS in Navbar.modules(c).shown())
-        }
-    }
+        Prefs.profile = { context -> LauncherPreview.profile?.let { Profiles.prefsOf(context, it) } ?: Profiles.prefs(context) }    }
 }

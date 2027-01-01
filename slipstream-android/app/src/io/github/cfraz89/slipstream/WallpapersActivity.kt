@@ -45,7 +45,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.cfraz89.slipstream.launcher.Wallpapers
-import io.github.cfraz89.slipstream.ui.R
+import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -92,7 +92,7 @@ fun WallpaperEditor(context: Context) {
                         )
                         if (id == Wallpapers.PHONE) {
                             Text(
-                                "Phone wallpaper", Modifier.padding(top = 8.dp),
+                                stringResource(R.string.phone_wallpaper), Modifier.padding(top = 8.dp),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -101,12 +101,13 @@ fun WallpaperEditor(context: Context) {
                 }
             }
         }
+        val addLabel = stringResource(R.string.add_wallpaper)
         ExtendedFloatingActionButton(
-            { Text("Add wallpaper") },
+            { Text(addLabel) },
             { Icon(painterResource(R.drawable.ic_sl_add), null) },
             {
                 val pick = Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
-                add.launch(Intent.createChooser(pick, "Add wallpaper"))
+                add.launch(Intent.createChooser(pick, addLabel))
             },
             Modifier.align(Alignment.BottomEnd).padding(pageMargin),
             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
@@ -116,17 +117,17 @@ fun WallpaperEditor(context: Context) {
     deleting?.let { id ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Remove wallpaper?") },
-            text = { Text("Profiles using it go back to the phone's wallpaper.") },
+            title = { Text(stringResource(R.string.remove_wallpaper_ask)) },
+            text = { Text(stringResource(R.string.remove_wallpaper_detail)) },
             confirmButton = {
                 TextButton({
                     Wallpapers.delete(context, id)
                     images = Wallpapers.imported(context)
                     chosen = Wallpapers.choice(context)
                     deleting = null
-                }) { Text("Remove") }
+                }) { Text(stringResource(R.string.remove)) }
             },
-            dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } },
+            dismissButton = { TextButton({ deleting = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 
@@ -155,7 +156,7 @@ fun WallpaperThumb(context: Context, id: String, modifier: Modifier = Modifier, 
         image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         if (selected) {
             Icon(
-                painterResource(R.drawable.ic_sl_check), "Selected",
+                painterResource(R.drawable.ic_sl_check), stringResource(R.string.chosen),
                 Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp)
                     .background(MaterialTheme.colorScheme.primary, CircleShape).padding(3.dp),
                 tint = MaterialTheme.colorScheme.onPrimary,

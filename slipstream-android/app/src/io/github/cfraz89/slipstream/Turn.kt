@@ -25,7 +25,7 @@ enum class Standing {
     ENABLED,
     DISABLED,
 
-    /** Listed, with an offer to enable it. */
+    /** Listed, with an offer to connect it. */
     UNSET,
 
     /** Unlisted, and may be pairing for CarPlay. */
@@ -36,12 +36,13 @@ enum class Standing {
     ;
 
     companion object {
-        /** [use] is null for an unlisted device. */
-        fun of(use: DeviceUse?, services: Collection<UUID>) = when (use) {
-            DeviceUse.ENABLED -> ENABLED
-            DeviceUse.DISABLED -> DISABLED
-            DeviceUse.UNSET -> UNSET
-            null -> if (services.isEmpty() || Bluetooth.IAP_ACCESSORY in services) NEW else OTHER
+        /** [use] is null for an unlisted device; [once] is [Devices.once]. */
+        fun of(use: DeviceUse?, services: Collection<UUID>, once: Boolean = false) = when {
+            once || use == DeviceUse.ENABLED -> ENABLED
+            use == DeviceUse.DISABLED -> DISABLED
+            use == DeviceUse.UNSET -> UNSET
+            services.isEmpty() || Bluetooth.IAP_ACCESSORY in services -> NEW
+            else -> OTHER
         }
     }
 }

@@ -178,7 +178,7 @@ _slipstream-older:
 
 # slipstream-android/emulator-tests on emulator-5560, booted for the run unless already up. Takes
 # suites (scenarios, app), scenario classes (SetupTest, ServerTest#clearedServerRefused) or app
-# classes (app:DockTest); all by default. adb gets its own server port, clear of other versions'.
+# classes (app:DashTest); all by default. adb gets its own server port, clear of other versions'.
 # API picks the image (36 by default; 37.2 is Android 17).
 [script('bash')]
 slipstream-emulator-test *suites: _slipstream-older (_gradle "-Pemulator" ":slipstream:assembleDebug" ":slipstream:assembleDebugAndroidTest" ":scenarios:assembleDebug")

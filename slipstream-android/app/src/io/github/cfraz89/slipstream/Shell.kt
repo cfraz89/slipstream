@@ -27,58 +27,51 @@ object Shell {
     @Volatile var displayId: Int? = null
         private set
 
-    /** On the display. Null without one, or with nothing left on it. */
-    var topApp by shared { mutableStateOf<String?>(null) }
+    /** On the display. Null without one, or before the server has said. */
+    var seen by shared { mutableStateOf<Seen?>(null) }
         private set
 
-    @Volatile private var topListener: TopListener? = null
+    @Volatile private var seenListener: SeenListener? = null
 
-    private class TopListener : ITopListener.Stub() {
-        override fun topChanged(app: String?) {
+    private class SeenListener : ISeenListener.Stub() {
+        override fun seen(top: String?, covered: Boolean, immersive: Boolean, recent: Array<String>) {
             // A call may be on its way as the display closes.
-            synchronized(Shell) { if (topListener === this) topApp = app }
+            synchronized(Shell) { if (seenListener === this) seen = Seen(top, covered, immersive, recent.toList()) }
         }
     }
 
-    private fun watchTop(service: IDisplayService, on: Boolean) {
-        val listener = if (on) TopListener() else null
+    private fun watchSeen(service: IDisplayService, on: Boolean) {
+        val listener = if (on) SeenListener() else null
         synchronized(this) {
-            topListener = listener
-            topApp = null
+            seenListener = listener
+            seen = null
         }
         try {
-            service.watchTop(listener)
+            service.watchSeen(listener)
         } catch (e: RemoteException) {
-            Log.i(TAG, "No server to say what's on top: ${e.message}")
+            Log.i(TAG, "No server to say what's on the display: ${e.message}")
         }
     }
 
     /**
-     * Blocks. Relative to the display: [apps], null for all of it; [home] ("pkg/class") fills it;
-     * each of [docked] (packages) sits in its [docks] rect while home is up.
-     * Apps hiding the system bars fill [immersive], or [apps] without it.
+     * Blocks. Apps lay out within [apps], relative to the display, null for all of it. Those
+     * hiding the system bars fill [immersive], if any.
      */
-    fun setBounds(
-        apps: Rect?,
-        home: String = "",
-        docks: List<Rect> = emptyList(),
-        docked: List<String> = emptyList(),
-        immersive: Rect? = null,
-    ) {
-        fun Rect.ints() = intArrayOf(left, top, right, bottom)
+    fun setApps(apps: Rect?, home: ComponentName, immersive: Rect? = null) {
+        fun Rect?.edges() = this?.run { intArrayOf(left, top, right, bottom) } ?: IntArray(0)
         try {
-            active?.setBounds(
-                apps?.ints() ?: IntArray(0), home, docks.flatMap { it.ints().asList() }.toIntArray(), docked.toTypedArray(),
-                immersive?.ints() ?: IntArray(0),
-            )
+            active?.setApps(apps.edges(), home.flattenToString(), immersive.edges())
         } catch (ignored: RemoteException) {
         }
     }
 
-    fun immersiveApps(): Set<String> = try {
-        active?.immersiveApps()?.toSet().orEmpty()
-    } catch (e: RemoteException) {
-        emptySet()
+    /** Blocks. Apps' densities on the display, by package; the rest have the display's. */
+    fun setAppDensities(densities: Map<String, Int>) {
+        try {
+            active?.setAppDensities(densities.keys.toTypedArray(), densities.values.toIntArray())
+        } catch (e: RemoteException) {
+            Log.w(TAG, "Apps stay at the display's scale", e)
+        }
     }
 
     /** The server's part of a stream's log line; null without a display. */
@@ -93,7 +86,7 @@ object Shell {
         (if (Looper.myLooper() == Looper.getMainLooper()) Server.current() else Server.get()) != null
 
     /** User-facing; null when available. */
-    fun problem(): String? = if (available()) null else "Slipstream's service isn't running"
+    fun problem(): Wording? = if (available()) null else wording(R.string.service_not_running)
 
     /** [fallback] if the server is down or the call fails. */
     private inline fun <T> withService(fallback: T, call: (IDisplayService) -> T): T {
@@ -106,8 +99,8 @@ object Shell {
     }
 
     /**
-     * Resumes the kept display, else creates one showing [home]. Returns what detaches it; null
-     * without the server.
+     * Resumes the kept display, else creates one; [home] starts where the display doesn't have it.
+     * Returns what detaches it; null without the server.
      */
     fun open(target: Surface, width: Int, height: Int, density: Int, home: String): Runnable? {
         val s = bind() ?: return null
@@ -115,6 +108,11 @@ object Shell {
             var id = s.resume(target, width, height, density)
             if (id >= 0) {
                 Log.i(TAG, "Display back as the last session left it")
+                // A crash takes home off it.
+                if (!s.hasTask(home)) {
+                    Log.w(TAG, "Home was gone from it, starting it again")
+                    s.launch(home)
+                }
             } else {
                 id = s.create(target, width, height, density)
                 if (id < 0) return null
@@ -123,11 +121,11 @@ object Shell {
             }
             displayId = id
             active = s
-            watchTop(s, true)
+            watchSeen(s, true)
             Runnable {
                 active = null
                 displayId = null
-                watchTop(s, false)
+                watchSeen(s, false)
                 try {
                     s.detach()
                 } catch (ignored: RemoteException) {
@@ -148,11 +146,11 @@ object Shell {
             s.launchExitingOnBack(app)
             displayId = id
             active = s
-            watchTop(s, true)
+            watchSeen(s, true)
             Runnable {
                 active = null
                 displayId = null
-                watchTop(s, false)
+                watchSeen(s, false)
                 try {
                     s.release()
                 } catch (ignored: RemoteException) {
@@ -164,25 +162,11 @@ object Shell {
         }
     }
 
-    fun topPackage(): String? = try {
-        active?.topPackage()
-    } catch (e: RemoteException) {
-        null
-    }
-
-    fun coversHome(): Boolean = try {
-        active?.coversHome() == true
+    fun appEnded(): Boolean = try {
+        active?.appEnded() == true
     } catch (e: RemoteException) {
         false
     }
-
-    fun keysTo(app: String?) {
-        try {
-            active?.keysTo(app)
-        } catch (ignored: RemoteException) {
-        }
-    }
-
 
     fun launch(component: String) {
         try {
@@ -191,12 +175,18 @@ object Shell {
         }
     }
 
-    /** Blocks. */
-    fun recentApps(): List<String> = try {
-        active?.recentApps()?.toList().orEmpty()
+    /** How [pkg] last looked on the display, if it's there and allows it. Blocks. */
+    fun snapshot(pkg: String): Bitmap? = try {
+        active?.snapshot(pkg)?.use { Bitmap.wrapHardwareBuffer(it, null) }
     } catch (e: RemoteException) {
-        emptyList()
+        null
     }
+
+    /** As [snapshot], from the phone's recents. */
+    fun phoneSnapshot(pkg: String): Bitmap? = withService(null) { s -> s.phoneSnapshot(pkg)?.use { Bitmap.wrapHardwareBuffer(it, null) } }
+
+    /** The packages used most on the phone lately, most first. Blocks. */
+    fun mostUsed(): List<String> = withService(emptyList()) { it.mostUsed().toList() }
 
     /** False without a display. */
     fun bringOver(component: ComponentName): Boolean {
@@ -238,6 +228,10 @@ object Shell {
     fun disconnectDevice(address: String): Boolean = withService(false) { it.disconnectDevice(address) }
 
     fun connectDevice(address: String): Boolean = withService(false) { it.connectDevice(address) }
+
+    fun nameDevice(address: String, name: String?): Boolean = withService(false) { it.nameDevice(address, name) }
+
+    fun unpairDevice(address: String): Boolean = withService(false) { it.unpairDevice(address) }
 
     fun interfaceMac(iface: String): String? =
         withService(null) { s -> s.interfaceMac(iface)?.takeIf { MAC.matches(it) } }
@@ -335,6 +329,24 @@ object Shell {
     fun setAppOp(pkg: String, op: String, allowed: Boolean): Boolean = withService(false) { s ->
         try {
             s.setAppOp(pkg, op, allowed)
+        } catch (e: RuntimeException) {
+            false
+        }
+    }
+
+    /** The phone's dark theme setting, by `cmd uimode night`'s name; null where unknown. Blocks. */
+    fun nightMode(): String? = withService(null) { s ->
+        try {
+            s.nightMode()
+        } catch (e: RuntimeException) {
+            null
+        }
+    }
+
+    /** Sets [nightMode]; false on failure. Blocks. */
+    fun setNightMode(mode: String): Boolean = withService(false) { s ->
+        try {
+            s.setNightMode(mode)
         } catch (e: RuntimeException) {
             false
         }

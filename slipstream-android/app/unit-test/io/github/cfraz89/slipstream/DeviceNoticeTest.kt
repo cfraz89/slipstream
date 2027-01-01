@@ -21,9 +21,9 @@ class DeviceNoticeTest {
     }
 
     @Test
-    fun offersToConnectTheDisabledDevice() {
+    fun offersToConnectTheDevice() {
         val notice = DeviceNotice.of("aa:bb:cc:dd:ee:ff", "Bike")
-        assertEquals("Bike (Disabled)", notice.title)
-        assertEquals("Tap to connect", notice.text)
+        assertEquals(wording(R.string.device_nearby, "Bike"), notice.title)
+        assertEquals(wording(R.string.tap_to_connect), notice.text)
     }
 }

@@ -32,6 +32,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -115,7 +116,8 @@ private fun BoxScope.Pad(pad: RemoteLayout.Pad, colours: RemoteColours, press: R
     val buttons = pad.mode == RemoteLayout.Mode.BUTTONS
     // What a direction shows in place of its arrow, if anything.
     fun face(d: Direction) = if (buttons) pad.binding(d).takeIf { it.label.isNotBlank() || RemoteIcons.get(it.icon) != null } else null
-    fun label(d: Direction) = face(d)?.let { it.label.ifBlank { if (it.icon == d.icon) d.title else it.icon } }
+    @Composable
+    fun label(d: Direction) = face(d)?.let { it.label.ifBlank { if (it.icon == d.icon) stringResource(d.title) else it.icon } }
     BoxWithConstraints(Modifier.matchParentSize()) {
         // A third of the pad each way: arms and centre.
         val unit = maxWidth / 3
@@ -137,7 +139,7 @@ private fun BoxScope.Pad(pad: RemoteLayout.Pad, colours: RemoteColours, press: R
             }
             val shape = if (round) CircleShape else RoundedCornerShape(unit * 0.22f)
             Key(
-                pad.code(d), label(d) ?: d.title, shape, colours.neutral, colours.onNeutral, press,
+                pad.code(d), label(d) ?: stringResource(d.title), shape, colours.neutral, colours.onNeutral, press,
                 Modifier.align(align).size(unit).padding(if (round) 0.dp else unit * 0.04f),
             ) {
                 val binding = face(d)
@@ -152,7 +154,7 @@ private fun BoxScope.Pad(pad: RemoteLayout.Pad, colours: RemoteColours, press: R
             }
         }
         Key(
-            pad.code(Direction.CENTER), label(Direction.CENTER) ?: "Select",
+            pad.code(Direction.CENTER), label(Direction.CENTER) ?: stringResource(R.string.basic_select),
             if (round) CircleShape else RoundedCornerShape(unit * 0.22f), colours.accent, colours.onAccent, press,
             Modifier.align(Alignment.Center).size(unit).padding(if (round) 0.dp else unit * 0.04f),
         ) { face(Direction.CENTER)?.let { Face(it, colours.onAccent, cell) } }

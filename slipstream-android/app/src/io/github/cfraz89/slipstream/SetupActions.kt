@@ -11,14 +11,19 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import androidx.annotation.StringRes
 import io.github.cfraz89.slipstream.aa.AndroidAuto
 
 /** Asked before [SetupStep.onClick], which it replaces. */
-class Ask(val title: String, val text: String, val yes: String, val onYes: () -> Unit, val no: String, val onNo: () -> Unit)
+class Ask(
+    @StringRes val title: Int, val text: Wording,
+    @StringRes val yes: Int, val onYes: () -> Unit,
+    @StringRes val no: Int, val onNo: () -> Unit,
+)
 
 class SetupStep(
     val issue: SetupIssue,
-    val action: String,
+    @StringRes val action: Int,
     val help: Help,
     val ask: Ask? = null,
     val busy: Boolean = false,
@@ -34,7 +39,7 @@ object SetupActions {
         Manifest.permission.READ_PHONE_STATE,
     )
 
-    @Volatile private var settingUp = false
+    @Volatile internal var settingUp = false
     @Volatile private var optionalTried = false
     @Volatile var grantTried = false
         private set
@@ -44,49 +49,49 @@ object SetupActions {
     fun steps(activity: Activity): Loadable<List<SetupStep>> = SetupIssue.of(activity).map { issues -> issues.map { step(activity, it) } }
 
     private fun step(activity: Activity, issue: SetupIssue): SetupStep = when (issue) {
-        SetupIssue.DEVELOPER_OPTIONS -> SetupStep(issue, "Open", SetupHelp.developerOptions) {
+        SetupIssue.DEVELOPER_OPTIONS -> SetupStep(issue, R.string.open,SetupHelp.developerOptions) {
             open(activity, Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
         }
-        SetupIssue.WIRELESS_DEBUGGING -> SetupStep(issue, "Open", SetupHelp.wirelessDebugging) {
+        SetupIssue.WIRELESS_DEBUGGING -> SetupStep(issue, R.string.open,SetupHelp.wirelessDebugging) {
             Pairing.openWirelessDebugging(activity)
         }
         SetupIssue.NOT_PAIRED -> SetupStep(
-            issue, "Pair", SetupHelp.pair,
+            issue, R.string.step_pair,SetupHelp.pair,
             if (PairingReader.on(activity) || PairingReader.canEnable(activity)) null else readCode(activity),
             busy = Pairing.busy,
         ) {
             PairingReader.enable(activity)
             Pairing.begin(activity)
         }
-        SetupIssue.SERVER_STOPPED -> SetupStep(issue, "Start", SetupHelp.serverStopped(ServerStarter.lastError)) {
-            Thread({ ServerStarter.start(activity.applicationContext) }, "slipstream-server-start").start()
+        SetupIssue.SERVER_STOPPED -> SetupStep(issue, R.string.step_start, SetupHelp.serverStopped(ServerStarter.lastError)) {
+            ServerStarter.requestStart(activity)
         }
-        SetupIssue.ANDROID_AUTO_MISSING -> SetupStep(issue, "Install", SetupHelp.installAndroidAuto) {
+        SetupIssue.ANDROID_AUTO_MISSING -> SetupStep(issue, R.string.install,SetupHelp.installAndroidAuto) {
             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${AndroidAuto.PACKAGE}")))
         }
-        SetupIssue.ANDROID_AUTO_SERVER -> SetupStep(issue, "Open", SetupHelp.headUnitServer) {
+        SetupIssue.ANDROID_AUTO_SERVER -> SetupStep(issue, R.string.open,SetupHelp.headUnitServer) {
             activity.startActivity(AndroidAuto.settings())
         }
-        SetupIssue.PERMISSIONS -> SetupStep(issue, "Allow", SetupHelp.permissions) {
+        SetupIssue.PERMISSIONS -> SetupStep(issue, R.string.step_allow,SetupHelp.permissions) {
             activity.requestPermissions(SettingsActivity.PERMISSIONS, REQUEST_PERMISSIONS)
         }
-        SetupIssue.USB_DEBUGGING -> SetupStep(issue, "Turn on", SetupHelp.usbDebugging) {
+        SetupIssue.USB_DEBUGGING -> SetupStep(issue, R.string.step_turn_on,SetupHelp.usbDebugging) {
             if (!ServerStarter.keepAdb(activity)) {
                 open(activity, Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
             }
         }
-        SetupIssue.SETTINGS_REFUSED -> SetupStep(issue, "Open", SetupHelp.settingsRefused) {
+        SetupIssue.SETTINGS_REFUSED -> SetupStep(issue, R.string.open,SetupHelp.settingsRefused) {
             open(activity, Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
         }
-        SetupIssue.INPUT_BLOCKED -> SetupStep(issue, "Open", SetupHelp.inputBlocked) {
+        SetupIssue.INPUT_BLOCKED -> SetupStep(issue, R.string.open,SetupHelp.inputBlocked) {
             open(activity, Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
         }
-        SetupIssue.BLOCK_REFUSED -> SetupStep(issue, "Open", SetupHelp.blockRefused) {
+        SetupIssue.BLOCK_REFUSED -> SetupStep(issue, R.string.open,SetupHelp.blockRefused) {
             open(activity, Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
         }
-        SetupIssue.BLOCK_DISABLES -> SetupStep(issue, "Choose", SetupHelp.blockDisables, mayDisable(activity)) {}
+        SetupIssue.BLOCK_DISABLES -> SetupStep(issue, R.string.step_choose,SetupHelp.blockDisables, mayDisable(activity)) {}
         SetupIssue.BLUETOOTH_OFF -> SetupStep(
-            issue, "Turn on", SetupHelp.bluetooth,
+            issue, R.string.step_turn_on,SetupHelp.bluetooth,
             busy = System.currentTimeMillis() - bluetoothTappedAt < BLUETOOTH_MS,
         ) {
             if (Shell.available()) {
@@ -101,10 +106,10 @@ object SetupActions {
             }
         }
         // App exclusion is in the VPN app; Android's VPN page only has on/off.
-        SetupIssue.TAILSCALE -> SetupStep(issue, "Tailscale", SetupHelp.tailscale) {
+        SetupIssue.TAILSCALE -> SetupStep(issue, R.string.tailscale,SetupHelp.tailscale) {
             activity.packageManager.getLaunchIntentForPackage(SetupIssue.TAILSCALE_PACKAGE)?.let(activity::startActivity)
         }
-        SetupIssue.VPN -> SetupStep(issue, "VPN", SetupHelp.vpn) {
+        SetupIssue.VPN -> SetupStep(issue, R.string.vpn,SetupHelp.vpn) {
             open(activity, Intent(Settings.ACTION_VPN_SETTINGS))
         }
     }
@@ -119,23 +124,18 @@ object SetupActions {
     }
 
     private fun mayDisable(activity: Activity) = Ask(
-        "Disable Android Auto?",
-        "It's disabled while Slipstream waits for a device, over USB too. Slipstream enables it again " +
-            "for a device that uses it, or when Slipstream is off.",
-        "Disable", { AndroidAutoBlocker.setMayDisable(activity, true) },
-        "Leave on", { AndroidAutoBlocker.setMayDisable(activity, false) },
+        R.string.disable_aa_ask, wording(R.string.disable_aa_detail),
+        R.string.disable, { AndroidAutoBlocker.setMayDisable(activity, true) },
+        R.string.leave_on, { AndroidAutoBlocker.setMayDisable(activity, false) },
     )
 
     private fun readCode(activity: Activity) = Ask(
-        "Pair automatically",
-        "Automatic pairing opens the pairing dialog and reads the code, so Slipstream's accessibility " +
-            "service has to be on. Enable it on the next screen. It turns itself off once paired.\n\n" +
-            "If the switch is greyed out, open Slipstream's App info, tap ⋮, and allow restricted settings.",
-        "Enable", {
+        R.string.pair_automatically, wording(R.string.pair_automatically_detail),
+        R.string.enable, {
             Pairing.awaitReader()
             PairingReader.open(activity)
         },
-        "Pair Manually", { Pairing.begin(activity) },
+        R.string.pair_manually, { Pairing.begin(activity) },
     )
 
     /**

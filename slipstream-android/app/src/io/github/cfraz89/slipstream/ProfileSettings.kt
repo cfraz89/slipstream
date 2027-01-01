@@ -1,8 +1,9 @@
 package io.github.cfraz89.slipstream
 
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.SystemClock
+import androidx.annotation.StringRes
 import io.github.cfraz89.slipstream.aa.AndroidAuto
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.cfraz89.slipstream.ui.R as UiR
 
@@ -63,16 +65,11 @@ fun DevicesList(devices: List<KnownDevice>, onOpen: (String) -> Unit) {
         val name = device.name.takeIf { it != device.title }
         ListItem(
             onClick = { onOpen(device.address) },
-            leadingContent = { GlyphBadge(device.shownIcon.res, muted = !device.enabled) },
+            leadingContent = { GlyphBadge(device.shownIcon.res) },
             supportingContent = name?.let { { Text(it) } },
-            trailingContent = {
-                val colors = MaterialTheme.colorScheme
-                Icon(
-                    painterResource(UiR.drawable.ic_sl_check),
-                    if (device.enabled) "Enabled" else "Disabled",
-                    tint = if (device.enabled) colors.primary else colors.onSurface.copy(alpha = 0.38f),
-                )
-            },
+            trailingContent = if (!device.enabled) null else ({
+                Icon(painterResource(UiR.drawable.ic_sl_autoconnect), stringResource(R.string.autoconnect))
+            }),
             shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(),
         ) { Text(device.title) }
     }
@@ -104,10 +101,10 @@ fun NoDevices() {
             }
         }
         Spacer(Modifier.height(24.dp))
-        Text("No paired devices", style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.no_paired_devices), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Pair a new device from the home screen",
+            stringResource(R.string.pair_from_home),
             style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurfaceVariant,
         )
@@ -137,47 +134,53 @@ fun ProfilesList(context: Context, onOpen: (String) -> Unit) {
     }
 }
 
-/** Enabling while listening goes through the service, which connects it if it's linked. */
-fun setDeviceEnabled(context: Context, device: KnownDevice, enabled: Boolean) {
-    if (enabled && SlipstreamMode.isListening(context)) {
-        context.startService(
-            Intent(context, SlipstreamService::class.java)
-                .setAction(SlipstreamService.ACTION_ENABLE)
-                .putExtra(SlipstreamService.EXTRA_ADDRESS, device.address),
-        )
+/** Turning it on while listening goes through the service, which connects the device if it's linked. */
+fun setAutoconnect(context: Context, device: KnownDevice, on: Boolean) {
+    if (on && SlipstreamMode.isListening(context)) SlipstreamMode.tell(context, SlipstreamService.ACTION_AUTOCONNECT, device.address)
+    Devices.setEnabled(context, device.address, device.name, on)
+}
+
+/** Android's asynchronous about unpairing. */
+private const val UNPAIR_MS = 5_000L
+
+/** Unpairs the device and forgets its settings; false where it's still paired, or that can't be read. Blocks. */
+fun removeDevice(context: Context, address: String): Boolean {
+    fun paired() = Profiles.bonded(context)?.any { it.address.equals(address, ignoreCase = true) } != false
+    if (SlipstreamMode.isListening(context)) SlipstreamMode.tell(context, SlipstreamService.ACTION_FORGET, address)
+    if (paired()) {
+        if (!Shell.unpairDevice(address)) return false
+        val until = SystemClock.uptimeMillis() + UNPAIR_MS
+        while (paired()) {
+            if (SystemClock.uptimeMillis() > until) return false
+            Thread.sleep(100)
+        }
     }
-    Devices.setEnabled(context, device.address, device.name, enabled)
+    Devices.forget(context, address)
+    return true
 }
 
 /** The name saves as it's typed; blank goes back to the device's own. */
 @Composable
-fun DeviceSettings(
-    context: Context,
-    device: KnownDevice,
-    onRenamed: (String) -> Unit,
-    onChange: () -> Unit,
-    onEditProfile: (String) -> Unit,
-) {
+fun DeviceSettings(context: Context, device: KnownDevice, onRenamed: (String) -> Unit, onChange: () -> Unit) {
     var label by remember(device.address) { mutableStateOf(device.label.orEmpty()) }
-    val current = Profiles.profileOf(context, device.address) ?: Profiles.default(context)
-    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
+    Column(verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
         SegmentedList {
             ListItem(
                 checked = device.enabled,
                 onCheckedChange = {
-                    setDeviceEnabled(context, device, it)
+                    setAutoconnect(context, device, it)
                     onChange()
                 },
                 trailingContent = { RowSwitch(device.enabled) },
                 shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(),
-            ) { Text("Enabled") }
+            ) { Text(stringResource(R.string.autoconnect)) }
             SupportsAndroidAutoRow(context, device, onChange)
         }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     painterResource(UiR.drawable.ic_sl_bluetooth),
-                    "Bluetooth name",
+                    stringResource(R.string.bluetooth_name),
                     Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -192,18 +195,18 @@ fun DeviceSettings(
                     onRenamed(it)
                 },
                 Modifier.fillMaxWidth(),
-                label = { Text("Name") },
+                label = { Text(stringResource(R.string.name)) },
                 placeholder = { Text(device.name) },
                 singleLine = true,
             )
         }
-        Section("Icon") {
+        Section(R.string.icon) {
             IconChooser(device.shownIcon) { icon ->
                 Devices.edit(context, device.address, device.name) { it.copy(icon = icon) }
                 onChange()
             }
         }
-        Section("Sound", "Device doesn't support sound".takeIf { SoundOutput.DEVICE !in device.soundOutputs }) {
+        Section(R.string.sound, R.string.no_sound_support.takeIf { SoundOutput.DEVICE !in device.soundOutputs }) {
             ConnectedChoice(
                 SoundOutput.entries, device.soundOutput,
                 { sound ->
@@ -220,53 +223,51 @@ fun DeviceSettings(
                 }
                 Icon(painterResource(icon), null, Modifier.size(ButtonDefaults.IconSize))
                 Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text(sound.title)
+                Text(stringResource(sound.title))
             }
         }
-        Section("Profile") {
-            fun assign(id: String) {
-                Profiles.assign(context, device.address, device.name, id)
-                onChange()
-            }
-            val config = LocalConfiguration.current
-            BoxWithConstraints {
-                val cardWidth = (maxWidth - CARD_GAP) / 2
-                val miniature = cardWidth - CARD_PADDING * 2
-                val profiles = Profiles.all(context)
-                // This device's screen, else each profile's own.
-                val panels = profiles.associate { it.id to (device.screen ?: previewPanel(context, it.id)) }
-                val tallest = panels.values.maxOf { miniatureHeight(config, miniature, it) }
-                val cardHeight = CARD_PADDING * 2 + tallest + CARD_NAME
-                val cards = profiles.map { it as Profile? } + null
-                Column(verticalArrangement = Arrangement.spacedBy(CARD_GAP)) {
-                    for (pair in cards.chunked(2)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
-                            for (profile in pair) {
-                                val modifier = Modifier.width(cardWidth).height(cardHeight)
-                                if (profile == null) {
-                                    NewProfileCard(modifier) {
-                                        val id = Profiles.add(context, "").id
-                                        assign(id)
-                                        onEditProfile(id)
-                                    }
-                                } else {
-                                    ProfileCard(
-                                        context, profile, profile.id == current.id, miniature, panels.getValue(profile.id), modifier,
-                                        onPick = { assign(profile.id) },
-                                        onEdit = { onEditProfile(profile.id) },
-                                    )
-                                }
+    }
+}
+
+/** Cards to pick [device]'s profile from. */
+@Composable
+fun DeviceProfile(context: Context, device: KnownDevice, onChange: () -> Unit, onEditProfile: (String) -> Unit) {
+    val current = Profiles.profileOf(context, device.address) ?: Profiles.default(context)
+    fun assign(id: String) {
+        Profiles.assign(context, device.address, device.name, id)
+        onChange()
+    }
+    val config = LocalConfiguration.current
+    BoxWithConstraints {
+        val cardWidth = (maxWidth - CARD_GAP) / 2
+        val miniature = cardWidth - CARD_PADDING * 2
+        val profiles = Profiles.all(context)
+        // This device's screen, else each profile's own.
+        val panels = profiles.associate { it.id to (device.screen ?: previewPanel(context, it.id)) }
+        val tallest = panels.values.maxOf { miniatureHeight(config, miniature, it) }
+        val cardHeight = CARD_PADDING * 2 + tallest + CARD_NAME
+        val cards = profiles.map { it as Profile? } + null
+        Column(verticalArrangement = Arrangement.spacedBy(CARD_GAP)) {
+            for (pair in cards.chunked(2)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(CARD_GAP)) {
+                    for (profile in pair) {
+                        val modifier = Modifier.width(cardWidth).height(cardHeight)
+                        if (profile == null) {
+                            NewProfileCard(modifier) {
+                                val id = Profiles.add(context, "").id
+                                assign(id)
+                                onEditProfile(id)
                             }
+                        } else {
+                            ProfileCard(
+                                context, profile, profile.id == current.id, miniature, panels.getValue(profile.id), modifier,
+                                onPick = { assign(profile.id) },
+                                onEdit = { onEditProfile(profile.id) },
+                            )
                         }
                     }
                 }
             }
-        }
-        Section("Display") {
-            SegmentedList { DeviceDisplaySettings(context, device) }
-        }
-        SegmentedList {
-            SwitchgearRow(context, device)
         }
     }
 }
@@ -282,10 +283,10 @@ private fun SupportsAndroidAutoRow(context: Context, device: KnownDevice, onChan
             onChange()
         },
         leadingContent = { PictureBadge(androidAutoIcon(context)) },
-        supportingContent = if (takes == TakesAndroidAuto.UNKNOWN) ({ Text("Not detected yet") }) else null,
+        supportingContent = if (takes == TakesAndroidAuto.UNKNOWN) ({ Text(stringResource(R.string.not_detected)) }) else null,
         trailingContent = { RowSwitch(takes == TakesAndroidAuto.YES) },
         shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(),
-    ) { Text("Supports Android Auto") }
+    ) { Text(stringResource(R.string.supports_android_auto)) }
 }
 
 /** Null where it isn't installed. */
@@ -333,10 +334,10 @@ fun DisableAndroidAutoRow(context: Context) {
                 }
             }
         },
-        supportingContent = { Text("While waiting for a device, USB too") },
+        supportingContent = { Text(stringResource(R.string.disable_android_auto_detail)) },
         trailingContent = { RowSwitch(disabling) },
         shapes = ListItemDefaults.segmentShapes(), colors = ListItemDefaults.segmentColors(),
-    ) { Text("Disable Android Auto") }
+    ) { Text(stringResource(R.string.disable_android_auto)) }
 }
 
 @Composable
@@ -371,9 +372,12 @@ private fun ProfileCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Tooltipped("Edit profile") {
+            Tooltipped(stringResource(R.string.edit_profile)) {
                 IconButton(onEdit, Modifier.size(40.dp)) {
-                    Icon(painterResource(UiR.drawable.ic_sl_edit), "Edit ${profile.name}", Modifier.size(20.dp))
+                    Icon(
+                        painterResource(UiR.drawable.ic_sl_edit), stringResource(R.string.edit_named, profile.name),
+                        Modifier.size(20.dp),
+                    )
                 }
             }
         }
@@ -393,7 +397,7 @@ private fun NewProfileCard(modifier: Modifier, onClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(painterResource(UiR.drawable.ic_sl_add), null, tint = colors.tertiary)
-        Text("New profile", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.new_profile), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall)
     }
 }
 
@@ -402,11 +406,11 @@ private val CARD_PADDING = 12.dp
 private val CARD_NAME = 48.dp
 
 @Composable
-private fun Section(title: String, note: String? = null, content: @Composable ColumnScope.() -> Unit) {
+private fun Section(@StringRes title: Int, @StringRes note: Int? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(HEADING_GAP)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Heading(title, Modifier)
-            note?.let { HeadingNote(it, Modifier) }
+            Heading(stringResource(title), Modifier)
+            note?.let { HeadingNote(stringResource(it), Modifier) }
         }
         content()
     }
@@ -429,7 +433,7 @@ fun IconChooser(selected: DeviceIcon, onPick: (DeviceIcon) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Icon(painterResource(choice.res), null)
-                Text(choice.title, style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(choice.title), style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -447,33 +451,63 @@ fun ProfileIdentity(context: Context, profile: Profile, onRenamed: (String) -> U
             onRenamed(it)
         },
         Modifier.fillMaxWidth().padding(16.dp),
-        label = { Text("Name") },
+        label = { Text(stringResource(R.string.name)) },
         singleLine = true,
     )
 }
+
+/** For the top bar. */
+@Composable
+fun RemoveDeviceButton(device: KnownDevice, removing: Boolean, onRemove: () -> Unit) {
+    var confirming by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.remove_device)
+    Tooltipped(label) {
+        IconButton(onClick = { confirming = true }, enabled = !removing) {
+            Icon(painterResource(UiR.drawable.ic_sl_delete), label)
+        }
+    }
+    if (confirming) RemoveDeviceDialog(device.title, { confirming = false }, onRemove)
+}
+
+@Composable
+fun RemoveDeviceDialog(title: String, onDismiss: () -> Unit, onRemove: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.remove_ask, title)) },
+    text = { Text(stringResource(R.string.remove_device_detail)) },
+    confirmButton = {
+        TextButton(onClick = {
+            onDismiss()
+            onRemove()
+        }) { Text(stringResource(R.string.remove)) }
+    },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+)
+
+fun cantUnpair(title: String) = wording(R.string.cant_unpair, title)
 
 /** For the top bar. Not for the default. */
 @Composable
 fun DeleteProfileButton(context: Context, profile: Profile, onDeleted: () -> Unit) {
     var confirming by remember { mutableStateOf(false) }
-    Tooltipped("Delete profile") {
+    val label = stringResource(R.string.delete_profile)
+    Tooltipped(label) {
         IconButton(onClick = { confirming = true }) {
-            Icon(painterResource(UiR.drawable.ic_sl_delete), "Delete profile")
+            Icon(painterResource(UiR.drawable.ic_sl_delete), label)
         }
     }
     if (confirming) {
         AlertDialog(
             onDismissRequest = { confirming = false },
-            title = { Text("Delete ${profile.name}?") },
+            title = { Text(stringResource(R.string.delete_ask, profile.name)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirming = false
                     Profiles.remove(context, setOf(profile.id))
                     DisplayStills.forget(context, profile.id)
                     onDeleted()
-                }) { Text("Delete") }
+                }) { Text(stringResource(R.string.delete)) }
             },
-            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
