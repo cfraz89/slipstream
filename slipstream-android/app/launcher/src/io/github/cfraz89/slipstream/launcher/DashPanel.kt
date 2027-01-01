@@ -13,10 +13,7 @@ import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -181,8 +178,6 @@ private val BASICS_WIDTH = 120.dp
 private val FADE = 32.dp
 private const val BASICS_AFTER_MS = 10_000L
 private const val STAGGER_MS = 67L
-/** Over the motion scheme's springs, as the dash opens. */
-private const val ENTRY_SPEED = 1.5f
 /** As many as a small display has rows. */
 private const val TURNS = 6
 private const val ITEM_FROM = 0.8f
@@ -213,43 +208,40 @@ private enum class TabLook(val beside: Boolean, val size: Float, val gap: Dp) {
 internal fun flatText(size: TextUnit, weight: FontWeight = FontWeight.Medium, color: Color = Palette.text) =
     hudText(size, weight, color).copy(shadow = null)
 
-/** A spring's speed is the square root of its stiffness. */
-private fun <T> FiniteAnimationSpec<T>.faster(times: Float) =
-    if (this is SpringSpec) spring(dampingRatio, stiffness * times * times, visibilityThreshold) else this
-
 /** Takes the dash in and out, its icons flying between [navbar]'s places and [dash]'s. [open]: it starts in. */
 internal class Entry(private val navbar: Map<String, Rect> = emptyMap(), open: Boolean = false) {
     private val whole = Animatable(if (open) 1f else 0f)
-    private val turns = List(TURNS) { Animatable(if (open) 1f else 0f) }
+    private val sizes = List(TURNS) { Animatable(if (open) 1f else 0f) }
+    private val fades = List(TURNS) { Animatable(if (open) 1f else 0f) }
 
     val progress get() = whole.value
     val alpha get() = progress.coerceIn(0f, 1f)
-    val isRunning get() = whole.isRunning || turns.any { it.isRunning }
+    val isRunning get() = whole.isRunning || (sizes + fades).any { it.isRunning }
 
     /** Items take turns coming in, and go together. */
     suspend fun openTo(open: Boolean) = coroutineScope {
         val to = if (open) 1f else 0f
         val pace = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-        val closing = dashMotion.defaultSpatialSpec<Float>()
-        launch { whole.animateTo(to, if (open) dashMotion.slowSpatialSpec<Float>().faster(ENTRY_SPEED) else closing) }
-        turns.forEachIndexed { turn, item ->
+        launch { whole.animateTo(to, dashMotion.defaultSpatialSpec()) }
+        repeat(TURNS) { turn ->
             launch {
                 if (open) delay((turn * STAGGER_MS * pace).toLong())
-                item.animateTo(to, if (open) dashMotion.defaultSpatialSpec<Float>().faster(ENTRY_SPEED) else closing)
+                launch { sizes[turn].animateTo(to, dashMotion.run { if (open) fastSpatialSpec() else defaultSpatialSpec() }) }
+                fades[turn].animateTo(to, dashMotion.run { if (open) defaultEffectsSpec() else defaultSpatialSpec() })
             }
         }
     }
 
     suspend fun reset() {
         whole.snapTo(0f)
-        turns.forEach { it.snapTo(0f) }
+        (sizes + fades).forEach { it.snapTo(0f) }
     }
 
     /** Grows and fades in place at its [turn]. */
     fun enters(turn: () -> Int) = Modifier.graphicsLayer {
-        val at = turns[turn().coerceIn(turns.indices)].value
-        val scale = lerp(ITEM_FROM, 1f, at)
-        alpha = at.coerceIn(0f, 1f)
+        val at = turn().coerceIn(0, TURNS - 1)
+        val scale = lerp(ITEM_FROM, 1f, sizes[at].value)
+        alpha = fades[at].value.coerceIn(0f, 1f)
         scaleX = scale
         scaleY = scale
     }
