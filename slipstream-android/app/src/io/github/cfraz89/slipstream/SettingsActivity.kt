@@ -132,7 +132,7 @@ import java.util.Date
 class SettingsActivity : ComponentActivity(), ProfileEditor {
 
     private enum class SettingsTab(@StringRes val title: Int, val icon: Int) {
-        DEVICES(R.string.tab_devices, R.drawable.ic_sl_bluetooth),
+        DEVICES(R.string.tab_devices, R.drawable.ic_sl_screen),
         PROFILES(R.string.tab_profiles, R.drawable.ic_sl_profiles),
         GENERAL(R.string.tab_general, R.drawable.ic_sl_settings),
     }
