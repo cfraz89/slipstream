@@ -11,11 +11,24 @@ class NoticeTest {
         Notice.of(video = null, app = app, status = status) { home }
 
     @Test
-    fun inASessionTheAppOverItsStatusWithDisconnect() {
+    fun startingDisplayUntilTheFirstReport() {
         val notice = Notice.of(video = Session.VideoState.STREAMING, app = app, status = Status("Streaming to Dash")) {
             throw AssertionError("home read in a session")
         }
-        assertEquals(Notice(app, Hint.Text("Streaming to Dash"), listOf(NoticeAction.DISCONNECT), liveUpdate = true), notice)
+        assertEquals(Notice(app, Hint.Text("Starting display"), listOf(NoticeAction.DISCONNECT), screen = RideScreen.Starting), notice)
+    }
+
+    @Test
+    fun dashboardCoversTheActiveApp() {
+        val seen = Seen(covered = true, recent = listOf("maps"))
+        fun live(open: Boolean) = Notice.of(
+            Session.VideoState.STREAMING, app, Status("Connected"), RideScreen.of(seen, open, false), { "Maps" },
+        ) { error("No home") }
+        assertEquals(Hint.Text("In Maps"), live(false).hint)
+        assertEquals("maps", live(false).iconPackage)
+        assertEquals(Hint.Text("In dashboard"), live(true).hint)
+        assertEquals(null, live(true).iconPackage)
+        assertEquals(RideScreen.Dashboard, RideScreen.of(Seen(), false, false))
     }
 
     @Test

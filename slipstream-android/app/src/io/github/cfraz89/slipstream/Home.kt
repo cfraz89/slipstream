@@ -1,6 +1,7 @@
 package io.github.cfraz89.slipstream
 
 import android.content.Context
+import io.github.cfraz89.slipstream.aa.AndroidAuto
 import io.github.cfraz89.slipstream.ui.R
 
 enum class HomeMode { OFF, LOADING, PAUSED, WAITING, CONNECTING, FAILED }
@@ -31,16 +32,45 @@ data class HomeState(val mode: HomeMode, val headline: String, val hint: Hint?, 
 
 enum class NoticeAction { DISCONNECT, USE_SLIPSTREAM, RETRY, STOP }
 
+sealed interface RideScreen {
+    data object Starting : RideScreen
+    data object Dashboard : RideScreen
+    data class App(val packageName: String) : RideScreen
+
+    companion object {
+        fun of(seen: Seen?, dashOpen: Boolean, androidAuto: Boolean): RideScreen = when {
+            androidAuto -> App(AndroidAuto.PACKAGE)
+            seen == null -> Starting
+            dashOpen || !seen.covered -> Dashboard
+            else -> seen.front?.let(::App) ?: Starting
+        }
+    }
+}
+
 /** The service notification's content. */
-data class Notice(val title: CharSequence, val hint: Hint?, val actions: List<NoticeAction>, val liveUpdate: Boolean = false) {
+data class Notice(
+    val title: CharSequence, val hint: Hint?, val actions: List<NoticeAction>,
+    val screen: RideScreen? = null,
+) {
+    val liveUpdate get() = screen != null
+    val iconPackage get() = (screen as? RideScreen.App)?.packageName
+
     constructor(title: CharSequence, text: String, actions: List<NoticeAction>) : this(title, Hint.Text(text), actions)
 
     companion object {
-        /** In a session, [app]'s name over the [status]; otherwise [home]'s headline and hint, or the status while it loads. */
-        fun of(video: Session.VideoState?, app: CharSequence, status: Status, home: () -> HomeState): Notice {
-            if (video != null) {
-                return Notice(app, Hint.Text(status.text), listOf(NoticeAction.DISCONNECT), liveUpdate = video == Session.VideoState.STREAMING)
+        fun of(
+            video: Session.VideoState?, app: CharSequence, status: Status,
+            screen: RideScreen = RideScreen.Starting, label: (String) -> String = { it }, home: () -> HomeState,
+        ): Notice {
+            if (video == Session.VideoState.STREAMING) {
+                val text = when (screen) {
+                    RideScreen.Starting -> "Starting display"
+                    RideScreen.Dashboard -> "In dashboard"
+                    is RideScreen.App -> "In ${label(screen.packageName)}"
+                }
+                return Notice(app, Hint.Text(text), listOf(NoticeAction.DISCONNECT), screen)
             }
+            if (video != null) return Notice(app, status.text, listOf(NoticeAction.DISCONNECT))
             val state = home()
             if (state.mode == HomeMode.LOADING) {
                 val text = if (status.text == SlipstreamService.WAITING) SlipstreamService.STARTING else status.text

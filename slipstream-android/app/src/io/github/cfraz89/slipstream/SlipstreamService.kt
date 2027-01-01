@@ -19,6 +19,7 @@ import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import io.github.cfraz89.slipstream.aa.AndroidAuto
 import java.io.File
 import java.io.IOException
 import kotlin.concurrent.thread
@@ -306,7 +307,7 @@ class SlipstreamService : Service() {
             setupWatch.start()
             sharedWatch = SharedWatch(
                 handler,
-                { listOf(Bluetooth.scanWanted, Bluetooth.turn, NearbyDevices.all, Listening.current) },
+                { listOf(Bluetooth.scanWanted, Bluetooth.turn, NearbyDevices.all, Listening.current, rideScreen()) },
                 ::changed,
             )
         }
@@ -436,12 +437,16 @@ class SlipstreamService : Service() {
     /** Shown in place of the status outside a session. */
     private var setupIssues: Loadable<List<String>> = Loadable.Loading
 
+    private fun rideScreen() = RideScreen.of(Shell.seen, Dash.isOpen, AndroidAuto.active)
+
     private var shown: Notice? = null
 
     /** Outside a session, mirrors the phone remote's headline and hint. */
     private fun show() = synchronized(notification) {
         val status = SessionStatus.current
-        val notice = Notice.of(session?.videoState, applicationInfo.loadLabel(packageManager), status) {
+        val notice = Notice.of(
+            session?.videoState, applicationInfo.loadLabel(packageManager), status, rideScreen(), { Taskbar.label(this, it) },
+        ) {
             Home.state(
                 this, status.text, status.retryable, Bluetooth.turn.paused, setupIssues, Listening.current, Home.devices(this),
                 disconnected = NearbyDevices.disconnected(NearbyDevices.all)?.name,

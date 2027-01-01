@@ -2,10 +2,12 @@ package io.github.cfraz89.slipstream
 
 import android.app.Notification
 import android.content.Context
+import android.graphics.Bitmap
 import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
+import androidx.core.graphics.drawable.toBitmap
 
 /** As many as fit a notification's height, with a last row for the rest. */
 private const val KNOWN_ROWS = 5
@@ -16,6 +18,8 @@ fun Notification.Builder.buildNotice(context: Context, notice: Notice): Notifica
     // Android 16.0 reads the extra before the platform builder exposes its setter.
     extras.putBoolean(NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING, notice.liveUpdate)
     setContentTitle(title)
+    val icon: Bitmap? = notice.iconPackage?.let { Taskbar.icon(context, it)?.toBitmap(128, 128) }
+    setLargeIcon(icon)
     when (hint) {
         is Hint.Known -> setContentText(hint.summary).setStyle(Notification.DecoratedCustomViewStyle())
             .setCustomBigContentView(known(context, title, hint.devices))

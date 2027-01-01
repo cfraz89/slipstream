@@ -61,6 +61,8 @@ a disposable Google APIs image and reinstall Slipstream.
 - [x] The notification lists the known devices once expanded, with the icon on those with Autoconnect, up
   to five rows with the rest counted. A tap on one connects it. Its one line before names them, or says
   which was disconnected by hand. [HomeStateTest], [HintNotificationTest]
+- [x] During a stream the notification shows “In dashboard” or the active app's name and icon.
+  Opening the dash over an app clears its icon. [NoticeTest], [LiveUpdateTest]
 - [x] On Android 16 and later the connection notification requests Live Update promotion while
   streaming. Active ride uses default importance without sound or vibration so it can appear on lock
   screens that hide silent notifications. Disconnecting restores the low-importance Connection channel.
@@ -111,8 +113,9 @@ The process restart check does not exercise a phone reboot.
   as it closes. There's no navbar on home. [NavbarLookTest], [DashTest]
 - [x] On landscape screens the menu bar runs down the left side, or down the right if the navbar
   is there. Its background reaches the display's edges. [HomeLayoutTest], [MappingsTest], [DeviceChangeTest]
-- [ ] **Device** Check the Zephyr blue dash and bars in both themes. The selected tab has a
-  cyan or deep blue pill with a contrasting icon. Button navigation highlights the active menu in silver or slate.
+- [ ] **Device** Check the Zephyr blue dash and bars in both themes. A soft glow follows the
+  selected icon on both bars. The background lightens at the ends. Button navigation highlights
+  the active menu in silver or slate.
 - [x] On portrait screens, a mapping that steps through menus, as in Navigation, puts the bar down
   the side. A mapping that changes menus with left and right, as in D-pad, puts it along the
   bottom, or the top with the navbar there. Without a mapping, the bar follows the navbar's
