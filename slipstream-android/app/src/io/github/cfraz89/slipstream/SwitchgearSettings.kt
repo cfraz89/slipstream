@@ -9,18 +9,23 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +46,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,13 +56,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.cfraz89.slipstream.launcher.Gesture
 import io.github.cfraz89.slipstream.ui.R as UiR
@@ -68,6 +78,8 @@ private val motion: MotionScheme
 private val PAD_HEIGHT = 240.dp
 private val TYPE_ICON = 40.dp
 private val ADD_ICON = 18.dp
+/** Of a group's actions, from its title. */
+private val GROUP_INSET = 16.dp
 /** How far a pad's middle button stands out from the rest. */
 private const val MIDDLE = 0.16f
 /** How long a press on the device lights its button. */
@@ -390,14 +402,8 @@ fun PressScreen(context: Context, address: String, app: String?, press: ButtonPr
             }
             if (chosen != Action.DASH) ActionChoice(Action.NONE, chosen, ::choose)
         }
-        if (chosen != Action.DASH) for (group in ActionGroup.entries) {
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp), Arrangement.spacedBy(2.dp)) {
-                Heading(stringResource(group.title), Modifier)
-                group.note?.let { HeadingNote(stringResource(it), Modifier) }
-            }
-            SegmentedList {
-                for (action in Action.entries) if (action.group == group) ActionChoice(action, chosen, ::choose)
-            }
+        if (chosen != Action.DASH) SegmentedList(Modifier.padding(top = 24.dp)) {
+            for (group in ActionGroup.entries) key(group) { ActionGroupRow(group, chosen, ::choose) }
         }
     }
     replacing?.let { action ->
@@ -406,13 +412,47 @@ fun PressScreen(context: Context, address: String, app: String?, press: ButtonPr
     }
 }
 
+/** [group]'s actions, shown once it's pressed; until then, the one [chosen]. */
 @Composable
-private fun ActionChoice(action: Action, chosen: Action, onChoose: (Action) -> Unit) =
-    Choice(action.title.text(), action.detail?.let { stringResource(it) }, action == chosen) { onChoose(action) }
+private fun ActionGroupRow(group: ActionGroup, chosen: Action, onChoose: (Action) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val turn by animateFloatAsState(if (open) 180f else 0f, motion.fastSpatialSpec(), label = "turn")
+    val current = chosen.takeIf { it.group == group && !open }
+    val detail = current?.title?.text() ?: group.note?.let { stringResource(it) }
+    fun toggle(): Boolean {
+        open = !open
+        return true
+    }
+    Column {
+        ListItem(
+            onClick = { toggle() },
+            modifier = Modifier.semantics { if (open) collapse { toggle() } else expand { toggle() } },
+            supportingContent = detail?.let { { Text(it, color = if (current != null) MaterialTheme.colorScheme.primary else Color.Unspecified) } },
+            trailingContent = { Icon(painterResource(UiR.drawable.ic_sl_expand), null, Modifier.graphicsLayer { rotationZ = turn }) },
+            shapes = ListItemDefaults.segmentShapes(),
+            colors = ListItemDefaults.segmentColors(),
+        ) { Text(stringResource(group.title)) }
+        AnimatedVisibility(
+            open,
+            enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()),
+            exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+        ) {
+            Column(Modifier.padding(top = ListItemDefaults.SegmentedGap), Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                for (action in Action.entries) if (action.group == group) ActionChoice(action, chosen, onChoose, GROUP_INSET)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionChoice(action: Action, chosen: Action, onChoose: (Action) -> Unit, inset: Dp = 0.dp) =
+    Choice(action.title.text(), action.detail?.let { stringResource(it) }, action == chosen, inset = inset) { onChoose(action) }
 
 /** One of several in a [SegmentedList]. */
 @Composable
-private fun Choice(title: String, detail: String?, chosen: Boolean, @DrawableRes icon: Int? = null, onChoose: () -> Unit) {
+private fun Choice(
+    title: String, detail: String?, chosen: Boolean, @DrawableRes icon: Int? = null, inset: Dp = 0.dp, onChoose: () -> Unit,
+) {
     ListItem(
         selected = chosen,
         onClick = onChoose,
@@ -425,5 +465,6 @@ private fun Choice(title: String, detail: String?, chosen: Boolean, @DrawableRes
         },
         shapes = ListItemDefaults.segmentShapes(choice = true),
         colors = ListItemDefaults.segmentColors(choice = true),
+        contentPadding = ListItemDefaults.ContentPadding + PaddingValues(start = inset),
     ) { Text(title) }
 }

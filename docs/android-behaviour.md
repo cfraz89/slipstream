@@ -259,8 +259,9 @@ The process restart check does not exercise a phone reboot.
   buttons. Picking one shows what its buttons do and its style: D-pad, Navigation, or Custom once a button is changed.
   Add app gives another app the default's to start with. Removing an app goes back to the default, asking first if it has
   custom buttons. [SwitchgearSettingsTest], [MappingsTest]
-- [x] Tapping a button opens a sheet with what each way to press it does, and tapping one of those a page of actions.
-  Choosing one goes back to the drawing. Each style has its icon, as on the device. Changing one makes that app's buttons, or the
+- [x] Tapping a button opens a sheet with what each way to press it does, and tapping one of those a page of actions,
+  in sections that start closed. Pressing one opens or closes it; closed, it names the action in use if that's in it.
+  Choosing an action goes back to the drawing. Each style has its icon, as on the device. Changing one makes that app's buttons, or the
   default's, Custom, starting from the style in use. The styles keep their order, here and on the device, whichever is the default. Other styles leave Custom as it was, and changing a button in one
   asks before replacing it. Remove custom asks first, then goes back to the default, or for the default's, the
   style before. [SwitchgearSettingsTest], [MappingsTest]
