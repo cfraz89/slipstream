@@ -265,6 +265,13 @@ class HomeDisplay(private val withBars: Boolean = true) : ExternalResource() {
         key(code, false)
     }
 
+    /** Opens the dash over [APP], in the window a compose rule sees. */
+    fun openOverApp() {
+        DeviceDisplay.switchTo(context, APP)
+        waitFor("$APP in front") { Dash.front == APP && !HomeDash.isOpen && HomeDash.covered }
+        HomeDash.open()
+    }
+
     /** By the menu bar at the side, into [section] once it has items. */
     fun openMenu(section: Section) {
         if (HomeDash.place == Place.Start(section)) return

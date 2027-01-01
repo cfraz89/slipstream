@@ -1,6 +1,5 @@
 package io.github.cfraz89.slipstream
 
-import android.graphics.Rect
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import androidx.compose.ui.geometry.Rect as Bounds
 import androidx.compose.ui.semantics.Role
@@ -27,7 +26,7 @@ class DashTabsTest {
     @Test
     fun theTipsShowUntilAPressAndAgainOnceItsIdle() = home.onDevice(HomeDisplay.WIDTH, HomeDisplay.HEIGHT) {
         fun awaitTips(shown: Boolean) = screen.waitUntil(5_000) { screen.onAllNodes(hasText("Move")).fetchSemanticsNodes().isNotEmpty() == shown }
-        home.waitFor("the dash") { HomeDash.hosted && HomeDash.isOpen }
+        home.openOverApp()
         awaitTips(true)
         home.press(KEYCODE_DPAD_DOWN)
         awaitTips(false)
@@ -51,8 +50,10 @@ class DashTabsTest {
         Navbar.setEdge(home.context, Navbar.Edge.LEFT)
         try {
             home.onDevice(HomeDisplay.WIDTH, HomeDisplay.HEIGHT) {
-                val display = Rect(0, 0, HomeDisplay.WIDTH, HomeDisplay.HEIGHT)
-                home.waitFor("the dash on all of it") { home.dashOnHomeAt(display) }
+                home.openOverApp()
+                // Its springs run on the rule's clock.
+                screen.mainClock.advanceTimeBy(2_000)
+                screen.waitForIdle()
                 fun bounds(name: String): Bounds = screen.onNode(hasText(name) and tab).fetchSemanticsNode().boundsInRoot
                 val shortcuts = bounds("Shortcuts")
                 val apps = bounds("Apps")
@@ -62,8 +63,8 @@ class DashTabsTest {
                 assertTrue(label.top > shortcuts.center.y)
             }
             home.onDevice(SHORT_WIDTH, SHORT_HEIGHT) {
-                val display = Rect(0, 0, SHORT_WIDTH, SHORT_HEIGHT)
-                home.waitFor("the dash on all of it") { home.dashOnHomeAt(display) }
+                home.openOverApp()
+                screen.waitForIdle()
                 screen.onNode(hasText("Shortcuts") and tab).assertExists()
                 screen.onNode(hasContentDescription("Apps") and tab).assertExists()
                 screen.onNode(hasText("Apps") and tab).assertDoesNotExist()

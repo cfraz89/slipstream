@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -128,11 +127,12 @@ internal fun MiddleMenu(section: Section, dock: HomeBars.Dock, entry: Entry, men
     ) {
         Box(Modifier.widthIn(max = MENU_WIDTH)) {
             menus.Backdrop(dock, MENU_CORNER, entry, Modifier.matchParentSize())
-            Column(Modifier.graphicsLayer { alpha = entry.alpha }.padding(MENU_PADDING)) {
+            Column(Modifier.padding(MENU_PADDING)) {
                 for (menu in Section.entries) {
                     val on = menu == section
                     // The pill comes from another row under that one's text.
-                    MenuRow(menu, on, menus, Modifier.zIndex(if (on) -1f else 0f).weight(1f, fill = false).height(MENU_ROW))
+                    val enters = Modifier.zIndex(if (on) -1f else 0f).then(entry.enters(dock.side) { menu.ordinal })
+                    MenuRow(menu, on, menus, enters.weight(1f, fill = false).height(MENU_ROW))
                 }
             }
         }

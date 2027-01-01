@@ -5,7 +5,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import io.github.cfraz89.slipstream.HomeDisplay.Companion.APP
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.HEIGHT
 import io.github.cfraz89.slipstream.HomeDisplay.Companion.WIDTH
 import io.github.cfraz89.slipstream.launcher.DashKey
@@ -25,9 +24,7 @@ class ModesPageTest {
     @get:Rule(order = 1) val screen = createEmptyComposeRule()
 
     private fun openPage() {
-        DeviceDisplay.switchTo(home.context, APP)
-        home.waitFor("$APP in front") { Dash.front == APP && !HomeDash.isOpen && HomeDash.covered }
-        HomeDash.open()
+        home.openOverApp()
         home.openMenu(Section.SETTINGS)
         HomeDash.press(DashKey.IN)
         assertEquals(Place.Within(Section.SETTINGS, QuickSetting.MAPPING.name), HomeDash.place)

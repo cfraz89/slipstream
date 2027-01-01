@@ -316,7 +316,7 @@ class HomeActivity : ComponentActivity() {
                                 // Over the navbar's before those go.
                                 if (rising) dialog.awaitShown()
                                 HomeBars.away = entry.flying
-                                shown.animateTo(if (open) 1f else 0f, dashMotion.defaultSpatialSpec())
+                                shown.openTo(open)
                             }
                             HomeBars.away = emptySet()
                             awaitDrawn()

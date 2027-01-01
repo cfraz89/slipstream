@@ -37,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -50,7 +49,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.util.lerp
 import io.github.cfraz89.slipstream.CalloutLook
 import io.github.cfraz89.slipstream.DrawableImage
 import io.github.cfraz89.slipstream.Illustration
@@ -111,29 +109,22 @@ internal fun highlight(
 @Composable
 internal fun destructive(on: Boolean) = MaterialTheme.colorScheme.run { highlight(on, errorContainer, onErrorContainer, error, onError) }
 
-/** Grows out from its start as the dash opens. */
-private fun Modifier.enters(entry: Entry) = graphicsLayer {
-    alpha = entry.alpha
-    scaleX = lerp(0.6f, 1f, entry.progress())
-    transformOrigin = TransformOrigin(0f, 0.5f)
-}
-
 /** [item], highlighted while [on]; an app's icon is left out while it [flies]. */
 @Composable
-internal fun ItemView(item: DashItem, on: Boolean, row: Dp, entry: Entry, flies: () -> Boolean, onTouch: (DashItem) -> Unit) {
+internal fun ItemView(item: DashItem, on: Boolean, row: Dp, flies: () -> Boolean, onTouch: (DashItem) -> Unit) {
     val modifier = Modifier.semantics { selected = on }
     val onClick = { onTouch(item) }
     when (val look = item.look) {
-        is ItemLook.App -> AppRow(look, on, row, modifier.enters(entry), flies, onClick)
-        is ItemLook.Group -> GroupCard(look, on, row, modifier.enters(entry), onClick)
-        is ItemLook.GroupAction -> GroupAction(look, on, row, modifier.enters(entry), onClick)
-        ItemLook.ClearAll -> ClearAll(on, modifier.graphicsLayer { alpha = entry.alpha }, onClick)
-        is ItemLook.Mode -> IconCard(look.mode.name.text(), look.mode.icon, look.current, on, row, modifier.enters(entry), onClick)
-        is ItemLook.Setting -> SettingRow(look, on, row, modifier.enters(entry), onClick)
-        ItemLook.Scale -> ScaleCard(item.inside, row, modifier.graphicsLayer { alpha = entry.alpha }, onTouch)
-        is ItemLook.ThemeChoice -> ThemeCard(look, on, row, modifier.enters(entry), onClick)
-        is ItemLook.SoundChoice -> IconCard(look.title.text(), look.icon, look.current, on, row, modifier.enters(entry), onClick)
-        is ItemLook.Choice -> ChoiceRow(look, on, row, modifier.enters(entry), onClick)
+        is ItemLook.App -> AppRow(look, on, row, modifier, flies, onClick)
+        is ItemLook.Group -> GroupCard(look, on, row, modifier, onClick)
+        is ItemLook.GroupAction -> GroupAction(look, on, row, modifier, onClick)
+        ItemLook.ClearAll -> ClearAll(on, modifier, onClick)
+        is ItemLook.Mode -> IconCard(look.mode.name.text(), look.mode.icon, look.current, on, row, modifier, onClick)
+        is ItemLook.Setting -> SettingRow(look, on, row, modifier, onClick)
+        ItemLook.Scale -> ScaleCard(item.inside, row, modifier, onTouch)
+        is ItemLook.ThemeChoice -> ThemeCard(look, on, row, modifier, onClick)
+        is ItemLook.SoundChoice -> IconCard(look.title.text(), look.icon, look.current, on, row, modifier, onClick)
+        is ItemLook.Choice -> ChoiceRow(look, on, row, modifier, onClick)
         is ItemLook.Media, is ItemLook.Step -> {}
     }
 }
