@@ -1,5 +1,6 @@
 package io.github.cfraz89.slipstream
 
+import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import androidx.annotation.ArrayRes
 import androidx.annotation.StringRes
@@ -418,14 +419,11 @@ fun DrawableImage(
         val left = ((size.width - w) / 2).roundToInt()
         val top = ((size.height - h) / 2).roundToInt()
         drawIntoCanvas { canvas ->
-            val bounds = d.copyBounds()
-            d.setBounds(left, top, left + w.roundToInt(), top + h.roundToInt())
             if (tintArgb != null) d.setTint(tintArgb)
             canvas.nativeCanvas.save()
             canvas.nativeCanvas.clipRect(0f, 0f, size.width, size.height)
-            d.draw(canvas.nativeCanvas)
+            d.fill(canvas.nativeCanvas, Rect(left, top, left + w.roundToInt(), top + h.roundToInt()))
             canvas.nativeCanvas.restore()
-            d.bounds = bounds
         }
     }
 }

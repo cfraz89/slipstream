@@ -168,6 +168,7 @@ The process restart check does not exercise a phone reboot.
   [DashNavigationTest], [DashTest]
 - [x] Shortcuts starts on the last app used of those listed but the one in front, else the first
   other, so opening the dash then selecting swaps apps. [DashNavigationTest], [DashTest]
+- [x] An app's icon looks the same at any size, its margins too. [DrawableFitTest]
 - [x] Beside the shortcuts is how the highlighted app last looked on the display, in an earlier session too, else in the phone's
   recents, or its icon where it's in neither or forbids screenshots. The look is kept, in the app's private files, as the dash opens over
   an app, another app replaces it or the session ends, for favourites and recent apps. [DashTest]
@@ -588,6 +589,7 @@ The process restart check does not exercise a phone reboot.
 [DashListenerTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DashListenerTest.kt
 [OpeningTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/OpeningTest.kt
 [AppOverridesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/AppOverridesTest.kt
+[DrawableFitTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DrawableFitTest.kt
 [DisplaySettingsTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DisplaySettingsTest.kt
 [SwitchgearSettingsTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/SwitchgearSettingsTest.kt
 [AppScaleTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/AppScaleTest.kt
