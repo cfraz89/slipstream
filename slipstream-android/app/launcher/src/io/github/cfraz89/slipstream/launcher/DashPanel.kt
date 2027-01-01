@@ -364,20 +364,22 @@ private fun DashPanel(
             .then(if (idle && here) Modifier else Modifier.clearAndSetSemantics {})
         // Overlaid, so the items keep still.
         Box(
-            clear.fillMaxSize().padding(horizontal = MARGIN),
+            clear.fillMaxSize(),
             contentAlignment = if (side == Side.TOP) Alignment.TopCenter else Alignment.BottomCenter,
         ) {
             var covered by remember { mutableIntStateOf(0) }
             BoxWithConstraints(
                 Modifier.fillMaxSize().graphicsLayer { alpha = presence.value }
                     .fadesUnder({ covered * hints.value.coerceIn(0f, 1f) }, atTop = side == Side.TOP)
-                    .then(if (onMenu) Modifier.clearAndSetSemantics {} else Modifier),
+                    .then(if (onMenu) Modifier.clearAndSetSemantics {} else Modifier)
+                    // Within the layers, which clip a row springing past its size.
+                    .padding(horizontal = MARGIN),
             ) {
                 val row = (maxHeight / ROWS / PITCH).coerceIn(ROW_MIN, ROW_MAX)
                 Sections(place, side, row, ratio, entry)
             }
             if (hinted) FlowRow(
-                Modifier.onSizeChanged { covered = it.height }.hinting(!onMenu) { presence.value }.padding(vertical = 12.dp),
+                Modifier.onSizeChanged { covered = it.height }.hinting(!onMenu) { presence.value }.padding(horizontal = MARGIN, vertical = 12.dp),
                 Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
             ) { Basics(if (side == Side.TOP) Side.TOP else Side.BOTTOM) { hints.value } }
         }
