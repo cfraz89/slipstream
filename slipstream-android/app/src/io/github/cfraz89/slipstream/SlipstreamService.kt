@@ -510,7 +510,6 @@ class SlipstreamService : Service() {
                     NoticeAction.UseSlipstream -> useSlipstreamAction
                     NoticeAction.Retry -> retryAction
                     NoticeAction.Stop -> stopAction
-                    is NoticeAction.Connect -> connectAction(this, it.device)
                 }
             }.toTypedArray(),
         )

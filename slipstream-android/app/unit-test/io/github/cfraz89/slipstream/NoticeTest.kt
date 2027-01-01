@@ -60,21 +60,10 @@ class NoticeTest {
     }
 
     @Test
-    fun eachKnownDeviceIsOfferedThenStopAsFarAsTheyFit() {
-        val devices = listOf("A", "B", "C", "D").map { HomeDevice(it, it, DeviceIcon.BIKE, enabled = true) }
-        fun offered(count: Int) =
-            notice(HomeState(HomeMode.WAITING, Wording.Plain("h"), Hint.Known(devices.take(count)))).actions
-        val connects = devices.map(NoticeAction::Connect)
-        assertEquals(listOf(connects[0], NoticeAction.Stop), offered(1))
-        assertEquals(connects.take(2) + NoticeAction.Stop, offered(2))
-        assertEquals(connects.take(3), offered(3))
-        assertEquals(connects.take(3), offered(4))
-    }
-
-    @Test
     fun otherwiseOnlyStop() {
         for (mode in listOf(HomeMode.OFF, HomeMode.LOADING, HomeMode.WAITING, HomeMode.CONNECTING)) {
-            assertEquals("$mode", listOf(NoticeAction.Stop),notice(HomeState(mode, Wording.Plain("h"), null)).actions)
+            assertEquals("$mode", listOf(NoticeAction.Stop), notice(HomeState(mode, Wording.Plain("h"), null)).actions)
         }
+        assertEquals(listOf(NoticeAction.Stop), notice(HomeState(HomeMode.WAITING, Wording.Plain("h"), Hint.Known(listOf(bike)))).actions)
     }
 }

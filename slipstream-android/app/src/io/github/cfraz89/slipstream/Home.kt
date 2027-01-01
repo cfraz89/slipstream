@@ -37,7 +37,6 @@ sealed interface NoticeAction {
     data object UseSlipstream : NoticeAction
     data object Retry : NoticeAction
     data object Stop : NoticeAction
-    data class Connect(val device: HomeDevice) : NoticeAction
 }
 
 sealed interface RideScreen {
@@ -84,15 +83,12 @@ data class Notice(
                 return Notice(app, text, listOf(NoticeAction.Stop))
             }
             val offered = when (state.action) {
-                HomeAction.USE_SLIPSTREAM -> listOf(NoticeAction.UseSlipstream)
-                HomeAction.RETRY -> listOf(NoticeAction.Retry)
-                null -> (state.hint as? Hint.Known)?.devices.orEmpty().map(NoticeAction::Connect)
+                HomeAction.USE_SLIPSTREAM -> NoticeAction.UseSlipstream
+                HomeAction.RETRY -> NoticeAction.Retry
+                null -> null
             }
-            return Notice(state.headline, state.hint, (offered + NoticeAction.Stop).take(MAX_ACTIONS))
+            return Notice(state.headline, state.hint, listOfNotNull(offered, NoticeAction.Stop))
         }
-
-        /** Android shows no more. */
-        private const val MAX_ACTIONS = 3
     }
 }
 
