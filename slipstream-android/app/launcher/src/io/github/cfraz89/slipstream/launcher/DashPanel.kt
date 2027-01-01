@@ -13,7 +13,10 @@ import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -177,7 +180,9 @@ private val BASIC_TEXT = 20.sp
 private val BASICS_WIDTH = 120.dp
 private val FADE = 32.dp
 private const val BASICS_AFTER_MS = 10_000L
-private const val STAGGER_MS = 100L
+private const val STAGGER_MS = 67L
+/** Over the motion scheme's springs, as the dash opens. */
+private const val ENTRY_SPEED = 1.5f
 /** As many as a small display has rows. */
 private const val TURNS = 6
 private const val ITEM_FROM = 0.8f
@@ -208,6 +213,10 @@ private enum class TabLook(val beside: Boolean, val size: Float, val gap: Dp) {
 internal fun flatText(size: TextUnit, weight: FontWeight = FontWeight.Medium, color: Color = Palette.text) =
     hudText(size, weight, color).copy(shadow = null)
 
+/** A spring's speed is the square root of its stiffness. */
+private fun <T> FiniteAnimationSpec<T>.faster(times: Float) =
+    if (this is SpringSpec) spring(dampingRatio, stiffness * times * times, visibilityThreshold) else this
+
 /** Takes the dash in and out, its icons flying between [navbar]'s places and [dash]'s. [open]: it starts in. */
 internal class Entry(private val navbar: Map<String, Rect> = emptyMap(), open: Boolean = false) {
     private val whole = Animatable(if (open) 1f else 0f)
@@ -221,11 +230,12 @@ internal class Entry(private val navbar: Map<String, Rect> = emptyMap(), open: B
     suspend fun openTo(open: Boolean) = coroutineScope {
         val to = if (open) 1f else 0f
         val pace = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-        launch { whole.animateTo(to, if (open) dashMotion.slowSpatialSpec() else dashMotion.defaultSpatialSpec()) }
+        val closing = dashMotion.defaultSpatialSpec<Float>()
+        launch { whole.animateTo(to, if (open) dashMotion.slowSpatialSpec<Float>().faster(ENTRY_SPEED) else closing) }
         turns.forEachIndexed { turn, item ->
             launch {
                 if (open) delay((turn * STAGGER_MS * pace).toLong())
-                item.animateTo(to, dashMotion.defaultSpatialSpec())
+                item.animateTo(to, if (open) dashMotion.defaultSpatialSpec<Float>().faster(ENTRY_SPEED) else closing)
             }
         }
     }

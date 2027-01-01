@@ -213,7 +213,7 @@ The process restart check does not exercise a phone reboot.
 - [ ] **Device** Resume a real player once Android has dropped it.
 - [ ] **Device** With the navbar on each edge and off, check that over an app the taskbar's icons fly to
   their rows, the navbar grows into the menu bar, and the app shows through, blurred. Rows, and the menus, grow from
-  80% and fade in where they are, each 0.1 s after the one above. The tips
+  80% and fade in where they are, each 0.07 s after the one above. The tips
   rise one after another as it opens, in from the right beside the menus in the middle, and go the same way at a press.
   Closing is the same in reverse, the rows going together, with no icon seen twice or missing. As an app closes, the dash is already under it. The highlight,
   menus and rows spring as they move. A menu's items are in the middle, scrolling where they don't
