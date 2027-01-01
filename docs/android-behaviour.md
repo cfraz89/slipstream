@@ -217,8 +217,8 @@ The process restart check does not exercise a phone reboot.
   Closing is the same in reverse, with no icon seen twice or missing, and no row cut off at its end. As an app closes, the dash is already under it. The highlight,
   menus and rows spring as they move. A menu's items are in the middle, scrolling where they don't
   fit. Touch a menu, an item, outside them and the lit logo,
-  which shows only over an app. In the navbar and the menu bar the logo is three silver waves on its
-  blue disc, with a cyan glow round the rim and none inside. Working an app by button puts no background on the navbar's Back.
+  which shows only over an app. In the navbar and the menu bar the logo is three silver waves on the
+  app icon's blue, with a silver outline. Working an app by button puts no background on the navbar's Back.
 
 ## Switchgear
 

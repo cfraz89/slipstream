@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.compose.animation.core.animateFloatAsState
 import io.github.cfraz89.slipstream.focusIndicator
 import io.github.cfraz89.slipstream.ui.R as UiR
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.res.painterResource
@@ -11,7 +12,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -25,8 +25,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
@@ -126,23 +124,9 @@ fun hudCaption(scale: Float = 1f): TextStyle =
 @Composable
 fun sp(id: Int): TextUnit = with(LocalDensity.current) { dimensionResource(id).toSp() }
 
-/** The dash's button: the logo in silver, with a glow round its rim. */
+/** The dash's button. */
 @Composable
-fun DashIcon(modifier: Modifier = Modifier) {
-    val disc = colorResource(UiR.color.sl_icon_background)
-    val glow = colorResource(UiR.color.sl_icon_wave)
-    Icon(
-        painterResource(UiR.drawable.ic_sl_dash), null,
-        modifier.drawBehind {
-            drawCircle(Brush.radialGradient(RIM to glow, (1 + RIM) / 2 to glow.copy(alpha = 0.3f), 1f to glow.copy(alpha = 0f)))
-            drawCircle(disc, size.minDimension / 2 * RIM)
-        },
-        tint = colorResource(UiR.color.sl_icon_middle_wave),
-    )
-}
-
-/** The disc's share of the icon; the glow has the rest. */
-private const val RIM = 0.8f
+fun DashIcon(modifier: Modifier = Modifier) = Image(painterResource(UiR.drawable.ic_sl_dash), null, modifier)
 
 /**
  * Shrinks on press, so feedback shows despite stream lag, and draws an accent ring when focused;

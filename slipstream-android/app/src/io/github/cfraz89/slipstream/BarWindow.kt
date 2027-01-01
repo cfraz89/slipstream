@@ -108,7 +108,7 @@ object BarWindow {
     private const val BUTTON = 1.3f
     private const val GLYPH = 0.65f
     /** The dash's button, as large as the taskbar's icons. */
-    private const val MARK = 0.92f
+    private const val MARK = 0.76f
     /** A held app icon's size. */
     private const val PRESSED_SCALE = 0.85f
     /** Before the taskbar's pill, of the navbar's thickness. */

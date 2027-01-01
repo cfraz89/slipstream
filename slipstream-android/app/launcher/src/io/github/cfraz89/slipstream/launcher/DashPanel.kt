@@ -159,6 +159,8 @@ private val BAR_WIDTH = 112.dp
 private val BAR_HEIGHT_WIDE = 64.dp
 private val CLOSE = 48.dp
 private val CLOSE_INSET = 4.dp
+private val CLOSE_LOGO = 40.dp
+private val CLOSE_GAP = 12.dp
 private val TAB_ICON = 26.dp
 private val TAB_FRAME = 52.dp
 private val LABELLED_HEIGHT = 72.dp
@@ -315,7 +317,7 @@ private fun DashPanel(
         val landscape = maxWidth > maxHeight
         val side = orientations.side(navbarDock.side, landscape)
         val dock = HomeBars.Dock(side, navbarDock.tint, navbarDock.navbar)
-        val close = CLOSE + CLOSE_INSET * 2
+        val close = CLOSE + CLOSE_INSET * 2 + if (side.vertical) CLOSE_GAP else 0.dp
         val menuStart = BAR_END + if (closable) close else 0.dp
         // With room for the close button even without it, for the same look over home and apps.
         val railHeight = maxHeight - top - close - BAR_END * 2
@@ -389,7 +391,7 @@ private fun DashPanel(
             }
         }
         for (app in HomeDash.apps) DrawableImage(app.icon, Modifier.size(ROW_MAX * ROW_ICON).flying(entry, app.entry) { presence.value })
-        DashIcon(Modifier.size(CLOSE).flying(entry, HomeBars.DASH) { 1f })
+        DashIcon(Modifier.size(CLOSE_LOGO).flying(entry, HomeBars.DASH) { 1f })
     }
 }
 
@@ -470,9 +472,10 @@ private fun Close(entry: Entry) {
     val title = stringResource(R.string.close)
     Box(
         Modifier.padding(CLOSE_INSET).size(CLOSE).graphicsLayer { alpha = entry.alpha }.tappable(CircleShape) { dash.close() },
+        Alignment.Center,
     ) {
         DashIcon(
-            Modifier.fillMaxSize()
+            Modifier.size(CLOSE_LOGO)
                 .onGloballyPositioned { at -> entry.dash[HomeBars.DASH] = { if (at.isAttached) Rect(at.positionInRoot(), at.size.toSize()) else null } }
                 .graphicsLayer { alpha = if (entry.flies(HomeBars.DASH)) 0f else 1f }.semantics { contentDescription = title },
         )
