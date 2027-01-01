@@ -19,6 +19,10 @@
             android:exported="true"
             android:taskAffinity="" />
         <activity
+            android:name="io.github.cfraz89.slipstream.MinModeActivity"
+            android:exported="true"
+            android:taskAffinity=".minMode" />
+        <activity
             android:name="io.github.cfraz89.slipstream.AnimatedActivity"
             android:exported="true"
             android:noHistory="true"

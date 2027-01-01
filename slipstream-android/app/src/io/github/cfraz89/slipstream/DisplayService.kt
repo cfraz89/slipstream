@@ -553,7 +553,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             for (task in atm.getAllRootTaskInfosOnDisplay(Display.DEFAULT_DISPLAY)) {
                 // WINDOWING_MODE_UNDEFINED or FULLSCREEN.
                 if (task.baseActivity?.packageName != app || task.getWindowingMode() > 1) continue
-                if (task.topActivityType != ACTIVITY_TYPE_STANDARD) continue
+                if (task.topActivityType != ACTIVITY_TYPE_STANDARD || MinMode.has(task)) continue
                 atm.moveRootTaskToDisplay(task.taskId, id)
                 Log.i(TAG, "Moved $app over from the phone")
             }
@@ -697,6 +697,7 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
     private fun look(): Seen {
         val id = displayId ?: return Seen()
         val atm = ActivityTaskManager.getService()
+        bringBack(atm, id)
         val tasks = appTasks.on(id)
         val bars = bars
         if (bars != null) insetTasks(atm, bars, tasks)
@@ -710,6 +711,31 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
             null
         }
         return seen
+    }
+
+    /** [MinMode.atRisk] when last looked at, with the display's [front] task. */
+    private class AtRisk(val tasks: Set<Int>, val front: Int?)
+
+    /** Null between sessions. On [repeater]. */
+    private var atRisk: AtRisk? = null
+
+    /** Takes back what leaving [MinMode] took to the phone, with the same task in front as before. */
+    private fun bringBack(atm: IActivityTaskManager, id: Int) {
+        val before = atRisk
+        atRisk = null
+        if (display?.surface == null) return
+        try {
+            val (taken, phone) = atm.getAllRootTaskInfosOnDisplay(Display.DEFAULT_DISPLAY).partition { it.taskId in before?.tasks.orEmpty() }
+            for (task in taken) {
+                atm.moveRootTaskToDisplay(task.taskId, id)
+                Log.i(TAG, "Took ${task.baseActivity?.packageName} back from the phone's power saving screen")
+            }
+            if (taken.isNotEmpty()) task(id) { it.taskId == before?.front }?.let { raise(it) }
+            val device = appTasks.on(id)
+            atRisk = AtRisk(MinMode.atRisk(phone, device), device.firstOrNull()?.taskId)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Couldn't check for a power saving screen", e)
+        }
     }
 
     /** Moves the app's tasks over first, or the launch would resume it on the phone. */
@@ -746,7 +772,9 @@ class DisplayService(private val context: Context?) : IDisplayService.Stub() {
         val app = ComponentName.unflattenFromString(target)?.packageName ?: return
         keepLooks(id)
         moveOver(app, id)
-        val task = task(id) { it.baseActivity?.packageName == app && it.baseActivity?.flattenToString() != bars?.home }
+        val task = task(id) {
+            it.baseActivity?.packageName == app && it.baseActivity?.flattenToString() != bars?.home && !MinMode.has(it)
+        }
         val now = SystemClock.uptimeMillis()
         when (Opening.of(task != null, launched[app], now, REOPEN_MS)) {
             Opening.STARTING -> return
