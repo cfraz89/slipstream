@@ -308,6 +308,11 @@ The process restart check does not exercise a phone reboot.
 - [x] An entry identifies the app to open. An existing task is raised. A launch less than 5 s old
   is left to start, until the app has come up: one closed can be opened again at once.
   [TaskbarTest], [OpeningTest], [DashTest]
+- [x] An app's power saving screen on the phone, as Google Maps has while navigating on a Pixel 10, stays there: opening the
+  app on the device brings the app itself. Android opens the app on the phone as that screen closes, and it goes
+  straight back to the device, behind another app in front there. [MinModeTest]
+- [ ] **Phone and device** Navigate with Maps on the device and turn the phone's screen off, for Maps' power saving screen,
+  then off again. Maps is still on the device each time.
 - [x] The launcher stays out of the list of recent apps used by the taskbar. [DashTest]
 - [x] Auto places the bar at the bottom in portrait and left in landscape. Bottom, Left,
   Right and Top stay fixed. Turning the bar off removes its strip. [HomeLayoutTest]
@@ -588,6 +593,7 @@ The process restart check does not exercise a phone reboot.
 [IllustrationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/IllustrationTest.kt
 [NotificationGroupTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/NotificationGroupTest.kt
 [SchemesTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SchemesTest.kt
+[MinModeTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/MinModeTest.kt
 [ModesPageTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ModesPageTest.kt
 [DashNavigationTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DashNavigationTest.kt
 [DashTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DashTest.kt

@@ -39,3 +39,6 @@ open class ImmersiveActivity : Activity() {
 
 /** An [ImmersiveActivity] that's still there once another app has covered it. */
 class StayingActivity : ImmersiveActivity()
+
+/** The app's power saving screen, when started as Android does. */
+class MinModeActivity : ImmersiveActivity()

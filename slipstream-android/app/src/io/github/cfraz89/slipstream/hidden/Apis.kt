@@ -4,6 +4,7 @@ import android.app.ActivityManager.RecentTaskInfo
 import android.content.AttributionSource
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Point
 import android.graphics.Rect
@@ -165,6 +166,7 @@ interface RootTaskInfo {
     val taskId: Int
     val displayId: Int
     val topActivityType: Int
+    val baseIntent: Intent
     val baseActivity: ComponentName?
     val topActivity: ComponentName?
     val bounds: Rect
