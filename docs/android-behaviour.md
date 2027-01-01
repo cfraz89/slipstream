@@ -31,6 +31,8 @@ a disposable Google APIs image and reinstall Slipstream.
 - [x] Setup is checked as Bluetooth, permissions, developer settings, the network, the server or
   Android Auto change. With nothing to set up there are no other checks; a fix Android doesn't
   announce is looked for every few seconds while it's needed. [SetupWatchTest], [SetupIssueTest]
+- [x] Where Android Auto has no settings to open, as when it's disabled, the phone's open instead.
+  [SetupActionsTest]
 - [x] Failing to start, stopping by itself or failing to register with Bluetooth for 10 s is an
   error, not a setup issue: a card on home with the reason, Retry and Report issue, an alerting
   notification, and Error on the tile. A failed connection uses the same card. [ListeningTest],
@@ -350,6 +352,7 @@ The process restart check does not exercise a phone reboot.
 [ServerTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ServerTest.kt
 [SetupTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupTest.kt
 [SettingsGrantTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SettingsGrantTest.kt
+[SetupActionsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SetupActionsTest.kt
 [SetupIssueTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SetupIssueTest.kt
 [SetupWatchTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupWatchTest.kt
 [TopAppTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/TopAppTest.kt
