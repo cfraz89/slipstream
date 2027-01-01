@@ -73,8 +73,8 @@ a disposable Google APIs image and reinstall Slipstream.
   the session ends first.
 - [x] The notification names the known devices, or says which was disconnected by hand. Each has a Connect
   action, then Disable, as far as Android's limit of three goes. [HomeStateTest], [NoticeTest], [HintNotificationTest]
-- [x] During a stream the notification shows “In dashboard” or the active app's name and icon.
-  Opening the dash over an app clears its icon. [NoticeTest], [LiveUpdateTest]
+- [x] During a stream the notification is titled with the device's name, over the active app's name, or
+  Dashboard with the dash open. The device's icon is on the right. [NoticeTest], [LiveUpdateTest]
 - [x] On Android 16 and later the connection notification requests Live Update promotion while
   streaming. Active ride uses default importance without sound or vibration so it can appear on lock
   screens that hide silent notifications. Disconnecting restores the low-importance Connection channel.
@@ -213,7 +213,7 @@ The process restart check does not exercise a phone reboot.
 - [ ] **Device** Resume a real player once Android has dropped it.
 - [ ] **Device** With the navbar on each edge and off, check that over an app the taskbar's icons fly to
   their rows, the navbar grows into the menu bar, and the app shows through, blurred. Rows, and the menus, grow from
-  80% and fade in where they are, each 0.07 s after the one above. The tips
+  80%, a little past full size and back, and fade in where they are, each 0.07 s after the one above. The tips
   rise one after another as it opens, in from the right beside the menus in the middle, and go the same way at a press.
   Closing is the same in reverse, the rows going together, with no icon seen twice or missing. As an app closes, the dash is already under it. The highlight,
   menus and rows spring as they move. A menu's items are in the middle, scrolling where they don't

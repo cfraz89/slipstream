@@ -55,9 +55,7 @@
 
     <!-- What the device is showing, in the notification. -->
     <string name="ride_starting">Starting display</string>
-    <string name="ride_dashboard">In dashboard</string>
-    <!-- %1$s is an app. -->
-    <string name="ride_app">In %1$s</string>
+    <string name="ride_dashboard">Dashboard</string>
 
     <string name="no_answer">No answer</string>
     <string name="couldnt_connect">Couldn\'t connect to %1$s</string>

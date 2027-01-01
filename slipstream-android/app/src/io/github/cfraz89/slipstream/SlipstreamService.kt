@@ -494,7 +494,8 @@ class SlipstreamService : Service() {
     private fun show() = synchronized(notification) {
         val status = SessionStatus.current
         val app = Wording.Plain(applicationInfo.loadLabel(packageManager).toString())
-        val notice = Notice.of(session?.videoState, app, status, rideScreen(), { Taskbar.label(this, it) }) {
+        val device = sessionDevice?.let { Home.device(this, it.address, name(it)) }
+        val notice = Notice.of(session?.videoState, app, status, device, rideScreen(), { Taskbar.label(this, it) }) {
             Home.state(
                 this, status.text, status.fault, Bluetooth.turn.paused, setupIssues, Listening.current, Home.devices(this),
                 disconnected = NearbyDevices.disconnected(NearbyDevices.all)?.name,

@@ -167,7 +167,7 @@ fun RemoteControls(scene: RemoteScene, modifier: Modifier, header: @Composable (
 /** Of ic_sl_app's width. */
 const val LOGO_DISC = 100f / 108
 /** Of the logo's width. */
-private const val DEVICE_GLYPH = 0.54f
+const val DEVICE_GLYPH = 0.54f
 
 /** [icon] on the logo's disc, in place of its waves. */
 @Composable

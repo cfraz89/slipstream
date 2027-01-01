@@ -45,8 +45,7 @@
     <string name="status_ended">Sesión terminada</string>
 
     <string name="ride_starting">Iniciando la pantalla</string>
-    <string name="ride_dashboard">En el panel</string>
-    <string name="ride_app">En %1$s</string>
+    <string name="ride_dashboard">Panel</string>
 
     <string name="no_answer">Sin respuesta</string>
     <string name="couldnt_connect">No se ha podido conectar con %1$s</string>

@@ -10,29 +10,26 @@ class NoticeTest {
     private val failed = wording(R.string.couldnt_connect, "Dash")
 
     private val inUse = Status(wording(R.string.status_in_use, "Dash"))
+    private val bike = HomeDevice("A", "Dash", DeviceIcon.BIKE, enabled = true)
 
     private fun notice(home: HomeState, status: Status = Status(connecting)) =
         Notice.of(video = null, app = app, status = status) { home }
 
     @Test
     fun startingDisplayUntilTheFirstReport() {
-        val notice = Notice.of(video = Session.VideoState.STREAMING, app = app, status = inUse) {
-            throw AssertionError("home read in a session")
-        }
+        val notice = Notice.of(Session.VideoState.STREAMING, app, inUse, bike) { throw AssertionError("home read in a session") }
         val starting = Hint.Text(wording(R.string.ride_starting))
-        assertEquals(Notice(app, starting, listOf(NoticeAction.Disconnect),screen = RideScreen.Starting), notice)
+        assertEquals(Notice(Wording.Plain("Dash"), starting, listOf(NoticeAction.Disconnect), DeviceIcon.BIKE), notice)
     }
 
     @Test
     fun dashboardCoversTheActiveApp() {
         val seen = Seen(covered = true, recent = listOf("maps"))
         fun live(open: Boolean) = Notice.of(
-            Session.VideoState.STREAMING, app, inUse, RideScreen.of(seen, open, false), { "Maps" },
+            Session.VideoState.STREAMING, app, inUse, bike, RideScreen.of(seen, open, false), { "Maps" },
         ) { error("No home") }
-        assertEquals(Hint.Text(wording(R.string.ride_app, "Maps")), live(false).hint)
-        assertEquals("maps", live(false).iconPackage)
+        assertEquals(Hint.Text(Wording.Plain("Maps")), live(false).hint)
         assertEquals(Hint.Text(wording(R.string.ride_dashboard)), live(true).hint)
-        assertEquals(null, live(true).iconPackage)
         assertEquals(RideScreen.Dashboard, RideScreen.of(Seen(), false, false))
     }
 

@@ -7,7 +7,6 @@ import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,20 +22,20 @@ class LiveUpdateTest {
             .setOngoing(true)
         fun showing(screen: RideScreen): Notification {
             val notice = Notice.of(
-                Session.VideoState.STREAMING, Wording.Plain("Slipstream"), Status(wording(R.string.status_in_use, "Dash")), screen,
-                { Taskbar.label(context, it) },
+                Session.VideoState.STREAMING, Wording.Plain("Slipstream"), Status(wording(R.string.status_in_use, "Dash")),
+                HomeDevice("A", "Dash", DeviceIcon.BIKE, enabled = true), screen, { Taskbar.label(context, it) },
             ) { error("No home during a session") }
             val notification = builder.buildNotice(context, notice)
             assertTrue(NotificationCompat.isRequestPromotedOngoing(notification))
             assertTrue(notification.hasPromotableCharacteristics())
+            assertEquals("Dash", notification.extras.getCharSequence(Notification.EXTRA_TITLE))
+            assertNotNull(notification.getLargeIcon())
             return notification
         }
         val settings = "com.android.settings"
         val app = showing(RideScreen.App(settings))
-        assertEquals("In ${Taskbar.label(context, settings)}", app.extras.getCharSequence(Notification.EXTRA_TEXT))
-        assertNotNull(app.getLargeIcon())
+        assertEquals(Taskbar.label(context, settings), app.extras.getCharSequence(Notification.EXTRA_TEXT))
         val dashboard = showing(RideScreen.Dashboard)
-        assertEquals("In dashboard", dashboard.extras.getCharSequence(Notification.EXTRA_TEXT))
-        assertNull(dashboard.getLargeIcon())
+        assertEquals("Dashboard", dashboard.extras.getCharSequence(Notification.EXTRA_TEXT))
     }
 }

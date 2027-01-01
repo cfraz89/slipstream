@@ -54,7 +54,7 @@ class HintNotificationTest {
         builder.setOngoing(true)
         val devices = Hint.Known(listOf(device("Dash")))
         fun session(video: Session.VideoState): Notification {
-            val notice = Notice.of(video, Wording.Plain("Slipstream"), Status(Wording.Plain("Dash"))) { error("No home during a session") }
+            val notice = Notice.of(video, Wording.Plain("Slipstream"), Status(Wording.Plain("Dash")), device("Dash")) { error("No home") }
             return builder.buildNotice(context, notice)
         }
         assertFalse(NotificationCompat.isRequestPromotedOngoing(shown(devices)))

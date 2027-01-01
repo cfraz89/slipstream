@@ -55,28 +55,27 @@ sealed interface RideScreen {
     }
 }
 
-/** The service notification's content. */
+/** The service notification's content. [streamingTo] has a Live Update, with its icon. */
 data class Notice(
     val title: Wording, val hint: Hint?, val actions: List<NoticeAction>,
-    val screen: RideScreen? = null,
+    val streamingTo: DeviceIcon? = null,
 ) {
-    val liveUpdate get() = screen != null
-    val iconPackage get() = (screen as? RideScreen.App)?.packageName
+    val liveUpdate get() = streamingTo != null
 
     constructor(title: Wording, text: Wording, actions: List<NoticeAction>) : this(title, Hint.Text(text), actions)
 
     companion object {
         fun of(
-            video: Session.VideoState?, app: Wording, status: Status,
+            video: Session.VideoState?, app: Wording, status: Status, device: HomeDevice? = null,
             screen: RideScreen = RideScreen.Starting, label: (String) -> String = { it }, home: () -> HomeState,
         ): Notice {
-            if (video == Session.VideoState.STREAMING) {
+            if (video == Session.VideoState.STREAMING && device != null) {
                 val text = when (screen) {
                     RideScreen.Starting -> wording(R.string.ride_starting)
                     RideScreen.Dashboard -> wording(R.string.ride_dashboard)
-                    is RideScreen.App -> wording(R.string.ride_app, label(screen.packageName))
+                    is RideScreen.App -> Wording.Plain(label(screen.packageName))
                 }
-                return Notice(app, Hint.Text(text), listOf(NoticeAction.Disconnect), screen)
+                return Notice(Wording.Plain(device.title), Hint.Text(text), listOf(NoticeAction.Disconnect), device.icon)
             }
             if (video != null) return Notice(app, status.text, listOf(NoticeAction.Disconnect))
             val state = home()
@@ -156,5 +155,11 @@ object Home {
 
     /** Those with Autoconnect first. */
     fun devices(context: Context): List<HomeDevice> =
-        Devices.all(context).map { HomeDevice(it.address, it.title, it.shownIcon, it.enabled) }.sortedByDescending { it.enabled }
+        Devices.all(context).map(::listed).sortedByDescending { it.enabled }
+
+    /** By [name] if it isn't listed. */
+    fun device(context: Context, address: String, name: String): HomeDevice =
+        listed(Devices.all(context).firstOrNull { it.address.equals(address, ignoreCase = true) } ?: KnownDevice(address, name))
+
+    private fun listed(device: KnownDevice) = HomeDevice(device.address, device.title, device.shownIcon, device.enabled)
 }
