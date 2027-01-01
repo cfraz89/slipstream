@@ -77,7 +77,7 @@ class PhoneDashTest {
 
     @Test
     fun mappingLabelsStayAsTheyWereLeft() {
-        val toggle = screen.onNodeWithContentDescription("Mapping labels")
+        val toggle = screen.onNodeWithContentDescription("Scheme labels")
         onRemote {
             toggle.assertIsOn()
             button("Middle").assertExists()

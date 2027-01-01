@@ -183,20 +183,21 @@ class MappingsTest {
     }
 
     @Test
-    fun deletingCustomButtonsGoesBackToAStyle() {
+    fun deletingACustomSchemeGoesBackToTheDefault() {
         val address = cfmoto("00:00:00:00:01:1B")
         fun controls() = Mappings.controls(context, address)
         fun used(app: String?) = Mappings.used(context, address, controls(), app)
-        val (_, navigation) = controls().modes
+        val (dpad, navigation) = controls().modes
         Mappings.use(context, address, null, navigation.id)
         for (app in listOf(null, "maps")) Mappings.change(context, address, app, up, Action.VOLUME_UP)
         Mappings.use(context, address, "music", controls().default.id)
 
         Mappings.delete(context, controls().own(null)!!)
-        assertEquals(listOf(navigation, navigation), listOf(null, "music").map { used(it) })
+        assertEquals("not its type's first", listOf(dpad, dpad), listOf(null, "music").map { used(it) })
         assertEquals("an app lost its own", Action.VOLUME_UP, used("maps").action(up))
+        Mappings.use(context, address, null, navigation.id)
         Mappings.delete(context, controls().own("maps")!!)
-        assertEquals(navigation, used("maps"))
+        assertEquals("the default changed with an app's", listOf(navigation, navigation), listOf(null, "maps").map { used(it) })
         assertEquals(setOf("maps", "music"), Mappings.apps(context, address))
         assertEquals(setOf("D-pad", "Navigation"), names(address).toSet())
     }
@@ -395,7 +396,7 @@ class MappingsTest {
         Mappings.setOrder(context, address, listOf(added) + Mappings.controls(context, address).modes.dropLast(1))
         assertEquals(listOf("Nothing copy", "Navigation", "D-pad"), names(address))
         Mappings.delete(context, added)
-        assertEquals(listOf("Navigation", "D-pad"), names(address))
+        assertEquals(listOf("D-pad", "Navigation"), names(address))
     }
 
     @Test

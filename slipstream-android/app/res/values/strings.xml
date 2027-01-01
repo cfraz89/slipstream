@@ -390,7 +390,7 @@
     <string name="dial_with_keys">Dial with keys</string>
     <string name="dial_alone">Dial alone</string>
 
-    <!-- A device's switchgear and its mappings. -->
+    <!-- A device's switchgear and its schemes. -->
     <string name="switchgear_pad">Pad</string>
     <string name="switchgear_unknown">Not known yet</string>
     <string name="switchgear_unknown_detail">Found when it next connects</string>
@@ -398,16 +398,16 @@
     <string name="which_switchgear_note">Press its buttons to see them light up here</string>
     <!-- Where buttons do what's shown: the dash, and apps without their own. Also what it does, seen from an app. -->
     <string name="mapping_default">Default</string>
-    <!-- Buttons changed for one app. -->
+    <!-- A scheme changed for one app. -->
     <string name="mapping_custom">Custom</string>
     <!-- What the buttons do: D-pad, Navigation or Custom. -->
-    <string name="mapping_style">Style</string>
-    <!-- Takes an app out of those with their own buttons. -->
+    <string name="mapping_style">Scheme</string>
+    <!-- Takes an app out of those with their own scheme. -->
     <string name="mapping_remove">Remove %1$s</string>
-    <string name="mapping_remove_ask">Remove %1$s and its custom buttons?</string>
-    <string name="custom_remove">Remove custom</string>
-    <string name="custom_remove_ask">Remove your custom buttons?</string>
-    <string name="mapping_replace_ask">Replace your custom buttons?</string>
+    <string name="mapping_remove_ask">Remove %1$s and its custom scheme?</string>
+    <string name="custom_remove">Remove custom scheme</string>
+    <string name="custom_remove_ask">Remove custom scheme?</string>
+    <string name="mapping_replace_ask">Replace custom scheme?</string>
     <string name="mapping_replace_detail">This starts again from %1$s</string>
     <string name="replace">Replace</string>
     <string name="open_dash">Open dash</string>
@@ -420,7 +420,7 @@
     <string name="mapping_copy">%1$s copy</string>
     <string name="mapping_copy_number">%1$s copy %2$d</string>
 
-    <!-- %1$s is a mapping or profile. -->
+    <!-- %1$s is a scheme or profile. -->
     <string name="delete_ask">Delete %1$s?</string>
 
     <!-- The bars on the device's screen. -->
@@ -428,7 +428,7 @@
     <string name="status_bar">Status bar</string>
     <string name="module_buttons">Navigation buttons</string>
     <string name="module_taskbar">Taskbar</string>
-    <string name="module_mode">Switchgear mapping</string>
+    <string name="module_mode">Switchgear scheme</string>
     <string name="module_signal">Mobile signal</string>
     <string name="module_battery">Phone battery</string>
     <string name="module_temperature">Ambient temperature</string>
@@ -461,8 +461,8 @@
     <!-- The phone remote. -->
     <string name="remote">Remote</string>
     <string name="remote_media">Media buttons</string>
-    <!-- Shows or hides what each button is mapped to. -->
-    <string name="mapping_labels">Mapping labels</string>
+    <!-- Shows or hides what each button does. -->
+    <string name="mapping_labels">Scheme labels</string>
     <string name="remote_drag_here">Drag tiles here</string>
     <string name="remote_unused">Unused</string>
     <!-- %1$s is a tile. -->

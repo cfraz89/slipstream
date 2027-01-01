@@ -364,12 +364,12 @@
     <string name="which_switchgear_note">Pulsa sus botones y verás cómo se iluminan aquí</string>
     <string name="mapping_default">Predeterminado</string>
     <string name="mapping_custom">Personalizado</string>
-    <string name="mapping_style">Estilo</string>
+    <string name="mapping_style">Esquema</string>
     <string name="mapping_remove">Quitar %1$s</string>
-    <string name="mapping_remove_ask">¿Quitar %1$s y sus botones personalizados?</string>
-    <string name="custom_remove">Quitar personalizado</string>
-    <string name="custom_remove_ask">¿Quitar tus botones personalizados?</string>
-    <string name="mapping_replace_ask">¿Sustituir tus botones personalizados?</string>
+    <string name="mapping_remove_ask">¿Quitar %1$s y su esquema personalizado?</string>
+    <string name="custom_remove">Quitar esquema personalizado</string>
+    <string name="custom_remove_ask">¿Quitar el esquema personalizado?</string>
+    <string name="mapping_replace_ask">¿Sustituir el esquema personalizado?</string>
     <string name="mapping_replace_detail">Se empieza de nuevo a partir de %1$s</string>
     <string name="replace">Sustituir</string>
     <string name="open_dash">Abrir el panel</string>
@@ -377,7 +377,7 @@
     <string name="open_dash_same">Igual en todas las apps</string>
     <string name="mapping_delete">Eliminar %1$s</string>
     <string name="open_dash_move">Para moverlo, elige Abrir el panel en otra pulsación</string>
-    <string name="mapping_delete_detail">Los demás dispositivos con estos mandos también la pierden</string>
+    <string name="mapping_delete_detail">Los demás dispositivos con estos mandos también lo pierden</string>
     <string name="mapping_tap_to_change">Toca para cambiar</string>
     <string name="mapping_copy">Copia de %1$s</string>
     <string name="mapping_copy_number">Copia %2$d de %1$s</string>
@@ -388,7 +388,7 @@
     <string name="status_bar">Barra de estado</string>
     <string name="module_buttons">Botones de navegación</string>
     <string name="module_taskbar">Barra de tareas</string>
-    <string name="module_mode">Asignación de mandos</string>
+    <string name="module_mode">Esquema de mandos</string>
     <string name="module_signal">Señal móvil</string>
     <string name="module_battery">Batería del teléfono</string>
     <string name="module_temperature">Temperatura ambiente</string>
@@ -415,7 +415,7 @@
 
     <string name="remote">Mando a distancia</string>
     <string name="remote_media">Botones multimedia</string>
-    <string name="mapping_labels">Etiquetas de asignación</string>
+    <string name="mapping_labels">Etiquetas del esquema</string>
     <string name="remote_drag_here">Arrastra controles aquí</string>
     <string name="remote_unused">Sin usar</string>
     <string name="tile_settings">Ajustes de %1$s</string>

@@ -235,10 +235,14 @@ object Mappings {
         write(context, if (all.any { it.id == mapping.id }) all.map { if (it.id == mapping.id) mapping else it } else all + mapping)
     }
 
-    /** Apps using one place's go to the default's. */
+    /** Devices with it as the default go to their type's first, and apps using one place's to the default. */
     @Synchronized
     fun delete(context: Context, mapping: Mapping.Custom) {
         write(context, custom(context).filter { it.id != mapping.id })
+        val orders = readMap(context, PREF_ORDER)
+        orders.keys().asSequence().filter { orders.optJSONArray(it)?.optString(0) == mapping.id }.toList().forEach(orders::remove)
+        Profiles.global(context).edit().putString(PREF_ORDER, orders.toString()).apply()
+        cached = null
         val address = mapping.place?.address ?: return
         val default = controls(context, address).default.id
         for ((app, override) in AppOverrides.all(context, address)) if (override.mapping == mapping.id) use(context, address, app, default)

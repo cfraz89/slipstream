@@ -100,16 +100,17 @@ class SwitchgearSettingsTest {
         assertEquals(Action.PREVIOUS, does(APP, up))
         open("Up", "Press", "Previous item")
         tap("Nothing")
-        screen.onNodeWithText("Replace your custom buttons?").assertExists()
+        screen.onNodeWithText("Replace custom scheme?").assertExists()
         screen.onNodeWithText("Cancel").performClick()
         back()
         tap("Custom")
         assertEquals(Action.VOLUME_UP, does(APP, up))
         tap("Default")
         screen.onNodeWithText("Custom").assertDoesNotExist()
-        screen.onNodeWithText("Remove custom").assertDoesNotExist()
+        screen.onNodeWithText("Remove custom scheme").assertDoesNotExist()
         tap(label)
-        tap("Remove custom")
+        tap("Remove custom scheme")
+        screen.onNodeWithText("Remove custom scheme?").assertExists()
         screen.onNodeWithText("Remove").performClick()
         screen.waitForIdle()
         screen.onNodeWithText("Custom").assertDoesNotExist()
@@ -133,7 +134,7 @@ class SwitchgearSettingsTest {
     @Test
     fun thePadIsOnlyAskedAboutWithAChoice() =
         with(DeviceIdentity("Bench", null, null, null, address = address), intArrayOf(19, 20, 21, 22, 23)) {
-            screen.onNodeWithText("Style").assertExists()
+            screen.onNodeWithText("Scheme").assertExists()
             screen.onNodeWithText("Pad").assertDoesNotExist()
         }
 }
