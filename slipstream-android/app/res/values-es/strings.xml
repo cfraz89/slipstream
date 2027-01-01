@@ -98,7 +98,6 @@
     <string name="update_to">Actualizar a la compilación %1$d</string>
 
     <string name="connect">Conectar</string>
-    <string name="connect_device">Conectar %1$s</string>
     <string name="reconnect">Reconectar</string>
     <string name="pair">Vincular</string>
     <string name="tap_to_pair">Toca para vincular</string>

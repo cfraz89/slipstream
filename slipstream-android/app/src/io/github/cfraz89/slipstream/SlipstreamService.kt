@@ -280,7 +280,7 @@ class SlipstreamService : Service() {
         Native.init(File(filesDir, "homekit.bin").path, Reports.CORE)
         thread.start()
         handler = Handler(thread.looper)
-        wifi = AccessoryWifi(this, handler)
+        wifi =AccessoryWifi(this, handler)
         AccessoryWifi.reset()
         bluetooth = Bluetooth(
             this, handler,

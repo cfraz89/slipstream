@@ -117,8 +117,6 @@
 
     <!-- Devices on home. -->
     <string name="connect">Connect</string>
-    <!-- Read out for a device in the notification, e.g. "Connect Bike". -->
-    <string name="connect_device">Connect %1$s</string>
     <string name="reconnect">Reconnect</string>
     <string name="pair">Pair</string>
     <string name="tap_to_pair">Tap to pair</string>

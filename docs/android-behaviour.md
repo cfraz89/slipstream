@@ -72,8 +72,9 @@ a disposable Google APIs image and reinstall Slipstream.
   Slipstream's, and home offers to pair it again while it's discoverable. Remove one in a session, and
   the session ends first.
 - [x] The notification names the known devices, or says which was disconnected by hand. Expanded,
-  it lists them one under another, each with its icon and Connect, up to four rows with the rest counted. Disable is
-  the only button. [HomeStateTest], [NoticeTest], [HintNotificationTest]
+  it lists them one under another. Disable is the only button, and a tap opens home, where they
+  connect. It uses only Android's layouts: after a reinstall the notification shade can lack the app's,
+  and Android ends an app whose foreground notification can't be drawn. [HomeStateTest], [NoticeTest], [HintNotificationTest]
 - [x] During a stream the notification is titled with the device's name, over the active app's name, or
   Dashboard with the dash open. The device's icon is on the right. [NoticeTest], [LiveUpdateTest]
 - [x] On Android 16 and later the connection notification requests Live Update promotion while
@@ -83,7 +84,6 @@ a disposable Google APIs image and reinstall Slipstream.
 - [ ] **Live Update** With Live Updates allowed, connect a device. Check for promotion in the
   notification shade and a status bar chip. Lock the phone with silent notifications hidden and check
   the ride is visible. Disconnect and check the ordinary notification returns.
-- [ ] **Notification** Expand it and tap a device: it connects, without opening the app.
 - [x] Setup is checked as Bluetooth, permissions, developer settings, the network, the server or
   Android Auto change. With nothing to set up there are no other checks; a fix Android doesn't
   announce is looked for every few seconds while it's needed. [SetupWatchTest], [SetupIssueTest]
