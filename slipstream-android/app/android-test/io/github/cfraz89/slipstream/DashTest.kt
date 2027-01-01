@@ -217,7 +217,13 @@ class DashTest {
         awaitApp(APP)
         press(KEYCODE_HOME)
         awaitStart(menus.first())
-        repeat(menus.size) { press(KEYCODE_DPAD_RIGHT) }
+        for (section in menus.drop(1)) {
+            press(KEYCODE_DPAD_RIGHT)
+            awaitStart(section)
+        }
+        // The system can briefly make home the top activity as the app settles over it.
+        home.waitFor("the app under the dash") { HomeDash.covered }
+        press(KEYCODE_DPAD_RIGHT)
         awaitApp(APP)
     }
 

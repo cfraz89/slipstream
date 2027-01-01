@@ -71,6 +71,7 @@ class DashListenerTest {
     @Test
     fun aGroupThatCantBeMarkedAsReadIsDismissed() {
         post(MAIL)
+        home.waitFor("both in the group") { only().notes.size == 2 }
         val mail = only()
         // Both can be posted in the same millisecond, so in either order.
         assertEquals(setOf("One", "Two"), mail.lines.map { it.from }.toSet())
