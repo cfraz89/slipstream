@@ -117,6 +117,17 @@ class DashTest {
     }
 
     @Test
+    fun theNavbarsBackGoesToTheMenusThenClosesIt() {
+        openFirstFavourite()
+        press(KEYCODE_HOME)
+        awaitShortcuts()
+        Dash.back(home.context)
+        awaitMenu(Section.SHORTCUTS)
+        Dash.back(home.context)
+        awaitApp(APP)
+    }
+
+    @Test
     fun itHidesTheNavbarAndNotTheStatusBar() {
         val (navbar, status) = HomeBars.current!!.panels
         fun awaitBars(navbarShows: Boolean) = home.waitFor("the status bar, the navbar showing: $navbarShows") {

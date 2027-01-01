@@ -80,8 +80,8 @@ sealed class DashScreen(start: DashState, val keyed: Boolean) {
         items(section).flatMap { it.inside + it }.firstOrNull { it.key.name == name }?.let { main.post(it.run) }
     }
 
-    /** The phone's or the navbar's back: out of a layer, else closed. */
-    fun back() = press(if (place is Place.Within) DashKey.OUT else DashKey.CLOSE)
+    /** The phone's or the navbar's, as the device's. */
+    fun back() = press(DashKey.OUT)
 
     @Synchronized
     internal fun touch(section: Section) =show(DashState.Open(Place.Start(section)))

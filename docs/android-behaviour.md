@@ -185,7 +185,8 @@ The process restart check does not exercise a phone reboot.
   "Switchgear - Maps", and all but Disconnect show what's in use, by name and a symbol, Scale's a letter beside one at 1×.
   An app on the default says so, e.g. "Default - D-pad".
   Changes made in the phone's settings show at once. Select goes into one, starting on what's in use, and Back or choosing
-  returns to its row. The navbar's Back leaves one before closing the dash.
+  returns to its row. The navbar's Back does what the device's does: out of a page, to the menu bar where that's down the side,
+  then closed.
   [DashNavigationTest], [DashTest], [PhoneDashTest]
 - [x] An app's Switchgear page lists the modes, a circled tick on the one in use. Beside them, or under them in
   portrait, a drawing shows what every button does in the highlighted one, or by touch the one in use. [ModesPageTest]
