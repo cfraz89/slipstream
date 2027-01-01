@@ -615,7 +615,7 @@ open class PhoneRemoteActivity : ComponentActivity(), ProfileEditor {
                     aaProblem, "Open",
                     icon = UiR.drawable.ic_sl_warning,
                 ) {
-                    startActivity(AndroidAuto.settings().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    SetupActions.open(this@PhoneRemoteActivity, AndroidAuto.settings().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
             }
             Spacer(Modifier.height(12.dp))
