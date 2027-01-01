@@ -145,7 +145,8 @@ The process restart check does not exercise a phone reboot.
 - [x] Over the foot of the dash, or under the menu bar where that's along the top, is how to move, select, go back and change
   menu, a double press as "× 2", without Back where a button has it printed on. Items fade out under it. With the menus in the
   middle of the screen it's a column to their right, or not there where the screen's too narrow. It shows each time the dash opens, goes at a
-  press or touch, and is back after 10 s without one. [MappingsTest], [DashTabsTest]
+  press or touch, and is back after 10 s without one. The mapping page goes without, as its drawing fills the foot.
+  [MappingsTest], [DashTabsTest], [ModesPageTest]
 - [x] Until three things have been chosen by button on a device, each app that comes up with a mode of its own shows how to
   open the dash, but not once the dash is touched or opened from the navbar, until a button next works it. [MappingsTest], [DashTest]
 - [x] The rest of what each button does in an app is on its Switchgear page. What opens the dash is Open/hide dash, or Open dash/back where it goes back. [MappingsTest]

@@ -25,6 +25,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import io.github.cfraz89.slipstream.launcher.AppRepository
+import io.github.cfraz89.slipstream.launcher.DashKey
 import io.github.cfraz89.slipstream.launcher.HomeActivity
 import io.github.cfraz89.slipstream.launcher.HomeBars
 import io.github.cfraz89.slipstream.launcher.HomeDash
@@ -270,7 +271,8 @@ class HomeDisplay(private val withBars: Boolean = true) : ExternalResource() {
         waitFor("$section in the menu bar", 10_000) {
             val from = HomeDash.place
             if (from == Place.OnMenu(section)) return@waitFor true
-            press(if (from is Place.OnMenu) KEYCODE_DPAD_DOWN else KEYCODE_DPAD_LEFT)
+            // Not every device has a left button.
+            if (from is Place.OnMenu) press(KEYCODE_DPAD_DOWN) else HomeDash.press(DashKey.OUT)
             waitFor("the next menu", 5_000) { HomeDash.place != from }
             false
         }

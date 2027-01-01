@@ -270,7 +270,8 @@ private fun DashPanel(
             dash.lastUse = SystemClock.uptimeMillis()
         }
     } else Modifier
-    val idle = idle(dash.lastUse)
+    // The mapping page's drawing needs the room.
+    val idle = idle(dash.lastUse) && (place as? Place.Within)?.item != QuickSetting.MAPPING.name
     val hints by animateFloatAsState(if (idle) 1f else 0f, dashMotion.defaultEffectsSpec(), label = "hints")
     BoxWithConstraints(Modifier.fillMaxSize().then(touches).clickable(remember { MutableInteractionSource() }, null, onClick = onOutside)) {
         val landscape = maxWidth > maxHeight
