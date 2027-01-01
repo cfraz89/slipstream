@@ -59,10 +59,21 @@ class HomeDisplay : ExternalResource() {
         val end = SystemClock.uptimeMillis() + timeoutMs
         while (!check()) {
             if (SystemClock.uptimeMillis() > end) {
-                throw AssertionError("Timed out waiting for $what\n${HomeDash.state} ${Dash.seen}\n${sh("am stack list")}")
+                throw AssertionError("Timed out waiting for $what\n${HomeDash.state} ${Dash.seen}\n${windows()}\n${sh("am stack list")}")
             }
             Thread.sleep(100)
         }
+    }
+
+    private fun windows(): String {
+        val bars = HomeBars.current
+        val panels = bars?.panels.orEmpty().map { "${it.rect} hidden=${it.hidden.value} collapsed=${it.collapsed.value}" }
+        val shown = WindowInspector.getGlobalWindowViews().map {
+            val at = it.layoutParams as? WindowManager.LayoutParams
+            "type=${at?.type} at=${at?.x},${at?.y} ${it.width}x${it.height} laid out for ${at?.width}x${at?.height} " +
+                "shown=${it.isShown} display=${it.display?.displayId}"
+        }
+        return "Bars on ${bars?.displayId}: $panels\nWindows:\n${shown.joinToString("\n")}"
     }
 
     /** [pkg]'s visible task on the display, by its bounds. */

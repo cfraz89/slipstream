@@ -125,7 +125,7 @@ The process restart check does not exercise a phone reboot.
 - [x] It fills the display but for the status bar. Over an app the navbar fades out under it and is back
   as it closes. There's no navbar on home. [NavbarLookTest], [DashTest]
 - [x] On landscape screens the menu bar runs down the left side, or down the right if the navbar
-  is there. Its background reaches the display's edges. [HomeLayoutTest], [MappingsTest], [DeviceChangeTest]
+  is there. Its background reaches the display's edges. [HomeLayoutTest], [MappingsTest], [DashTabsTest]
 - [ ] **Device** Check the Zephyr blue dash and bars in both themes. A soft glow follows the
   selected icon on both bars. The background lightens at the ends. Button navigation highlights
   the active menu in silver or slate.
@@ -136,7 +136,7 @@ The process restart check does not exercise a phone reboot.
   in portrait. [MappingsTest]
 - [x] Vertical tabs put their labels under the icons when the status bar and Close leave room.
   Shorter rails show icons alone. Horizontal tabs put labels beside the icons on expanded
-  widths and underneath otherwise. [DeviceChangeTest]
+  widths and underneath otherwise. [DashTabsTest]
 - [ ] **Device** With a mapping that only moves up and down, the bar down the side has icons alone. The large list in
   the middle has the labels.
 - [x] Until its type is chosen, a device with up and down but not left and right is taken for a
@@ -520,6 +520,7 @@ The process restart check does not exercise a phone reboot.
 [ServerStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/ServerStatsTest.kt
 [StreamStatsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/StreamStatsTest.kt
 [ConnectionFailureTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/ConnectionFailureTest.kt
+[DashTabsTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DashTabsTest.kt
 [DeviceChangeTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/DeviceChangeTest.kt
 [DeveloperTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/DeveloperTest.kt
 [SwitchgearTypeTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SwitchgearTypeTest.kt
