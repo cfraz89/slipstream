@@ -67,7 +67,7 @@ object SetupActions {
             ServerStarter.requestStart(activity)
         }
         SetupIssue.ANDROID_AUTO_MISSING -> SetupStep(issue, R.string.install,SetupHelp.installAndroidAuto) {
-            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${AndroidAuto.PACKAGE}")))
+            installAndroidAuto(activity)
         }
         SetupIssue.ANDROID_AUTO_SERVER -> SetupStep(issue, R.string.open,SetupHelp.headUnitServer) {
             open(activity, AndroidAuto.settings())
@@ -114,12 +114,17 @@ object SetupActions {
         }
     }
 
-    /** Some skins drop the specific settings pages, and Android Auto has none while disabled. */
-    fun open(activity: Activity, intent: Intent) {
+    fun installAndroidAuto(context: Context) = open(
+        context,
+        Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${AndroidAuto.PACKAGE}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+
+    /** Some skins drop the specific settings pages, Android Auto has none while disabled, and a phone may have no Play Store. */
+    fun open(context: Context, intent: Intent) {
         try {
-            activity.startActivity(intent)
+            context.startActivity(intent)
         } catch (_: ActivityNotFoundException) {
-            activity.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(intent.flags))
+            context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(intent.flags))
         }
     }
 

@@ -71,7 +71,7 @@ enum class SetupIssue(@StringRes val text: Int, val blocks: Boolean = true, priv
                 // What a device takes can't be read with Bluetooth off.
                 if (served && bluetoothOn(context)) AndroidAutoBlocker.issue(context)?.let { issues += it }
             } else {
-                if (!AndroidAuto.installed(context)) {
+                if (!AndroidAuto.usable(context)) {
                     issues += ANDROID_AUTO_MISSING
                 } else if (AndroidAuto.serverFound(context) == false) {
                     issues += ANDROID_AUTO_SERVER

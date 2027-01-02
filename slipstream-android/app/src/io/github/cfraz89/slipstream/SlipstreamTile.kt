@@ -1,8 +1,11 @@
 package io.github.cfraz89.slipstream
 
+import android.app.AlertDialog
 import android.content.SharedPreferences
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import android.view.ContextThemeWrapper
+import io.github.cfraz89.slipstream.aa.AndroidAuto
 
 /** On is Slipstream mode; the subtitle shows the status. */
 class SlipstreamTile : TileService() {
@@ -30,7 +33,16 @@ class SlipstreamTile : TileService() {
     private var profile: android.content.SharedPreferences? = null
 
     override fun onClick() {
-        SlipstreamMode.setOn(this, !SlipstreamMode.isOn(this), "the Quick Settings tile")
+        val slipstream = !SlipstreamMode.isOn(this)
+        if (slipstream || AndroidAuto.usable(this)) SlipstreamMode.setOn(this, slipstream, "the Quick Settings tile")
+        else showDialog(
+            AlertDialog.Builder(ContextThemeWrapper(this, android.R.style.Theme_DeviceDefault_DayNight))
+                .setTitle(R.string.issue_android_auto_missing)
+                .setMessage(R.string.help_install_aa_why)
+                .setPositiveButton(R.string.install) { _, _ -> SetupActions.installAndroidAuto(this) }
+                .setNegativeButton(R.string.cancel, null)
+                .create(),
+        )
     }
 
     private fun show() {

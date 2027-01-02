@@ -192,9 +192,9 @@
     </string-array>
 
     <string name="help_install_aa">Install Android Auto</string>
-    <string name="help_install_aa_why">Outside Slipstream mode, the device gets Android Auto, which comes from Google\'s Android Auto app.</string>
+    <string name="help_install_aa_why">Outside Slipstream mode, the device gets Android Auto, which comes from Google\'s Android Auto app. Some phones come with only a placeholder for it.</string>
     <string-array name="help_install_aa_steps">
-        <item>Tap Install to open Android Auto in the Play Store, and install it.</item>
+        <item>Tap Install to open Android Auto in the Play Store, and install or update it.</item>
         <item>Open it once and accept what it asks.</item>
     </string-array>
 
