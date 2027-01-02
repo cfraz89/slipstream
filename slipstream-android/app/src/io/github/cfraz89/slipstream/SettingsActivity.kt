@@ -211,6 +211,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
     }
 
     private var help by mutableStateOf<Help?>(null)
+    private var offeringAndroidAuto by mutableStateOf(false)
 
     /** Bumped by [refresh] to re-read everything. */
     private var revision by mutableIntStateOf(0)
@@ -391,6 +392,7 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
         }
         if (reporting) ReportScreen()
         help?.let { HelpScreen(it) { help = null } }
+        if (offeringAndroidAuto) InstallAndroidAutoDialog { offeringAndroidAuto = false }
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
             SnackbarHost(snackbars)
         }
@@ -706,8 +708,12 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             ConnectedChoice(
                 MODES, MODES.first { it.slipstream == slipstream },
                 {
-                    SlipstreamMode.setOn(this@SettingsActivity, it.slipstream, "settings")
-                    revision++
+                    if (it.slipstream || AndroidAuto.usable(this@SettingsActivity)) {
+                        SlipstreamMode.setOn(this@SettingsActivity, it.slipstream, "settings")
+                        revision++
+                    } else {
+                        offeringAndroidAuto = true
+                    }
                 },
                 Modifier.fillMaxWidth().padding(end = 12.dp),
                 fill = true,
@@ -740,6 +746,20 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             )
         }
     }
+
+    @Composable
+    private fun InstallAndroidAutoDialog(onDismiss: () -> Unit) = AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.issue_android_auto_missing)) },
+        text = { Text(stringResource(R.string.help_install_aa_why)) },
+        confirmButton = {
+            TextButton({
+                onDismiss()
+                SetupActions.installAndroidAuto(this)
+            }) { Text(stringResource(R.string.install)) }
+        },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 
     private class Mode(val slipstream: Boolean, @StringRes val title: Int, @StringRes val summary: Int, @StringRes val detail: Int)
 
@@ -777,8 +797,8 @@ class SettingsActivity : ComponentActivity(), ProfileEditor {
             onDisplay = when {
                 !menu -> null
                 slipstream -> { -> openSection(Section.UI) }
-                AndroidAuto.installed(context) -> { -> startActivity(AndroidAuto.settings()) }
-                else -> null
+                AndroidAuto.usable(context) -> { -> SetupActions.open(this@SettingsActivity, AndroidAuto.settings()) }
+                else -> { -> offeringAndroidAuto = true }
             },
             onPhone = if (menu) { -> openSection(Section.REMOTE) } else null,
             onScreen = { previewScreen = it },

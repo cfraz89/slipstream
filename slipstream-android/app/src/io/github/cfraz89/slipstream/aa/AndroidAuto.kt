@@ -77,6 +77,10 @@ object AndroidAuto {
         false
     }
 
+    /** Not the factory stub, which has no activities. Blocking can disable it. */
+    fun usable(context: Context) =
+        context.packageManager.resolveActivity(settings(), PackageManager.MATCH_DISABLED_COMPONENTS) != null
+
     fun enabled(context: Context) = try {
         context.packageManager.getApplicationInfo(PACKAGE, 0).enabled
     } catch (e: PackageManager.NameNotFoundException) {

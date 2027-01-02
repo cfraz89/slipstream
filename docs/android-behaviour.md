@@ -87,6 +87,11 @@ a disposable Google APIs image and reinstall Slipstream.
 - [x] Setup is checked as Bluetooth, permissions, developer settings, the network, the server or
   Android Auto change. With nothing to set up there are no other checks; a fix Android doesn't
   announce is looked for every few seconds while it's needed. [SetupWatchTest], [SetupIssueTest]
+- [x] Where Android Auto has no settings to open, as when it's disabled, the phone's open instead.
+  [SetupActionsTest]
+- [x] The factory's Android Auto stub counts as not installed. A disabled Android Auto doesn't. [AndroidAutoTest]
+- [ ] **No Android Auto** On a phone with only the stub, pick Android Auto in a profile. The mode stays on
+  Slipstream, and a dialog offers to install it. The Quick Settings tile does the same. A profile already in Android Auto mode has Android Auto not installed on home, and its preview opens the dialog.
 - [x] Failing to start, stopping by itself or failing to register with Bluetooth for 10 s is an
   error, not a setup issue: a card on home with the reason, Retry and Report issue, an alerting
   notification, and Error on the tile. [ListeningTest], [ErrorCardTest],
@@ -651,6 +656,8 @@ The process restart check does not exercise a phone reboot.
 [ReturnTest]: ../slipstream-android/app/android-test/io/github/cfraz89/slipstream/ReturnTest.kt
 [SetupTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupTest.kt
 [SettingsGrantTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SettingsGrantTest.kt
+[AndroidAutoTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/AndroidAutoTest.kt
+[SetupActionsTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SetupActionsTest.kt
 [SetupIssueTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SetupIssueTest.kt
 [SetupWatchTest]: ../slipstream-android/app/scenarios/io/github/cfraz89/slipstream/scenarios/SetupWatchTest.kt
 [SeenTest]: ../slipstream-android/app/unit-test/io/github/cfraz89/slipstream/SeenTest.kt
